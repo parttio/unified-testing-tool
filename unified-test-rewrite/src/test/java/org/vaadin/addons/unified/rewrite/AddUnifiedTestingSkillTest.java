@@ -76,16 +76,84 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
     }
 
     @Test
-    void warnsOnTheModulesBuildFileWhenTheBuildRootIsNoProject() {
-        // issue #698: the module's pom.xml is below the build root, which has no build file, so nothing is written
-        String warning = AddUnifiedTestingSkill.NO_PROJECT_ROOT_WARNING;
+    void aBuildInASubdirectoryGetsTheSkillThere() {
+        // issue #705: the repository root has no build file; the build in app/ gets the skill and its pointer
         rewriteRun(
-                spec -> spec.afterRecipe(run -> assertThat(run.getChangeset().getAllResults())
-                        .singleElement()
-                        .satisfies(r -> assertThat(r.getAfter().getMarkers().findFirst(Markup.Warn.class))
-                                .hasValueSatisfying(warn -> assertThat(warn.getMessage()).isEqualTo(warning)))),
-                text("<project/>", "~~(" + warning + ")~~><project/>", source -> source.path("app/pom.xml")),
-                java("class ViewTest {}"));
+                text("<project/>", source -> source.path("app/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/src/test/java/ViewTest.java")),
+                text(null, SKILL, source -> source.path("app/" + SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.SECTION, source -> source.path("app/AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("app/CLAUDE.md").noTrim()));
+    }
+
+    @Test
+    void aMultiModuleBuildGetsOneCopyAtItsParent() {
+        rewriteRun(
+                text("<project/>", source -> source.path("app/pom.xml")),
+                text("<project/>", source -> source.path("app/ui/pom.xml")),
+                text("<project/>", source -> source.path("app/it/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/it/src/test/java/ViewTest.java")),
+                text(null, SKILL, source -> source.path("app/" + SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.SECTION, source -> source.path("app/AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("app/CLAUDE.md").noTrim()));
+    }
+
+    @Test
+    void twoBuildsSideBySideEachGetACopyWhenTheyHaveJavaSources() {
+        rewriteRun(
+                text("<project/>", source -> source.path("backend/pom.xml")),
+                java("class Service {}", source -> source.path("backend/src/main/java/Service.java")),
+                text("<project/>", source -> source.path("e2e/pom.xml")),
+                java("class ViewTest {}", source -> source.path("e2e/src/test/java/ViewTest.java")),
+                text("{}", source -> source.path("frontend/build.gradle")),
+                text(null, SKILL, source -> source.path("backend/" + SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.SECTION, source -> source.path("backend/AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("backend/CLAUDE.md").noTrim()),
+                text(null, SKILL, source -> source.path("e2e/" + SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.SECTION, source -> source.path("e2e/AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("e2e/CLAUDE.md").noTrim()));
+    }
+
+    @Test
+    void aRootAgentsMdPointsDownToTheSkillInTheBuild() {
+        // issue #705: an agent started at the repository root reads its AGENTS.md first, not the one in app/
+        rewriteRun(
+                text("# Agents\n", """
+                        # Agents
+
+                        <!-- unified-test: write-unified-ui-tests -->
+                        ## Unified UI Tests
+
+                        For Unified UI Tests in `app/`, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        <!-- /unified-test -->
+                        """, source -> source.path("AGENTS.md")),
+                text("<project/>", source -> source.path("app/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/src/test/java/ViewTest.java")),
+                text(null, SKILL, source -> source.path("app/" + SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.SECTION, source -> source.path("app/AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("app/CLAUDE.md").noTrim()));
+    }
+
+    @Test
+    void aRootThatHoldsTheSkillKeepsIt() {
+        // installed at the root by an earlier release: kept there, not copied into the build below
+        rewriteRun(
+                text(SKILL, source -> source.path(SKILL_PATH)),
+                text(AddUnifiedTestingSkill.SECTION, source -> source.path("AGENTS.md")),
+                text("<project/>", source -> source.path("app/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/src/test/java/ViewTest.java")));
+    }
+
+    @Test
+    void aSecondRunOnABuildInASubdirectoryChangesNothing() {
+        rewriteRun(
+                text("# Mise\n\n" + AddUnifiedTestingSkill.rootSection(java.util.List.of(java.nio.file.Path.of("app"))),
+                        source -> source.path("CLAUDE.md").noTrim()),
+                text("<project/>", source -> source.path("app/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/src/test/java/ViewTest.java")),
+                text(SKILL, source -> source.path("app/" + SKILL_PATH)),
+                text(AddUnifiedTestingSkill.SECTION, source -> source.path("app/AGENTS.md").noTrim()),
+                text("@AGENTS.md\n", source -> source.path("app/CLAUDE.md").noTrim()));
     }
 
     @Test

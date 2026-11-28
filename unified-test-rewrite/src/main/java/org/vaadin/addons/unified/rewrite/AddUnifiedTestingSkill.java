@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -40,20 +39,18 @@ import org.openrewrite.text.PlainTextParser;
  * {@code @AGENTS.md}, the line that makes Claude Code import it (issue #700). With both files, only {@code AGENTS.md}
  * gets the section; the {@code CLAUDE.md} is not touched.
  * <p>
- * It writes only into a project: a root with a build file ({@code pom.xml}, Gradle), {@code AGENTS.md},
- * {@code CLAUDE.md} or the skill, that has Java sources. When the root is no project but has Java sources, it writes
- * nothing and warns ({@link Markup.Warn}) on each build file below the root, a module's, so the skip is not silent
- * (issue #698). Every Migration Recipe runs it; it can also run alone.
+ * It writes into a project with Java sources ({@link BuildRoots}, issue #705): the repository root when it holds a
+ * build file ({@code pom.xml}, Gradle) or the skill, else each outermost build root below it (a multi-module build's
+ * parent), else a root with an {@code AGENTS.md} or {@code CLAUDE.md}. Every Migration Recipe runs it; it can also
+ * run alone.
  */
 public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkill.Scan> {
 
     static final Path PATH = Path.of(".claude/skills/write-unified-ui-tests/SKILL.md");
-    static final Path AGENTS = Path.of("AGENTS.md");
-    static final Path CLAUDE = Path.of("CLAUDE.md");
+    static final Path AGENTS = BuildRoots.AGENTS;
+    static final Path CLAUDE = BuildRoots.CLAUDE;
     private static final String RESOURCE = "/META-INF/unified/skills/write-unified-ui-tests/SKILL.md";
     private static final Pattern STAMP = Pattern.compile("<!-- unified-test-skill: write-unified-ui-tests (\\S+) -->");
-    private static final Set<Path> BUILD_FILES = Set.of(Path.of("pom.xml"), Path.of("build.gradle"),
-            Path.of("build.gradle.kts"), Path.of("settings.gradle"), Path.of("settings.gradle.kts"));
 
     static final String SECTION_START = "<!-- unified-test: write-unified-ui-tests -->";
     static final String SECTION_END = "<!-- /unified-test -->";
@@ -64,22 +61,25 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
     static final String UNSTAMPED_WARNING = "write-unified-ui-tests: this copy of the skill has no version stamp, so "
             + "it was edited by hand and is left as it is. Delete it and run the recipe again to get the skill of this "
             + "release.";
-    static final String NO_PROJECT_ROOT_WARNING = "write-unified-ui-tests: the skill was not installed. The recipe "
-            + "writes it only at the build root, and the build root has no build file (pom.xml, Gradle), AGENTS.md or "
-            + "CLAUDE.md; this build file is below it. Add an AGENTS.md at the build root to install the skill there, "
-            + "or run the recipe with this module as the build root.";
 
     /** What the scan saw. */
     public static final class Scan {
-        boolean project;
-        boolean javaSources;
-        boolean skillExists;
-        boolean agentsExists;
-        boolean claudeExists;
+        final BuildRoots roots = new BuildRoots(PATH);
+        private @Nullable List<Path> places;
 
-        /** The file that gets the pointer section. */
-        Path pointerFile() {
-            return claudeExists && !agentsExists ? CLAUDE : AGENTS;
+        /** The directories the skill goes into. */
+        List<Path> places() {
+            if (places == null) {
+                places = roots.places();
+            }
+            return places;
+        }
+
+        /** The file in {@code place} that gets the pointer section. */
+        Path pointerFile(Path place) {
+            return roots.contains(place.resolve(CLAUDE)) && !roots.contains(place.resolve(AGENTS))
+                    ? place.resolve(CLAUDE)
+                    : place.resolve(AGENTS);
         }
     }
 
@@ -107,21 +107,7 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
             @Override
             public Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
                 if (tree instanceof SourceFile source) {
-                    Path path = source.getSourcePath();
-                    if (path.equals(PATH)) {
-                        scan.skillExists = true;
-                        scan.project = true;
-                    } else if (path.equals(AGENTS)) {
-                        scan.agentsExists = true;
-                        scan.project = true;
-                    } else if (path.equals(CLAUDE)) {
-                        scan.claudeExists = true;
-                        scan.project = true;
-                    } else if (BUILD_FILES.contains(path)) {
-                        scan.project = true;
-                    } else if (path.toString().endsWith(".java")) {
-                        scan.javaSources = true;
-                    }
+                    scan.roots.see(source.getSourcePath());
                 }
                 return tree;
             }
@@ -130,17 +116,19 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
 
     @Override
     public Collection<SourceFile> generate(Scan scan, ExecutionContext ctx) {
-        if (!applies(scan)) {
-            return List.of();
-        }
         List<SourceFile> generated = new ArrayList<>();
         PlainTextParser parser = PlainTextParser.builder().build();
-        if (!scan.skillExists) {
-            parser.parse(skill()).map(s -> (SourceFile) s.withSourcePath(PATH)).forEach(generated::add);
-        }
-        if (!scan.agentsExists && !scan.claudeExists) {
-            parser.parse(SECTION).map(s -> (SourceFile) s.withSourcePath(AGENTS)).forEach(generated::add);
-            parser.parse(CLAUDE_IMPORT).map(s -> (SourceFile) s.withSourcePath(CLAUDE)).forEach(generated::add);
+        for (Path place : scan.places()) {
+            if (!scan.roots.contains(place.resolve(PATH))) {
+                parser.parse(skill()).map(s -> (SourceFile) s.withSourcePath(place.resolve(PATH)))
+                        .forEach(generated::add);
+            }
+            if (!scan.roots.contains(place.resolve(AGENTS)) && !scan.roots.contains(place.resolve(CLAUDE))) {
+                parser.parse(SECTION).map(s -> (SourceFile) s.withSourcePath(place.resolve(AGENTS)))
+                        .forEach(generated::add);
+                parser.parse(CLAUDE_IMPORT).map(s -> (SourceFile) s.withSourcePath(place.resolve(CLAUDE)))
+                        .forEach(generated::add);
+            }
         }
         return generated;
     }
@@ -150,32 +138,25 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
         return new TreeVisitor<>() {
             @Override
             public Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
-                if (!scan.project && scan.javaSources && tree instanceof SourceFile source
-                        && isNestedBuildFile(source.getSourcePath())) {
-                    return Markup.warn(source, new IllegalStateException(NO_PROJECT_ROOT_WARNING));
-                }
-                if (!applies(scan) || !(tree instanceof PlainText text)) {
+                if (!(tree instanceof PlainText text)) {
                     return tree;
                 }
-                if (text.getSourcePath().equals(PATH)) {
-                    return updateSkill(text);
-                }
-                if (text.getSourcePath().equals(scan.pointerFile())) {
-                    String updated = withSection(text.getText());
+                if (BuildRoots.nested(scan.places()) && text.getSourcePath().equals(scan.pointerFile(BuildRoots.ROOT))) {
+                    String updated = withSection(text.getText(), rootSection(scan.places()));
                     return updated.equals(text.getText()) ? text : text.withText(updated);
+                }
+                for (Path place : scan.places()) {
+                    if (text.getSourcePath().equals(place.resolve(PATH))) {
+                        return updateSkill(text);
+                    }
+                    if (text.getSourcePath().equals(scan.pointerFile(place))) {
+                        String updated = withSection(text.getText());
+                        return updated.equals(text.getText()) ? text : text.withText(updated);
+                    }
                 }
                 return tree;
             }
         };
-    }
-
-    private static boolean applies(Scan scan) {
-        return scan.project && scan.javaSources;
-    }
-
-    /** A build file below the build root: a module's, which makes no project at the root. */
-    private static boolean isNestedBuildFile(Path path) {
-        return path.getNameCount() > 1 && BUILD_FILES.contains(path.getFileName());
     }
 
     private static PlainText updateSkill(PlainText existing) {
@@ -202,17 +183,36 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
      * newline at the end, or its lack of one.
      */
     static String withSection(String file) {
-        String section = SECTION.substring(0, SECTION.length() - 1);
+        return withSection(file, SECTION);
+    }
+
+    /** {@link #withSection(String)} with the given section, ending in a newline. */
+    static String withSection(String file, String fullSection) {
+        String section = fullSection.substring(0, fullSection.length() - 1);
         int start = file.indexOf(SECTION_START);
         int end = start < 0 ? -1 : file.indexOf(SECTION_END, start);
         if (start >= 0 && end >= 0) {
             return file.substring(0, start) + section + file.substring(end + SECTION_END.length());
         }
         if (file.isBlank()) {
-            return SECTION;
+            return fullSection;
         }
         String body = file.stripTrailing();
         return body + "\n\n" + section + (file.endsWith("\n") ? "\n" : "");
+    }
+
+    /**
+     * The section of the repository root's {@code AGENTS.md} or {@code CLAUDE.md} when the skill is in builds below
+     * it: a line per build, naming where its skill is (issue #705).
+     */
+    static String rootSection(List<Path> places) {
+        StringBuilder lines = new StringBuilder();
+        for (Path place : places) {
+            String dir = place.toString().replace('\\', '/') + "/";
+            lines.append("For Unified UI Tests in `").append(dir).append("`, follow `").append(dir)
+                    .append(PATH.toString().replace('\\', '/')).append("`.\n");
+        }
+        return SECTION_START + "\n## Unified UI Tests\n\n" + lines + SECTION_END + "\n";
     }
 
     /** The skill as this release ships it. */
