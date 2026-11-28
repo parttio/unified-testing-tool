@@ -1,12 +1,17 @@
 package demo;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
+import com.vaadin.testing.unified.component.UnifiedLink;
+import com.vaadin.testing.unified.component.UnifiedTextField;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import com.vaadin.flow.router.QueryParameters;
@@ -15,6 +20,7 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.router.RouterLink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 
@@ -126,6 +132,73 @@ class NavigationTest {
 
         assertThat(page).isAt(ShipmentView.class).hasPath("parcels");
         assertThat(page.find(UnifiedParagraph.class).withId("showing")).hasText("All shipments");
+    }
+
+    // issue #749: navigate(..) opens the URL, as a user typing the address does: a new UI on every Testing Tool
+
+    @Test
+    @DisplayName("Opening another view leaves the confirm dialog of the previous one behind")
+    void navigateLeavesTheDialogOfThePreviousViewBehind(UnifiedPage page) {
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Delete order").click();
+        assertThat(page.find(UnifiedConfirmDialog.class).withHeaderTitle("Delete order?")).isOpen();
+
+        page.navigate(HomeView.class);
+
+        assertThat(page).isAt(HomeView.class);
+        assertThat(page.find(UnifiedConfirmDialog.class)).doesNotExist();
+        assertFalse(page.describe().contains("Delete order?"), page.describe());
+    }
+
+    // --8<-- [start:followingALinkKeepsTheDialogOfTheUi]
+    @Test
+    @DisplayName("Following a link from a confirm dialog keeps the dialog, which belongs to the UI")
+    void followingALinkKeepsTheDialogOfTheUi(UnifiedPage page) {
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Leave for home").click();
+        UnifiedConfirmDialog dialog = page.find(UnifiedConfirmDialog.class).withHeaderTitle("Leave for home?");
+
+        page.find(UnifiedLink.class).withText("Home").click();
+
+        assertThat(page).isAt(HomeView.class);
+        assertThat(dialog).isOpen();
+    }
+    // --8<-- [end:followingALinkKeepsTheDialogOfTheUi]
+
+    @Test
+    @WithMockUser(username = "alice", roles = "ADMIN")
+    @DisplayName("Alice stays signed in when she opens another view")
+    void navigateKeepsTheSignedInUser(UnifiedPage page) {
+        page.navigate(AdminView.class);
+
+        page.navigate(WhoAmIView.class);
+
+        assertThat(page.findComponent(Span.class).withText("Signed in as alice")).isVisible();
+        page.navigate(AdminView.class);
+        assertThat(page).isAt(AdminView.class);
+    }
+
+    @Test
+    @DisplayName("Opening a preserved view at its own address keeps what was typed, as reloading does")
+    void navigateToItsOwnRouteKeepsAPreservedView(UnifiedPage page) {
+        page.navigate(PreservedDraftView.class);
+        page.find(UnifiedTextField.class).withLabel("Draft").setValue("kept");
+
+        page.navigate(PreservedDraftView.class);
+
+        assertThat(page).isAt(PreservedDraftView.class);
+        assertThat(page.find(UnifiedTextField.class).withLabel("Draft")).hasValue("kept");
+    }
+
+    @Test
+    @DisplayName("Opening a view that isn't preserved at its own address creates it again, as reloading does")
+    void navigateToItsOwnRouteCreatesAViewAgain(UnifiedPage page) {
+        page.navigate(DraftView.class);
+        page.find(UnifiedTextField.class).withLabel("Draft").setValue("unsaved");
+
+        page.navigate(DraftView.class);
+
+        assertThat(page.find(UnifiedTextField.class).withLabel("Draft")).isEmpty();
     }
 
     /** The title comes from the view's @PageTitle; the page's title is read on every Testing Tool. */
