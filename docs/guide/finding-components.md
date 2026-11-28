@@ -64,7 +64,9 @@ The accessible name is the browser's, on every Testing Tool: `aria-labelledby` (
 
 ### Exact or containing
 
-Text filters match the **whole text**, with whitespace normalised. Each has a `…Containing` variant that matches a part, ignoring case:
+Text filters match the **whole text**, with whitespace normalised: the component's text is trimmed and each run of spaces, tabs or line breaks counts as one space. A dialog whose header the application set as `" Edit  customer "` is found by `withHeaderTitle("Edit customer")`. This holds for every filter that compares a text the user reads, a Wrapper's own included (`withHeaderTitle`, `withSummaryText`, a login's `withTitle`, a side nav's `withLabel`), and for the assertion that checks the same text (`hasHeaderTitle`, `hasLabel`, `hasText`, …). Getters such as `getHeaderTitle()` return the text as the application set it. Field values (`hasValue`) and technical filters (`withId`, `withTestId`, `withAttribute`) compare exactly.
+
+Each text filter has a `…Containing` variant that matches a part, ignoring case:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:containing"

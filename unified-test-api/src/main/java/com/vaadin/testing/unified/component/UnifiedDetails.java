@@ -8,6 +8,7 @@ import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.internal.ElementResolver;
 import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.LazyScope;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.spi.DetailsAccess;
@@ -25,9 +26,9 @@ public interface UnifiedDetails extends UnifiedWrapper, Scope, CommonFilters<Uni
     @Override
     UnifiedDetails withTimeout(Duration timeout);
 
-    /** Details whose summary is this text, exactly. */
+    /** Details whose summary is this text, exactly, whitespace normalised as in {@code withText(..)}. */
     default UnifiedDetails withSummaryText(String text) {
-        return where(e -> text.equals(e.unwrap(DetailsAccess.class).summaryText()));
+        return where(e -> Texts.reads(e.unwrap(DetailsAccess.class).summaryText(), text));
     }
 
     // actions (Auto-Wait); clicking the summary, as a user would

@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.component;
 
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.query.CommonFilters;
 
 /**
@@ -11,9 +12,12 @@ import com.vaadin.testing.unified.query.CommonFilters;
  */
 public interface UnifiedOverlayDialog<SELF> extends UnifiedWrapper, CommonFilters<SELF> {
 
-    /** The dialog's header, exactly. A custom filter built from {@code where(..)}. */
+    /**
+     * The dialog's header, exactly, whitespace normalised as in {@code withText(..)}. A custom filter built from
+     * {@code where(..)}.
+     */
     default SELF withHeaderTitle(String title) {
-        return where(e -> title.equals(headerTitleOf(e)));
+        return where(e -> Texts.reads(headerTitleOf(e), title));
     }
 
     /** The header the dialog shows as text: a Dialog's {@code headerTitle}, a ConfirmDialog's {@code header}; null if none. */

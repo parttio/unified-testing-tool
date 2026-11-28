@@ -327,9 +327,11 @@ final class BrowserlessSession implements AdapterSession {
     private boolean matches(Component c, Filter f) {
         com.vaadin.flow.dom.Element e = c.getElement();
         return switch (f.kind()) {
-            // its own label, or the label of the FormLayout item holding it
-            case LABEL -> (f.exact() ? com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
-                    : f.matches(e.getProperty("label"))) || f.matches(formItemLabel(c));
+            // its own label, whitespace normalised as in a browser (#707), a <label for> (Browserless's own check), or
+            // the label of the FormLayout item holding it
+            case LABEL -> f.matches(e.getProperty("label"))
+                    || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
+                    || f.matches(formItemLabel(c));
             // getText(), as in a browser: Browserless's own withText reads the element's own text only
             case TEXT -> f.matches(new BrowserlessElement(this, c).getText());
             case PLACEHOLDER -> f.matches(e.getProperty("placeholder"));
