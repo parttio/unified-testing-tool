@@ -47,6 +47,25 @@ class ItemsViewTest {
     }
 
     @Test
+    @DisplayName("A grid with a column Browserless can't read lists its rows, each found by a column it can (#692)")
+    void describesAGridWithARendererColumn(UnifiedPage page) {
+        page.navigate(UsersView.class);
+        UnifiedGrid editable = page.find(UnifiedGrid.class).withTestId("editable");
+
+        String view = editable.describe();
+
+        // the pencil a LitRenderer draws: its text in a browser, a placeholder on Browserless, never a failure
+        String pencil = view.lines().findFirst().orElseThrow().contains(" on browserless,")
+                ? "(renderer Browserless can't read)" : "✎";
+        assertEquals(List.of(
+                "column “Name”  column(\"Name\")",
+                "column at index 1  column(1)",
+                "row 0: Ada | " + pencil + "  row().withCellText(\"Name\", \"Ada\")",
+                "row 1: Bob | " + pencil + "  row().withCellText(\"Name\", \"Bob\")"),
+                lines(view));
+    }
+
+    @Test
     @DisplayName("A chat lists its messages, with the lookup that finds each")
     void describesAMessageList(UnifiedPage page) {
         page.navigate(ChatView.class);
