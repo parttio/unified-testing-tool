@@ -177,14 +177,24 @@ final class SeleniumSession implements AdapterSession {
         return findElements(spec);
     }
 
-    /** All the elements in one script call: WebDriver passes a list of elements as one argument. */
+    /**
+     * All the elements in one script call: WebDriver passes a list of elements as one argument. The text and the
+     * accessible name are read on what the user sees, the support's content (a notification's card, which the
+     * Playwright adapter finds itself), as {@code withText(..)} and {@code getAccessibleName()} read them; the
+     * rest on the component's own element (#740).
+     */
     @Override
     public List<com.vaadin.testing.unified.spi.ElementFacts> facts(List<UnifiedElement> elements) {
         if (!elements.stream().allMatch(SeleniumElement.class::isInstance)) {
             return AdapterSession.super.facts(elements);
         }
         List<WebElement> web = elements.stream().map(e -> ((SeleniumElement) e).webElement()).toList();
-        List<?> read = (List<?>) js("return arguments[0].map(e => (" + BrowserQueries.FACTS + ")(e));", web);
+        List<WebElement> shown = elements.stream().map(e -> ((SeleniumElement) e).content()).toList();
+        List<?> read = (List<?>) js("const facts = " + BrowserQueries.FACTS + ";"
+                + " return arguments[0].map((e, i) => {"
+                + "   const f = facts(e); const c = arguments[1][i];"
+                + "   if (c && c !== e) { const s = facts(c); f[1] = s[1]; f[4] = s[4]; }"
+                + "   return f; });", web, shown);
         return read.stream().map(BrowserQueries::facts).toList();
     }
 
