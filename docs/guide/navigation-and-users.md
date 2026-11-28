@@ -14,6 +14,12 @@ Spec: [3. Navigation](../spec/03-navigation.md), [11. Users](../spec/11-users.md
 --8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:navigatesByClassWithQuery"
 ```
 
+`navigate` opens the address, as a user typing it does: a new page, on every Testing Tool. The user stays signed in, but a dialog left open on the previous view is gone. To test what the app keeps while the user moves around in it, follow a link instead. That stays in the same UI:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:followingALinkKeepsTheDialogOfTheUi"
+```
+
 ## Checking where the page is
 
 ```java

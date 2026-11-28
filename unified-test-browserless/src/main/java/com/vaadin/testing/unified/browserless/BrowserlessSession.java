@@ -38,7 +38,8 @@ final class BrowserlessSession implements AdapterSession {
 
     private final BrowserlessApplicationContext app;
     private final BrowserlessUserContext user;
-    private final BrowserlessUIContext window;
+    /** The window's UI: a new one each time the page opens a URL ({@link #navigate}), as a browser's page load. */
+    private BrowserlessUIContext window;
     private final boolean ownsUser;
     private final boolean ownsApp;
     private final List<BrowserlessSession> children = new ArrayList<>();
@@ -55,13 +56,19 @@ final class BrowserlessSession implements AdapterSession {
             boolean ownsApp) {
         this.app = app;
         this.user = user;
-        this.window = user.newWindow();
-        // what the side nav web component does after each navigation in a browser (#658)
-        com.vaadin.flow.component.UI ui = this.window.getUI();
-        ui.addAfterNavigationListener(e -> BrowserlessSideNav.autoExpand(ui, e.getLocation()));
+        this.window = newWindow(user);
         this.ownsUser = ownsUser;
         this.ownsApp = ownsApp;
         ACTIVE.set(this);
+    }
+
+    /** A new UI of the user, as a browser's page load creates one. */
+    private static BrowserlessUIContext newWindow(BrowserlessUserContext user) {
+        BrowserlessUIContext window = user.newWindow();
+        // what the side nav web component does after each navigation in a browser (#658)
+        UI ui = window.getUI();
+        ui.addAfterNavigationListener(e -> BrowserlessSideNav.autoExpand(ui, e.getLocation()));
+        return window;
     }
 
     /** This window, made the current one first: several windows and users can live in one test. */
@@ -392,37 +399,78 @@ final class BrowserlessSession implements AdapterSession {
 
     // ---------------------------------------------------------------- navigation
 
+    /*
+     * navigate(..) opens the URL, as a user typing the address does (spec 03): a new UI in the same session, so the
+     * signed-in user and the session's attributes stay, and what the previous UI held (a dialog Flow attached to it,
+     * a notification) doesn't (#749). Following a link stays in the UI (BrowserlessLinks). UI.navigate, not
+     * BrowserlessUIContext.navigate: that one throws when the router lands elsewhere, but a redirect (login, access
+     * denied) is a result the test asserts on.
+     */
+
     @Override
     public void navigate(Class<? extends Component> view) {
-        // UI.navigate, not BrowserlessUIContext.navigate: that one throws when the router lands elsewhere,
-        // but a redirect (login, access denied) is a result the test asserts on
-        window().getUI().navigate(view);
-        window().roundTrip();
+        open(urlOf(routes -> routes.getUrl(view)), ui -> ui.navigate(view));
     }
 
     @Override
     @SuppressWarnings({ "unchecked", "rawtypes" })
     public void navigate(Class<? extends Component> view, Object urlParameter) {
-        window().getUI().navigate((Class) view, urlParameter);
-        window().roundTrip();
+        open(urlOf(routes -> routes.getUrl((Class) view, urlParameter)), ui -> ui.navigate((Class) view, urlParameter));
     }
 
     @Override
     public void navigate(Class<? extends Component> view, RouteParameters parameters) {
-        window().getUI().navigate(view, parameters);
-        window().roundTrip();
+        open(urlOf(routes -> routes.getUrl(view, parameters)), ui -> ui.navigate(view, parameters));
     }
 
     @Override
     public void navigate(Class<? extends Component> view, RouteParameters parameters, QueryParameters query) {
-        window().getUI().navigate(view, parameters, query);
-        window().roundTrip();
+        open(urlOf(routes -> routes.getUrl(view, parameters)), ui -> ui.navigate(view, parameters, query));
     }
 
     @Override
     public void navigate(String path) {
-        window().getUI().navigate(path.startsWith("/") ? path.substring(1) : path);
+        String location = path.startsWith("/") ? path.substring(1) : path;
+        int query = location.indexOf('?');
+        open(query < 0 ? location : location.substring(0, query), ui -> ui.navigate(location));
+    }
+
+    /**
+     * Opens {@code path} as a page load does: in a new UI, unless the view shown is {@code @PreserveOnRefresh} and
+     * at that path, which a browser keeps, as on {@link #reload()}.
+     */
+    private void open(String path, java.util.function.Consumer<UI> navigation) {
+        if (!preservedAt(path)) {
+            BrowserlessUIContext previous = window();
+            window = newWindow(user);
+            // the browser leaves the previous page: Flow closes its UI
+            previous.close();
+            window.activate();
+            ACTIVE.set(this);
+        }
+        navigation.accept(window().getUI());
         window().roundTrip();
+    }
+
+    /** Whether the view shown keeps its instance when its page is loaded at {@code path} again. */
+    private boolean preservedAt(String path) {
+        Location location = activeLocation();
+        return location != null && path != null && location.getPath().equals(path) && preserved(window().getUI());
+    }
+
+    private static boolean preserved(UI ui) {
+        return ui.getInternals().getActiveRouterTargetsChain().stream()
+                .anyMatch(target -> target.getClass().isAnnotationPresent(PreserveOnRefresh.class));
+    }
+
+    /** The path of a route, or null when the router can't tell it (the navigation then says why). */
+    private String urlOf(java.util.function.Function<com.vaadin.flow.router.RouteConfiguration, String> url) {
+        try {
+            return url.apply(com.vaadin.flow.router.RouteConfiguration
+                    .forRegistry(window().getUI().getInternals().getRouter().getRegistry()));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @Override
@@ -432,9 +480,7 @@ final class BrowserlessSession implements AdapterSession {
         if (location == null) {
             return;
         }
-        boolean preserved = ui.getInternals().getActiveRouterTargetsChain().stream()
-                .anyMatch(target -> target.getClass().isAnnotationPresent(PreserveOnRefresh.class));
-        if (!preserved) {
+        if (!preserved(ui)) {
             // a browser creates the views again; with @PreserveOnRefresh it keeps them, as here
             ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.REFRESH, null, true, true);
         }
