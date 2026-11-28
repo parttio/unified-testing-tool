@@ -111,7 +111,7 @@ On Gradle, make it the `activeRecipe` and run `gradle rewriteDryRun`: the patch 
 | `extends SpringBrowserlessTest` with `@SpringBootTest` | `@UnifiedSpringBootTest`; `@MockitoBean` and `@WithMockUser` stay |
 | `extends BrowserlessTest` | `@UnifiedUITest`; `@ViewPackages` stays |
 | test methods, `@BeforeEach` and helper methods that use Browserless | a `UnifiedPage page` parameter; a `@BeforeEach` becomes a call at the start of each test; a project base class converts too |
-| `navigate(ProfileView.class)`, `UI.getCurrent().navigate(..)` | `page.navigate(ProfileView.class)` |
+| `navigate(ProfileView.class)`, `UI.getCurrent().navigate(..)` | `page.navigate(ProfileView.class)`: it opens the address in a new UI, as a browser does, so a dialog or other state the previous UI held is gone; a test that relies on it follows a link instead ([Opening a view](guide/navigation-and-users.md#opening-a-view)) |
 | `$(TextField.class).withCaption("Name").single()` | `page.find(UnifiedTextField.class).withLabel("Name")`: the Wrapper, which checks on every use that exactly one component matches |
 | `withClassName("a", "b")`, or one name with a space | `withClassNames("a", "b")`: the Unified `withClassName` takes one class name, as Flow's `addClassName` does |
 | `test(component).setValue("x")`, `.click()`, `.check()` | `component.setValue("x")`, `.click()`, `.check()` |
