@@ -18,7 +18,8 @@ import java.time.Duration;
  * assertThat(page).isAt(StorefrontView.class);
  * }</pre>
  *
- * The password is never shown: not in the User Steps, the reports or a failure.
+ * The password is never written: not in the User Steps, the reports or a failure. It is not searched for in other
+ * texts, so a user whose password is its user name stays readable; {@code page.secret(..)} masks a value everywhere.
  */
 @UnifiedComponent(value = AbstractLogin.class, tag = "vaadin-login-overlay, vaadin-login-form")
 public interface UnifiedLogin extends UnifiedWrapper, CommonFilters<UnifiedLogin> {

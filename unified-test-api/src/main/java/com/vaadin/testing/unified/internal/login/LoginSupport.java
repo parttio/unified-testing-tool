@@ -12,7 +12,8 @@ import com.vaadin.testing.unified.spi.LoginAccess;
 
 /**
  * Signing in through a LoginOverlay or a LoginForm ({@link LoginAccess}), on every Testing Tool. The password is
- * a secret of the run from the moment the test hands it over: no User Step, report or failure shows it.
+ * hidden where it would be written: the User Step names the user only, and the password goes straight to the
+ * adapter. It isn't a secret of the run, so it is not searched for in other texts (ADR 0025).
  */
 public final class LoginSupport {
     private LoginSupport() {}
@@ -28,7 +29,6 @@ public final class LoginSupport {
     public static void login(UnifiedWrapper login, String username, String password) {
         LazyElement element = Wrappers.lazyElementOf(login);
         TestRun run = element.run();
-        run.steps().password(username, password);
         String before = run.session().currentPath();
         element.act("sign in", e -> {
             LoginAccess access = e.unwrap(LoginAccess.class);

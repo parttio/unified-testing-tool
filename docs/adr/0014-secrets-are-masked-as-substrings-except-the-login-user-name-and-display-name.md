@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted; the login password part superseded by ADR-0025
 ---
 
 # Secrets are masked as substrings, except inside the login's user name and the author's display name
@@ -19,3 +19,5 @@ We decide to keep substring masking, with two exceptions. A login's password is 
 - A login's user name appears in full in every report, even where it contains the password. The user name isn't secret: the step names it anyway.
 - Another Secret Value inside the user name (a `page.secret(..)` value, or another login's password) is still masked there.
 - A password that equals its user name is masked everywhere, the user name included.
+
+[ADR 0025](0025-a-login-password-is-hidden-where-it-is-written-not-searched-for.md) replaces this for login passwords: they are hidden where they would be written and are no longer Secret Values, so the user-name exception has nothing left to except. The rest stands for `page.secret(..)` values.

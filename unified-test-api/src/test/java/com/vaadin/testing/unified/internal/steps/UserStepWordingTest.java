@@ -225,30 +225,26 @@ public class UserStepWordingTest {
                 "sign in as “barista@vaadin.com” in login",
                 "press “Forgot password” in login “Bakery”"), texts());
         assertEquals(List.of("login barista@vaadin.com coffee-beans", "forgot password"), fake.actions);
-        assertEquals("a log line with ••••", fake.steps.mask("a log line with coffee-beans"));
     }
 
     @Test
-    void aPasswordInsideItsUserNameIsNotMaskedThereButEverywhereElse() {
+    void aLoginPasswordIsNotSearchedForInOtherTexts() {
         fake.add("vaadin-login-overlay", "opened", "true");
 
         fake.page.find(UnifiedLogin.class).login("barista@vaadin.com", "barista");
 
         assertEquals("sign in as “barista@vaadin.com” in login", fake.steps.mask(texts().get(0)));
-        assertEquals("Sign in as barista@vaadin.com", fake.steps.mask("Sign in as barista@vaadin.com"));
-        assertEquals("password •••• rejected for barista@vaadin.com",
-                fake.steps.mask("password barista rejected for barista@vaadin.com"));
-        assertEquals("expected “••••”, found “••••2”",
-                fake.steps.mask("expected “barista”, found “barista2”"));
+        assertEquals("A signed-in barista logs out", fake.steps.mask("A signed-in barista logs out"));
     }
 
     @Test
-    void aPasswordEqualToItsUserNameIsMaskedEverywhere() {
+    void aPasswordEqualToItsUserNameLeavesTheUserNameReadable() {
         fake.add("vaadin-login-overlay", "opened", "true");
 
         fake.page.find(UnifiedLogin.class).login("admin", "admin");
 
-        assertEquals("sign in as “••••” in login", fake.steps.mask(texts().get(0)));
+        assertEquals("sign in as “admin” in login", fake.steps.mask(texts().get(0)));
+        assertEquals("Log in as admin, open Administration", fake.steps.mask("Log in as admin, open Administration"));
     }
 
     @Test
@@ -262,14 +258,15 @@ public class UserStepWordingTest {
     }
 
     @Test
-    void anAdaptersFailureWhileSigningInIsMaskedInTheReports() {
+    void anAdaptersFailureWhileSigningInIsReportedAsThrown() {
         fake.add("vaadin-login-form");
 
         RuntimeException error = assertThrows(RuntimeException.class,
                 () -> fake.page.find(UnifiedLogin.class).login("barista@vaadin.com", "boom"));
 
         assertEquals(List.of("sign in as “barista@vaadin.com” in login"), texts());
-        assertEquals("the form rejected barista@vaadin.com/••••", fake.steps.mask(error.getMessage()));
+        // the tool never writes the password; an error that echoes it is shown as it was thrown (ADR 0025)
+        assertEquals("the form rejected barista@vaadin.com/boom", fake.steps.mask(error.getMessage()));
     }
 
     @Test

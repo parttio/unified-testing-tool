@@ -88,23 +88,9 @@ Values typed into a password field are shown as `••••` in every report. 
 
 From then on the value is masked wherever it appears in the test's reports, in every window: `fill text field “Email” with “••••”` in the scenario above, and again in the assertion that expects it. It is masked even inside a longer word: a log line or an error that echoes it is covered.
 
-Two places keep their text:
+The scenario's name you wrote keeps its text: a `@DisplayName`, or the method's name, is shown as written, because it comes from your source. The name of a parameterized or repeated test's invocation (`[1] barista`) is built from its arguments, so it is masked.
 
-- **The login's user name.** A password given to `UnifiedLogin.login(..)` is not masked inside that login's own user name: `login("barista@vaadin.com", "barista")` reads `sign in as “barista@vaadin.com”`, and so does a step you named `Sign in as barista@vaadin.com`. If the password equals the user name (`admin` / `admin`), it is masked there too. The user name and the password are then the same text, so the reports can't show one and hide the other: [name the user in the step](#a-user-whose-password-is-its-user-name) instead.
-- **The scenario's name you wrote.** A `@DisplayName`, or the method's name, is shown as written, because it comes from your source. The name of a parameterized or repeated test's invocation (`[1] barista`) is built from its arguments, so it is masked.
-
-### A user whose password is its user name
-
-Seeded test users often have their user name as password (`admin` / `admin`). Their sign-in reads `sign in as “••••” in login`, and in a test that switches users the reports no longer say who acts. Wrap the sign-in in a step that names the user by their role, in words that don't contain the password: a secret is masked inside a step's name too, so `Log in as the administrator` would read `Log in as the ••••istrator`.
-
-```java
-page.step("Sign in as the back-office manager",
-        () -> page.find(UnifiedLogin.class).login("admin", "admin"));
-//   2  Sign in as the back-office manager
-//      2.1  sign in as “••••” in login
-```
-
-There is no way to declare a password not secret: the reports would then print it wherever it occurs ([#683](https://github.com/parttio/unified-testing-tool/issues/683)). A password that differs from its user name avoids the question.
+A password given to `UnifiedLogin.login(..)` is never written by the reports either: the step reads `sign in as “barista@vaadin.com” in login`. It isn't searched for in other texts, so a seeded user whose password is its user name stays readable: `login("admin", "admin")` reads `sign in as “admin” in login`, and a step you named `Log in as admin` reads as written. If the application itself echoes a password in a log line or an error, that text shows it ([ADR 0025](../adr/0025-a-login-password-is-hidden-where-it-is-written-not-searched-for.md)).
 
 Reports are for tests that run on test data or anonymised data, so masking keeps a value out of what a reader sees but isn't a security boundary ([ADR 0014](../adr/0014-secrets-are-masked-as-substrings-except-the-login-user-name-and-display-name.md)).
 
