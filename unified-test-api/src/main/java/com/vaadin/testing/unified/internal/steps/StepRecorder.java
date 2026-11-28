@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -306,8 +305,6 @@ public final class StepRecorder {
     private final Group root = new Group(null, "", null, null, false);
     private final Deque<Group> open = new ArrayDeque<>();
     private final Set<String> secrets = new LinkedHashSet<>();
-    /** Sign-ins' user names that contain their password, with those passwords: not masked inside the name. */
-    private final Map<String, Set<String>> userNames = new LinkedHashMap<>();
     /** The Wrapper types the test has looked up, in order: the custom ones show in its Findable View. */
     private final Set<Class<?>> wrapperTypes = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
     private final Set<Class<?>> templateTypes = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
@@ -954,21 +951,8 @@ public final class StepRecorder {
     }
 
     /**
-     * Hides a sign-in's password like {@link #secret(String)}, except inside its own user name, which isn't secret
-     * (ADR 0014): {@code login("barista@vaadin.com", "barista")} is shown as {@code “barista@vaadin.com”}. A
-     * password equal to its user name is masked there too.
-     */
-    public synchronized void password(String username, String password) {
-        secret(password);
-        if (username != null && password != null && !password.isEmpty() && !username.equals(password)
-                && username.contains(password)) {
-            userNames.computeIfAbsent(username, u -> new LinkedHashSet<>()).add(password);
-        }
-    }
-
-    /**
-     * The text with every secret value replaced by {@value Phrase#MASK}, except a sign-in's password inside that
-     * sign-in's user name. At each position the longest match wins, a secret over a user name of the same length.
+     * The text with every secret value replaced by {@value Phrase#MASK}, even inside a longer word. At each position
+     * the longest matching secret wins.
      */
     public synchronized String mask(String text) {
         if (text == null || secrets.isEmpty()) {
@@ -978,13 +962,7 @@ public final class StepRecorder {
         int i = 0;
         while (i < text.length()) {
             String secret = longestAt(text, i, secrets);
-            String userName = longestAt(text, i, userNames.keySet());
-            if (userName != null && (secret == null || userName.length() > secret.length())) {
-                Set<String> others = new LinkedHashSet<>(secrets);
-                others.removeAll(userNames.get(userName));
-                masked.append(replaceAll(userName, others));
-                i += userName.length();
-            } else if (secret != null) {
+            if (secret != null) {
                 masked.append(Phrase.MASK);
                 i += secret.length();
             } else {
@@ -1002,14 +980,6 @@ public final class StepRecorder {
             }
         }
         return longest;
-    }
-
-    private static String replaceAll(String text, Set<String> secrets) {
-        String masked = text;
-        for (String secret : secrets) {
-            masked = masked.replace(secret, Phrase.MASK);
-        }
-        return masked;
     }
 
     /** A name for another window of the test's user: "window 2". */

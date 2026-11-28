@@ -109,7 +109,7 @@ A component that appeared, vanished or changed state during one action User Step
 _Avoid_: Effect, side effect, diff, delta
 
 **Secret Value**:
-A value of the test that its reports show as `••••` wherever it occurs: a sign-in password or a value the test marks as secret. Exceptions: the password inside its own sign-in's user name, and the scenario name the author wrote.
+A value the test marks as secret, which its reports show as `••••` wherever it occurs, except in the scenario name the author wrote. A sign-in password is not one: the reports never write it, but don't search other texts for it.
 _Avoid_: Sensitive data, credential, redacted value
 
 **Base Run**:

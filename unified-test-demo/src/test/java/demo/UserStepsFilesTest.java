@@ -72,19 +72,19 @@ class UserStepsFilesTest {
     }
 
     /**
-     * Signs in with a password that is the user name's first part, as demo apps often do: the user name and the
-     * scenario the author wrote stay readable, while the password is still masked on its own (#605).
+     * Signs in as a seeded user whose password is its user name: the reports name the user, since the password is
+     * hidden only where it would be written, not searched for in other texts (#605, #683).
      */
     @UnifiedSpringBootTest
     @Tag("launched-only")
     static class PasswordInTheUserName {
         @Test
-        @DisplayName("A barista with a wrong password stays on the form")
+        @DisplayName("An admin with a wrong password stays on the form")
         void staysOnTheForm(UnifiedPage page) {
             page.navigate(SignInFormView.class);
             UnifiedLogin login = page.find(UnifiedLogin.class);
-            page.step("Sign in as barista@vaadin.com", () -> login.login(SignInFormView.USERNAME, "barista"));
-            page.step("Type barista again", () -> { });
+            page.step("Log in as admin", () -> login.login("admin", "admin"));
+            page.step("Open Administration", () -> { });
             com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat(login).hasError();
         }
     }
@@ -221,24 +221,24 @@ class UserStepsFilesTest {
     }
 
     @Test
-    void aPasswordInsideTheUserNameLeavesTheUserNameAndTheScenarioReadable(@TempDir Path dir) throws Exception {
+    void aPasswordEqualToTheUserNameLeavesTheUserAndTheStepsReadable(@TempDir Path dir) throws Exception {
         TestExecutionSummary summary = run(PasswordInTheUserName.class, dir);
         assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
 
         Path test = dir.resolve("UserStepsFilesTest$PasswordInTheUserName").resolve("staysOnTheForm");
         List<String> lines = Files.readString(test.resolve("user-steps.txt")).lines().toList();
         assertTrue(lines.get(0).startsWith("✔ UserStepsFilesTest.PasswordInTheUserName › "
-                + "A barista with a wrong password stays on the form   "), lines.get(0));
+                + "An admin with a wrong password stays on the form   "), lines.get(0));
         assertEquals(List.of(
                 "   1  open Sign In Form",
-                "   2  Sign in as barista@vaadin.com",
-                "      2.1  sign in as “barista@vaadin.com” in login",
-                "   3  Type •••• again",
+                "   2  Log in as admin",
+                "      2.1  sign in as “admin” in login",
+                "   3  Open Administration",
                 "   4  see login with an error"), lines.subList(1, lines.size()), String.join("\n", lines));
         JsonNode json = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json")));
-        assertEquals("A barista with a wrong password stays on the form", json.get("displayName").asString());
-        assertEquals("sign in as “barista@vaadin.com” in login",
+        assertEquals("An admin with a wrong password stays on the form", json.get("displayName").asString());
+        assertEquals("sign in as “admin” in login",
                 json.get("steps").get(1).get("steps").get(0).get("text").asString());
-        assertEquals("Type •••• again", json.get("steps").get(2).get("name").asString());
+        assertEquals("Open Administration", json.get("steps").get(2).get("name").asString());
     }
 }
