@@ -149,6 +149,11 @@ public final class UnifiedAssertions {
         return new Matches(count);
     }
 
+    /** A text the user reads is {@code expected}, whitespace normalised, as the Wrapper's filter for it matches. */
+    static boolean reads(Object actual, String expected) {
+        return actual instanceof String text && com.vaadin.testing.unified.internal.Texts.reads(text, expected);
+    }
+
     static int count(Object matches) {
         return ((Matches) matches).count();
     }
@@ -444,7 +449,7 @@ public final class UnifiedAssertions {
         public SELF isRequired() { return check("to be required", null, field::isRequired, Boolean.TRUE::equals); }
 
         public SELF hasLabel(String expected) {
-            return check("to have label", expected, field::getLabel, v -> Objects.equals(v, expected));
+            return check("to have label", expected, field::getLabel, v -> reads(v, expected));
         }
     }
 
@@ -584,7 +589,7 @@ public final class UnifiedAssertions {
         }
 
         public CheckboxAssert hasLabel(String expected) {
-            return check("to have label", expected, checkbox::getLabel, v -> Objects.equals(v, expected));
+            return check("to have label", expected, checkbox::getLabel, v -> reads(v, expected));
         }
     }
 
@@ -628,7 +633,7 @@ public final class UnifiedAssertions {
         }
 
         public SELF hasHeaderTitle(String expected) {
-            return check("to have header title", expected, dialog::getHeaderTitle, v -> java.util.Objects.equals(v, expected));
+            return check("to have header title", expected, dialog::getHeaderTitle, v -> reads(v, expected));
         }
     }
 
@@ -681,7 +686,7 @@ public final class UnifiedAssertions {
         }
 
         public LoginAssert hasTitle(String expected) {
-            return check("to have title", expected, login::getTitle, v -> Objects.equals(v, expected));
+            return check("to have title", expected, login::getTitle, v -> reads(v, expected));
         }
     }
 
@@ -892,7 +897,7 @@ public final class UnifiedAssertions {
         public DetailsAssert isClosed() { return check("to be closed", null, details::isOpen, Boolean.FALSE::equals); }
 
         public DetailsAssert hasSummaryText(String expected) {
-            return check("to have summary text", expected, details::getSummaryText, v -> Objects.equals(v, expected));
+            return check("to have summary text", expected, details::getSummaryText, v -> reads(v, expected));
         }
     }
 

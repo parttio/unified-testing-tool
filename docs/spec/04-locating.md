@@ -30,7 +30,7 @@ page.find(UnifiedButton.class).withText("Save");    // OK
 
 ## Filters
 
-Exact match by default (whitespace normalised); every text filter has a `…Containing` variant, which matches a case-insensitive substring.
+Exact match by default (whitespace normalised); every text filter has a `…Containing` variant, which matches a case-insensitive substring. Whitespace normalised means the component's text is stripped and each run of whitespace read as one space before it is compared, so a dialog whose header the application set as `" Edit  customer "` is `withHeaderTitle("Edit customer")`. The same holds on every Testing Tool for every filter that compares a text the user reads: the core ones above, and a Wrapper's own (`withHeaderTitle`, `UnifiedLogin.withTitle`, `withSummaryText`, a side nav's `withLabel`, and the Item Names of `withTab` and `withItem`). The assertion that checks the same text compares it the same way (`hasHeaderTitle`, `hasTitle`, `hasSummaryText`, `hasLabel`, `hasText`), so a component a filter found passes the check of that text, and a failure's suggestion is written as the filter compares it. The getters (`getHeaderTitle()`, `getLabel()`) return the text as the application set it. A value is data, not a name, and is compared exactly (`hasValue`), as are the technical filters (`withId`, `withTestId`, `withAttribute`) ([#707](https://github.com/parttio/unified-testing-tool/issues/707)).
 
 | Filter | Matches | Mixin | Recommended |
 |---|---|---|---|

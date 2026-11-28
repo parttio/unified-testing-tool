@@ -4,6 +4,7 @@ import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.testing.unified.Scope;
 import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.sidenav.SideNavSupport;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.spi.SideNavItemAccess;
@@ -29,9 +30,9 @@ public interface UnifiedSideNavItem extends UnifiedWrapper, Scope, CommonFilters
     @Override
     UnifiedSideNavItem withTimeout(Duration timeout);
 
-    /** Items whose label is this, exactly: the item's own text, not its child items'. */
+    /** Items whose label is this, exactly, whitespace normalised: the item's own text, not its child items'. */
     default UnifiedSideNavItem withLabel(String label) {
-        return where(e -> label.equals(e.unwrap(SideNavItemAccess.class).label()));
+        return where(e -> Texts.reads(e.unwrap(SideNavItemAccess.class).label(), label));
     }
 
     /** Items whose path is this, exactly, as the application set it ({@link #getPath()}). */

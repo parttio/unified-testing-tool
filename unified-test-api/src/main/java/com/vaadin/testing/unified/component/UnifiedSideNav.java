@@ -4,6 +4,7 @@ import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.testing.unified.Scope;
 import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.spi.SideNavAccess;
 import java.time.Duration;
@@ -21,9 +22,12 @@ public interface UnifiedSideNav extends UnifiedWrapper, Scope, CommonFilters<Uni
     @Override
     UnifiedSideNav withTimeout(Duration timeout);
 
-    /** Navigations whose label, shown above their items, is this, exactly. */
+    /**
+     * Navigations whose label, shown above their items, is this, exactly, whitespace normalised as in
+     * {@code withText(..)}.
+     */
     default UnifiedSideNav withLabel(String label) {
-        return where(e -> label.equals(e.unwrap(SideNavAccess.class).label()));
+        return where(e -> Texts.reads(e.unwrap(SideNavAccess.class).label(), label));
     }
 
     // getters (immediate)

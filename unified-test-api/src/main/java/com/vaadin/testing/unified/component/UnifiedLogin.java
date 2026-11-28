@@ -4,6 +4,7 @@ import com.vaadin.flow.component.login.AbstractLogin;
 import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.login.LoginSupport;
 import com.vaadin.testing.unified.query.CommonFilters;
 import java.time.Duration;
@@ -28,9 +29,12 @@ public interface UnifiedLogin extends UnifiedWrapper, CommonFilters<UnifiedLogin
     @Override
     UnifiedLogin withTimeout(Duration timeout);
 
-    /** The overlay's title ({@link #getTitle()}), exactly. A custom filter built from {@code where(..)}. */
+    /**
+     * The overlay's title ({@link #getTitle()}), exactly, whitespace normalised as in {@code withText(..)}. A custom
+     * filter built from {@code where(..)}.
+     */
     default UnifiedLogin withTitle(String title) {
-        return where(e -> title.equals(LoginSupport.title(e)));
+        return where(e -> Texts.reads(LoginSupport.title(e), title));
     }
 
     // actions (Auto-Wait)

@@ -319,7 +319,11 @@ public final class LookupFailures {
         List<String> values = new ArrayList<>();
         if (probe.kind() != null) {
             List<ElementFacts> facts = facts(source.run(), elements);
-            facts.forEach(f -> values.add(f == null ? null : f.value(probe.kind())));
+            boolean text = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
+                    || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
+            // a text as the filter compares it, so the suggestion matches (#707)
+            facts.forEach(f -> values.add(f == null ? null
+                    : text ? Texts.asRead(f.value(probe.kind())) : f.value(probe.kind())));
             return values;
         }
         TestRun quick = source.run().withTimeout(Duration.ZERO);
@@ -328,7 +332,7 @@ public final class LookupFailures {
             try {
                 Object wrapper = Wrappers.newWrapper(source.wrapperType(),
                         new LazyElement(fixed(e), -1, quick));
-                value = (String) probe.getter().invoke(wrapper);
+                value = Texts.asRead((String) probe.getter().invoke(wrapper));
             } catch (InvocationTargetException | IllegalAccessException | RuntimeException | AssertionError ignored) {
                 // left out
             }
