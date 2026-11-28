@@ -108,6 +108,39 @@ class GridInteractionTest {
     }
 
     @Test
+    @RequiresBrowser // a LitRenderer's text exists only in a browser
+    @DisplayName("The user reads Ada's name on her card, drawn by a LitRenderer, and finds her row by it")
+    void readsTextARendererDraws(UnifiedPage page) {
+        UnifiedGrid cards = grid(page, "cards");
+
+        assertEquals("Ada", cards.row(0).getCellText("Order"));
+        assertEquals(List.of("Ada", "Bob"), cards.column("Order").getCellTexts());
+        assertEquals(1, cards.row().withCellText("Order", "Bob").getIndex());
+    }
+
+    @Test
+    @RequiresTestingTool(TestingTool.BROWSERLESS)
+    @DisplayName("On Browserless, reading a LitRenderer's cells fails at once and names @RequiresBrowser, never reading null")
+    void rendererTextIsNotReadOnBrowserless(UnifiedPage page) {
+        UnifiedGrid cards = grid(page, "cards");
+        String expected = "Browserless can't read the text of column “Order”: its renderer, LitRenderer, draws the"
+                + " cells in the browser. Annotate the test with @RequiresBrowser to skip it here; on Browserless,"
+                + " check the row's item through the Escape Hatch: Grid.getGenericDataView().";
+
+        assertEquals(expected, assertThrows(UnsupportedOperationException.class,
+                () -> cards.row(0).getCellText("Order")).getMessage());
+        assertEquals(expected, assertThrows(UnsupportedOperationException.class,
+                () -> cards.column("Order").getCellTexts()).getMessage());
+
+        // a row filter on that column: no wait for a match that can't come (#611)
+        long start = System.nanoTime();
+        UnifiedAssertionError filter = assertThrows(UnifiedAssertionError.class,
+                () -> cards.row().withCellText("Order", "Bob").click());
+        assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(5)) < 0);
+        assertEquals(expected, filter.getCause().getMessage());
+    }
+
+    @Test
     @RequiresBrowser // Browserless can't see layout: it fires the grid's item click listener
     @DisplayName("Clicking a row that a clickable card fills fails the same way on every browser, naming the cell")
     void rowClickAvoidsRendererMarkup(UnifiedPage page) {

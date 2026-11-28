@@ -1,5 +1,6 @@
 package com.vaadin.testing.unified.internal;
 
+import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
@@ -74,19 +75,30 @@ public final class ItemsView {
                 lines.add(header.isEmpty() ? new Line("column at index " + c, "column(" + c + ")")
                         : new Line("column “" + header + "”", "column(\"" + header + "\")"));
             }
+            // a column the Testing Tool can't read (a renderer Browserless can't, #692) shows a placeholder and
+            // finds no row, so that the rest of the grid is still listed
+            String unreadable = "(renderer " + displayName(run.tool()) + " can't read)";
             List<List<String>> columns = new ArrayList<>();
             boolean compared = count <= MAX_ROWS_COMPARED;
             for (int c = 0; c < headers.size() && compared; c++) {
-                columns.add(access.columnTexts(c).stream().map(ItemsView::normalize).toList());
+                List<String> texts;
+                try {
+                    texts = access.columnTexts(c).stream().map(ItemsView::normalize).toList();
+                } catch (UnsupportedOperationException e) {
+                    texts = null;
+                }
+                columns.add(texts);
             }
             int shown = Math.min(count, MAX_ITEMS);
             for (int r = 0; r < shown; r++) {
                 List<String> cells = new ArrayList<>();
                 for (int c = 0; c < headers.size(); c++) {
-                    cells.add(compared ? columns.get(c).get(r) : normalize(access.cellText(r, c)));
+                    String text = compared ? columns.get(c) == null ? null : columns.get(c).get(r)
+                            : cellText(access, r, c);
+                    cells.add(text == null ? unreadable : cut(text));
                 }
-                lines.add(new Line("row " + r + ": " + String.join(" | ", cells.stream().map(ItemsView::cut).toList()),
-                        rowLookup(headers, columns, cells, r)));
+                lines.add(new Line("row " + r + ": " + String.join(" | ", cells),
+                        rowLookup(headers, columns, r)));
             }
             if (count > shown) {
                 lines.add(new Line("… " + (count - shown) + " more rows", "row()  (" + count + " rows in all)"));
@@ -146,11 +158,34 @@ public final class ItemsView {
                 : "message(" + index + ")";
     }
 
-    /** The first column, with a header, whose text in this row no other row has; else the row's index. */
-    private static String rowLookup(List<String> headers, List<List<String>> columns, List<String> cells, int row) {
+    /** The cell's normalized text, or null when the Testing Tool can't read its column. */
+    private static String cellText(GridAccess access, int row, int column) {
+        try {
+            return normalize(access.cellText(row, column));
+        } catch (UnsupportedOperationException e) {
+            return null;
+        }
+    }
+
+    private static String displayName(TestingTool tool) {
+        return switch (tool) {
+            case BROWSERLESS -> "Browserless";
+            case PLAYWRIGHT -> "Playwright";
+            case SELENIUM -> "Selenium";
+        };
+    }
+
+    /**
+     * The first readable column, with a header, whose text in this row no other row has; else the row's index.
+     * Columns are compared only when read in full ({@code columns} is empty above {@link #MAX_ROWS_COMPARED}).
+     */
+    private static String rowLookup(List<String> headers, List<List<String>> columns, int row) {
         for (int c = 0; c < columns.size(); c++) {
             String header = normalize(headers.get(c));
-            String value = cells.get(c);
+            if (columns.get(c) == null) {
+                continue;
+            }
+            String value = columns.get(c).get(row);
             if (!header.isEmpty() && !value.isEmpty()
                     && columns.get(c).stream().filter(value::equals).count() == 1) {
                 return "row().withCellText(\"" + header + "\", \"" + value + "\")";

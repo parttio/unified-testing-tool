@@ -77,7 +77,42 @@ final class BrowserlessGridAccess implements GridAccess {
 
     @Override
     public String cellText(int row, int column) {
+        checkTextReadable(column);
         return tester.getCellText(row, column);
+    }
+
+    /**
+     * GridTester reads only a component renderer's and a value column's text, and null for any other renderer: a
+     * LitRenderer, an application's own. Fails instead, so a check never compares null (#692).
+     */
+    private void checkTextReadable(int column) {
+        List<? extends Grid.Column<?>> columns = columns();
+        if (column >= 0 && column < columns.size()) {
+            String header = headerText(columns.get(column));
+            checkTextReadable(columns.get(column), header.isBlank() ? "column at index " + column
+                    : "column “" + header + "”");
+        }
+    }
+
+    /** Throws when Browserless can't read the text of this column's cells; {@code name} as the reports name it. */
+    static void checkTextReadable(Grid.Column<?> column, String name) {
+        Object renderer = column.getRenderer();
+        if (renderer instanceof ComponentRenderer<?, ?> || renderer instanceof ColumnPathRenderer<?>) {
+            return;
+        }
+        throw new UnsupportedOperationException("Browserless can't read the text of " + name + ": its renderer, "
+                + namedClass(renderer.getClass()).getSimpleName() + ", draws the cells in the browser. Annotate the"
+                + " test with @RequiresBrowser to skip it here; on Browserless, check the row's item through the"
+                + " Escape Hatch: Grid.getGenericDataView().");
+    }
+
+    /** The class itself, or for an anonymous one ({@code new LitRenderer<>(..) {}}), its named superclass. */
+    private static Class<?> namedClass(Class<?> type) {
+        Class<?> named = type;
+        while (named.isAnonymousClass()) {
+            named = named.getSuperclass();
+        }
+        return named;
     }
 
     /**
@@ -89,6 +124,7 @@ final class BrowserlessGridAccess implements GridAccess {
     @Override
     @SuppressWarnings({ "unchecked", "rawtypes" })
     public List<String> columnTexts(int column) {
+        checkTextReadable(column);
         int count = rowCount();
         if (count == 0) {
             return new ArrayList<>();

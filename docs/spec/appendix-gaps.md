@@ -64,6 +64,7 @@ The gaps below are closed: the first six in **Dramafinder 2.0.0**, the Grid, fie
 | Text, labels and attributes written in a `LitTemplate`'s HTML are empty on the server, so filters on them don't match on Browserless: a limit of Flow, which no Testing Tool can close; inside a Template, `withId(..)` is the portable lookup | [#347](https://github.com/parttio/unified-testing-tool/issues/347) |
 | Markup set as the `innerHTML` property (Flow's `Html`, `setProperty("innerHTML", ..)`) is read as text, but its elements are not server components: a lookup can't find an element inside it on Browserless. Find the component that holds it, and read its text | [#691](https://github.com/parttio/unified-testing-tool/issues/691) |
 | Markup a Grid's `LitRenderer` draws (Crud's `vaadin-crud-edit`, a clickable card) exists only in a browser: a lookup in such a cell fails on Browserless and names `@RequiresBrowser`. Its functions run on Browserless only through the Escape Hatch, `GridTester.invokeLitRendererFunction` | [#608](https://github.com/parttio/unified-testing-tool/issues/608) |
+| `GridTester.getCellText` reads only a component renderer's and a value column's text, and null for any other renderer (a `LitRenderer`, an application's own `Renderer`): its text exists only in a browser. A read of such a column fails on Browserless, naming `@RequiresBrowser`; the Findable View shows a placeholder for it | [#692](https://github.com/parttio/unified-testing-tool/issues/692) |
 
 | Gap | Issue |
 |---|---|

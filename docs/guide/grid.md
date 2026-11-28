@@ -51,6 +51,18 @@ A row's `toString()` reads the same way, and a column too (`column “Name” in
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:gridCells"
 ```
 
+### Text a renderer draws
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha6`. See [what is unreleased](../releases/unreleased.md).
+
+In a browser, a cell reads as the user sees it, whatever draws it. Browserless reads only the text of a component column (`addComponentColumn`, `ComponentRenderer`, Flow's `NumberRenderer` and other basic renderers) and a value column (`addColumn(Person::getName)`). The text a `LitRenderer` or an application's own `Renderer` draws exists only in a browser, so on Browserless `getCellText(..)`, `getCellTexts()` and `withCellText(..)` on such a column fail at once and say so, rather than reading `null`:
+
+```
+Browserless can't read the text of column “Order”: its renderer, LitRenderer, draws the cells in the browser. Annotate the test with @RequiresBrowser to skip it here; on Browserless, check the row's item through the Escape Hatch: Grid.getGenericDataView().
+```
+
+Rows are still found by the other columns, and `describe()` shows `(renderer Browserless can't read)` in that column. A test that checks such a column declares `@RequiresBrowser`, or, on Browserless, checks [the item behind the row](#the-item-behind-a-row).
+
 ## Components in cells
 
 `row.cell("Actions")` is a [Scope](finding-components.md#scopes):
