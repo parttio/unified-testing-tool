@@ -24,8 +24,8 @@ Labels: a **fact** has a source (a file path, an issue or a URL). **[opinion]** 
 | 1 | Skill Catch-up | write, debug | High | S |
 | 2 | Fail by a setting | catch | High | S |
 | 3 | Unnamed controls as findings | catch | Medium | S |
-| 4 | Replay | debug, catch | High | M–L |
-| 5 | Step Changes | debug, catch | High | M |
+| 4 | Step Changes | debug, catch, write | High | M–L |
+| 5 | Replay | debug, catch | High | M–L |
 | 6 | Invert the last check | catch | Medium–High | S–M |
 | 7 | Eval Round | write | Medium | M |
 
@@ -124,7 +124,13 @@ Decided in the ranking, [Rank the roadmap: benefit, effort and verdict for every
   - A Replay that passes reports the test as flaky.
   - It starts only when asked.
   - It absorbs F1–F3 and F6 of the debugging research, and C13. Its details are in a comment on the ranking ticket, and it gets its own map. Its held page is the core the live session (C4) builds on.
-- **Step Changes**: compare the Findable View before and after each action User Step, and report unchecked Step Changes. It merges the debugging research's per-step diff, the bug-finding research's "effects no check reads" and the agent-tools research's "what changed per action".
+- **Step Changes**: compare the Findable View before and after each action User Step, and report unchecked Step Changes. It merges the debugging research's per-step diff, the bug-finding research's "effects no check reads" and the agent-tools research's "what changed per action". Added on 2026-11-29, for debugging and improving a test:
+  - a failed check shows what the last action changed (or that it changed nothing);
+  - each unchecked Step Change comes with a check to paste;
+  - a check on a component that no action changed is reported. It passes whether or not the action worked. Navigation counts as an action, and it is never failed on by default.
+
+  The last one overlaps "Invert the last check", without a rerun.
+- **Video Walkthrough** (added 2026-11-29): an annotated video of what a test does, for review. The User Steps are its captions and chapters and the Step Target its highlight, as Playwright's "agentic video receipts" (landscape AI7, H4) do for JS. It is recorded on Playwright, as a slideshow of step snapshots on Browserless, and only when asked. A follow-up demo mode adds narration, annotations and pace for product videos.
 - **Fail by a setting**: one `report` or `fail` setting for each kind of finding. It takes C3's and C5's "fail by a setting".
 - **Unnamed controls as findings**: the Findable View's `(no name)` lines as findings on every Testing Tool. With **axe in a browser**, it replaces C9.
 - **Invert the last check**: on Browserless, rerun each scenario with its last check inverted. A level between C3's two levels, without the marking that M5 needs.
@@ -399,7 +405,7 @@ A third level, mutating the application's code under the same tests with PIT (N1
 
 ### Order (ranked 2026-11-27)
 
-Decided with the developer driving the map in [Rank the roadmap: benefit, effort and verdict for every candidate](https://github.com/parttio/unified-testing-tool/issues/504). Jobs: catch bugs, write tests, debug failing tests. Effort: S a day or two, M about a week, L several weeks or a prototype first.
+Decided with the developer driving the map in [Rank the roadmap: benefit, effort and verdict for every candidate](https://github.com/parttio/unified-testing-tool/issues/504). On 2026-11-29 Step Changes moved ahead of Replay, which uses it, and gained the uses below. The Video Walkthrough was added to the later list. Jobs: catch bugs, write tests, debug failing tests. Effort: S a day or two, M about a week, L several weeks or a prototype first.
 
 **Do next**
 
@@ -408,8 +414,8 @@ Decided with the developer driving the map in [Rank the roadmap: benefit, effort
 | 1 | Skill Catch-up | write, debug | Agents | High | S |
 | 2 | Fail by a setting (#287, #289) | catch | All | High | S |
 | 3 | Unnamed controls as findings | catch | All, especially Browserless-only projects | Medium | S |
-| 4 | Replay (its own map) | debug, catch | Developers and agents | High | M–L |
-| 5 | Step Changes | debug, catch | Agents, reviewers | High | M |
+| 4 | Step Changes (#723) | debug, catch, write | Agents, reviewers | High | M–L |
+| 5 | Replay (its own map, #734) | debug, catch | Developers and agents | High | M–L |
 | 6 | Invert the last check | catch | All | Medium–High | S–M |
 | 7 | Eval Round (absorbs #298, #436) | write | Maintainers | Medium | M |
 
@@ -420,6 +426,8 @@ Decided with the developer driving the map in [Rank the roadmap: benefit, effort
 | 8 | Explorer on Browserless (prototype first) | High | M–L |
 | 9 | Step-skip reruns (#308) | Medium–High | M |
 | 10 | Two Testing Tools side by side | Medium–High | M |
+| 10a | Video Walkthrough: an annotated video of what a test does, for review (#768) | Medium | M |
+| 10b | Video Walkthrough demo mode: narration, annotations and pace (#769) | Low–Medium | M |
 | 11 | Live session (#288), on Replay's core | High | L |
 | 12 | Scenarios for a changed view (C11) | Medium | M |
 | 13 | Edit hook (#293) | Medium | S |
