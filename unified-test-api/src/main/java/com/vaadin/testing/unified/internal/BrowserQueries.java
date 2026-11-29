@@ -550,6 +550,29 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Browser function {@code (root, selector, overlayHosts) => elements}: the elements under {@code root} (the
+     * whole document when null) that match a CSS selector, leaving out the content of closed overlay hosts
+     * ({@link #IN_CLOSED_OVERLAY}). For a Testing Tool that queries with plain CSS, in the one call that finds the
+     * candidates.
+     */
+    public static final String FIND = """
+            (root, selector, overlayHosts) => {
+              const inClosedOverlay = %s;
+              return Array.from((root || document).querySelectorAll(selector))
+                  .filter(e => !inClosedOverlay(e, overlayHosts));
+            }""".formatted(IN_CLOSED_OVERLAY);
+
+    /**
+     * Browser function {@code (host, selector, overlayHosts) => elements}: {@link #IN_TEMPLATE}, leaving out the
+     * content of closed overlay hosts ({@link #IN_CLOSED_OVERLAY}).
+     */
+    public static final String FIND_IN_TEMPLATE = """
+            (host, selector, overlayHosts) => {
+              const inClosedOverlay = %s;
+              return (%s)(host, selector).filter(e => !inClosedOverlay(e, overlayHosts));
+            }""".formatted(IN_CLOSED_OVERLAY, IN_TEMPLATE);
+
+    /**
      * Browser function {@code (elements, {filters, overlayHosts}) => indices} ({@link #match}): the indices of the
      * elements matching every filter, leaving out the shadow DOM of Vaadin's components and dev tools and the
      * content of closed overlay hosts ({@link #IN_CLOSED_OVERLAY}). Matching is as in {@link Filter#matches}.
