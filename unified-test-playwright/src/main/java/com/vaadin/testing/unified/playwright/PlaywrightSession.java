@@ -200,9 +200,9 @@ final class PlaywrightSession implements AdapterSession {
      * matching, and that {@code support} includes.
      */
     private List<UnifiedElement> matching(PlaywrightComponents.Support support, Locator candidates, QuerySpec spec) {
-        List<Map<String, Object>> remaining = BrowserQueries.remaining(spec.filters());
         List<Integer> indices = new ArrayList<>();
-        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH, remaining)) {
+        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
+                BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()))) {
             indices.add(((Number) i).intValue());
         }
         List<UnifiedElement> result = new ArrayList<>();
@@ -230,8 +230,10 @@ final class PlaywrightSession implements AdapterSession {
         com.microsoft.playwright.ElementHandle host = template.elementHandle();
         List<UnifiedElement> result = new ArrayList<>();
         try {
-            for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH_IN_TEMPLATE,
-                    Map.of("host", host, "filters", BrowserQueries.remaining(spec.filters())))) {
+            Map<String, Object> arg = new java.util.HashMap<>(
+                    BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()));
+            arg.put("host", host);
+            for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH_IN_TEMPLATE, arg)) {
                 int index = ((Number) i).intValue();
                 Locator locator = candidates.nth(index);
                 if (support.include(locator)) {
@@ -355,25 +357,14 @@ final class PlaywrightSession implements AdapterSession {
         }
         Locator candidates = (Locator) invoke(query, "getLocator", new Class<?>[0]);
         List<UnifiedElement> result = new ArrayList<>();
-        if (!inPage.isEmpty()) {
-            // the in-page check returns the matching candidates' indices: element i is the query's get(i), with
-            // no count of its own (#402)
-            for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH, BrowserQueries.remaining(inPage))) {
-                int index = ((Number) i).intValue();
-                VaadinElement e = (VaadinElement) invoke(query, "get", new Class<?>[] { int.class }, index);
-                if (support.include(e.getLocator())) {
-                    result.add(new PlaywrightElement(this, e.getLocator(), e, support, candidates, index));
-                }
-            }
-            return result;
-        }
-        // all() returns the query locator's matches in order: element i is candidates.nth(i)
-        @SuppressWarnings("unchecked")
-        List<VaadinElement> found = (List<VaadinElement>) invoke(query, "all", new Class<?>[0]);
-        for (int i = 0; i < found.size(); i++) {
-            VaadinElement e = found.get(i);
+        // the in-page check returns the matching candidates' indices, leaving out the content of closed overlay
+        // hosts (#706): element i is the query's get(i), with no count of its own (#402)
+        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
+                BrowserQueries.match(inPage, PlaywrightComponents.overlayHostTags()))) {
+            int index = ((Number) i).intValue();
+            VaadinElement e = (VaadinElement) invoke(query, "get", new Class<?>[] { int.class }, index);
             if (support.include(e.getLocator())) {
-                result.add(new PlaywrightElement(this, e.getLocator(), e, support, candidates, i));
+                result.add(new PlaywrightElement(this, e.getLocator(), e, support, candidates, index));
             }
         }
         return result;

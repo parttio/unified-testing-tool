@@ -220,6 +220,7 @@ final class SeleniumSession implements AdapterSession {
         // one round trip
         String selector = BrowserQueries.selector(tag, spec.filters());
         List<Map<String, Object>> remaining = BrowserQueries.remaining(spec.filters());
+        String overlayHosts = String.join(",", SeleniumComponents.overlayHostTags());
         List<SearchContext> roots = spec.parent() == null ? List.of(driver())
                 : spec.inTemplate() ? List.of(((SeleniumElement) spec.parent()).webElement())
                 : new ArrayList<>(((SeleniumElement) spec.parent()).roots());
@@ -227,8 +228,9 @@ final class SeleniumSession implements AdapterSession {
         try {
             for (SearchContext root : roots) {
                 List<WebElement> candidates = new ArrayList<>();
-                for (WebElement candidate : spec.inTemplate() ? inTemplate((WebElement) root, selector)
-                        : root.findElements(By.cssSelector(selector))) {
+                // the content of a closed overlay host is left out in the same call (#706)
+                for (WebElement candidate : spec.inTemplate() ? inTemplate((WebElement) root, selector, overlayHosts)
+                        : candidates(root, selector, overlayHosts)) {
                     if (support.include(candidate, this)) {
                         candidates.add(candidate);
                     }
@@ -240,7 +242,7 @@ final class SeleniumSession implements AdapterSession {
                     List<WebElement> contents = candidates.stream().map(c -> support.content(c, this)).toList();
                     // no TestBench filter on textContent or accessible name, nor in one round trip: #165, #21
                     for (Object i : (List<?>) js("return (" + BrowserQueries.MATCH + ")(arguments[0], arguments[1]);",
-                            contents, remaining)) {
+                            contents, BrowserQueries.match(spec.filters(), List.of()))) {
                         matching.add(candidates.get(((Number) i).intValue()));
                     }
                 }
@@ -264,11 +266,23 @@ final class SeleniumSession implements AdapterSession {
                 scope, inTemplate)).stream().map(e -> (UnifiedElement) new SeleniumElement(this, e, support)).toList();
     }
 
-    /** The candidates inside a Template the test entered, in one round trip ({@link BrowserQueries#IN_TEMPLATE}). */
+    /**
+     * The candidates under a root (the page, or a scope's element), in one round trip as {@code findElements(..)}
+     * takes, leaving out the content of closed overlay hosts ({@link BrowserQueries#FIND}).
+     */
     @SuppressWarnings("unchecked")
-    private List<WebElement> inTemplate(WebElement host, String selector) {
-        return (List<WebElement>) js("return (" + BrowserQueries.IN_TEMPLATE + ")(arguments[0], arguments[1]);",
-                host, selector);
+    private List<WebElement> candidates(SearchContext root, String selector, String overlayHosts) {
+        return (List<WebElement>) js("return (" + BrowserQueries.FIND + ")(arguments[0], arguments[1], arguments[2]);",
+                root instanceof WebElement element ? element : null, selector, overlayHosts);
+    }
+
+    /**
+     * The candidates inside a Template the test entered, in one round trip ({@link BrowserQueries#FIND_IN_TEMPLATE}).
+     */
+    @SuppressWarnings("unchecked")
+    private List<WebElement> inTemplate(WebElement host, String selector, String overlayHosts) {
+        return (List<WebElement>) js("return (" + BrowserQueries.FIND_IN_TEMPLATE
+                + ")(arguments[0], arguments[1], arguments[2]);", host, selector, overlayHosts);
     }
 
     // ---------------------------------------------------------------- navigation

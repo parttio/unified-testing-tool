@@ -75,6 +75,14 @@ final class SeleniumComponents {
         default Optional<Object> unwrap(Class<?> type, WebElement element, SeleniumSession session) {
             return Optional.empty();
         }
+
+        /**
+         * The tag of the overlay host this support registers for {@code registered}, whose content is not part of
+         * the page while it is closed (spec 04, "What a lookup sees"); null when it registers none.
+         */
+        default String overlayHostTag(Class<? extends Component> registered) {
+            return null;
+        }
     }
 
     /**
@@ -87,6 +95,12 @@ final class SeleniumComponents {
         @Override
         public boolean include(WebElement element, SeleniumSession session) {
             return opened(element, session);
+        }
+
+        @Override
+        public String overlayHostTag(Class<? extends Component> registered) {
+            com.vaadin.flow.component.Tag tag = registered.getAnnotation(com.vaadin.flow.component.Tag.class);
+            return tag == null ? null : tag.value();
         }
 
         @Override
@@ -200,6 +214,12 @@ final class SeleniumComponents {
             @Override
             public boolean include(WebElement element, SeleniumSession session) {
                 return isForm(element) || opened(element, session);
+            }
+
+            /** The overlay: a form is no overlay host. */
+            @Override
+            public String overlayHostTag(Class<? extends Component> registered) {
+                return "vaadin-login-overlay";
             }
 
             @Override
@@ -326,6 +346,21 @@ final class SeleniumComponents {
 
     static void register(Class<? extends Component> type, Support support) {
         REGISTRY.put(type, support);
+    }
+
+    /**
+     * The tags of the registered overlay hosts: a lookup doesn't match what is inside a closed one (spec 04, "What
+     * a lookup sees"; #706).
+     */
+    static java.util.Set<String> overlayHostTags() {
+        java.util.Set<String> tags = new java.util.LinkedHashSet<>();
+        REGISTRY.forEach((type, support) -> {
+            String tag = support.overlayHostTag(type);
+            if (tag != null) {
+                tags.add(tag);
+            }
+        });
+        return tags;
     }
 
     /** The support for the most specific registered supertype of {@code type}, or the generic default. */
