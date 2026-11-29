@@ -253,6 +253,8 @@ A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or
 
 `reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)` and `hasTextContaining(..)` check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
 
+While the dialog is open, its buttons are buttons too, on every Testing Tool *(unreleased)*: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
+
 ## Login
 
 A `LoginOverlay` or a `LoginForm` is a `UnifiedLogin`. There is normally one per page, so `page.find(UnifiedLogin.class)` needs no filter; `withTitle(..)` filters by an overlay's title. An overlay is found while it is open. `login(username, password)` signs in as a user does and waits for the server, or for the page a form post opened; the User Step reads `sign in as “barista@vaadin.com” in login`:

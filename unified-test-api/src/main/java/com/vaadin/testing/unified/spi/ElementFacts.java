@@ -15,8 +15,9 @@ import com.vaadin.testing.unified.UnifiedElement;
  * @param ancestorId the {@code id} of that ancestor
  * @param internalPart whether the element is an internal part of another component, which that component renders
  *        itself and the application did not create: in a browser, the {@code <vaadin-text-area>} a
- *        {@code <vaadin-message-input>} puts in its light DOM. Browserless finds only the application's components,
- *        so none of its elements is one.
+ *        {@code <vaadin-message-input>} puts in its light DOM, or a {@code <vaadin-confirm-dialog>}'s own buttons.
+ *        Browserless finds the application's components, and stands in for a ConfirmDialog's own buttons (#761),
+ *        which are its only internal parts.
  * @param data the element's own {@code data-*} attributes but {@code data-testid}, by name: what tells alike
  *        components apart when nothing else does (#547); empty when the adapter doesn't read them
  * @param id the element's own {@code id}, as a browser reads it ({@link Filter.Kind#ID}): on Browserless also the id

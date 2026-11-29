@@ -80,6 +80,14 @@ final class PlaywrightComponents {
         default Optional<Boolean> booleanProperty(Locator locator, String name) {
             return Optional.empty();
         }
+
+        /**
+         * The tag of the overlay host this support registers for {@code registered}, whose content is not part of
+         * the page while it is closed (spec 04, "What a lookup sees"); null when it registers none.
+         */
+        default String overlayHostTag(Class<? extends Component> registered) {
+            return null;
+        }
     }
 
     /**
@@ -93,6 +101,12 @@ final class PlaywrightComponents {
         @Override
         public boolean include(Locator locator) {
             return opened(locator);
+        }
+
+        @Override
+        public String overlayHostTag(Class<? extends Component> registered) {
+            com.vaadin.flow.component.Tag tag = registered.getAnnotation(com.vaadin.flow.component.Tag.class);
+            return tag == null ? null : tag.value();
         }
 
         @Override
@@ -165,6 +179,12 @@ final class PlaywrightComponents {
             public Optional<Boolean> booleanProperty(Locator locator, String name) {
                 return "opened".equals(name) ? Optional.of(new NotificationElement(locator).isOpen()) : Optional.empty();
             }
+
+            /** Found by its cards, but its own element is an overlay host as the others are. */
+            @Override
+            public String overlayHostTag(Class<? extends Component> registered) {
+                return "vaadin-notification";
+            }
         });
     }
 
@@ -194,6 +214,12 @@ final class PlaywrightComponents {
             @Override
             public boolean include(Locator locator) {
                 return isForm(locator) || opened(locator);
+            }
+
+            /** The overlay: a form is no overlay host. */
+            @Override
+            public String overlayHostTag(Class<? extends Component> registered) {
+                return "vaadin-login-overlay";
             }
 
             @Override
@@ -346,6 +372,21 @@ final class PlaywrightComponents {
 
     static void register(Class<? extends Component> type, Support support) {
         REGISTRY.put(type, support);
+    }
+
+    /**
+     * The tags of the registered overlay hosts: a lookup doesn't match what is inside a closed one (spec 04, "What
+     * a lookup sees"; #706).
+     */
+    static java.util.Set<String> overlayHostTags() {
+        java.util.Set<String> tags = new java.util.LinkedHashSet<>();
+        REGISTRY.forEach((type, support) -> {
+            String tag = support.overlayHostTag(type);
+            if (tag != null) {
+                tags.add(tag);
+            }
+        });
+        return tags;
     }
 
     static Support dramafinder(Class<? extends VaadinElement> element) {
