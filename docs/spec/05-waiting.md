@@ -59,6 +59,7 @@ Whether a component is there, and how many are, are retrying assertions like any
 | `assertThat(wrapper).exists()` | at least one component matches |
 | `assertThat(wrapper).doesNotExist()` | no component matches |
 | `assertThat(wrapper).hasCount(n)` | `n` components match |
+| `assertThat(overlay).isClosed()` | no dialog, confirm dialog, login overlay or notification the lookup matches is open: each one closed, or none matches; the failure names the open ones |
 
 ```java
 assertThat(page.find(UnifiedButton.class).withText("Approve").visible()).doesNotExist();
@@ -81,7 +82,7 @@ On Browserless, retrying assertions and waits run `roundTrip()` and `runPendingS
 
 - One default timeout, `10s`, set with `vaadin.testing.timeout`.
 - Per call: `wrapper.withTimeout(Duration.ofSeconds(30))`.
-- Any other condition: `page.waitUntil(() -> …)`, same timeout and Browserless flushing.
+- Any other condition: `page.waitUntil(() -> …)`, same timeout and Browserless flushing. The condition is retried as a whole: a wait inside it, such as a lookup or a read of an element from `all()` that has gone, tries once and counts as "not yet" for the condition rather than waiting out the timeout on its own (#687). An `UnsupportedOperationException` still ends the wait at once.
 
 ## Turning Auto-Wait off
 

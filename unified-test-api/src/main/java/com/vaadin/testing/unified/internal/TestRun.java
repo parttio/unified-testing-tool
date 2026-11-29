@@ -21,6 +21,25 @@ public record TestRun(TestingTool tool, AdapterSession session, Duration timeout
 
     private static final long POLL_MILLIS = 50;
 
+    /** True while a {@code waitUntil(..)} condition runs on this thread: the condition's own waits don't wait (#687). */
+    private static final ThreadLocal<Boolean> IN_CONDITION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    /**
+     * Runs {@code condition} as one attempt of a poll that retries it, such as {@code waitUntil(..)}: every wait it
+     * makes, a lookup or a read of an element from {@code all()} that has gone, tries once and, when it would have
+     * waited, throws a {@link NotYetException}, so the caller's poll retries the whole condition rather than one
+     * part of it waiting out the timeout (#687).
+     */
+    public static <T> T asOneAttempt(Supplier<T> condition) {
+        Boolean outer = IN_CONDITION.get();
+        IN_CONDITION.set(Boolean.TRUE);
+        try {
+            return condition.get();
+        } finally {
+            IN_CONDITION.set(outer);
+        }
+    }
+
     public TestRun(TestingTool tool, AdapterSession session, Duration timeout, StepRecorder steps, String window) {
         this(tool, session, timeout, steps, window, false, Settings.DEFAULT_VIEWPORT);
     }
@@ -73,6 +92,9 @@ public record TestRun(TestingTool tool, AdapterSession session, Duration timeout
      * of the Unified API ends here.
      */
     public <T> T pollFor(Supplier<T> attempt, Supplier<FailureParts> failure) {
+        if (IN_CONDITION.get()) {
+            return once(attempt, failure);
+        }
         long deadline = System.nanoTime() + timeout.toNanos();
         RuntimeException last = null;
         while (true) {
@@ -99,6 +121,51 @@ public record TestRun(TestingTool tool, AdapterSession session, Duration timeout
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while waiting", e);
             }
+        }
+    }
+
+    /** One attempt, inside a condition the caller retries ({@link #asOneAttempt}): "not yet" is for the caller. */
+    private <T> T once(Supplier<T> attempt, Supplier<FailureParts> failure) {
+        T result;
+        try {
+            result = attempt.get();
+        } catch (UnsupportedOperationException e) {
+            // the Testing Tool can't do it: ends the caller's wait too (#611)
+            throw failure(failure.get().cause(e), e);
+        }
+        if (result != null) {
+            return result;
+        }
+        throw new NotYetException(failure);
+    }
+
+    /**
+     * What a wait inside a retried condition throws instead of waiting: a {@link RuntimeException}, so the
+     * condition's poll counts it as "not yet". Its message, {@code Expected a 2nd dialog, found none}, is the
+     * {@code Cause} line if the condition never holds.
+     */
+    public static final class NotYetException extends RuntimeException {
+        private final transient Supplier<FailureParts> failure;
+        private volatile String message;
+
+        NotYetException(Supplier<FailureParts> failure) {
+            super(null, null, false, false);
+            this.failure = failure;
+        }
+
+        @Override
+        public String getMessage() {
+            if (message == null) {
+                String text;
+                try {
+                    FailureParts parts = failure.get();
+                    text = "Expected " + parts.expected() + (parts.found() == null ? "" : ", found " + parts.found());
+                } catch (RuntimeException e) {
+                    text = "not yet";
+                }
+                message = text;
+            }
+            return message;
         }
     }
 

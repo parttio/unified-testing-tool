@@ -243,6 +243,8 @@ Only open dialogs and notifications are found. A dialog is a [Scope](finding-com
 
 When several notifications can be open at once, filter by text: an unfiltered `find(UnifiedNotification.class)` fails with "found 2".
 
+`assertThat(dialog).isClosed()` and `assertThat(notification).isClosed()` wait until no dialog or notification the lookup matches is open, and fail naming the open ones ([Check that a dialog or notification closed](assertions-and-waiting.md#check-that-a-dialog-or-notification-closed)). A notification's duration runs in the browser: on Browserless a notification stays open until the application closes it.
+
 A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or `withTextContaining(..)` (its message). `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none:
 
 ```java

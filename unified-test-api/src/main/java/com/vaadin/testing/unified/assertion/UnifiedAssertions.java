@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.LayoutMeasurement;
 import com.vaadin.testing.unified.internal.TestRun;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.UnifiedPageImpl;
 import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.internal.steps.Phrase;
@@ -135,6 +136,38 @@ public final class UnifiedAssertions {
                 return subject;
             }
         }, expectation, expected, actual, ok);
+    }
+
+    /**
+     * The overlays a lookup matches that are open right now ({@code opened} is true), named as a failure shows them:
+     * {@code dialog “First”, dialog “Second”}; {@code none open} when there are none.
+     */
+    record OpenMatches(List<String> names) {
+        boolean none() {
+            return names.isEmpty();
+        }
+
+        @Override
+        public String toString() {
+            return names.isEmpty() ? "none open" : names.size() + " open: " + String.join(", ", names);
+        }
+    }
+
+    static OpenMatches openMatches(LazyElement element, String kind,
+            java.util.function.Function<com.vaadin.testing.unified.UnifiedElement, String> name) {
+        return new OpenMatches(element.candidatesNow().stream()
+                .filter(e -> Boolean.TRUE.equals(e.getPropertyBoolean("opened")))
+                .map(e -> {
+                    String shown = name.apply(e);
+                    return shown == null || shown.isBlank() ? kind : kind + " " + shown(Texts.asRead(shown));
+                })
+                .toList());
+    }
+
+    /** A Dialog's {@code headerTitle}, a ConfirmDialog's {@code header}; null if it has none. */
+    static String headerTitleOf(com.vaadin.testing.unified.UnifiedElement e) {
+        String title = e.getProperty("headerTitle");
+        return title == null || title.isEmpty() ? e.getProperty("header") : title;
     }
 
     /** A match count, read as "2 matches" in a failure. */
@@ -625,11 +658,14 @@ public final class UnifiedAssertions {
             return check("to be open", null, dialog::isOpen, Boolean.TRUE::equals);
         }
 
-        /** Passes when the dialog is closed or no longer on the page (Flow removes closed dialogs). */
+        /**
+         * No dialog the lookup matches is open: each is closed, or none is on the page any more (Flow removes closed
+         * dialogs). Waits while one is open, and fails naming the open ones by their header. With several matches,
+         * a filter such as {@code withHeaderTitle(..)} checks one dialog.
+         */
         public SELF isClosed() {
-            return check("to be closed", null,
-                    () -> element.tryConcrete().map(e -> Boolean.TRUE.equals(e.getPropertyBoolean("opened"))).orElse(false),
-                    Boolean.FALSE::equals);
+            return check("to be closed", null, () -> openMatches(element, "dialog", UnifiedAssertions::headerTitleOf),
+                    v -> ((OpenMatches) v).none());
         }
 
         public SELF hasHeaderTitle(String expected) {
@@ -669,11 +705,13 @@ public final class UnifiedAssertions {
             return check("to be open", null, login::isOpen, Boolean.TRUE::equals);
         }
 
-        /** Passes when the overlay is closed or no longer on the page. */
+        /**
+         * No login overlay the lookup matches is open: each is closed, or none is on the page any more. Waits while
+         * one is open, and fails naming the open ones by their title.
+         */
         public LoginAssert isClosed() {
-            return check("to be closed", null,
-                    () -> element.tryConcrete().map(e -> Boolean.TRUE.equals(e.getPropertyBoolean("opened"))).orElse(false),
-                    Boolean.FALSE::equals);
+            return check("to be closed", null, () -> openMatches(element, "login overlay", e -> e.getProperty("title")),
+                    v -> ((OpenMatches) v).none());
         }
 
         /** Shows its error message: the application called {@code setError(true)}, e.g. for a wrong password. */
@@ -811,6 +849,17 @@ public final class UnifiedAssertions {
 
         public NotificationAssert isOpen() {
             return check("to be open", null, notification::isOpen, Boolean.TRUE::equals);
+        }
+
+        /**
+         * No notification the lookup matches is open: its duration elapsed, or it was closed. Waits while one is
+         * open, and fails naming the open ones by their text. Lookups find open notifications only, so this passes
+         * when {@code doesNotExist()} would, but says what the test means.
+         */
+        public NotificationAssert isClosed() {
+            return check("to be closed", null,
+                    () -> openMatches(element, "notification", com.vaadin.testing.unified.UnifiedElement::getText),
+                    v -> ((OpenMatches) v).none());
         }
 
         @Override

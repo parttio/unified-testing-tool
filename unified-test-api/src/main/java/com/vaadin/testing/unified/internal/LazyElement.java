@@ -63,11 +63,31 @@ public final class LazyElement implements UnifiedElement {
      * that can't be singled out right now counts as no match.
      */
     public int countNow() {
+        return matchesNow().size();
+    }
+
+    /**
+     * The components the lookup matches right now, ignoring {@link #index()}; no waiting. A parent scope that can't
+     * be singled out right now counts as no match.
+     */
+    public List<UnifiedElement> matchesNow() {
         run.steps().read();
         if (source instanceof ElementSource s) {
-            return s.resolveNow().size();
+            return s.resolveNow();
         }
-        return StaleRetry.call(run, () -> source.resolve().size());
+        return StaleRetry.call(run, source::resolve);
+    }
+
+    /**
+     * What this element stands for right now, without waiting: every match of the lookup, or for an element from
+     * {@code all()} the one at its position, if there is one.
+     */
+    public List<UnifiedElement> candidatesNow() {
+        List<UnifiedElement> found = matchesNow();
+        if (index < 0) {
+            return found;
+        }
+        return index < found.size() ? List.of(found.get(index)) : List.of();
     }
 
     /**
