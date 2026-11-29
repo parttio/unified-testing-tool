@@ -58,6 +58,7 @@ public final class UnifiedAssertions {
     public static TextFieldAssert assertThat(UnifiedTextField field) { return new TextFieldAssert(field); }
     public static NumberFieldAssert assertThat(UnifiedNumberField field) { return new NumberFieldAssert(field); }
     public static DatePickerAssert assertThat(UnifiedDatePicker field) { return new DatePickerAssert(field); }
+    public static CustomFieldAssert assertThat(com.vaadin.testing.unified.component.UnifiedCustomField field) { return new CustomFieldAssert(field); }
     public static CheckboxAssert assertThat(UnifiedCheckbox checkbox) { return new CheckboxAssert(checkbox); }
     public static SingleSelectAssert assertThat(UnifiedComboBox field) {
         return new SingleSelectAssert(field, field::getSelectedItem, field::getItems);
@@ -540,6 +541,11 @@ public final class UnifiedAssertions {
         public DatePickerAssert isEmpty() {
             return check("to be empty", null, datePicker::getValue, Objects::isNull);
         }
+    }
+
+    /** A CustomField: its label and validation state; its value is checked on the fields inside it. */
+    public static final class CustomFieldAssert extends FieldAssert<CustomFieldAssert> {
+        CustomFieldAssert(com.vaadin.testing.unified.component.UnifiedCustomField field) { super(field); }
     }
 
     /** A ComboBox or RadioButtonGroup. */

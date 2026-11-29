@@ -75,6 +75,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
                 case RadioButtonGroupTester t -> t.selectItem(label);
                 default -> throw new UnsupportedOperationException(component.getClass().getName());
             }
+            BrowserlessCustomFields.changed(component);
             session.window().roundTrip();
         });
     }
@@ -88,6 +89,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
         MultiSelectComboBox<Object> multi = (MultiSelectComboBox<Object>) component;
         multi.getValue().stream().filter(i -> Objects.equals(labels().apply(i), label)).findFirst()
                 .ifPresent(multi::deselect);
+        BrowserlessCustomFields.changed(component);
         session.window().roundTrip();
     }
 
@@ -106,6 +108,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
             } else {
                 throw new UnsupportedOperationException("A user can't clear a " + component.getClass().getSimpleName());
             }
+            BrowserlessCustomFields.changed(component);
             session.window().roundTrip();
         });
     }

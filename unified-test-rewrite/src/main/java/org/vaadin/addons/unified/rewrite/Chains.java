@@ -9,7 +9,7 @@ final class Chains {
 
     /** Wrappers that are a Scope: {@code container.$(X.class)} becomes {@code container.find(UnifiedX.class)}. */
     static final java.util.Set<String> SCOPES = java.util.Set.of("com.vaadin.testing.unified.component.UnifiedDialog",
-            Wrappers.UNIFIED_TEMPLATE);
+            "com.vaadin.testing.unified.component.UnifiedCustomField", Wrappers.UNIFIED_TEMPLATE);
 
     private Chains() {
     }

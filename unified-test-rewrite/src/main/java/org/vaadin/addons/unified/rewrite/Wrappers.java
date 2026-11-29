@@ -138,6 +138,12 @@ final class Wrappers {
                     with(COMMON_FILTERS, "withLabel", "withPlaceholder"),
                     Set.of("clear", "getLabel", "getPlaceholder", "getHelperText", "getErrorMessage", "isEnabled"),
                     Map.of("setDate", "setValue", "getDate", "getValue", "setInputValue", "typeText"))),
+            // an application's own field built from others (#693); find is what a $(..) inside it becomes
+            Map.entry("com.vaadin.flow.component.customfield.testbench.CustomFieldElement", new Wrapper(
+                    "com.vaadin.testing.unified.component.UnifiedCustomField",
+                    with(COMMON_FILTERS, "withLabel"),
+                    Set.of("getLabel", "getHelperText", "getErrorMessage", "isEnabled", "find"),
+                    Chains::scopedLookupConverts)),
             Map.entry("com.vaadin.flow.component.textfield.testbench.NumberFieldElement", new Wrapper(
                     "com.vaadin.testing.unified.component.UnifiedNumberField",
                     with(COMMON_FILTERS, "withLabel", "withPlaceholder"),
@@ -279,6 +285,15 @@ final class Wrappers {
      * {@code $(XElement.class)}, then only the Wrapper's filters, then a terminal. Else {@code null}.
      */
     static Wrapper ofLookup(Expression element) {
+        return ofLookup(element, container -> null);
+    }
+
+    /**
+     * {@link #ofLookup(Expression)}, also for a {@code $(..)} on a container whose Wrapper, as {@code scopeOf}
+     * tells it, is a Unified Scope ({@link Chains#SCOPES}): it becomes {@code container.find(..)}, so the calls
+     * on what it finds take their Unified names too.
+     */
+    static Wrapper ofLookup(Expression element, java.util.function.Function<Expression, Wrapper> scopeOf) {
         if (!(element instanceof J.MethodInvocation terminal) || !TERMINALS.contains(terminal.getSimpleName())) {
             return null;
         }
@@ -288,8 +303,14 @@ final class Wrappers {
             filters.add(call.getSimpleName());
             e = call.getSelect();
         }
-        if (!(e instanceof J.MethodInvocation dollar) || dollar.getSelect() != null) {
+        if (!(e instanceof J.MethodInvocation dollar)) {
             return null;
+        }
+        if (dollar.getSelect() != null) {
+            Wrapper container = scopeOf.apply(dollar.getSelect());
+            if (container == null || !Chains.SCOPES.contains(container.fqn())) {
+                return null;
+            }
         }
         if (templateOf(dollar) != null) {
             return TEMPLATE.filters().containsAll(filters) ? TEMPLATE : null;

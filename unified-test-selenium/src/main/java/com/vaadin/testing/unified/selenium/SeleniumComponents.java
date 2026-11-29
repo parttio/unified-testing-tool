@@ -20,7 +20,6 @@ import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.spi.SelectionAccess;
 import com.vaadin.testing.unified.spi.TabSheetAccess;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -146,11 +145,11 @@ final class SeleniumComponents {
                     picker.setInputValue(text); // replaces the input's text, then Enter
                     return true;
                 }
-                if (value == null) {
-                    picker.clear();
-                } else {
-                    picker.setDate((LocalDate) value);
-                }
+                // as TestBench's setDate(..) and clear(), the value property, then the change a user's pick ends
+                // with, which an enclosing CustomField takes its value from (#693); one script, as setDate's
+                picker.getCommandExecutor().executeScript("arguments[0].value = arguments[1];"
+                        + " arguments[0].dispatchEvent(new Event('change', { bubbles: true, composed: true }));",
+                        picker, value == null ? "" : value.toString());
                 return true;
             }
         });

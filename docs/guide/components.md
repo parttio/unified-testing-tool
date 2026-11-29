@@ -94,6 +94,20 @@ Items are named by the **label the user sees** (the item label generator's resul
 
 Selecting an item that doesn't exist fails with the list of items there are, e.g. `… [Finland, Germany, France]`.
 
+## Custom fields
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha6`. See [what is unreleased](../releases/unreleased.md).
+
+An application's own field built from other fields, a `CustomField`, is a `UnifiedCustomField`. `withLabel(..)` matches the custom field's own label, and `find(..)` on it reaches the fields inside it, which often have no label of their own:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/CustomFieldTest.java:setsTheDateInsideALabelledCustomField"
+```
+
+Setting a field inside it updates the custom field's value as a user's change does, on every Testing Tool. `UnifiedCustomField` has no value of its own to set or read: use the fields inside it. It has the getters every field has (`getLabel()`, `getHelperText()`, `isInvalid()`, `getErrorMessage()`, `isRequired()`) and their assertions (`hasLabel(..)`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`).
+
+`find(UnifiedDatePicker.class).withLabel("Date of report")` doesn't reach up to the custom field's label: it matches the date picker's own label. When it finds nothing, the failure names the custom field with that label and suggests `find(UnifiedCustomField.class).withLabel("Date of report")`.
+
 ## Buttons and menus
 
 ```java

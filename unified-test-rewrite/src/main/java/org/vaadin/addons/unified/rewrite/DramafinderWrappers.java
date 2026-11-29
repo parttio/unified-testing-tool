@@ -98,6 +98,10 @@ final class DramafinderWrappers {
             ELEMENT + "DialogElement", new Wrapper(COMPONENT + "UnifiedDialog", union(COMMON_FILTERS, Set.of("withHeaderTitle")),
                     Map.of("isOpen", "isOpen", "getHeaderText", "getHeaderTitle", "closeWithEscape", "close"),
                     Map.of("assertOpen", "isOpen", "assertClosed", "isClosed", "assertHeaderText", "hasHeaderTitle")),
+            // an application's own field built from others (#693); getField(..) stays Dramafinder
+            ELEMENT + "CustomFieldElement", new Wrapper(COMPONENT + "UnifiedCustomField", union(COMMON_FILTERS, LABEL_FILTERS),
+                    same("getLabel", "getHelperText", "isEnabled", "isVisible"), with(VISIBILITY, Map.of("assertLabel", "hasLabel",
+                            "assertValid", "isValid", "assertInvalid", "isInvalid", "assertErrorMessage", "hasErrorMessage"))),
             ELEMENT + "GridElement", new Wrapper(COMPONENT + "UnifiedGrid", COMMON_FILTERS,
                     Map.of("getTotalRowCount", "getRowCount"), Map.of("assertRowCount", "hasRowCount"))), Map.of(
             // a chat, on Vaadin's AI components (#357)

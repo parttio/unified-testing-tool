@@ -19,6 +19,7 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -149,9 +150,12 @@ final class PlaywrightComponents {
                     return true;
                 }
                 if (value == null) {
-                    picker.clear();
+                    picker.clear(); // empties the input and presses Enter, as a user does
                 } else {
-                    picker.setValue((LocalDate) value);
+                    // as Dramafinder's setValue(LocalDate), the value property, then the change a user's pick ends
+                    // with, which an enclosing CustomField takes its value from (#693); one call, as before
+                    locator.evaluate("(el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true }));"
+                            + " }", ((LocalDate) value).format(DateTimeFormatter.ISO_LOCAL_DATE));
                 }
                 return true;
             }

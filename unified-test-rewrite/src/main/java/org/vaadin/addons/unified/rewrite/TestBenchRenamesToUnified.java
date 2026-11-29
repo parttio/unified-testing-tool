@@ -131,7 +131,7 @@ public class TestBenchRenamesToUnified extends Recipe {
             private Wrappers.Wrapper wrapperOf(Expression element) {
                 return element instanceof J.Identifier local
                         ? Locals.wrapperOf(getCursor(), local)
-                        : Wrappers.ofLookup(element);
+                        : Wrappers.ofLookup(element, this::wrapperOf);
             }
         };
     }
