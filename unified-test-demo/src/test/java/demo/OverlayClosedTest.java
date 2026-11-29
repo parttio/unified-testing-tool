@@ -113,6 +113,7 @@ class OverlayClosedTest {
         page.navigate(StackedOverlaysView.class);
         page.find(UnifiedButton.class).withText("Notify until dismissed").click();
         UnifiedNotification saved = page.find(UnifiedNotification.class).withTextContaining("Saved until dismissed");
+        assertThat(saved).isOpen(); // isClosed() rightly passes while the notification hasn't shown yet
 
         UnifiedAssertionError open = assertThrows(UnifiedAssertionError.class,
                 () -> assertThat(saved.withTimeout(SHORT)).isClosed());

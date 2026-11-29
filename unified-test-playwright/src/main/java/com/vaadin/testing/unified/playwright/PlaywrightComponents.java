@@ -105,8 +105,12 @@ final class PlaywrightComponents {
             return "opened".equals(name) ? Optional.of(opened(locator)) : Optional.empty();
         }
 
+        /**
+         * Without waiting: an overlay that closed and left the page since the lookup counts as closed, where
+         * {@code locator.evaluate(..)} would wait Playwright's whole timeout for it to come back (#687).
+         */
         static boolean opened(Locator locator) {
-            return Boolean.TRUE.equals(locator.evaluate("e => e.opened === true"));
+            return Boolean.TRUE.equals(locator.evaluateAll("els => els.length > 0 && els[0].opened === true"));
         }
     }
 
@@ -210,7 +214,9 @@ final class PlaywrightComponents {
             }
 
             private static boolean isForm(Locator locator) {
-                return "vaadin-login-form".equals(locator.evaluate("e => e.localName"));
+                // without waiting, as opened(..): an element that has gone is no form
+                return Boolean.TRUE.equals(
+                        locator.evaluateAll("els => els.length > 0 && els[0].localName === 'vaadin-login-form'"));
             }
         });
     }
