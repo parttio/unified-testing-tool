@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -54,8 +55,9 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
 
     static final String SECTION_START = "<!-- unified-test: write-unified-ui-tests -->";
     static final String SECTION_END = "<!-- /unified-test -->";
-    static final String SECTION = SECTION_START + "\n## Unified UI Tests\n\n"
-            + "For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.\n" + SECTION_END + "\n";
+    static final String SECTION = section(false);
+    /** The project's own test rules, next to the pointer; the recipe links it but never writes it (issue #699). */
+    static final Path TESTING = Path.of("TESTING.md");
     /** The {@code CLAUDE.md} of a project that had neither file: Claude Code loads it, and it imports AGENTS.md. */
     static final String CLAUDE_IMPORT = "@AGENTS.md\n";
     static final String UNSTAMPED_WARNING = "write-unified-ui-tests: this copy of the skill has no version stamp, so "
@@ -73,6 +75,11 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
                 places = roots.places();
             }
             return places;
+        }
+
+        /** The pointer section for {@code place}: it links the place's {@code TESTING.md} when there is one. */
+        String section(Path place) {
+            return AddUnifiedTestingSkill.section(roots.contains(place.resolve(TESTING)));
         }
 
         /** The file in {@code place} that gets the pointer section. */
@@ -124,7 +131,7 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
                         .forEach(generated::add);
             }
             if (!scan.roots.contains(place.resolve(AGENTS)) && !scan.roots.contains(place.resolve(CLAUDE))) {
-                parser.parse(SECTION).map(s -> (SourceFile) s.withSourcePath(place.resolve(AGENTS)))
+                parser.parse(scan.section(place)).map(s -> (SourceFile) s.withSourcePath(place.resolve(AGENTS)))
                         .forEach(generated::add);
                 parser.parse(CLAUDE_IMPORT).map(s -> (SourceFile) s.withSourcePath(place.resolve(CLAUDE)))
                         .forEach(generated::add);
@@ -142,7 +149,7 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
                     return tree;
                 }
                 if (BuildRoots.nested(scan.places()) && text.getSourcePath().equals(scan.pointerFile(BuildRoots.ROOT))) {
-                    String updated = withSection(text.getText(), rootSection(scan.places()));
+                    String updated = withSection(text.getText(), rootSection(scan.places(), scan.roots::contains));
                     return updated.equals(text.getText()) ? text : text.withText(updated);
                 }
                 for (Path place : scan.places()) {
@@ -150,7 +157,7 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
                         return updateSkill(text);
                     }
                     if (text.getSourcePath().equals(scan.pointerFile(place))) {
-                        String updated = withSection(text.getText());
+                        String updated = withSection(text.getText(), scan.section(place));
                         return updated.equals(text.getText()) ? text : text.withText(updated);
                     }
                 }
@@ -186,6 +193,13 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
         return withSection(file, SECTION);
     }
 
+    /** The pointer section, with the line linking {@code TESTING.md} when {@code testingRules}. */
+    static String section(boolean testingRules) {
+        return SECTION_START + "\n## Unified UI Tests\n\n"
+                + "For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.\n"
+                + (testingRules ? "Project test rules: `TESTING.md`.\n" : "") + SECTION_END + "\n";
+    }
+
     /** {@link #withSection(String)} with the given section, ending in a newline. */
     static String withSection(String file, String fullSection) {
         String section = fullSection.substring(0, fullSection.length() - 1);
@@ -203,14 +217,24 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
 
     /**
      * The section of the repository root's {@code AGENTS.md} or {@code CLAUDE.md} when the skill is in builds below
-     * it: a line per build, naming where its skill is (issue #705).
+     * it: a line per build, naming where its skill is (issue #705), and its {@code TESTING.md} when it has one (issue
+     * #699).
      */
     static String rootSection(List<Path> places) {
+        return rootSection(places, path -> false);
+    }
+
+    /** {@link #rootSection(List)}, {@code exists} telling which of the builds' {@code TESTING.md} files exist. */
+    static String rootSection(List<Path> places, Predicate<Path> exists) {
         StringBuilder lines = new StringBuilder();
         for (Path place : places) {
             String dir = place.toString().replace('\\', '/') + "/";
             lines.append("For Unified UI Tests in `").append(dir).append("`, follow `").append(dir)
                     .append(PATH.toString().replace('\\', '/')).append("`.\n");
+            if (exists.test(place.resolve(TESTING))) {
+                lines.append("Project test rules for `").append(dir).append("`: `").append(dir).append(TESTING)
+                        .append("`.\n");
+            }
         }
         return SECTION_START + "\n## Unified UI Tests\n\n" + lines + SECTION_END + "\n";
     }
