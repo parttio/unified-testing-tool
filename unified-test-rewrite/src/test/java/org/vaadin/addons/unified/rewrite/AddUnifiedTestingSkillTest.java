@@ -255,6 +255,78 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
     }
 
     @Test
+    void theSectionLinksTheProjectsTestingMd() {
+        // issue #699: a project's own test rules live in TESTING.md next to the pointer; the recipe never edits it
+        rewriteRun(with(
+                text(SKILL, source -> source.path(SKILL_PATH)),
+                text("# Test rules\n", source -> source.path("TESTING.md")),
+                text(AddUnifiedTestingSkill.SECTION, """
+                        <!-- unified-test: write-unified-ui-tests -->
+                        ## Unified UI Tests
+
+                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        Project test rules: `TESTING.md`.
+                        <!-- /unified-test -->
+                        """, source -> source.path("AGENTS.md").noTrim())));
+    }
+
+    @Test
+    void aSecondRunWithTestingMdChangesNothing() {
+        rewriteRun(with(
+                text(SKILL, source -> source.path(SKILL_PATH)),
+                text("# Test rules\n", source -> source.path("TESTING.md")),
+                text(AddUnifiedTestingSkill.section(true), source -> source.path("AGENTS.md").noTrim())));
+    }
+
+    @Test
+    void theLinkGoesWhenTestingMdDoes() {
+        rewriteRun(with(
+                text(SKILL, source -> source.path(SKILL_PATH)),
+                text(AddUnifiedTestingSkill.section(true), AddUnifiedTestingSkill.SECTION,
+                        source -> source.path("AGENTS.md").noTrim())));
+    }
+
+    @Test
+    void aFreshProjectWithTestingMdGetsTheLink() {
+        rewriteRun(with(
+                text("# Test rules\n", source -> source.path("TESTING.md")),
+                text(null, SKILL, source -> source.path(SKILL_PATH)),
+                text(null, AddUnifiedTestingSkill.section(true), source -> source.path("AGENTS.md").noTrim()),
+                text(null, "@AGENTS.md\n", source -> source.path("CLAUDE.md").noTrim())));
+    }
+
+    @Test
+    void aNestedBuildLinksTheTestingMdOfItsBuildRoot() {
+        // issues #699 and #705: the TESTING.md next to the build root's AGENTS.md, linked from the root pointer too
+        rewriteRun(
+                text("# Agents\n", """
+                        # Agents
+
+                        <!-- unified-test: write-unified-ui-tests -->
+                        ## Unified UI Tests
+
+                        For Unified UI Tests in `app/`, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        Project test rules for `app/`: `app/TESTING.md`.
+                        <!-- /unified-test -->
+                        """, source -> source.path("AGENTS.md")),
+                text("# Test rules at the root, not the build's\n", source -> source.path("TESTING.md")),
+                text("<project/>", source -> source.path("app/pom.xml")),
+                text("<project/>", source -> source.path("app/it/pom.xml")),
+                java("class ViewTest {}", source -> source.path("app/it/src/test/java/ViewTest.java")),
+                text("# Test rules\n", source -> source.path("app/TESTING.md")),
+                text("# Module rules, not the build root's\n", source -> source.path("app/it/TESTING.md")),
+                text(SKILL, source -> source.path("app/" + SKILL_PATH)),
+                text(AddUnifiedTestingSkill.SECTION, """
+                        <!-- unified-test: write-unified-ui-tests -->
+                        ## Unified UI Tests
+
+                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        Project test rules: `TESTING.md`.
+                        <!-- /unified-test -->
+                        """, source -> source.path("app/AGENTS.md").noTrim()));
+    }
+
+    @Test
     void leavesAnUpToDateAgentsMdAlone() {
         rewriteRun(with(
                 text(SKILL, source -> source.path(SKILL_PATH)),
