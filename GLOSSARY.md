@@ -121,7 +121,7 @@ The base branch's last run of the same Unified UI Tests on the same Testing Tool
 _Avoid_: Baseline, golden run, reference run
 
 **Replay**:
-Running a failed scenario again, from its evidence, with every kind of evidence on, and stopping just before the failing User Step so a person or an AI Agent can look at the page, run the step, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
+Running a scenario again, with every kind of evidence on, and holding before a chosen User Step or Backend Step (the failing one by default) so a person or an AI Agent can look at the page, step through it, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
 _Avoid_: Rerun, recording, debug mode, time travel
 
 **Unified Console**:
