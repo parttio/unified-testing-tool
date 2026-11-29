@@ -15,19 +15,23 @@ reading the diff, and anyone reading a failure, sees what the user does. The rul
 
 ## Steps
 
-1. **Read the view.** Open the view class the scenario is about, and the components it builds. Note for each
+1. **Read the project's test rules** in `TESTING.md`, next to the `AGENTS.md` that points to this skill, when the
+   project has one: its base class, test users, naming, which Testing Tools to run and how to start the
+   application. Its rules add to this skill and win where the two differ. Done when you have read it, or seen
+   there is none.
+2. **Read the view.** Open the view class the scenario is about, and the components it builds. Note for each
    component the test touches what the user sees: its label, its text, its header title, or its test id. When the
    view calls `getTranslation("key")`, look the key up in `src/main/resources/vaadin-i18n/translations*.properties`.
    Done when every lookup you are about to write names something you saw in the view's code. To check what is
    there at run time, print `page.describe()` from a test after navigating: each line is a component with the
    lookup that finds it, the same on every Testing Tool. Delete the print before you report.
-2. **Write the test** in the shape below. Read the Wrapper's methods before calling one: every Wrapper's filters,
+3. **Write the test** in the shape below. Read the Wrapper's methods before calling one: every Wrapper's filters,
    actions, reads and checks are listed in `META-INF/unified/api-reference.md` inside the `unified-test-api` jar
    (the same page is [on the site](https://parttio.github.io/unified-testing-tool/api-reference.md)); the sources
    and Javadoc have the details. Done when it compiles: `mvn test-compile`.
-3. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass, and
+4. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass, and
    `user-steps.txt` tells the scenario you were asked for.
-4. **Report** the test's `@DisplayName`, its runs, and its `user-steps.txt`.
+5. **Report** the test's `@DisplayName`, its runs, and its `user-steps.txt`.
 
 ## Shape of a test
 
@@ -251,7 +255,7 @@ change nothing unless asked. A test you wrote yourself gets the same review befo
    read its `user-steps.txt`; when there is none, run the test first, on Browserless when it allows it. Compare them as in "Prove it":
    every action, in order, on the component named, and every outcome a `see` line after the action that causes it.
    Flag a `@DisplayName` that says something the steps don't do, and a test that ends on an action with no check.
-2. **The code**, against the canonical forms. Flag:
+2. **The code**, against the canonical forms and the project's `TESTING.md` (step 1 of "Steps"). Flag:
    - a lookup by test id, id, class name or CSS where the user reads a label, a text or a name;
    - `all().get(..)`, or any pick by position;
    - a getter with `assertEquals`, `assertTrue` or AssertJ where `assertThat(wrapper)` has the check;

@@ -5,6 +5,7 @@ What an agent that writes, fixes or reviews Unified UI Tests can read, and how t
 | What | Where | For |
 |---|---|---|
 | the `write-unified-ui-tests` skill | `.claude/skills/write-unified-ui-tests/SKILL.md` in your project | writing, fixing and reviewing tests |
+| your project's test rules | `TESTING.md` next to your `AGENTS.md`, written by you | what the skill can't know: base class, test users, naming, how the tests run |
 | the API reference | `META-INF/unified/api-reference.md` in the `unified-test-api` jar | every Wrapper's filters, actions, reads and checks, of the version you use |
 | `llms.txt`, `llms-full.txt` | [on this site](https://parttio.github.io/unified-testing-tool/llms.txt) | the rules, every page as Markdown, the guide in one file |
 | `user-steps.txt`, `user-steps.json` | each test's evidence directory | what a test did, step by step, and why it failed |
@@ -19,6 +20,23 @@ With it, an agent:
 - **writes** a test from a scenario: it reads the view's code before writing a lookup, proves the test on every Testing Tool it allows (Browserless and Playwright, or only a browser for a browser-only suite against a deployed application), runs the style rules, and checks the test's `user-steps.txt` against the scenario;
 - **fixes** a failing test: it reads the failure, and decides whether the test or the application is wrong before changing anything;
 - **reviews** a test: it applies the checklist of [Reviewing a test](reviewing-tests.md) and reports its findings without changing the code.
+
+## Your project's rules
+
+The skill can't know your suite's own rules. Write them in `TESTING.md`, next to the `AGENTS.md` (or `CLAUDE.md`) that points to the skill: the project's build root. The skill tells the agent to read it before anything else; its rules add to the skill and win where the two differ. The recipe never creates or edits `TESTING.md`; when the file is there, the pointer section links it (`` Project test rules: `TESTING.md`. ``), and a later run adds or drops that line as the file appears or goes.
+
+Keep it to testing: which base class and test users to use, which Testing Tools to run, naming, how to start the application. For example:
+
+```markdown
+# Test rules
+
+- Extend `AbstractWorkflowIT`. One `@Test` per workflow, its parts in `page.step(..)`, no given/when/then comments.
+- Log in with `TestUsers.ADMIN` or `TestUsers.CLERK`; never a password in the test.
+- Name a test class after the workflow: `ApproveInvoiceIT`.
+- Run on Playwright only, under Failsafe against the deployed application:
+  `mvn verify -pl app-it -Dit.test=ApproveInvoiceIT`. Start the application first with `./run-server.sh`.
+- Find a grid row with `Rows.byInvoiceNumber(grid, number)`.
+```
 
 ## The rules
 
