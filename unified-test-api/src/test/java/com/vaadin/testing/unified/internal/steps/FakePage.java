@@ -72,7 +72,7 @@ final class FakePage {
                     case "isAt" -> true;
                     case "currentPath" -> path;
                     case "title" -> "People";
-                    case "unwrap", "queryParameter" -> Optional.empty();
+                    case "unwrap", "queryParameter", "heardViewport" -> Optional.empty();
                     case "navigate" -> {
                         actions.add("navigate " + args[0]);
                         yield null;

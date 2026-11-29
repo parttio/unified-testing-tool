@@ -52,6 +52,8 @@ class TestLifecycleTest {
         String layout;
         /** Why this Testing Tool can't set a Viewport; null when it can. */
         String cannotSetViewport;
+        /** What the server has heard, one answer per call, the last repeated; none: the app doesn't tell. */
+        final List<com.vaadin.testing.unified.ViewportSize> heard = new java.util.ArrayList<>();
 
         AdapterSession proxy() {
             return (AdapterSession) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -70,6 +72,8 @@ class TestLifecycleTest {
                             case "testEnded" -> traces ? List.of(((Path) args[0]).resolve("trace.zip")) : List.of();
                             case "tracesSteps" -> traces;
                             case "unwrap", "queryParameter" -> Optional.empty();
+                            case "heardViewport" -> heard.isEmpty() ? Optional.empty()
+                                    : Optional.of(heard.size() == 1 ? heard.get(0) : heard.remove(0));
                             case "measureLayout" -> {
                                 if (layout == null) {
                                     throw new UnsupportedOperationException("this Testing Tool can't measure the layout");

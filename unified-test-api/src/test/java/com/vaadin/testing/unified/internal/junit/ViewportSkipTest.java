@@ -37,7 +37,7 @@ class ViewportSkipTest {
             return (AdapterSession) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[] { AdapterSession.class }, (proxy, method, args) -> switch (method.getName()) {
                         case "setViewport" -> throw new UnsupportedOperationException(CANT);
-                        case "unwrap", "queryParameter" -> Optional.empty();
+                        case "unwrap", "queryParameter", "heardViewport" -> Optional.empty();
                         case "find", "consoleErrors", "testEnded" -> List.of();
                         case "tracesSteps", "isAt" -> false;
                         default -> null;

@@ -144,6 +144,16 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * The window size the server last heard for this page's UI, where the app tells: the test-only endpoint
+     * {@code HeardViewport.PATH} of {@code @UnifiedSpringBootTest}. {@code UnifiedPage.setViewport} waits until it is
+     * the new size (#760). Empty when the app doesn't serve the endpoint or the page has no Vaadin UI, as the
+     * default says: the core then waits Flow's 300 ms resize debounce instead. One round trip, no waiting.
+     */
+    default java.util.Optional<com.vaadin.testing.unified.ViewportSize> heardViewport() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Runs the core's layout script ({@link LayoutScript#SOURCE}) in this page, unchanged, with
      * {@link LayoutScript#argument} for {@code targets} and the {@code subject}'s own element (null for none), and
      * returns the JSON string it returns (ADR 0011). One round trip, no waiting. A Testing Tool without a browser

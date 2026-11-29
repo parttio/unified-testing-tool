@@ -58,6 +58,17 @@ class ViewportTest {
     }
 
     @Test
+    @DisplayName("After setViewport, the server has heard of the new size even when the page sends it late")
+    void resizedOnALatePage(UnifiedPage page) {
+        page.navigate(LateViewportView.class);
+
+        page.setViewport(768, 1024);
+
+        // read once, no retry: setViewport waited for the server, not for a fixed time
+        assertEquals("768 × 1024", page.findComponent(Span.class).withId("heard").getText());
+    }
+
+    @Test
     @Viewport(width = 375, height = 667)
     @DisplayName("Another window starts at the test's Viewport, not the size its opener was changed to")
     void anotherWindow(UnifiedPage page) {
