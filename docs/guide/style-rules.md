@@ -87,10 +87,37 @@ Testing Tool code needs its Capability: test demo\.ProfileViewTest\.unwrapNamesT
 
 ## What the rules don't check
 
-The rules read bytecode. They don't see:
+The rules read bytecode, and only the test class's own code: its methods, and its anonymous and local classes. They don't follow calls into other files, such as a shared `…Tasks` class, a page object or a base class. A sleep in a helper class passes all three rules:
+
+```java
+class OrderTasks {
+
+    static void submit(UnifiedPage page) throws InterruptedException {
+        page.find(UnifiedButton.class).withText("Submit").click();
+        Thread.sleep(2000); // in another class: NO_RAW_WAITS doesn't see it
+    }
+
+    static String pageText(UnifiedPage page) {
+        return page.unwrap(Page.class).content(); // nor TOOL_CODE_NEEDS_CAPABILITY this
+    }
+}
+
+class OrderTest {
+
+    @Test
+    @DisplayName("Customer submits an order")
+    void submitsAnOrder(UnifiedPage page) throws InterruptedException {
+        OrderTasks.submit(page);
+        assertTrue(OrderTasks.pageText(page).contains("Thank you")); // passes all three rules
+    }
+}
+```
+
+The same holds for checks: a test whose checks are JUnit assertions on page text, or which has no check at all, passes the rules. The run finds those instead. The run summary lists the passing [scenarios without a check](reports-and-failures.md#scenarios-without-a-check), and a check outside the UI, such as a database query, counts once it is a [Backend Step](assertions-and-waiting.md#checking-outside-the-ui) (`page.backendStep(..)`). Following calls across classes is [out of scope](../../.out-of-scope/style-rules-across-classes.md): from bytecode, a rule can't reliably tell a project helper from library code.
+
+The rules also don't see:
 
 - display names set for the whole run (`junit.jupiter.displayname.generator.default`): use `@DisplayNameGeneration` on the classes, or leave `SCENARIO_SENTENCE` out of the check;
 - whether the sentence is a good one: only that it has more than one word;
-- Testing Tool code reached through another class, such as a shared `…Tasks` class or a page object: the rule follows the test class's own methods only;
 - whether the Testing Tool in `@RequiresTestingTool` is the one the code needs;
 - the rest of the style, which stays in this guide: `all()` only in loops ([Finding components](finding-components.md#several-matches)), no plain JUnit assertions on what the user sees, shared User Tasks rather than copies ([Structuring a scenario](structuring-a-scenario.md#where-user-tasks-live)).
