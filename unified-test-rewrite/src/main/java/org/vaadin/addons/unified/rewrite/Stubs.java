@@ -59,6 +59,13 @@ final class Stubs {
             """,
             """
             package com.vaadin.testing.unified.component;
+            public interface UnifiedCustomField {
+                Object find(Class<?> type);
+                UnifiedTemplate findTemplate(Class<?> type);
+            }
+            """,
+            """
+            package com.vaadin.testing.unified.component;
             public interface UnifiedTemplate {
                 <T> T find(Class<T> type);
                 UnifiedTemplate findTemplate(Class<?> type);

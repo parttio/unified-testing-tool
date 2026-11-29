@@ -2043,6 +2043,50 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void lookupsInsideACustomFieldFindInTheCustomField() {
+        rewriteRun(java(
+                """
+                import com.vaadin.flow.component.customfield.testbench.CustomFieldElement;
+                import com.vaadin.flow.component.datepicker.testbench.DatePickerElement;
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+                import java.time.LocalDate;
+                import org.junit.jupiter.api.Assertions;
+
+                class IncidentTest extends BrowserTestBase {
+
+                    @BrowserTest
+                    void setsTheReportDate() {
+                        CustomFieldElement reportDate = $(CustomFieldElement.class).withLabel("Date of report").single();
+                        reportDate.$(DatePickerElement.class).single().setDate(LocalDate.of(2026, 11, 23));
+                        Assertions.assertEquals("The day the incident was reported", reportDate.getHelperText());
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.component.UnifiedCustomField;
+                import com.vaadin.testing.unified.component.UnifiedDatePicker;
+
+                import java.time.LocalDate;
+                import org.junit.jupiter.api.Assertions;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class IncidentTest {
+
+                    @Test
+                    void setsTheReportDate(UnifiedPage page) {
+                        UnifiedCustomField reportDate = page.find(UnifiedCustomField.class).withLabel("Date of report");
+                        reportDate.find(UnifiedDatePicker.class).setValue(LocalDate.of(2026, 11, 23));
+                        Assertions.assertEquals("The day the incident was reported", reportDate.getHelperText());
+                    }
+                }
+                """));
+    }
+
+    @Test
     void tabSheetLabelFormsTakeTheirUnifiedNames() {
         rewriteRun(java(
                 """

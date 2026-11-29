@@ -937,6 +937,51 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void customFieldsBecomeTheirWrapper() {
+        rewriteRun(java(VIEW), java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.element.CustomFieldElement;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class IncidentTest extends SpringPlaywrightIT {
+                    @Test
+                    void showsTheReportDate() {
+                        navigate(PeopleView.class);
+                        CustomFieldElement reportDate = CustomFieldElement.getByLabel(page, "Date of report");
+                        reportDate.assertVisible();
+                        reportDate.assertValid();
+                        String helper = reportDate.getHelperText();
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.component.UnifiedCustomField;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+
+                @UnifiedSpringBootTest
+                class IncidentTest {
+                    @Test
+                    void showsTheReportDate(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        UnifiedCustomField reportDate = page.find(UnifiedCustomField.class).withLabel("Date of report");
+                        assertThat(reportDate).isVisible();
+                        assertThat(reportDate).isValid();
+                        String helper = reportDate.getHelperText();
+                    }
+                }
+                """));
+    }
+
+    @Test
     void confirmDialogsBecomeTheirWrapper() {
         rewriteRun(java(VIEW), java(
                 """

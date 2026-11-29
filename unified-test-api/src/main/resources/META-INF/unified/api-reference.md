@@ -126,6 +126,15 @@ Container, Flow's `Component`. Guide: [Finding components, Scopes](https://partt
 - **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
 - **Checks:** those of every Wrapper
 
+### `UnifiedCustomField`
+
+Custom field, Flow's `CustomField`. Guide: [Working with components, Custom fields](https://parttio.github.io/unified-testing-tool/guide/components/#custom-fields).
+
+- **Filters:** `withLabel(String)`, `withLabelContaining(String)`
+- **Reads:** `getErrorMessage() → String`, `getHelperText() → String`, `getLabel() → String`, `isInvalid() → boolean`, `isRequired() → boolean`
+- **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
+- **Checks:** those of every Wrapper, and `hasErrorMessage(String)`, `hasLabel(String)`, `isInvalid()`, `isRequired()`, `isValid()`
+
 ### `UnifiedDatePicker`
 
 Date picker, Flow's `DatePicker`. Guide: [Working with components, Typed values](https://parttio.github.io/unified-testing-tool/guide/components/#typed-values).

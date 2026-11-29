@@ -273,11 +273,13 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
     public void setValueAsUser(Object value) {
         session.act(component, () -> {
             if (support.setValue(component, value, session.window())) {
+                BrowserlessCustomFields.changed(component);
                 session.window().roundTrip();
                 return;
             }
             if (value == null && hasTesterMethod("clear", 0)) {
                 invokeTester("clear");
+                BrowserlessCustomFields.changed(component);
                 session.window().roundTrip();
                 return;
             }
@@ -293,6 +295,7 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
                 throw new UnsupportedOperationException(component.getClass().getSimpleName()
                         + " has no value to set on Browserless");
             }
+            BrowserlessCustomFields.changed(component);
             session.window().roundTrip();
         });
     }

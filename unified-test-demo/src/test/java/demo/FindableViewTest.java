@@ -86,6 +86,18 @@ class FindableViewTest {
     }
 
     @Test
+    @DisplayName("A labelled custom field is listed by its label, with the lookup that finds it (#693)")
+    void listsALabelledCustomFieldByItsLabel(UnifiedPage page) {
+        page.navigate(IncidentView.class);
+
+        assertEquals(List.of(
+                "custom field “Date of report”  page.find(UnifiedCustomField.class).withLabel(\"Date of report\")",
+                "custom field “Severity”  page.find(UnifiedCustomField.class).withLabel(\"Severity\")"),
+                lines(page.describe()).stream().filter(l -> l.startsWith("custom field"))
+                        .map(l -> l.replaceAll(" {2,}", "  ")).toList());
+    }
+
+    @Test
     @DisplayName("An open dialog describes what is inside it, and the page names the dialog for what is in both")
     void describesAnOpenDialog(UnifiedPage page) {
         page.navigate(ProfileView.class);

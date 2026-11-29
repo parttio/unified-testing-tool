@@ -68,6 +68,7 @@ class ApiReferenceTest {
             entry("UnifiedRadioButtonGroup", "components.md#selection-combobox-radiobuttongroup-multiselectcombobox"),
             entry("UnifiedMultiSelectComboBox",
                     "components.md#selection-combobox-radiobuttongroup-multiselectcombobox"),
+            entry("UnifiedCustomField", "components.md#custom-fields"),
             entry("UnifiedButton", "components.md#buttons-and-menus"),
             entry("UnifiedMenuBar", "components.md#buttons-and-menus"),
             entry("UnifiedAppLayout", "components.md#app-layout"),
