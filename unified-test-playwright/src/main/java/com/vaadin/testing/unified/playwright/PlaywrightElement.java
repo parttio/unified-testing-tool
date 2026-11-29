@@ -92,7 +92,7 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
     @Override
     public String getText() {
         Optional<String> special = support.text(locator);
-        return BrowserQueries.normalize(special.orElseGet(generic::getText));
+        return BrowserQueries.normalize(special.orElseGet(() -> (String) readNow(TEXT_WITHOUT_TOOLTIPS, null)));
     }
 
     @Override
@@ -118,9 +118,44 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
                 : AccessibleNames.labelled(locator);
     }
 
+    /**
+     * {@code script} on the element, without waiting: an element that has gone since its lookup, such as a dialog
+     * or a notification that closed, throws {@link com.vaadin.testing.unified.spi.StaleElementException} at once, so
+     * the Unified API finds it again, where {@code locator.evaluate(..)} would wait Playwright's whole timeout for it
+     * to come back (#687).
+     */
+    private Object readNow(String script, Object arg) {
+        List<?> read = (List<?>) locator.evaluateAll(
+                "(els, arg) => els.length > 0 ? [(" + script + ")(els[0], arg)] : []", arg);
+        if (read == null || read.isEmpty()) {
+            throw new com.vaadin.testing.unified.spi.StaleElementException(
+                    "The element is gone (closed or removed by the application?)", null);
+        }
+        return read.get(0);
+    }
+
+    /** The DOM property, read without waiting ({@link #readNow}). */
+    private Object property(String name) {
+        return readNow("(el, name) => el[name]", name);
+    }
+
+    /** The DOM text without a tooltip's, as Dramafinder's {@code getText()} reads it, without waiting. */
+    private static final String TEXT_WITHOUT_TOOLTIPS = """
+            el => {
+              const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+                acceptNode: node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT
+                    : node.localName === 'vaadin-tooltip' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+              });
+              let text = '';
+              while (walker.nextNode()) {
+                text += walker.currentNode.data;
+              }
+              return text;
+            }""";
+
     @Override
     public String getProperty(String name) {
-        Object value = generic.getProperty(name);
+        Object value = property(name);
         if (value == null) {
             return null;
         }
@@ -143,7 +178,7 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
         if (special.isPresent()) {
             return special.get();
         }
-        Object value = generic.getProperty(name);
+        Object value = property(name);
         if (value == null || value instanceof Boolean b && !b) {
             return false;
         }

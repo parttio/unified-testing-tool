@@ -20,8 +20,8 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 | `UnifiedComboBox`, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |
 | `UnifiedMultiSelectComboBox` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 | `UnifiedLink` | `hasHref(..)` |
-| `UnifiedDialog` | `isOpen()`, `isClosed()`, `hasHeaderTitle(..)` |
-| `UnifiedNotification` | `isOpen()`, `hasText(..)` |
+| `UnifiedDialog`, `UnifiedConfirmDialog` | `isOpen()`, `isClosed()`, `hasHeaderTitle(..)` ([closed](#check-that-a-dialog-or-notification-closed)) |
+| `UnifiedNotification` | `isOpen()`, `isClosed()`, `hasText(..)` |
 | `UnifiedTabSheet`, `UnifiedTabs` | `hasSelectedTab(..)`, `hasTabs(..)` |
 | `UnifiedDetails` | `isOpen()`, `isClosed()`, `hasSummaryText(..)` |
 | `UnifiedMenuBar` | `hasItems(..)`, `hasItems(path, ..)`, `hasItem(..)`, `hasItemEnabled(..)`, `hasItemDisabled(..)` |
@@ -73,6 +73,8 @@ void fitsAPhone(UnifiedPage page) {
 
 On Browserless, retrying assertions and `waitUntil` also run pending `UI.access` tasks and signal effects between attempts, so views updated from background threads behave as in a browser.
 
+The condition is retried as a whole. A lookup or a read inside it doesn't wait on its own: when it would wait, such as a read of an element from `all()` that has gone since, the attempt counts as "not yet" and the condition runs again. So a condition over `all()` holds as soon as it is true, rather than one read waiting out the timeout. Only what the Testing Tool can't do ends the wait at once ([ADR 0019](../adr/0019-only-what-a-testing-tool-cannot-do-ends-a-wait-early.md)). To wait for overlays to close, [`isClosed()`](#check-that-a-dialog-or-notification-closed) needs no loop.
+
 ## Checking outside the UI
 
 Some checks are not about what the user sees: an order stored in the database, a file written, a mail sent. Put them in a Backend Step, so the reports show them among the User Steps and the run summary counts them as a check ([Scenarios without a check](reports-and-failures.md#scenarios-without-a-check)):
@@ -112,3 +114,23 @@ A lookup includes hidden components. To check that a component is no longer show
 ```
 
 `doesNotExist()` reads as `see no button “Approve” (visible)` in the reports.
+
+## Check that a dialog or notification closed
+
+`isClosed()` waits until no dialog or notification the lookup matches is open: each one closed, or none is on the page any more. With a filter, it checks the one the test means while others stay open:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/OverlayClosedTest.java:filteredDialogClosed"
+```
+
+Without a filter, `assertThat(page.find(UnifiedDialog.class)).isClosed()` waits until every dialog has closed, and fails naming the ones still open: `Found 1 open: dialog “First”`. `UnifiedConfirmDialog` and `UnifiedLogin` check the same way. Prefer the filtered lookup (`withHeaderTitle(..)` for a dialog, `withText(..)` for a notification): it says which overlay the test expects to close.
+
+A notification is closed once its duration has elapsed or the application or the user closed it:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/OverlayClosedTest.java:notificationClosed"
+```
+
+A notification's duration runs in the browser: on Browserless it stays open until the application closes it, so a check that waits for the duration declares `@RequiresBrowser`.
+
+`isClosed()` or `doesNotExist()`? Lookups find open dialogs and notifications only, so both pass once the overlay closed. `isClosed()` says what the test means, and its failure names the open overlays. Use `doesNotExist()` for what is gone from the page, and `isHidden()` for what is still there but not shown.

@@ -351,7 +351,7 @@ Notification, Flow's `Notification`. Guide: [Working with components, Dialogs an
 
 - **Filters:** `withText(String)`, `withTextContaining(String)`
 - **Reads:** `getText() → String`, `isOpen() → boolean`
-- **Checks:** those of every Wrapper, and `isOpen()`
+- **Checks:** those of every Wrapper, and `isClosed()`, `isOpen()`
 
 ### `UnifiedNumberField`
 
