@@ -172,7 +172,13 @@ final class SeleniumSelectionAccess implements SelectionAccess {
                     multi.selectByText(label);
                     multi.closePopup();
                 }
-                case RADIO_BUTTON_GROUP -> session.testBench(element).wrap(RadioButtonGroupElement.class).selectByText(label);
+                case RADIO_BUTTON_GROUP -> {
+                    RadioButtonGroupElement group = session.testBench(element).wrap(RadioButtonGroupElement.class);
+                    group.selectByText(label);
+                    // selectByText sets the radio button's checked property only; a user's click ends with
+                    // change, which an enclosing CustomField takes its value from (#693)
+                    group.dispatchEvent("change", Map.of("bubbles", true, "composed", true));
+                }
             }
         });
         session.waitForVaadin();

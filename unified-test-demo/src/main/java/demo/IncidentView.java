@@ -56,8 +56,14 @@ public class IncidentView extends VerticalLayout {
         SeverityField severity = new SeverityField("Severity");
         Span summary = new Span();
         summary.setId("incident-summary");
-        reportDate.addValueChangeListener(e -> summary.setText(e.getValue() + " " + severity.getValue()));
-        severity.addValueChangeListener(e -> summary.setText(reportDate.getValue() + " " + e.getValue()));
+        reportDate.addValueChangeListener(e -> summary.setText(summary(e.getValue(), severity.getValue())));
+        severity.addValueChangeListener(e -> summary.setText(summary(reportDate.getValue(), e.getValue())));
         add(reportDate, severity, summary);
+    }
+
+    /** What the custom fields' values are: {@code Reported 2026-11-23, severity High}. */
+    private static String summary(LocalDate reported, String severity) {
+        return "Reported " + (reported == null ? "on no date" : reported) + ", severity "
+                + (severity == null ? "not set" : severity);
     }
 }

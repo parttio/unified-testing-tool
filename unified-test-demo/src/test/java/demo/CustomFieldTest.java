@@ -30,7 +30,7 @@ class CustomFieldTest {
 
         reportDate.find(UnifiedDatePicker.class).setValue(LocalDate.of(2026, 11, 23));
 
-        assertThat(page.find(UnifiedSpan.class).withId("incident-summary")).hasText("2026-11-23 null");
+        assertThat(page.find(UnifiedSpan.class).withId("incident-summary")).hasText("Reported 2026-11-23, severity not set");
         assertEquals(LocalDate.of(2026, 11, 23), reportDate.find(UnifiedDatePicker.class).getValue());
         assertThat(reportDate).hasLabel("Date of report").isValid();
         assertEquals("The day the incident was reported", reportDate.getHelperText());
@@ -45,7 +45,7 @@ class CustomFieldTest {
 
         severity.find(UnifiedRadioButtonGroup.class).selectItem("High");
 
-        assertThat(page.find(UnifiedSpan.class).withId("incident-summary")).hasText("null High");
+        assertThat(page.find(UnifiedSpan.class).withId("incident-summary")).hasText("Reported on no date, severity High");
         assertEquals("High", severity.find(UnifiedRadioButtonGroup.class).getSelectedItem());
     }
 
