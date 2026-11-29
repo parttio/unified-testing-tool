@@ -88,7 +88,18 @@ public final class BrowserQueries {
         return isTagList(tag) ? ":is(" + String.join(",", tags(tag)) + ")" : tag;
     }
 
-    /** The filters the selector can't express, as {@link #MATCH} takes them. */
+    /**
+     * {@link #MATCH}'s argument: the filters the selector can't express ({@link #remaining}), and the tags of the
+     * adapter's overlay hosts, whose content is not part of the page while they are closed (spec 04).
+     */
+    public static Map<String, Object> match(List<Filter> filters, java.util.Collection<String> overlayHosts) {
+        Map<String, Object> arg = new LinkedHashMap<>();
+        arg.put("filters", remaining(filters));
+        arg.put("overlayHosts", overlayHosts.isEmpty() ? "" : String.join(",", overlayHosts));
+        return arg;
+    }
+
+    /** The filters the selector can't express, as {@link #match} passes them to {@link #MATCH}. */
     public static List<Map<String, Object>> remaining(List<Filter> filters) {
         List<Map<String, Object>> rest = new ArrayList<>();
         for (Filter f : filters) {
@@ -522,12 +533,30 @@ public final class BrowserQueries {
             }""";
 
     /**
-     * Browser function {@code (elements, filters) => indices}: the indices of the elements matching every
-     * filter of {@link #remaining}, leaving out the shadow DOM of Vaadin's components and dev tools. Matching
-     * is as in {@link Filter#matches}.
+     * Browser function {@code (element, overlayHosts) => boolean}: whether an element is inside an overlay host
+     * that is closed, its nearest one among the {@code overlayHosts} selector (spec 04, "What a lookup sees"). A
+     * dialog added to a layout stays in the page after it closes, with its content in its light DOM (#706). The
+     * search goes up out of the shadow roots it is in, as a Template's content is the Template's host's.
+     */
+    public static final String IN_CLOSED_OVERLAY = """
+            (e, overlayHosts) => {
+              if (!overlayHosts) return false;
+              const up = n => n.parentElement
+                  || (n.parentNode instanceof ShadowRoot ? n.parentNode.host : null);
+              for (let n = up(e); n; n = up(n)) {
+                if (n.matches(overlayHosts)) return n.opened !== true;
+              }
+              return false;
+            }""";
+
+    /**
+     * Browser function {@code (elements, {filters, overlayHosts}) => indices} ({@link #match}): the indices of the
+     * elements matching every filter, leaving out the shadow DOM of Vaadin's components and dev tools and the
+     * content of closed overlay hosts ({@link #IN_CLOSED_OVERLAY}). Matching is as in {@link Filter#matches}.
      */
     public static final String MATCH = """
-            (elements, filters) => {
+            (elements, arg) => {
+              const filters = arg.filters;
               const text = %s;
               const accessibleName = %s;
               const formItemLabel = %s;
@@ -554,14 +583,19 @@ public final class BrowserQueries {
                 }
               };
               const appContent = %s;
+              const inClosedOverlay = %s;
               const found = [];
-              elements.forEach((e, i) => { if (appContent(e) && filters.every(f => check(e, f))) found.push(i); });
+              elements.forEach((e, i) => {
+                if (appContent(e) && !inClosedOverlay(e, arg.overlayHosts) && filters.every(f => check(e, f))) {
+                  found.push(i);
+                }
+              });
               return found;
-            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, APP_CONTENT);
+            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, APP_CONTENT, IN_CLOSED_OVERLAY);
 
     /**
-     * Browser function {@code (elements, {host, filters}) => indices}: {@link #MATCH} for candidates a query found
-     * under a Template with CSS that enters every shadow root (Playwright's), keeping first only those
+     * Browser function {@code (elements, {host, filters, overlayHosts}) => indices}: {@link #MATCH} for candidates a
+     * query found under a Template with CSS that enters every shadow root (Playwright's), keeping first only those
      * {@link #IN_TEMPLATE} would find: in the Template's own shadow root with an {@code id} on them or an ancestor
      * there, or in its light DOM.
      */
@@ -573,7 +607,7 @@ public final class BrowserQueries {
               const kept = [];
               elements.forEach((e, i) => { if (inside(e)) kept.push(i); });
               const match = %s;
-              return match(kept.map(i => elements[i]), arg.filters).map(j => kept[j]);
+              return match(kept.map(i => elements[i]), arg).map(j => kept[j]);
             }""".formatted(MATCH);
 
     /** Whether an element is a Template: an element of the application's own with a shadow root. */

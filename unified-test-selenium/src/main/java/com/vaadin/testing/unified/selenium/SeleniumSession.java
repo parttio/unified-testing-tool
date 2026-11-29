@@ -219,7 +219,7 @@ final class SeleniumSession implements AdapterSession {
         // what CSS can express goes into the selector; the rest is checked in the page, for every candidate in
         // one round trip
         String selector = BrowserQueries.selector(tag, spec.filters());
-        List<Map<String, Object>> remaining = BrowserQueries.remaining(spec.filters());
+        Map<String, Object> match = BrowserQueries.match(spec.filters(), SeleniumComponents.overlayHostTags());
         List<SearchContext> roots = spec.parent() == null ? List.of(driver())
                 : spec.inTemplate() ? List.of(((SeleniumElement) spec.parent()).webElement())
                 : new ArrayList<>(((SeleniumElement) spec.parent()).roots());
@@ -233,14 +233,14 @@ final class SeleniumSession implements AdapterSession {
                         candidates.add(candidate);
                     }
                 }
-                List<WebElement> matching = candidates;
-                if (!remaining.isEmpty() && !candidates.isEmpty()) {
-                    matching = new ArrayList<>();
-                    // the rest of the filters check what the user sees, e.g. a notification's card
+                List<WebElement> matching = new ArrayList<>();
+                if (!candidates.isEmpty()) {
+                    // the rest of the filters check what the user sees, e.g. a notification's card; the content of
+                    // a closed overlay host is left out (#706)
                     List<WebElement> contents = candidates.stream().map(c -> support.content(c, this)).toList();
                     // no TestBench filter on textContent or accessible name, nor in one round trip: #165, #21
                     for (Object i : (List<?>) js("return (" + BrowserQueries.MATCH + ")(arguments[0], arguments[1]);",
-                            contents, remaining)) {
+                            contents, match)) {
                         matching.add(candidates.get(((Number) i).intValue()));
                     }
                 }
