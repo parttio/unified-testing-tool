@@ -1,5 +1,5 @@
 {
-  "skillSha256": "5e33f0b8709206ccf323bd165201b89e4bb9058d9fb5312ccf9ea3d2c52f83c1",
+  "skillSha256": "9a7c202fa364159154da2f9f159deeedc22d529aa20db9f1bff7f993f284b9f2",
   "source": "agent",
   "totals": {
     "compiles": 6,
@@ -8,7 +8,7 @@
     "playwright.passed": 6,
     "playwright.failed": 0,
     "styleRules": 6,
-    "intent": 123,
+    "intent": 121,
     "plumbing": 169,
     "escapeHatches": 0,
     "otherFilesChanged": 0
@@ -70,7 +70,7 @@
       "playwright.failed": 0,
       "styleRules": 1,
       "intent": 21,
-      "plumbing": 35,
+      "plumbing": 37,
       "escapeHatches": 0,
       "otherFilesChanged": 0
     },
@@ -81,8 +81,8 @@
       "playwright.passed": 1,
       "playwright.failed": 0,
       "styleRules": 1,
-      "intent": 19,
-      "plumbing": 23,
+      "intent": 17,
+      "plumbing": 21,
       "escapeHatches": 0,
       "otherFilesChanged": 0
     }
