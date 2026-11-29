@@ -104,21 +104,36 @@ final class BrowserlessCoreSetAccess {
         public Map<Role, String> buttons() {
             Map<Role, String> buttons = new EnumMap<>(Role.class);
             for (Role role : Role.values()) {
-                if (role == Role.CONFIRM || dialog.getElement().getProperty(key(role) + "ButtonVisible", false)) {
-                    buttons.put(role, own(role).map(c -> new BrowserlessElement(session, c).getText())
-                            .orElseGet(() -> dialog.getElement().getProperty(key(role) + "Text", role.title())));
+                if (shown(dialog, role)) {
+                    buttons.put(role, own(dialog, role).map(c -> new BrowserlessElement(session, c).getText())
+                            .orElseGet(() -> builtInText(dialog, role)));
                 }
             }
             return buttons;
         }
 
+        /** The roles whose button the web component makes itself: shown, and not one the application put there. */
+        static List<Role> builtIn(ConfirmDialog dialog) {
+            return java.util.Arrays.stream(Role.values()).filter(r -> shown(dialog, r) && own(dialog, r).isEmpty())
+                    .toList();
+        }
+
+        /** The text of the web component's own button of this role: the application's, else the default. */
+        static String builtInText(ConfirmDialog dialog, Role role) {
+            return dialog.getElement().getProperty(key(role) + "Text", role.title());
+        }
+
+        /** Whether the dialog shows the button of this role: confirm always, reject and cancel once enabled. */
+        private static boolean shown(ConfirmDialog dialog, Role role) {
+            return role == Role.CONFIRM || dialog.getElement().getProperty(key(role) + "ButtonVisible", false);
+        }
+
         @Override
         public void press(Role role) {
             session.act(dialog, () -> {
-                Optional<Component> own = own(role);
+                Optional<Component> own = own(dialog, role);
                 if (own.isPresent()) {
-                    new BrowserlessElement(session, own.get()).click();
-                    fire(dialog, role);
+                    new BrowserlessElement(session, own.get()).click(); // fires the role's event (clicked)
                 } else {
                     ConfirmDialogTester tester = (ConfirmDialogTester) session.window().test(dialog);
                     switch (role) {
@@ -129,6 +144,22 @@ final class BrowserlessCoreSetAccess {
                 }
                 session.window().roundTrip();
             });
+        }
+
+        /**
+         * What the web component does after a click on a button the application put in a role's slot
+         * ({@code setConfirmButton(..)}): the dialog fires the role's event and closes. Nothing for another
+         * component.
+         */
+        static void clicked(Component component) {
+            String slot = component.getElement().getAttribute("slot");
+            if (slot != null && component.getParent().orElse(null) instanceof ConfirmDialog dialog) {
+                for (Role role : Role.values()) {
+                    if (slot.equals(key(role) + "-button")) {
+                        fire(dialog, role);
+                    }
+                }
+            }
         }
 
         /** What the web component does on Escape, unless the application turned it off: it cancels. */
@@ -151,7 +182,7 @@ final class BrowserlessCoreSetAccess {
         }
 
         /** The button the application put in the role's slot ({@code setConfirmButton(Component)}), if any. */
-        private Optional<Component> own(Role role) {
+        private static Optional<Component> own(ConfirmDialog dialog, Role role) {
             String slot = key(role) + "-button";
             return dialog.getChildren().filter(c -> slot.equals(c.getElement().getAttribute("slot"))).findFirst();
         }

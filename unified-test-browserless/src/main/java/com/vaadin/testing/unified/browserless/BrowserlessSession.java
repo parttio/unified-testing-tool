@@ -46,6 +46,7 @@ final class BrowserlessSession implements AdapterSession {
     private boolean routeErrorsToSession;
     /** The component the current User Step acts on: set by an action, cleared by the next lookup or snapshot. */
     private Component target;
+    private final BrowserlessConfirmDialogButtons confirmDialogButtons = new BrowserlessConfirmDialogButtons();
 
     /** The test's own page: owns the app and the user. */
     BrowserlessSession(BrowserlessApplicationContext app, BrowserlessUserContext user) {
@@ -248,7 +249,8 @@ final class BrowserlessSession implements AdapterSession {
     /**
      * In the JVM, so no round trips to save: the element's values, its own id as a browser reads it (that of its
      * {@code @Id} binding too), and its nearest ancestor with a test id or id.
-     * Every element found is a component of the application's, so none is an internal part.
+     * Every element found is a component of the application's, so not an internal part, but for a ConfirmDialog's
+     * own buttons, which the web component makes (#761).
      */
     @Override
     public List<com.vaadin.testing.unified.spi.ElementFacts> facts(List<UnifiedElement> elements) {
@@ -257,7 +259,10 @@ final class BrowserlessSession implements AdapterSession {
             String testId = null;
             String id = null;
             if (e instanceof BrowserlessElement b) {
-                for (Component c = b.component().getParent().orElse(null); c != null; c = c.getParent().orElse(null)) {
+                // a ConfirmDialog's own button is inside its dialog, though not in the component tree
+                Component first = b.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton builtIn
+                        ? builtIn.dialog() : b.component().getParent().orElse(null);
+                for (Component c = first; c != null; c = c.getParent().orElse(null)) {
                     testId = c.getElement().getAttribute("data-testid");
                     id = idOf(c.getElement());
                     if (testId != null || id != null) {
@@ -276,7 +281,10 @@ final class BrowserlessSession implements AdapterSession {
                 ownId = idOf(el);
             }
             return new com.vaadin.testing.unified.spi.ElementFacts(label, own.text(), own.placeholder(),
-                    own.testId(), own.accessibleName(), testId, testId == null ? id : null, false, data, ownId);
+                    own.testId(), own.accessibleName(), testId, testId == null ? id : null,
+                    e instanceof BrowserlessElement b4
+                            && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
+                    data, ownId);
         }).toList();
     }
 
@@ -301,17 +309,28 @@ final class BrowserlessSession implements AdapterSession {
             java.util.Set<com.vaadin.flow.component.grid.Grid<?>> grids) {
         BrowserlessComponents.Support support = BrowserlessComponents.of(spec.componentType());
         List<Component> found = new ArrayList<>();
+        // an open ConfirmDialog's own buttons, which are not in the component tree, follow its content (#761)
+        List<Component> builtIn = new ArrayList<>();
+        boolean buttons = spec.componentType().isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
         for (Component c : com.vaadin.browserless.internal.LocatorKt._walkAll(root)) {
             if ((c != root || includeRoot) && spec.componentType().isInstance(c) && hasQueriedTag(c, spec)
                     && support.include(c)
                     && spec.filters().stream().allMatch(f -> matches(c, f))) {
                 found.add(c);
             }
+            if (buttons && c instanceof com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog) {
+                for (Component b : confirmDialogButtons.of(dialog)) {
+                    if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f))) {
+                        builtIn.add(b);
+                    }
+                }
+            }
             if (c instanceof com.vaadin.flow.component.grid.Grid<?> grid
                     && (c == root || com.vaadin.browserless.internal.BasicUtilsKt.isEffectivelyVisible(c))) {
                 grids.add(grid);
             }
         }
+        found.addAll(builtIn);
         return found;
     }
 
@@ -546,7 +565,9 @@ final class BrowserlessSession implements AdapterSession {
 
     /** The component a tree marks: the Step Target the API names, else the one this session last acted on. */
     private Component marked(com.vaadin.testing.unified.UnifiedElement stepTarget) {
-        return stepTarget instanceof BrowserlessElement element ? element.component() : target;
+        Component marked = stepTarget instanceof BrowserlessElement element ? element.component() : target;
+        // a ConfirmDialog's own button is not in the tree: its dialog is
+        return marked instanceof BrowserlessConfirmDialogButtons.BuiltInButton b ? b.dialog() : marked;
     }
 
     /** The component tree after the step: Browserless has no screenshot, and the tree is cheap. */

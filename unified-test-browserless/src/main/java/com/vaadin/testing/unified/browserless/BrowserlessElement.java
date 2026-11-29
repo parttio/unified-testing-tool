@@ -253,6 +253,9 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
 
     @Override
     public void click() {
+        if (support.click(component, session)) {
+            return;
+        }
         session.act(component, () -> {
             if (tester().getClass() != ComponentTester.class && hasTesterMethod("click", 0)) {
                 invokeTester("click"); // a component's own tester (Button, ...): its usability checks
@@ -260,6 +263,8 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
                 // a DOM click: element listeners and @DomEvent("click") component listeners both run
                 com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(component, "click");
             }
+            // the application's own button of a ConfirmDialog: the dialog answers, as the web component does
+            BrowserlessCoreSetAccess.ConfirmDialogAccessImpl.clicked(component);
             session.window().roundTrip();
         });
     }
