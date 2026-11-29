@@ -58,6 +58,11 @@ final class BrowserlessComponents {
             return Optional.empty();
         }
 
+        /** Clicks the component as a user does, when its tester or a DOM click can't; false = not handled. */
+        default boolean click(Component component, BrowserlessSession session) {
+            return false;
+        }
+
         /** Whether a found component counts as a match at all (e.g. only open dialogs). */
         default boolean include(Component component) {
             return true;
@@ -158,6 +163,7 @@ final class BrowserlessComponents {
                 return true;
             }
         });
+        register(BrowserlessConfirmDialogButtons.BuiltInButton.class, BrowserlessConfirmDialogButtons.SUPPORT);
         register(Dialog.class, new OverlayHost() {
             @Override
             public boolean pressKey(Component component, String key, BrowserlessUIContext window) {
