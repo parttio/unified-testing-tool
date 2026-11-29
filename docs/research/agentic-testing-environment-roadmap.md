@@ -71,7 +71,7 @@ Four research tickets of the map, read on 2026-11-22 against `main@39411f6`. The
 | C6 Apply `Did you mean` | **Shipped** (`ApplyDidYouMean`, PR #313) | Suggestions it can't apply are not listed. |
 | C7 (a) `summary.json` / (b) edit hook / (c) `llms.txt` | (a) and (c) **shipped** (PRs #306, #319); (b) open (#293) | (b): the routes each scenario opens (C11). |
 | C8 Coverage in user terms | Open (#292) | Everything. |
-| C9–C17 | None built | The Findable View's `(no name)` lines are the only accessibility output. |
+| C9–C18 | None built | The Findable View's `(no name)` lines are the only accessibility output. |
 
 The guide covers every shipped feature. The `write-unified-ui-tests` skill names the Findable View and the API reference. Since `fcc099e` it also lists every `vaadin.testing.*` setting. It still does not tell an agent when to use `summary.json`, the comparison with another Testing Tool, scenarios without a check, log lines and `hasNoErrors()`, `ApplyDidYouMean` or the Step Target highlight.
 
@@ -395,6 +395,7 @@ A third level, mutating the application's code under the same tests with PIT (N1
 | C15. Screenshot comparison | `assertThat(page).matchesScreenshot(..)` under `@RequiresBrowser` | Catch-up: TestBench (N6), Playwright Test JS (N5) | Adapter capability | M | Rendering "can vary based on the host OS" (N5); reachable through the Escape Hatch on Selenium today |
 | C16. Clock and network | A portable clock; request mocking | Catch-up: Playwright (N3) | A Spring `Clock` bean covers Browserless without any API | — | Document the pattern in the guide rather than add API; Flow views rarely call the network from the browser |
 | C17. Vaadin MCP and Skills know the Unified API | Ask Vaadin | Planned: #205, third point | — | — | Not this project's to build |
+| C18. Migration from plain Playwright and plain Selenium | Recipe rules (or a skill-led migration) for suites written against raw Playwright `Page`/`Locator` or raw Selenium `WebDriver`, with no Dramafinder or TestBench base class; at least `FindTestClassesToMigrate` reporting such classes instead of an empty table | Extends ADR 0004–0006 (TestBench, Browserless, Dramafinder sources). Dramafinder's recipe already converts raw locators inside its tests. A 62-workflow raw Playwright suite was migrated by hand with the skill ([#677](https://github.com/parttio/unified-testing-tool/issues/677), [#680](https://github.com/parttio/unified-testing-tool/issues/680)) | Rewrite recipes; detection of a raw test class | L | Needs research or a prototype first: which raw patterns map to Unified forms, and how much a recipe saves over the skill |
 
 ### Order (ranked 2026-11-27)
 
