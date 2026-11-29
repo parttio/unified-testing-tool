@@ -16,6 +16,10 @@ _Avoid_: Engine, backend, driver, runner
 The framework that discovers and runs Unified UI Tests and reports their results, such as JUnit; separate from the Testing Tool that drives the application.
 _Avoid_: Test framework, engine, Testing Tool
 
+**AI Agent**:
+An AI coding assistant, such as Claude Code or Copilot, working in the developer's project: it runs commands and reads their output, but sees no screen.
+_Avoid_: Agent (alone), bot, AI, LLM
+
 **Escape Hatch**:
 A deliberate way out of the Unified API to call a specific Testing Tool directly, for behaviour the tools don't share.
 _Avoid_: Workaround, native access
@@ -117,8 +121,12 @@ The base branch's last run of the same Unified UI Tests on the same Testing Tool
 _Avoid_: Baseline, golden run, reference run
 
 **Replay**:
-Running a failed scenario again, from its evidence, with every kind of evidence on, and stopping just before the failing User Step so a person or an agent can look at the page, run the step, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
+Running a scenario again, with every kind of evidence on, and holding before a chosen User Step or Backend Step (the failing one by default) so a person or an AI Agent can look at the page, step through it, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
 _Avoid_: Rerun, recording, debug mode, time travel
+
+**Unified Console**:
+Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: a page next to the browser for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
+_Avoid_: Replay Console, Replay CLI, debugger, REPL
 
 **Findable View**:
 A text view of what a Unified UI Test can find in a page or a container: one line per component, with its kind, name and state and the lookup that singles it out, written on failure on every Testing Tool and returned by `describe()`.
