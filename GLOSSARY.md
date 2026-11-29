@@ -124,9 +124,9 @@ _Avoid_: Baseline, golden run, reference run
 Running a failed scenario again, from its evidence, with every kind of evidence on, and stopping just before the failing User Step so a person or an AI Agent can look at the page, run the step, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
 _Avoid_: Rerun, recording, debug mode, time travel
 
-**Replay Console**:
-Where a person or an AI Agent sends commands to a held Replay and reads the answers: a page next to the replayed browser for a person, a command for an AI Agent. It never runs a test itself.
-_Avoid_: Replay CLI, debugger, REPL
+**Unified Console**:
+Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: a page next to the browser for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
+_Avoid_: Replay Console, Replay CLI, debugger, REPL
 
 **Findable View**:
 A text view of what a Unified UI Test can find in a page or a container: one line per component, with its kind, name and state and the lookup that singles it out, written on failure on every Testing Tool and returned by `describe()`.
