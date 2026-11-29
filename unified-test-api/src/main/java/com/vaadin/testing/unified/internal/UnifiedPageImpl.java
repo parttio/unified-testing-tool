@@ -213,7 +213,7 @@ public final class UnifiedPageImpl implements UnifiedPage {
         record(() -> Phrases.page("set", "set viewport to " + size), () -> {
             run.requireBrowser("setViewport");
             run.session().setViewport(size);
-            pause(RESIZE_HEARD_AFTER);
+            awaitHeard(size);
             run.session().settle();
             viewport = size;
             run.steps().viewportChanged(run.window(), size);
@@ -232,6 +232,29 @@ public final class UnifiedPageImpl implements UnifiedPage {
     @Override
     public ViewportSize viewport() {
         return viewport;
+    }
+
+    /**
+     * Waits until the server has heard {@code size}, where the app tells ({@link com.vaadin.testing.unified.spi.AdapterSession#heardViewport}),
+     * rather than for a fixed time: a slow page sends the resize later than Flow's debounce (#760). Where it doesn't
+     * tell, waits the debounce. The resize request may still be on its way back: {@code settle()} waits for it.
+     */
+    private void awaitHeard(ViewportSize size) {
+        Optional<ViewportSize> heard = run.session().heardViewport();
+        if (heard.isEmpty()) {
+            pause(RESIZE_HEARD_AFTER);
+            return;
+        }
+        ViewportSize[] last = {heard.get()};
+        run.poll(() -> {
+            run.session().heardViewport().ifPresent(h -> last[0] = h);
+            return sameSize(last[0], size) ? Boolean.TRUE : null;
+        }, () -> "the server to hear of the new size " + size.width() + " × " + size.height() + ", but it has "
+                + last[0]);
+    }
+
+    private static boolean sameSize(ViewportSize a, ViewportSize b) {
+        return a.width() == b.width() && a.height() == b.height();
     }
 
     /** Flow sends a window resize to the server this long after the browser's last resize event (debounced). */

@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.ClassUtils;
 
-/** Imported by {@link UnifiedSpringBootTest}: the test-only current-view endpoint for browser Testing Tools. */
+/** Imported by {@link UnifiedSpringBootTest}: the test-only endpoints browser Testing Tools ask: the current view and the heard window size. */
 @Configuration(proxyBeanMethods = false)
 @Conditional(CurrentViewConfiguration.VaadinServletApp.class)
 class CurrentViewConfiguration {
@@ -16,6 +16,11 @@ class CurrentViewConfiguration {
     @Bean
     CurrentViewFilter unifiedCurrentViewFilter() {
         return new CurrentViewFilter();
+    }
+
+    @Bean
+    WindowSizeFilter unifiedWindowSizeFilter() {
+        return new WindowSizeFilter();
     }
 
     static final class VaadinServletApp implements Condition {

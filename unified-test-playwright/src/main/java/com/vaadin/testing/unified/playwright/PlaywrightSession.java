@@ -442,19 +442,26 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public boolean isAt(Class<? extends Component> view) {
         if (!CurrentView.hasRoute(view)) {
-            return CurrentView.shows(currentViews(), view);
+            return CurrentView.shows(askApp(CurrentView.PATH), view);
         }
         // the route's template and each @RouteAlias of the view (Dramafinder 2.2.2+, #530)
         return RouteNavigation.isAt(page, baseUrl, view);
     }
 
-    /** The current-view endpoint's answer for the page's UI, or null (no Vaadin UI, or no endpoint). */
-    private String currentViews() {
+    /** The window size the server last heard for the page's UI (#760), from the app's test-only endpoint. */
+    @Override
+    public Optional<com.vaadin.testing.unified.ViewportSize> heardViewport() {
+        return com.vaadin.testing.unified.internal.HeardViewport.parse(
+                askApp(com.vaadin.testing.unified.internal.HeardViewport.PATH));
+    }
+
+    /** A test-only endpoint's answer for the page's UI, or null (no Vaadin UI, or no endpoint). */
+    private String askApp(String path) {
         Optional<Integer> ui = VaadinClient.uiId(page);
         if (ui.isEmpty()) {
             return null;
         }
-        APIResponse response = page.request().get(baseUrl + CurrentView.PATH + "?ui=" + ui.get());
+        APIResponse response = page.request().get(baseUrl + path + "?ui=" + ui.get());
         try {
             return response.ok() ? response.text() : null;
         } finally {

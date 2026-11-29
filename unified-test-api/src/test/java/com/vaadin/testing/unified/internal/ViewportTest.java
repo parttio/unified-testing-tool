@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.TestingTool;
@@ -137,7 +138,7 @@ class ViewportTest {
     }
 
     @Test
-    void settingTheViewportIsAUserStepThatWaitsForTheServer() throws Exception {
+    void whereTheAppDoesntTellSettingTheViewportWaitsTheDebounceThenTheServer() throws Exception {
         StepRecorder steps = new StepRecorder();
         com.vaadin.testing.unified.UnifiedPage page = lifecycle("playwright", Map.of())
                 .open(context(OnAPhone.class), steps).page();
@@ -152,8 +153,37 @@ class ViewportTest {
         // Vaadin hears a resize 300 ms after the browser's last resize event, then handles it (ADR 0011)
         List<String> calls = session.calls;
         int set = calls.indexOf("setViewport[768 × 1024]");
-        assertEquals("settle", calls.get(set + 1));
+        assertEquals(List.of("heardViewport", "settle"), calls.subList(set + 1, set + 3));
         assertTrue(System.nanoTime() - start >= 300_000_000L);
+    }
+
+    @Test
+    void whereTheAppTellsSettingTheViewportWaitsUntilTheServerHasHeardTheNewSize() throws Exception {
+        com.vaadin.testing.unified.UnifiedPage page = lifecycle("playwright", Map.of())
+                .open(context(OnAPhone.class), new StepRecorder()).page();
+        // a slow page: the server hears of the new size at the third ask, not after a fixed time (#760)
+        session.heard.addAll(List.of(ViewportSize.of(375, 667), ViewportSize.of(375, 667), ViewportSize.of(768, 1024)));
+
+        page.setViewport(768, 1024);
+
+        List<String> calls = session.calls;
+        int set = calls.indexOf("setViewport[768 × 1024]");
+        List<String> after = calls.subList(set + 1, calls.size());
+        assertEquals(3, after.stream().filter("heardViewport"::equals).count());
+        assertEquals("settle", after.stream().filter(c -> !c.equals("heardViewport") && !c.equals("sync"))
+                .findFirst().orElseThrow());
+    }
+
+    @Test
+    void whenTheServerNeverHearsTheNewSizeSettingTheViewportFailsSayingWhatItHas() throws Exception {
+        com.vaadin.testing.unified.UnifiedPage page = lifecycle("playwright",
+                Map.of("vaadin.testing.timeout", "300ms")).open(context(OnAPhone.class), new StepRecorder()).page();
+        session.heard.add(ViewportSize.of(375, 667));
+
+        AssertionError failure = assertThrows(AssertionError.class, () -> page.setViewport(768, 1024));
+
+        assertTrue(failure.getMessage().contains("the server to hear of the new size 768 × 1024, but it has 375 × 667"),
+                failure.getMessage());
     }
 
     // ---------------------------------------------------------------- a Testing Tool that can't

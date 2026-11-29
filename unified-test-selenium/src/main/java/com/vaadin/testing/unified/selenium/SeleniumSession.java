@@ -331,14 +331,25 @@ final class SeleniumSession implements AdapterSession {
     @Override
     public boolean isAt(Class<? extends Component> view) {
         if (!CurrentView.hasRoute(view)) {
-            // the UI id from TestBench: #166
-            Object answer = ((JavascriptExecutor) driver()).executeAsyncScript(
-                    "const done = arguments[arguments.length - 1];"
-                            + "(" + CurrentView.SCRIPT + ")(arguments[0]).then(done, () => done(null));",
-                    baseUrl + CurrentView.PATH);
-            return CurrentView.shows((String) answer, view);
+            return CurrentView.shows(askApp(CurrentView.PATH), view);
         }
         return RoutePaths.matches(view, currentPath());
+    }
+
+    /** The window size the server last heard for the page's UI (#760), from the app's test-only endpoint. */
+    @Override
+    public Optional<com.vaadin.testing.unified.ViewportSize> heardViewport() {
+        return com.vaadin.testing.unified.internal.HeardViewport.parse(
+                askApp(com.vaadin.testing.unified.internal.HeardViewport.PATH));
+    }
+
+    /** A test-only endpoint's answer for the page's UI, or null (no Vaadin UI, or no endpoint). */
+    private String askApp(String path) {
+        // the UI id from TestBench: #166
+        return (String) ((JavascriptExecutor) driver()).executeAsyncScript(
+                "const done = arguments[arguments.length - 1];"
+                        + "(" + CurrentView.SCRIPT + ")(arguments[0]).then(done, () => done(null));",
+                baseUrl + path);
     }
 
     @Override
