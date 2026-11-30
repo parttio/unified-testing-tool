@@ -23,8 +23,15 @@ import java.util.function.Function;
  * @param summary the run, as {@code summary.md} has it
  * @param evidenceFiles a scenario's evidence files, as paths relative to the evidence directory: its failure
  *        evidence, and its recording ({@code trace.zip}) if it has one
+ * @param replay what a Replay says about itself, which its report opens with; null for a run's report
  */
-public record RunReport(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
+public record RunReport(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
+        ReplayReport replay) {
+
+    /** A run's report, no Replay's. */
+    public RunReport(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
+        this(summary, evidenceFiles, null);
+    }
 
     public static final String FILE = "report.html";
 
@@ -42,6 +49,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
                 .append("<title>Unified UI Tests · ").append(esc(summary.tool())).append("</title>\n")
                 .append("<style>").append(CSS).append("</style>\n</head>\n<body>\n<main>\n");
+        replayHeader(h);
         header(h, scenarios);
         controls(h, passed.size(), changes != null, summary.base() != null && !summary.base().isEmpty(),
                 scenarios.stream().anyMatch(RunReport::hasHighlight));
@@ -103,6 +111,24 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         h.append("</section>\n<p id=\"no-match\" class=\"none\" hidden>No scenario matches.</p>\n");
         h.append("</main>\n").append(VIEWER).append("<script>").append(SCRIPT).append("</script>\n</body>\n</html>\n");
         return h.toString();
+    }
+
+    /** A Replay's header: what it replayed, where, the run it came from (linked when on this machine), its verdict. */
+    private void replayHeader(StringBuilder h) {
+        if (replay == null) {
+            return;
+        }
+        h.append("<pre class=\"replay\">");
+        String page = replay.origin().ci() ? null : replay.origin().reportPage();
+        for (String line : replay.header()) {
+            String shown = esc(line);
+            if (page != null && line.startsWith("  Original run: " + page)) {
+                shown = shown.replaceFirst(java.util.regex.Pattern.quote(esc(page)), java.util.regex.Matcher
+                        .quoteReplacement("<a href=\"" + esc(page) + "\">" + esc(page) + "</a>"));
+            }
+            h.append(shown).append('\n');
+        }
+        h.append("</pre>\n");
     }
 
     private void header(StringBuilder h, List<ScenarioResult> scenarios) {
@@ -671,6 +697,8 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             main{max-width:1000px;margin:0 auto;padding:24px 16px 64px}
             h1{font-size:22px;margin:0 0 4px}h1 .tool{color:var(--muted);font-weight:500}
             h2{font-size:17px;margin:32px 0 8px}
+            pre.replay{margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;\
+            white-space:pre-wrap;overflow-wrap:anywhere}
             .counts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;color:var(--muted)}
             .count{font-weight:600}.count.passed{color:var(--pass)}.count.failed{color:var(--fail)}
             .controls{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;\

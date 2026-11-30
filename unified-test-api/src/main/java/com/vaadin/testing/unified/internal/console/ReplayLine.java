@@ -28,10 +28,21 @@ import java.util.TreeMap;
  * @param commit the commit CI ran; null outside CI
  * @param junitTimeout whether a JUnit timeout applies to the test, which the line switches off
  * @param settings the {@code vaadin.testing.*} settings the run got with {@code -D}
+ * @param result how the run ended: {@code failed:<index>} at a User Step, {@code failed} outside one, or
+ *        {@code passed}; a line from CI carries it, with the tool and browser, as {@code vaadin.testing.replay.origin},
+ *        since the Replay has no evidence of that run to read its verdict from. Null to leave it out.
  */
 public record ReplayLine(Runner runner, String testClass, String testMethod, Integer invocation, String step,
         String tool, String browser, String viewport, String commit, boolean junitTimeout,
-        Map<String, String> settings) {
+        Map<String, String> settings, String result) {
+
+    /** Without the run's result: no {@code vaadin.testing.replay.origin}. */
+    public ReplayLine(Runner runner, String testClass, String testMethod, Integer invocation, String step,
+            String tool, String browser, String viewport, String commit, boolean junitTimeout,
+            Map<String, String> settings) {
+        this(runner, testClass, testMethod, invocation, step, tool, browser, viewport, commit, junitTimeout, settings,
+                null);
+    }
 
     /** The plugin that ran the test. */
     public enum Runner {
@@ -96,6 +107,8 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
         set(line, REPLAY_STEP, step);
         set(line, "vaadin.testing.replay.invocation", invocation == null ? null : invocation.toString());
         set(line, "vaadin.testing.replay.commit", commit);
+        set(line, REPLAY_ORIGIN, commit == null || result == null ? null
+                : tool + (browser == null ? "" : "/" + browser) + "," + result);
         set(line, TOOL, tool);
         String browserKey = "vaadin.testing." + tool + ".browser";
         set(line, browserKey, browser);
@@ -135,6 +148,7 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
     }
 
     private static final String REPLAY_STEP = "vaadin.testing.replay.step";
+    private static final String REPLAY_ORIGIN = "vaadin.testing.replay.origin";
     /** What every Replay setting's name starts with: {@code vaadin.testing.replay.}. */
     private static final String REPLAY_SETTINGS = REPLAY_STEP.substring(0, REPLAY_STEP.lastIndexOf('.') + 1);
     private static final String TOOL = "vaadin.testing.tool";

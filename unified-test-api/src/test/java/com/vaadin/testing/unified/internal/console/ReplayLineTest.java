@@ -1,6 +1,8 @@
 package com.vaadin.testing.unified.internal.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.internal.steps.Revision;
 import java.nio.file.Files;
@@ -31,6 +33,29 @@ class ReplayLineTest {
         assertEquals(Optional.of("3"), ReplayLine.step(EDIT_PERSON.command()));
         assertEquals(Optional.of("2.1"), ReplayLine.step(ReplayLine.atStep(EDIT_PERSON.command(), "2.1")));
         assertEquals(Optional.empty(), ReplayLine.step("mvn test -Dtest='ProfileTest#saves'"));
+    }
+
+    @Test
+    void aLineFromCiSaysWhereAndHowTheRunEndedSinceTheReplayHasNoEvidenceOfIt() {
+        // a person may edit the tool and browser; the Replay still knows what CI ran on (#780)
+        ReplayLine line = new ReplayLine(ReplayLine.Runner.SUREFIRE, "demo.ProfileTest", "saves", null, "2",
+                "selenium", "chrome", null, "3f2a9c1", false, Map.of(), "failed:2.1");
+        ReplayLine browserless = new ReplayLine(ReplayLine.Runner.SUREFIRE, "demo.ProfileTest", "saves", null, "2",
+                "browserless", null, null, "3f2a9c1", false, Map.of(), "failed");
+
+        assertEquals("mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2"
+                + " -Dvaadin.testing.replay.commit=3f2a9c1 -Dvaadin.testing.replay.origin=selenium/chrome,failed:2.1"
+                + " -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome", line.command());
+        assertTrue(browserless.command().contains(" -Dvaadin.testing.replay.origin=browserless,failed "),
+                browserless.command());
+    }
+
+    @Test
+    void aLocalLineLeavesTheOriginOutSinceTheReplayReadsItsEvidence() {
+        ReplayLine line = new ReplayLine(ReplayLine.Runner.SUREFIRE, "demo.ProfileTest", "saves", null, "2",
+                "selenium", "chrome", null, null, false, Map.of(), "failed:2");
+
+        assertFalse(line.command().contains("replay.origin"), line.command());
     }
 
     @Test

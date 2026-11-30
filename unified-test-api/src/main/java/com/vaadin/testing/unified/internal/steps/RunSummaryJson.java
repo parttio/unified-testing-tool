@@ -20,12 +20,20 @@ import java.util.function.Function;
  *        evidence, and its recording ({@code trace.zip}) if it has one
  * @param settings the {@code vaadin.testing.*} settings the run was given as system properties ({@code -D}), which
  *        a Replay line carries: the project's own files can't tell them
+ * @param replay what a Replay says about itself, as the {@code replay} object of its {@code summary.json}; null
+ *        for a run's
  */
 public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
-        Map<String, String> settings) {
+        Map<String, String> settings, ReplayReport replay) {
 
     public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
         this(summary, evidenceFiles, Map.of());
+    }
+
+    /** A run's {@code summary.json}, no Replay's. */
+    public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
+            Map<String, String> settings) {
+        this(summary, evidenceFiles, settings, null);
     }
 
     public static final String FILE = "summary.json";
@@ -55,6 +63,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         if (revision != null) {
             json.field("commit", revision.commit());
             json.optional("uncommittedChanges", revision.uncommitted());
+        }
+        if (replay != null) {
+            replay(json, replay);
         }
         if (!settings.isEmpty()) {
             json.key("settings").open('{');
@@ -92,6 +103,25 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.close(']');
         json.close('}');
         return json + "\n";
+    }
+
+    /**
+     * The {@code replay} object: the scenario replayed, the step it was set to hold before, where it ran, the run it
+     * came from ({@code report} is null when that run's {@code summary.json} isn't on this machine), and the verdict.
+     */
+    private static void replay(Json json, ReplayReport r) {
+        json.key("replay").open('{');
+        json.field("of", r.of());
+        json.field("heldBefore", r.heldBefore());
+        json.field("tool", r.tool());
+        json.field("browser", r.browser());
+        json.key("origin").open('{');
+        json.field("report", r.origin().ci() ? null : r.origin().report());
+        json.field("commit", r.origin().commit());
+        json.bool("ci", r.origin().ci());
+        json.close('}');
+        json.field("verdict", r.verdict());
+        json.close('}');
     }
 
     private void scenario(Json json, ScenarioResult s) {

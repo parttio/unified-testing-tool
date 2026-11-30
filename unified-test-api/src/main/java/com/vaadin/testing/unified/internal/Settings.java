@@ -32,6 +32,7 @@ public final class Settings {
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
     public static final String REPLAY_INVOCATION = "vaadin.testing.replay.invocation";
     public static final String REPLAY_COMMIT = "vaadin.testing.replay.commit";
+    public static final String REPLAY_ORIGIN = "vaadin.testing.replay.origin";
     public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
     public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
     public static final String REPLAY_FAILED = "vaadin.testing.replay.failed";
@@ -154,6 +155,14 @@ public final class Settings {
      */
     public Optional<String> replayCommit() {
         return get(REPLAY_COMMIT).map(String::trim);
+    }
+
+    /**
+     * {@code vaadin.testing.replay.origin}: where and how the CI run being replayed ended, which only a Replay line
+     * from CI carries, {@code selenium/chrome,failed:3}; the Replay's verdict compares with it.
+     */
+    public Optional<String> replayOrigin() {
+        return get(REPLAY_ORIGIN).map(String::trim);
     }
 
     /** {@code vaadin.testing.replay.headless}: {@code true} for an AI Agent, no window and no console page. */
