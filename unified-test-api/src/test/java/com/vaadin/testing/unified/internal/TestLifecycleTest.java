@@ -53,10 +53,22 @@ class TestLifecycleTest {
         String layout;
         /** Why this Testing Tool can't set a Viewport; null when it can. */
         String cannotSetViewport;
+        /** What the browser's console got, read once: every message, or its errors only. */
+        final List<com.vaadin.testing.unified.spi.ConsoleMessage> console = new ArrayList<>();
+        /** What the Testing Tool can't record for a Replay, and why. */
+        final Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOut = new java.util.EnumMap<>(
+                com.vaadin.testing.unified.spi.ReplayEvidence.class);
         /** The browser the session names; null for none. */
         String browser;
         /** What the server has heard, one answer per call, the last repeated; none: the app doesn't tell. */
         final List<com.vaadin.testing.unified.ViewportSize> heard = new java.util.ArrayList<>();
+
+        private List<com.vaadin.testing.unified.spi.ConsoleMessage> drain(
+                java.util.function.Predicate<com.vaadin.testing.unified.spi.ConsoleMessage> kept) {
+            List<com.vaadin.testing.unified.spi.ConsoleMessage> read = console.stream().filter(kept).toList();
+            console.clear();
+            return read;
+        }
 
         AdapterSession proxy() {
             return (AdapterSession) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -94,6 +106,10 @@ class TestLifecycleTest {
                             case "openWindow", "openAsUser", "openNewSession" -> proxy;
                             case "isAt" -> false;
                             case "browserName" -> browser;
+                            case "consoleMessages" -> drain(m -> true);
+                            case "leftOutOfReplay" -> leftOut;
+                            case "consoleErrors" -> drain(m -> m.level().equals("ERROR")).stream()
+                                    .map(com.vaadin.testing.unified.spi.ConsoleMessage::text).toList();
                             default -> null;
                         };
                     });
@@ -319,6 +335,92 @@ class TestLifecycleTest {
         assertTrue(Files.exists(replay.resolve("summary.json")), "the Replay's own report");
         assertTrue(Files.exists(replay.resolve("report.html")));
         assertFalse(Files.exists(evidenceDir.resolve("summary.json")), "the run's report is not touched");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayKeepsASnapshotAndTheFindableViewAfterEveryStepWithoutBeingAsked() throws Exception {
+        TestLifecycle lifecycle = lifecycle("playwright", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+
+        test.page().navigate("profile");
+        test.page().navigate("people");
+        test.close(null, SAVES);
+
+        Path steps = evidenceDir.resolve("replay").resolve("ProfileTest.saves").resolve("ProfileTest").resolve("saves")
+                .resolve("steps");
+        assertTrue(session.calls.contains("writeStepSnapshot[" + steps + ", 001, null]"), session.calls.toString());
+        assertTrue(session.calls.contains("writeStepSnapshot[" + steps + ", 002, null]"), session.calls.toString());
+        assertTrue(Files.readString(steps.resolve("001.view.txt")).startsWith("Findable view of "));
+        assertTrue(Files.exists(steps.resolve("002.view.txt")));
+        String json = Files.readString(steps.getParent().resolve("user-steps.json"));
+        assertTrue(json.contains("\"view\": \"steps/001.view.txt\""), json);
+        assertTrue(json.contains("\"view\": \"steps/002.view.txt\""), json);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayTellsTheTestingToolToRecordEverythingAndKeepsEveryConsoleMessage() throws Exception {
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("INFO", "Vaadin started"));
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", "Uncaught TypeError: x"));
+        TestLifecycle lifecycle = lifecycle("playwright", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        assertTrue(opened.get(0).replay(), "the Testing Tool records its trace and network requests");
+        String text = Files.readString(evidenceDir.resolve("replay").resolve("ProfileTest.saves").resolve("ProfileTest")
+                .resolve("saves").resolve("user-steps.txt"));
+        assertTrue(text.contains("console INFO: Vaadin started"), text);
+        assertTrue(text.contains("console ERROR: Uncaught TypeError: x"), text);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayNamesWhatTheTestingToolLeftOutAndTheApplicationsPackagesItLogsAtDebug() throws Exception {
+        session.leftOut.put(com.vaadin.testing.unified.spi.ReplayEvidence.TRACE, "Browserless has no browser");
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        String json = Files.readString(evidenceDir.resolve("replay").resolve("ProfileTest.saves").resolve("ProfileTest")
+                .resolve("saves").resolve("user-steps.json"));
+        assertTrue(json.contains("\"replayEvidence\": {\n    \"debugPackages\": [\n      \"com.vaadin.testing.unified.internal\"\n    ],\n"
+                + "    \"leftOut\": [\n      {\n        \"evidence\": \"trace\",\n        \"why\": \"Browserless has no browser\"\n"
+                + "      }\n    ]\n  }"), json);
+    }
+
+    @Test
+    void aRunThatIsNoReplayAsksForNothingMoreAndKeepsOnlyTheConsolesErrors() throws Exception {
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("INFO", "Vaadin started"));
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", "Uncaught TypeError: x"));
+        TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        assertFalse(opened.get(0).replay());
+        assertFalse(Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.json"))
+                .contains("replayEvidence"));
+        String text = Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.txt"));
+        assertFalse(text.contains("Vaadin started"), text);
+        assertTrue(text.contains("console ERROR: Uncaught TypeError: x"), text);
+    }
+
+    @Test
+    void aRunThatIsNoReplayKeepsNoFindableViewPerStep() {
+        TestLifecycle.OpenTest test = lifecycle("playwright", Map.of(Settings.USER_STEPS_SNAPSHOTS, "true"))
+                .open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        assertFalse(Files.exists(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("steps")
+                .resolve("001.view.txt")));
     }
 
     @Test

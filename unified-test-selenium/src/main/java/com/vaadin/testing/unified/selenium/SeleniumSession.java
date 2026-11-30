@@ -53,24 +53,38 @@ final class SeleniumSession implements AdapterSession {
             consoleErrors();
         }
 
-        /**
-         * The errors in the browser's console since they were last read, for all its windows: Selenium's browser
-         * log, which Chrome's driver has. Without the browser's own request for {@code /favicon.ico}.
-         */
+        /** The errors among {@link #consoleMessages()}. */
         List<String> consoleErrors() {
+            return consoleMessages().stream().filter(m -> m.level().equals("ERROR"))
+                    .map(com.vaadin.testing.unified.spi.ConsoleMessage::text).toList();
+        }
+
+        /**
+         * The messages in the browser's console since they were last read, for all its windows, at the levels the
+         * driver keeps: Selenium's browser log, which Chrome's driver has. Without the error of the browser's own
+         * request for {@code /favicon.ico}.
+         */
+        List<com.vaadin.testing.unified.spi.ConsoleMessage> consoleMessages() {
             if (!consoleReadable) {
                 return List.of();
             }
             try {
-                List<String> errors = new ArrayList<>();
+                List<com.vaadin.testing.unified.spi.ConsoleMessage> messages = new ArrayList<>();
                 for (org.openqa.selenium.logging.LogEntry entry : driver.manage().logs()
                         .get(org.openqa.selenium.logging.LogType.BROWSER)) {
-                    if (entry.getLevel().intValue() >= java.util.logging.Level.SEVERE.intValue()
-                            && !entry.getMessage().contains("/favicon.ico")) {
-                        errors.add(entry.getMessage());
+                    int level = entry.getLevel().intValue();
+                    if (level >= java.util.logging.Level.SEVERE.intValue()) {
+                        if (!entry.getMessage().contains("/favicon.ico")) {
+                            messages.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", entry.getMessage()));
+                        }
+                    } else {
+                        messages.add(new com.vaadin.testing.unified.spi.ConsoleMessage(
+                                level >= java.util.logging.Level.WARNING.intValue() ? "WARN"
+                                        : level >= java.util.logging.Level.INFO.intValue() ? "INFO" : "DEBUG",
+                                entry.getMessage()));
                     }
                 }
-                return errors;
+                return messages;
             } catch (RuntimeException e) {
                 consoleReadable = false;
                 return List.of();
@@ -201,6 +215,30 @@ final class SeleniumSession implements AdapterSession {
     @Override
     public List<String> consoleErrors() {
         return browser.consoleErrors();
+    }
+
+    @Override
+    public List<com.vaadin.testing.unified.spi.ConsoleMessage> consoleMessages() {
+        return browser.consoleMessages();
+    }
+
+    /**
+     * Selenium has no trace and doesn't see the browser's network requests; the console only where the driver
+     * gives its log, as Chrome's does.
+     */
+    @Override
+    public Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOutOfReplay() {
+        Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOut = new java.util.EnumMap<>(
+                com.vaadin.testing.unified.spi.ReplayEvidence.class);
+        leftOut.put(com.vaadin.testing.unified.spi.ReplayEvidence.TRACE,
+                "Selenium has no trace; Playwright records one");
+        leftOut.put(com.vaadin.testing.unified.spi.ReplayEvidence.NETWORK,
+                "Selenium doesn't see the browser's network requests; Playwright does");
+        if (!browser.consoleReadable) {
+            leftOut.put(com.vaadin.testing.unified.spi.ReplayEvidence.CONSOLE,
+                    "this browser's driver gives Selenium no console log; Chrome's does");
+        }
+        return leftOut;
     }
 
     @Override

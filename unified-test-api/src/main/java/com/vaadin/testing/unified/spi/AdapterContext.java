@@ -43,4 +43,13 @@ public interface AdapterContext {
     default String baseUrl() {
         return com.vaadin.testing.unified.internal.BaseUrls.of(this);
     }
+
+    /**
+     * Whether the test is the scenario a Replay replays (ADR 0026): the Testing Tool records every kind of evidence
+     * it can, whatever its settings say, such as Playwright's trace and the network requests. The core sets it; a
+     * Test Runner integration leaves the default.
+     */
+    default boolean replay() {
+        return false;
+    }
 }

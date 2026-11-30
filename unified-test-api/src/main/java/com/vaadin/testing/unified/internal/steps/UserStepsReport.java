@@ -94,13 +94,16 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         return sb.toString();
     }
 
-    /** Marks a log line under the entry during which it was logged. */
+    /** Marks a warning or error line under the entry during which it was logged. */
     static final String LOG_MARK = "⚠";
+    /** Marks an INFO or DEBUG line, which only a Replay keeps. */
+    static final String INFO_MARK = "·";
 
     /** {@code ⚠ server ERROR PersonService: Could not save (IllegalStateException: no id)}, one line each. */
     private void logs(StringBuilder sb, List<StepRecorder.LogLine> lines, int depth) {
         for (StepRecorder.LogLine line : lines) {
-            sb.append(indent(depth)).append(LOG_MARK).append(' ').append(steps.mask(line.text())).append('\n');
+            sb.append(indent(depth)).append(line.isError() || "WARN".equals(line.level()) ? LOG_MARK : INFO_MARK)
+                    .append(' ').append(steps.mask(line.text())).append('\n');
         }
     }
 
@@ -291,6 +294,22 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.optional("replay", steps.replayLine());
             json.close('}');
         }
+        StepRecorder.ReplayEvidence replay = steps.replayEvidence();
+        if (replay != null) {
+            json.key("replayEvidence").open('{');
+            json.key("debugPackages").open('[');
+            replay.debugPackages().forEach(json::value);
+            json.close(']');
+            json.key("leftOut").open('[');
+            replay.leftOut().forEach((evidence, why) -> {
+                json.open('{');
+                json.field("evidence", evidence.key());
+                json.field("why", why);
+                json.close('}');
+            });
+            json.close(']');
+            json.close('}');
+        }
         json.key("steps");
         entries(json, steps.entries());
         json.close('}');
@@ -330,6 +349,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     }
                     common(json, step.window(), step.status(), step.durationNanos(), step.callSite(), step.error());
                     json.optional("snapshot", step.snapshot());
+                    json.optional("view", step.view());
                     highlight(json, step.highlight());
                     layout(json, step.layout());
                     readsAfter(json, step);

@@ -630,6 +630,16 @@ final class BrowserlessSession implements AdapterSession {
         return Optional.empty();
     }
 
+    /** Browserless runs the UI in the test's JVM, with no browser: no trace, no network requests, no console. */
+    @Override
+    public java.util.Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOutOfReplay() {
+        String why = "Browserless runs no browser";
+        return java.util.Map.of(com.vaadin.testing.unified.spi.ReplayEvidence.TRACE, why + ", so there is no trace",
+                com.vaadin.testing.unified.spi.ReplayEvidence.NETWORK, why + ": the UI runs in the test's JVM, with "
+                        + "no network requests",
+                com.vaadin.testing.unified.spi.ReplayEvidence.CONSOLE, why + ", so there is no browser console");
+    }
+
     @Override
     public void close() {
         try {

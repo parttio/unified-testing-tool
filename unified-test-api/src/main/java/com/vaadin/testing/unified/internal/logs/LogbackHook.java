@@ -27,9 +27,12 @@ final class LogbackHook {
         AppenderBase<ILoggingEvent> appender = new AppenderBase<>() {
             @Override
             protected void append(ILoggingEvent event) {
-                if (event.getLevel().isGreaterOrEqual(Level.WARN)) {
+                Level level = event.getLevel();
+                if (level.isGreaterOrEqual(Level.DEBUG) && ServerLogs.wants(!level.isGreaterOrEqual(Level.WARN))) {
                     IThrowableProxy thrown = event.getThrowableProxy();
-                    ServerLogs.logged(event.getLevel().isGreaterOrEqual(Level.ERROR), event.getLoggerName(),
+                    ServerLogs.logged(level.isGreaterOrEqual(Level.ERROR) ? "ERROR"
+                            : level.isGreaterOrEqual(Level.WARN) ? "WARN"
+                            : level.isGreaterOrEqual(Level.INFO) ? "INFO" : "DEBUG", event.getLoggerName(),
                             event.getFormattedMessage(), thrown == null ? null : thrown.getClassName(),
                             thrown == null ? null : thrown.getMessage());
                 }
@@ -39,9 +42,23 @@ final class LogbackHook {
         appender.setContext(context);
         appender.start();
         root.addAppender(appender);
-        return () -> {
-            root.detachAppender(appender);
-            appender.stop();
+        return new ServerLogs.Hook() {
+            @Override
+            public void detach() {
+                root.detachAppender(appender);
+                appender.stop();
+            }
+
+            @Override
+            public Runnable debug(String packageName) {
+                Logger logger = context.getLogger(packageName);
+                Level own = logger.getLevel();
+                if (logger.getEffectiveLevel().isGreaterOrEqual(Level.INFO)) {
+                    logger.setLevel(Level.DEBUG);
+                    return () -> logger.setLevel(own);
+                }
+                return () -> { };
+            }
         };
     }
 }
