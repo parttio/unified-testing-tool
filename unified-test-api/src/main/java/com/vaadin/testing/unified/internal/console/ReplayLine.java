@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.TreeMap;
-import java.util.stream.Stream;
 
 /**
  * The Replay line of a failed scenario (ADR 0026): one self-contained build command that runs the scenario again and
@@ -166,31 +165,18 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
 
     // ---------------------------------------------------------------- Gradle doesn't forward -D
 
-    /** The {@code build.gradle} snippet that forwards the Replay line's settings to the tests. */
-    public static final String GRADLE_SNIPPET = """
-            tasks.withType(Test).configureEach {
-                // forwards -Dvaadin.testing.* (and JUnit's timeout mode) from the Gradle command line to the tests
-                systemProperties System.properties.findAll { key, value ->
-                    key.toString().startsWith('vaadin.testing.') || key == 'junit.jupiter.execution.timeout.mode'
-                }
-            }
-            """;
+    /** Where the CI guide shows the {@code build.gradle} snippet a Gradle Replay line needs. */
+    public static final String GRADLE_SNIPPET_URL =
+            "https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure";
 
     /**
-     * In a Gradle test worker: the error for a Replay setting given to Gradle with {@code -D} that didn't reach this
-     * JVM, since Gradle sets them in its own JVM only; empty when there is none, or when it was forwarded.
-     *
-     * @param here the {@code vaadin.testing.*} settings this JVM has
-     * @param commandLines the command lines of the machine's processes, the Gradle client among them
+     * What to know before running a Replay line, shown under it: a Gradle line needs the {@code build.gradle} snippet
+     * that forwards {@code -D} to the tests, since Gradle sets them in its own JVM only, and without it the Replay
+     * never holds. Empty for a Maven line.
      */
-    public static Optional<String> missingFromGradle(Map<String, String> here, Stream<List<String>> commandLines) {
-        return commandLines
-                .filter(words -> words.stream().anyMatch(w -> w.toLowerCase(Locale.ROOT).contains("gradle")))
-                .flatMap(List::stream)
-                .filter(word -> word.startsWith("-D" + REPLAY_SETTINGS) && word.contains("="))
-                .filter(word -> !here.containsKey(word.substring(2, word.indexOf('='))))
-                .findFirst()
-                .map(word -> "Replay: " + word + " was given to Gradle but doesn't reach the test JVM, since Gradle"
-                        + " doesn't forward -D to tests. Add this to build.gradle:\n" + GRADLE_SNIPPET);
+    public static Optional<String> note(String command) {
+        return command != null && command.startsWith("./gradlew ")
+                ? Optional.of("needs the build.gradle snippet that forwards -D to the tests: " + GRADLE_SNIPPET_URL)
+                : Optional.empty();
     }
 }

@@ -114,6 +114,23 @@ class RunSummaryTest {
     }
 
     @Test
+    void aGradleReplayLineLinksTheSnippetItNeeds() {
+        String gradle = CHECKOUT_FAILED.replace("mvn test -Dtest='CheckoutTest$AsGuest#paysByCard'",
+                "./gradlew test --tests 'demo.CheckoutTest$AsGuest.paysByCard'");
+
+        String md = new RunSummary("Playwright", List.of(scenario(gradle, "CheckoutTest$AsGuest/paysByCard")), 0, null)
+                .markdown();
+
+        assertTrue(md.contains("""
+                  ```shell
+                  ./gradlew test --tests 'demo.CheckoutTest$AsGuest.paysByCard' -Dvaadin.testing.replay.step=1.2 -Dvaadin.testing.tool=playwright
+                  ```
+
+                  Needs the `build.gradle` snippet that forwards `-D` to the tests: [Replaying a CI failure](https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure).
+                """), md);
+    }
+
+    @Test
     void summaryWithoutABaseRef() {
         String md = new RunSummary("Playwright", run(), 2, null).markdown();
 

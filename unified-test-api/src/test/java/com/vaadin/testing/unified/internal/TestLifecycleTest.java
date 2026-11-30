@@ -562,6 +562,25 @@ class TestLifecycleTest {
     }
 
     @Test
+    void underGradleTheLineSaysItNeedsTheForwardingSnippet() throws Exception {
+        java.util.Properties gradleWorker = new java.util.Properties();
+        gradleWorker.setProperty("org.gradle.test.worker", "1");
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(), gradleWorker, Map.of())
+                .open(new PlainContext(Plain.class, null), steps, SAVES);
+        com.vaadin.testing.unified.UnifiedAssertionError failure = unifiedFailure();
+        assertThrows(AssertionError.class, () -> failingStep(steps, "click button “Save”", failure));
+
+        test.close(failure, SAVES);
+
+        assertTrue(failure.getMessage().endsWith("\n  Replay        ./gradlew test --tests 'demo.ProfileTest.saves'"
+                + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=browserless"
+                + "\n                needs the build.gradle snippet that forwards -D to the tests:"
+                + " https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure"),
+                failure.getMessage());
+    }
+
+    @Test
     void aPassingTestHasNoLine() throws Exception {
         StepRecorder steps = new StepRecorder();
         TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);

@@ -59,6 +59,7 @@ public final class FailureMessage {
         line(sb, "Evidence", parts.evidenceDir() == null || parts.evidenceFiles().isEmpty() ? parts.evidenceDir()
                 : parts.evidenceDir() + "  (" + String.join(", ", parts.evidenceFiles()) + ")");
         line(sb, "Replay", parts.replay());
+        com.vaadin.testing.unified.internal.console.ReplayLine.note(parts.replay()).ifPresent(note -> line(sb, "", note));
         return sb.toString();
     }
 

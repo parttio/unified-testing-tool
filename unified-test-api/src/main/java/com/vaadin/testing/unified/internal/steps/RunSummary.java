@@ -344,6 +344,10 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             String fence = fence(replay);
             md.append("- Replay, holds before the failed step:\n\n  ").append(fence).append("shell\n  ")
                     .append(replay).append("\n  ").append(fence).append('\n');
+            if (com.vaadin.testing.unified.internal.console.ReplayLine.note(replay).isPresent()) {
+                md.append("\n  Needs the `build.gradle` snippet that forwards `-D` to the tests: [Replaying a CI failure]("
+                        + com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_SNIPPET_URL + ").\n");
+            }
         }
     }
 

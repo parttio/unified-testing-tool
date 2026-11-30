@@ -75,30 +75,6 @@ public final class TestLifecycle {
         }
     }
 
-    /**
-     * Under Gradle, a Replay setting the Gradle command line got with {@code -D} that the test JVM didn't: asked of
-     * the machine's processes once, where the Gradle client's command line is.
-     */
-    private static final class GradleClient {
-        static final Optional<String> MISSING_REPLAY_SETTING = ask();
-
-        private static Optional<String> ask() {
-            try {
-                return com.vaadin.testing.unified.internal.console.ReplayLine.missingFromGradle(
-                        RunSummaryWriter.commandLineSettings(System.getProperties()),
-                        ProcessHandle.allProcesses().filter(p -> p.pid() != ProcessHandle.current().pid())
-                                .map(p -> {
-                                    List<String> words = new ArrayList<>();
-                                    p.info().command().ifPresent(words::add);
-                                    p.info().arguments().ifPresent(a -> words.addAll(List.of(a)));
-                                    return words;
-                                }));
-            } catch (RuntimeException e) {
-                return Optional.empty();
-            }
-        }
-    }
-
     /** The name of a test's failure evidence files in its evidence directory: {@code failure.png}, … */
     static final String FAILURE_EVIDENCE = "failure";
 
@@ -212,11 +188,6 @@ public final class TestLifecycle {
     public OpenTest open(AdapterContext context, StepRecorder steps, TestId test) {
         if (test != null) {
             steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
-        }
-        if (settings.replayStep().isEmpty() && system.getProperty("org.gradle.test.worker") != null) {
-            GradleClient.MISSING_REPLAY_SETTING.ifPresent(error -> {
-                throw new IllegalStateException(error);
-            });
         }
         steps.applicationPackages(ApplicationPackages.of(context));
         // before the session: an invalid regex fails the test without opening a browser
@@ -359,7 +330,9 @@ public final class TestLifecycle {
                 String replayLine = replayLine(failure, test);
                 reportUserSteps(steps, failure, test);
                 if (replayLine != null && !(failure instanceof UnifiedAssertionError)) {
-                    failure.addSuppressed(new FailureEvidence("Replay: " + replayLine));
+                    failure.addSuppressed(new FailureEvidence("Replay: " + replayLine
+                            + com.vaadin.testing.unified.internal.console.ReplayLine.note(replayLine)
+                                    .map(note -> "\n  " + note).orElse("")));
                 }
                 keepRecording(failure, test);
                 if (settings.replayStep().isPresent()) {

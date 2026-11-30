@@ -347,7 +347,7 @@ tasks.withType(Test).configureEach {
 }
 ```
 
-Without it, a test that sees a Replay setting on the Gradle command line but not in its own JVM fails with "Add this to build.gradle" and the snippet.
+Without it, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
 
 **Timeouts while a Replay is held.** The Unified API's timeouts only count during a call, so none of them fires while a Replay waits for a command. A JUnit timeout would: when one applies to the test, the line adds `-Djunit.jupiter.execution.timeout.mode=disabled`. A fork timeout of Surefire or Failsafe (`forkedProcessTimeoutInSeconds`, none by default) below 15 minutes can kill a held Replay: raise it, or replay with `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0` for Failsafe) when the POM sets it through that property.
 

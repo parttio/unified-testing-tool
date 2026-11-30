@@ -5,11 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -172,28 +170,13 @@ class ReplayLineTest {
     // ---------------------------------------------------------------- Gradle doesn't forward -D
 
     @Test
-    void aReplaySettingGivenToGradleButMissingHereSaysWhatToAddToBuildGradle() {
-        Optional<String> error = ReplayLine.missingFromGradle(Map.of(), Stream.of(
-                List.of("/usr/bin/bash", "-c", "ls"),
-                List.of("/usr/lib/jvm/bin/java", "-jar", "/opt/gradle/lib/gradle-cli-main.jar", "test", "--tests",
-                        "demo.ProfileTest.saves", "-Dvaadin.testing.replay.step=3", "-Dvaadin.testing.tool=selenium")));
+    void aGradleLineSaysItNeedsTheForwardingSnippetAndAMavenLineSaysNothing() {
+        String gradle = new ReplayLine(ReplayLine.Runner.GRADLE, "demo.ProfileTest", "saves", null, "4",
+                "browserless", null, null, null, false, Map.of()).command();
 
-        assertEquals(true, error.isPresent());
-        assertEquals(true, error.get().startsWith("Replay: -Dvaadin.testing.replay.step=3 was given to Gradle but"
-                + " doesn't reach the test JVM, since Gradle doesn't forward -D to tests. Add this to build.gradle:"),
-                error.get());
-        assertEquals(true, error.get().contains("key.toString().startsWith('vaadin.testing.')"), error.get());
-    }
-
-    @Test
-    void forwardedOrUnaskedReplaySettingsAreFine() {
-        List<String> gradle = List.of("java", "-jar", "gradle-cli-main.jar", "test", "-Dvaadin.testing.replay.step=3");
-
-        assertEquals(Optional.empty(), ReplayLine.missingFromGradle(Map.of("vaadin.testing.replay.step", "3"),
-                Stream.of(gradle)));
-        assertEquals(Optional.empty(), ReplayLine.missingFromGradle(Map.of(),
-                Stream.of(List.of("java", "-jar", "gradle-cli-main.jar", "test", "-Dvaadin.testing.tool=selenium"))));
-        assertEquals(Optional.empty(), ReplayLine.missingFromGradle(Map.of(),
-                Stream.of(List.of("mvn", "test", "-Dvaadin.testing.replay.step=3"))), "not a Gradle build");
+        assertEquals(Optional.of("needs the build.gradle snippet that forwards -D to the tests:"
+                + " https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure"),
+                ReplayLine.note(gradle));
+        assertEquals(Optional.empty(), ReplayLine.note(EDIT_PERSON.command()));
     }
 }
