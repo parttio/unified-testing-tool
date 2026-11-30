@@ -1,9 +1,11 @@
 package com.vaadin.testing.unified.internal.console;
 
+import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.FindableView;
 import com.vaadin.testing.unified.internal.UnifiedPageImpl;
+import com.vaadin.testing.unified.internal.steps.ReplayReport;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -126,6 +128,8 @@ public final class Replay implements StepRecorder.Holds {
     private boolean oneOfSeveral;
     /** Whether {@code end all}, or the idle timeout, ended it: the remaining failed scenarios are skipped. */
     private boolean endedAll;
+    /** Where it held before the entry it was set to hold before; null until it held there. */
+    private ReplayReport.Held heldAtTarget;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -183,14 +187,16 @@ public final class Replay implements StepRecorder.Holds {
         if (!hold) {
             return;
         }
-        String what = (backend ? "Backend Step " : "User Step ") + index + ": " + text.get();
+        String said = text.get();
+        String what = (backend ? "Backend Step " : "User Step ") + index + ": " + said;
         aimAt(lookup);
         Json answer = ranAnswer().with("heldBefore", index).with("next", what);
         if (targetNote != null) {
             answer.with("target", targetNote);
         }
         answerWaiting(answer);
-        hold("before " + what, index);
+        hold("before " + what, index,
+                mode == Mode.TO_TARGET ? new ReplayReport.Held(index, backend, said == null ? "" : said) : null);
     }
 
     @Override
@@ -216,7 +222,7 @@ public final class Replay implements StepRecorder.Holds {
         heldTarget = null;
         targetNote = null;
         answerWaiting(ranAnswer().with("heldAfter", index).with("failure", firstLine(error)));
-        hold("after the failed step " + index + ": " + firstLine(error), null);
+        hold("after the failed step " + index + ": " + firstLine(error), null, null);
     }
 
     /**
@@ -258,8 +264,12 @@ public final class Replay implements StepRecorder.Holds {
 
     // ---------------------------------------------------------------- holding
 
-    /** Holds the test thread, answering commands, until one lets it go. */
-    private void hold(String where, String heldBefore) {
+    /**
+     * Holds the test thread, answering commands, until one lets it go.
+     *
+     * @param target the entry it was set to hold before, the first time it holds there; null otherwise
+     */
+    private void hold(String where, String heldBefore, ReplayReport.Held target) {
         try {
             ensureEndpoint();
         } catch (IOException e) {
@@ -267,6 +277,9 @@ public final class Replay implements StepRecorder.Holds {
                     + "); the test runs on");
             mode = Mode.RESUMED;
             return;
+        }
+        if (target != null) {
+            heldAtTarget = target;
         }
         heldWhere = where;
         out.println("Replay held " + where);
@@ -537,6 +550,11 @@ public final class Replay implements StepRecorder.Holds {
         return browserClosed;
     }
 
+    /** Where it held before the entry it was set to hold before; null when it never held there. */
+    public ReplayReport.Held heldBefore() {
+        return heldAtTarget;
+    }
+
     /** Whether the test thread is held now. */
     public boolean held() {
         return held;
@@ -552,8 +570,12 @@ public final class Replay implements StepRecorder.Holds {
         return minutes >= 1 && d.toSeconds() % 60 == 0 ? minutes + " min" : d.toSeconds() + " s";
     }
 
+    /**
+     * {@code AssertionError: first line of the message}; for a Unified failure, its summary ({@code Expected …,
+     * found …}): its message's first line is the scenario.
+     */
     private static String firstLine(Throwable error) {
-        String message = error.getMessage();
+        String message = error instanceof UnifiedAssertionError unified ? unified.getSummary() : error.getMessage();
         String first = message == null ? "" : message.lines().findFirst().orElse("");
         return error.getClass().getSimpleName() + (first.isEmpty() ? "" : ": " + first);
     }

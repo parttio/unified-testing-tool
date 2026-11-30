@@ -43,7 +43,7 @@ class ReplayReportTest {
     }
 
     private static ReplayReport report(ScenarioResult replay, ReplayReport.Origin origin) {
-        return ReplayReport.of(replay, origin, "3", "visible");
+        return ReplayReport.of(replay, origin, "3", "visible", null);
     }
 
     @Test
@@ -147,6 +147,49 @@ class ReplayReportTest {
         assertEquals(List.of("Replay of EditPersonTest › renamesAPerson, set to hold before step 3, which it never"
                 + " reached", "  on selenium (chrome), visible"), report.header().subList(0, 2));
         assertEquals("  Verdict: none — the Replay was ended before the test's end", report.header().get(3));
+    }
+
+    /** The Replay's own {@code user-steps.json} after {@code end} before step 3: steps 1 and 2 ran, 3 never did. */
+    private static ScenarioResult endedBeforeStep3() {
+        return ScenarioResult.parse("{\"schemaVersion\": 1, \"testClass\": \"demo.EditPersonTest\","
+                + " \"testMethod\": \"renamesAPerson\", \"tool\": \"selenium\", \"browser\": \"chrome\","
+                + " \"status\": \"failed\", \"steps\": [{\"type\": \"step\", \"index\": \"1\", \"text\": \"step 1\"},"
+                + " {\"type\": \"step\", \"index\": \"2\", \"text\": \"step 2\"}],"
+                + " \"failure\": {\"type\": \"com.vaadin.testing.unified.internal.console.Replay$Ended\"}}", "");
+    }
+
+    @Test
+    void aReplayEndedWhereItHeldSaysItHeldThereNotThatItNeverReachedIt() {
+        ReplayReport report = ReplayReport.of(endedBeforeStep3(), local("failed", "3", "selenium", "chrome"), "3",
+                "visible", new ReplayReport.Held("3", false, "click button “Save”"));
+
+        assertEquals("Replay of EditPersonTest › renamesAPerson, held before User Step 3 of 3",
+                report.header().get(0));
+    }
+
+    @Test
+    void aReplayEndedWhereItHeldBeforeABackendStepNamesIt() {
+        ReplayReport report = ReplayReport.of(endedBeforeStep3(), local("failed", "3", "selenium", "chrome"), "3",
+                "visible", new ReplayReport.Held("3", true, "backend: person is stored"));
+
+        assertEquals("Replay of EditPersonTest › renamesAPerson, held before Backend Step 3 of 3",
+                report.header().get(0));
+    }
+
+    @Test
+    void aReplayEndedWhereItHeldBeforeANestedStepGivesNoCount() {
+        ReplayReport report = ReplayReport.of(endedBeforeStep3(), local("failed", "2.1", "selenium", "chrome"), "2.1",
+                "visible", new ReplayReport.Held("2.1", false, "click row “Alan Turing”"));
+
+        assertEquals("Replay of EditPersonTest › renamesAPerson, held before User Step 2.1", report.header().get(0));
+    }
+
+    @Test
+    void aReplayEndedWhereItHeldBeforeAStepWithoutTextNamesTheStepOnly() {
+        ReplayReport report = ReplayReport.of(endedBeforeStep3(), local("failed", "3", "selenium", "chrome"), "3",
+                "visible", new ReplayReport.Held("3", false, ""));
+
+        assertEquals("Replay of EditPersonTest › renamesAPerson, held before step 3", report.header().get(0));
     }
 
     // ---------------------------------------------------------------- the run being replayed

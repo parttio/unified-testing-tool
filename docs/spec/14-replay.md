@@ -32,7 +32,7 @@ The core's step recorder asks the Replay before every User Step and Backend Step
     Console page: http://127.0.0.1:36681/?token=ac3726…
   ```
 
-  The `Console page` line is a person's Replay's only. After a failed entry: `Replay held after the failed step 3: UnifiedAssertionError: …`. A test that ends before reaching the target: `Replay of ProfileViewTest#savesName: the test passed before reaching step 9; nothing was held`.
+  The `Console page` line is a person's Replay's only. After a failed entry: `Replay held after the failed step 3: UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none`, the same one line as the console's `failure` answer. A test that ends before reaching the target: `Replay of ProfileViewTest#savesName: the test passed before reaching step 9; nothing was held`.
 
 ## The Unified Console
 
@@ -57,7 +57,7 @@ Standard input is not a channel: in a forked test JVM it belongs to Surefire's o
 | `end` | ends the Replay now (below) | `{"ended": true}` |
 | `end all` | in a Replay of the last run's failed scenarios: `end`, and the remaining failed scenarios of this build run are skipped | `{"ended": true, "endedAll": true}` |
 
-- **`step` and `finish` answer once the Replay holds again**, with what the released entry did: `{"ran": "3", "result": "passed", "heldBefore": "4", "next": "User Step 4: click button “Save”", "target": "marked in the Findable View (describe)"}`, or after a failure `{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: …"}`. When the test ends instead, `ended` is how: `{"ran": "8", "result": "passed", "ended": "passed"}`.
+- **`step` and `finish` answer once the Replay holds again**, with what the released entry did: `{"ran": "3", "result": "passed", "heldBefore": "4", "next": "User Step 4: click button “Save”", "target": "marked in the Findable View (describe)"}`, or after a failure `{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none"}`: the failure in one line, its error's class and, for a `UnifiedAssertionError`, its summary (`getSummary()`), else its message's first line. When the test ends instead, `ended` is how: `{"ran": "8", "result": "passed", "ended": "passed"}`.
 - **Unknown commands and mistakes** answer `{"error": "…"}` and leave the Replay held: `unknown command “bogus”; the commands are step, finish, describe, find, resume and end`.
 - **No command acts on the page by hand.** A Replay runs only the test's own steps, so the page stays the test's ([#737](https://github.com/parttio/unified-testing-tool/issues/737)).
 
