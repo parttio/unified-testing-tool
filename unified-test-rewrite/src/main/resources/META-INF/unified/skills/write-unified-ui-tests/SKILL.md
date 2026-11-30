@@ -235,6 +235,10 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.user-steps.changed-since` | in a GitHub pull request, `origin/$GITHUB_BASE_REF`; else unset. The git ref "Changed in this PR" compares with |
 | `vaadin.testing.user-steps.baseline-dir` | unset; the base branch's evidence directory: changed scenarios show a diff of their User Steps against it |
 | `vaadin.testing.user-steps.compare-dir` | unset; the evidence directory of a run on another Testing Tool: the run summary says which scenarios differ |
+| `vaadin.testing.replay.step` | unset; a step's index (`3`, `2.1`): a Replay holds each test before that User Step or Backend Step; send `step`, `finish`, `describe`, `resume`, `end` with the `java …/UnifiedConsole.java <command>` line it prints |
+| `vaadin.testing.replay.invocation` | unset; with `replay.step`, hold only in run `[n]` of a parameterized test |
+| `vaadin.testing.replay.headless` | `false`; `true` when you (an AI Agent) replay: no window, commands through `UnifiedConsole.java` only |
+| `vaadin.testing.replay.idle-timeout` | `15m`: with no command for this long, the Replay ends as `end` does |
 | `vaadin.testing.browserless.view-packages` | with Spring, the `@SpringBootApplication`'s packages and the test's; else the test's package |
 | `vaadin.testing.browserless.route-errors-to-session` | `false`; `true` sends a listener's exception to the session's `ErrorHandler`, as in a browser |
 | `vaadin.testing.playwright.browser` | `chromium` (or `firefox`, `webkit`) |

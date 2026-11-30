@@ -52,6 +52,8 @@ class TestLifecycleTest {
         String layout;
         /** Why this Testing Tool can't set a Viewport; null when it can. */
         String cannotSetViewport;
+        /** The browser the session names; null for none. */
+        String browser;
         /** What the server has heard, one answer per call, the last repeated; none: the app doesn't tell. */
         final List<com.vaadin.testing.unified.ViewportSize> heard = new java.util.ArrayList<>();
 
@@ -90,6 +92,7 @@ class TestLifecycleTest {
                             // another window records into the same list
                             case "openWindow", "openAsUser", "openNewSession" -> proxy;
                             case "isAt" -> false;
+                            case "browserName" -> browser;
                             default -> null;
                         };
                     });
@@ -217,7 +220,7 @@ class TestLifecycleTest {
 
         assertEquals(List.of(), test.close(null, SAVES));
         // the console is read after each User Step, and once more when the test ends
-        assertEquals(List.of("setViewport[1280 × 720]", "tracesSteps", "navigate[profile]", "consoleErrors", "consoleErrors",
+        assertEquals(List.of("setViewport[1280 × 720]", "browserName", "tracesSteps", "navigate[profile]", "consoleErrors", "consoleErrors",
                 "testEnded[" + evidenceDir.resolve("ProfileTest").resolve("saves") + ", false]", "close"), session.calls);
         // a passing test still gets its User Steps report
         assertTrue(Files.exists(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.txt")));
@@ -258,6 +261,73 @@ class TestLifecycleTest {
         assertEquals(0, suppressed[0].getStackTrace().length);
         assertTrue(suppressed[1].getMessage().startsWith("User Steps (" + saves.toAbsolutePath() + "):\n"),
                 suppressed[1].getMessage());
+    }
+
+    @Test
+    void userStepsJsonNamesTheBrowserAndTheInvocationARunCanBeRebuiltFrom() throws Exception {
+        session.browser = "webkit";
+        TestLifecycle.TestId second = new TestLifecycle.TestId("demo.ProfileTest", "saves", "[2] Alan", 2);
+        TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), second);
+
+        test.close(null, second);
+
+        String json = Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves[2]").resolve("user-steps.json"));
+        assertTrue(json.contains("\"browser\": \"webkit\""), json);
+        assertTrue(json.contains("\"invocation\": 2"), json);
+    }
+
+    @Test
+    void browserlessNamesNoBrowser() throws Exception {
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+
+        test.close(null, SAVES);
+
+        String json = Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.json"));
+        assertFalse(json.contains("\"browser\""), json);
+        assertFalse(json.contains("\"invocation\""), json);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayWritesItsEvidenceAndReportInItsOwnDirectoryAndLeavesTheRunAlone() throws Exception {
+        Path original = evidenceDir.resolve("ProfileTest").resolve("saves");
+        Files.createDirectories(original);
+        Files.writeString(original.resolve("user-steps.json"), "the run being replayed");
+        Path earlier = evidenceDir.resolve("replay").resolve("ProfileTest.saves").resolve("old.txt");
+        Files.createDirectories(earlier.getParent());
+        Files.writeString(earlier, "an earlier Replay");
+        // step 9 never comes: the test runs to its end without holding
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.page().navigate("profile");
+
+        test.close(null, SAVES);
+
+        Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+        assertEquals("the run being replayed", Files.readString(original.resolve("user-steps.json")));
+        assertFalse(Files.exists(earlier), "an earlier Replay of the scenario is replaced");
+        assertTrue(Files.exists(replay.resolve("ProfileTest").resolve("saves").resolve("user-steps.json")));
+        assertTrue(Files.exists(replay.resolve("summary.json")), "the Replay's own report");
+        assertTrue(Files.exists(replay.resolve("report.html")));
+        assertFalse(Files.exists(evidenceDir.resolve("summary.json")), "the run's report is not touched");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayHoldsOnlyInTheInvocationAskedFor() {
+        TestLifecycle.TestId first = new TestLifecycle.TestId("demo.ProfileTest", "saves", "[1] Alan", 1);
+        TestLifecycle lifecycle = lifecycle("browserless",
+                Map.of(Settings.REPLAY_STEP, "1", Settings.REPLAY_INVOCATION, "2"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), first);
+
+        // step 1 of invocation 1 runs on: only [2] is held
+        test.page().navigate("profile");
+        test.close(null, first);
+
+        assertTrue(Files.exists(evidenceDir.resolve("replay").resolve("ProfileTest.saves[1]").resolve("ProfileTest")
+                .resolve("saves[1]").resolve("user-steps.json")), "its evidence still goes to the Replay's directory");
     }
 
     @Test

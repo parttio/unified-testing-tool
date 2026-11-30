@@ -15,6 +15,38 @@ class SettingsTest {
     }
 
     @Test
+    void aReplayStepIsAnIndexAndNoReplayWhenUnset() {
+        assertEquals(Optional.empty(), settings(Map.of()).replayStep());
+        assertEquals(Optional.of("3"), settings(Map.of(Settings.REPLAY_STEP, " 3 ")).replayStep());
+        assertEquals(Optional.of("2.1"), settings(Map.of(Settings.REPLAY_STEP, "2.1")).replayStep());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> settings(Map.of(Settings.REPLAY_STEP, "step 3")).replayStep());
+        assertEquals("vaadin.testing.replay.step: expected a step's index, such as 3 or 2.1, got step 3", e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> settings(Map.of(Settings.REPLAY_STEP, "0")).replayStep());
+    }
+
+    @Test
+    void theReplaySettingsHaveTheirDefaults() {
+        assertEquals(Optional.empty(), settings(Map.of()).replayInvocation());
+        assertEquals(Optional.of(2), settings(Map.of(Settings.REPLAY_INVOCATION, "2")).replayInvocation());
+        assertThrows(IllegalArgumentException.class,
+                () -> settings(Map.of(Settings.REPLAY_INVOCATION, "-1")).replayInvocation());
+        assertEquals(java.time.Duration.ofMinutes(15), settings(Map.of()).replayIdleTimeout());
+        assertEquals(java.time.Duration.ofMinutes(5),
+                settings(Map.of(Settings.REPLAY_IDLE_TIMEOUT, "5m")).replayIdleTimeout());
+        assertEquals(false, settings(Map.of()).replayHeadless());
+        assertEquals(true, settings(Map.of(Settings.REPLAY_HEADLESS, "true")).replayHeadless());
+    }
+
+    @Test
+    void withEvidenceDirChangesOnlyTheEvidenceDirectory() {
+        Settings settings = settings(Map.of(Settings.TOOL, "playwright", Settings.EVIDENCE_DIR, "target/a"))
+                .withEvidenceDir(java.nio.file.Path.of("target/a/replay/X.y"));
+        assertEquals(java.nio.file.Path.of("target/a/replay/X.y"), settings.evidenceDir());
+        assertEquals(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, settings.tool());
+    }
+
+    @Test
     void userStepsLogDefaultsToFailed() {
         assertEquals(Settings.UserStepsLog.FAILED, settings(Map.of()).userStepsLog());
         assertEquals(Settings.UserStepsLog.ALL, settings(Map.of(Settings.USER_STEPS_LOG, "all")).userStepsLog());

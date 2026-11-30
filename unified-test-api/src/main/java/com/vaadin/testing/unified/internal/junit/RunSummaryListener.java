@@ -84,6 +84,10 @@ public final class RunSummaryListener implements TestExecutionListener {
             return;
         }
         Settings settings = Settings.from(key -> testPlan.getConfigurationParameters().get(key));
+        if (settings.replayStep().isPresent()) {
+            // a Replay writes its own report in its own directory; the run it replays keeps its report (ADR 0026)
+            return;
+        }
         try {
             RunSummaryWriter.of(settings, Path.of("").toAbsolutePath(), runStart(), System.getenv())
                     .write(SKIPPED, String.valueOf(ProcessHandle.current().pid()));

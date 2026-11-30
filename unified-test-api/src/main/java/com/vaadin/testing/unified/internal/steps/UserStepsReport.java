@@ -231,6 +231,14 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         json.field("testMethod", testMethod);
         json.field("displayName", steps.maskScenario(displayName));
         json.field("tool", tool);
+        json.optional("browser", steps.browser());
+        if (steps.invocation() != null) {
+            json.field("invocation", steps.invocation());
+        }
+        if (steps.revision() != null) {
+            json.field("commit", steps.revision().commit());
+            json.optional("uncommittedChanges", steps.revision().uncommitted());
+        }
         if (steps.viewport() != null) {
             json.key("viewport").open('{');
             json.field("name", steps.viewport().name());

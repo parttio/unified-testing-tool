@@ -29,6 +29,10 @@ public final class Settings {
     public static final String LAYOUT_CHECKS = "vaadin.testing.layout-checks";
     public static final String LAYOUT_FINDINGS = "vaadin.testing.layout-findings";
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
+    public static final String REPLAY_STEP = "vaadin.testing.replay.step";
+    public static final String REPLAY_INVOCATION = "vaadin.testing.replay.invocation";
+    public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
+    public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
 
     /** What a Layout Finding of the automatic layout checks does: shows in the reports, or fails its User Step. */
     public enum LayoutFindings { REPORT, FAIL }
@@ -109,6 +113,52 @@ public final class Settings {
             case "off" -> false;
             default -> throw new IllegalArgumentException(key + ": expected on or off, got " + v);
         }).orElse(false);
+    }
+
+    /**
+     * {@code vaadin.testing.replay.step}: the index of the User Step or Backend Step a Replay holds before,
+     * {@code 3} or {@code 2.1} (ADR 0026); empty when this run is no Replay.
+     */
+    public Optional<String> replayStep() {
+        return get(REPLAY_STEP).map(String::trim).map(v -> {
+            if (!v.matches("[1-9]\\d*(\\.[1-9]\\d*)*")) {
+                throw new IllegalArgumentException(REPLAY_STEP + ": expected a step's index, such as 3 or 2.1, got " + v);
+            }
+            return v;
+        });
+    }
+
+    /**
+     * {@code vaadin.testing.replay.invocation}: the run of a parameterized or repeated test a Replay holds in, the
+     * {@code [n]} of its evidence directory; empty: every test the run runs.
+     */
+    public Optional<Integer> replayInvocation() {
+        return get(REPLAY_INVOCATION).map(String::trim).map(v -> {
+            try {
+                int n = Integer.parseInt(v);
+                if (n > 0) {
+                    return n;
+                }
+            } catch (NumberFormatException e) {
+                // said below
+            }
+            throw new IllegalArgumentException(REPLAY_INVOCATION + ": expected a number from 1, got " + v);
+        });
+    }
+
+    /** {@code vaadin.testing.replay.headless}: {@code true} for an AI Agent, no window and no console page. */
+    public boolean replayHeadless() {
+        return get(REPLAY_HEADLESS).map(v -> v.trim().equalsIgnoreCase("true")).orElse(false);
+    }
+
+    /** {@code vaadin.testing.replay.idle-timeout}: how long a held Replay waits for a command; 15 minutes. */
+    public Duration replayIdleTimeout() {
+        return get(REPLAY_IDLE_TIMEOUT).map(v -> parseDuration(REPLAY_IDLE_TIMEOUT, v)).orElse(Duration.ofMinutes(15));
+    }
+
+    /** These settings with another evidence directory: a Replay writes its own. */
+    public Settings withEvidenceDir(Path directory) {
+        return new Settings(key -> key.equals(EVIDENCE_DIR) ? Optional.of(directory.toString()) : source.get(key));
     }
 
     /** Where failure evidence goes: next to the Surefire reports, so CI uploads it with them. */
@@ -201,9 +251,13 @@ public final class Settings {
     }
 
     static Duration parseDuration(String value) {
+        return parseDuration(TIMEOUT, value);
+    }
+
+    static Duration parseDuration(String key, String value) {
         Matcher m = DURATION.matcher(value.trim());
         if (!m.matches()) {
-            throw new IllegalArgumentException(TIMEOUT + ": expected e.g. 10s, 500ms or 1m, got " + value);
+            throw new IllegalArgumentException(key + ": expected e.g. 10s, 500ms or 1m, got " + value);
         }
         long amount = Long.parseLong(m.group(1));
         String unit = m.group(2) == null ? "s" : m.group(2);

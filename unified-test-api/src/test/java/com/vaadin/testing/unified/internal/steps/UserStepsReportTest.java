@@ -151,6 +151,30 @@ public class UserStepsReportTest {
     }
 
     @Test
+    void jsonNamesTheBrowserTheInvocationAndTheCodeARunCanBeRebuiltFrom() throws Exception {
+        fake.steps.browser("firefox");
+        fake.steps.invocation(2);
+        fake.steps.revision(new Revision("3f2a9c1e0b6d5a4f3e2d1c0b9a8f7e6d5c4b3a29", "a1b2c3d4e5f6"));
+        fake.steps.finish();
+        JsonNode json = new ObjectMapper().readTree(new UserStepsReport("demo.EditPersonTest", "savesAll",
+                "savesAll(Alan)", "playwright", "passed", null, fake.steps).json());
+
+        assertEquals("firefox", json.get("browser").asString());
+        assertEquals(2, json.get("invocation").asInt());
+        assertEquals("3f2a9c1e0b6d5a4f3e2d1c0b9a8f7e6d5c4b3a29", json.get("commit").asString());
+        assertEquals("a1b2c3d4e5f6", json.get("uncommittedChanges").asString());
+    }
+
+    @Test
+    void jsonLeavesOutWhatTheRunDoesNotHave() throws Exception {
+        JsonNode json = new ObjectMapper().readTree(report(runFailingScenario()).json());
+
+        assertEquals(null, json.get("browser"));
+        assertEquals(null, json.get("invocation"));
+        assertEquals(null, json.get("commit"));
+    }
+
+    @Test
     void jsonHasNoViewportWithoutABrowser() throws Exception {
         assertEquals(null, new ObjectMapper().readTree(report(runFailingScenario()).json()).get("viewport"));
     }

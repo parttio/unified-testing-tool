@@ -22,6 +22,10 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.user-steps.server-log` | `warn`: the application's warnings and errors under the User Step during which they were logged; `error`, or `off` |
 | `vaadin.testing.user-steps.ignored-errors` | unset; one Java regex: `hasNoErrors()` doesn't count an error line it finds, such as `net::ERR_NETWORK_CHANGED`; the line still shows under its User Step ([What the application logged](reports-and-failures.md#what-the-application-logged)) |
 | `vaadin.testing.user-steps.snapshots` | `false`; `true`: a snapshot of the page after every User Step |
+| `vaadin.testing.replay.step` | unset; the index of a User Step or Backend Step (`3`, `2.1`): the run is a **Replay** that holds each test before that step and waits for the Unified Console's commands, with its evidence in `<evidence-dir>/replay/<Class>.<method>[n]/` ([ADR 0026](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md)) |
+| `vaadin.testing.replay.invocation` | unset; with `replay.step`, hold only in this run (`[n]`) of a parameterized or repeated test |
+| `vaadin.testing.replay.headless` | `false`; `true` for an AI Agent: no window, no console page, commands through `UnifiedConsole.java` only |
+| `vaadin.testing.replay.idle-timeout` | `15m`: a held Replay with no command for this long ends as `end` does |
 | `vaadin.testing.playwright.trace` | `off`; `on` or `on-failure`: keep Playwright's trace, grouped by User Step |
 | `vaadin.testing.browserless.view-packages` | in a Spring test, the `@SpringBootApplication`'s packages and the test's package; otherwise the test's package |
 | `vaadin.testing.browserless.route-errors-to-session` | `false`; `true` sends an exception thrown by a listener to the session's `ErrorHandler`, as in a browser |

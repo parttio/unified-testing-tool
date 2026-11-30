@@ -18,8 +18,15 @@ import java.util.function.Function;
  * @param summary the run, as {@code summary.md} has it
  * @param evidenceFiles a scenario's evidence files, as paths relative to the evidence directory: its failure
  *        evidence, and its recording ({@code trace.zip}) if it has one
+ * @param settings the {@code vaadin.testing.*} settings the run was given as system properties ({@code -D}), which
+ *        a Replay line carries: the project's own files can't tell them
  */
-public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
+public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
+        Map<String, String> settings) {
+
+    public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
+        this(summary, evidenceFiles, Map.of());
+    }
 
     public static final String FILE = "summary.json";
     public static final int SCHEMA_VERSION = 1;
@@ -30,6 +37,11 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.open('{');
         json.field("schemaVersion", SCHEMA_VERSION);
         json.field("tool", summary.tool().toLowerCase(Locale.ROOT));
+        List<String> browsers = scenarios.stream().map(ScenarioResult::browser).filter(b -> b != null)
+                .distinct().toList();
+        if (browsers.size() == 1) {
+            json.field("browser", browsers.get(0));
+        }
         json.field("status", summary.failed() > 0 ? "failed" : "passed");
         Optional<Instant> start = scenarios.stream().map(ScenarioResult::startedAt).min(Instant::compareTo)
                 .filter(s -> s.isAfter(Instant.EPOCH));
@@ -43,6 +55,11 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         if (revision != null) {
             json.field("commit", revision.commit());
             json.optional("uncommittedChanges", revision.uncommitted());
+        }
+        if (!settings.isEmpty()) {
+            json.key("settings").open('{');
+            new java.util.TreeMap<>(settings).forEach(json::field);
+            json.close('}');
         }
         json.field("passed", summary.passed());
         json.field("failed", summary.failed());
@@ -82,6 +99,10 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.field("testClass", s.testClass());
         json.field("testMethod", s.testMethod());
         json.field("displayName", s.displayName());
+        json.optional("browser", s.browser());
+        if (s.invocation() != null) {
+            json.field("invocation", s.invocation());
+        }
         json.field("status", s.status());
         json.field("startedAt", s.startedAt().toString());
         json.field("durationMs", s.durationMs());
