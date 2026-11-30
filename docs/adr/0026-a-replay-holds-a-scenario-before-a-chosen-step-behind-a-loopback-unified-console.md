@@ -9,7 +9,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
 ## Decisions
 
 - **Started on demand only, by a Replay line.** The failure message, `summary.md`, the GitHub job summary, `summary.json`, and a copy button on every step in `report.html` all print the same self-contained build command. Nothing is downloaded from CI. A Replay never starts automatically, and never runs in CI.
-  A setting that replays the last run's failed scenarios one after another, from the first Replay decision, is kept. Its name is left to the implementation.
+  A setting that replays the last run's failed scenarios one after another, from the first Replay decision, is kept: `vaadin.testing.replay.failed=true` (#782). It reads them from the last run's `summary.json`, holds each before the step its Replay line names, and skips every other test from inside the JUnit run, so no build-tool test filter is needed. `end` or `resume` goes on to the next one, and `end all` skips the rest.
   ```
   mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dvaadin.testing.replay.step=3 \
     -Dvaadin.testing.replay.invocation=2 -Dvaadin.testing.replay.commit=3f2a9c1 \
@@ -28,7 +28,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
   - A person uses a console page opened next to the replayed page.
   - An AI Agent runs `java replay/<Class>.<method>[n]/UnifiedConsole.java <command>`, a single-file program the Replay writes with the port and token inside. It needs only the project's JDK, with no install and no Maven or Gradle start-up per command.
   - Both get the same commands and the same JSON answers. Commands run on the test thread.
-- **The commands** are `step`, `finish`, `describe`, `find '<lookup>'`, `resume` and `end`:
+- **The commands** are `step`, `finish`, `describe`, `find '<lookup>'`, `resume` and `end` (and `end all` while replaying the last run's failed scenarios):
   - `step` runs one User Step or Backend Step and holds again. A Backend Step runs as one unit.
   - `finish` runs to the end of the innermost User Task.
   - `find` takes the Java lookup the Findable View prints (`page.find(UnifiedTextField.class).withLabel("Email")`), read by a small parser and called through reflection, and answers `didYouMean` on a miss.

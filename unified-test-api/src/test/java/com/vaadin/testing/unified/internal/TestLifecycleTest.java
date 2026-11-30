@@ -637,6 +637,121 @@ class TestLifecycleTest {
                 .resolve("saves[1]").resolve("user-steps.json")), "its evidence still goes to the Replay's directory");
     }
 
+    // ---------------------------------------------------------------- the last run's failed scenarios (#782)
+
+    /** The last run's {@code summary.json}: {@code Plain#anyTool} and {@code ProfileTest#saves} failed. */
+    private void lastRunFailed() throws IOException {
+        Files.writeString(evidenceDir.resolve("summary.json"), """
+                {"schemaVersion": 1, "scenarios": [
+                  {"testClass": "%s", "testMethod": "anyTool", "status": "failed",
+                   "failure": {"replay": "mvn test -Dtest='Plain#anyTool' -Dvaadin.testing.replay.step=2"}},
+                  {"testClass": "%s", "testMethod": "inBrowser", "status": "passed"},
+                  {"testClass": "demo.ProfileTest", "testMethod": "saves", "status": "failed",
+                   "failure": {"replay": "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=1"}}]}
+                """.formatted(Plain.class.getName(), Plain.class.getName()));
+    }
+
+    @Test
+    void replayingTheFailedScenariosSkipsEveryOtherTest() throws Exception {
+        lastRunFailed();
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_FAILED, "true"));
+
+        assertTrue(lifecycle.decide(Plain.class, Plain.class).runs());
+        assertTrue(lifecycle.decide(Plain.class.getDeclaredMethod("anyTool"), Plain.class).runs());
+        TestLifecycle.Decision passed = lifecycle.decide(Plain.class.getDeclaredMethod("inBrowser"), Plain.class);
+        assertFalse(passed.runs());
+        assertEquals("Not a failed scenario of the last run", passed.reason());
+        assertFalse(lifecycle.decide(ExtendsBrowserClass.class, ExtendsBrowserClass.class).runs(), "a class without a failed scenario");
+    }
+
+    @Test
+    void replayingTheFailedScenariosSkipsTheInvocationsThatPassed() throws Exception {
+        Files.writeString(evidenceDir.resolve("summary.json"), """
+                {"schemaVersion": 1, "scenarios": [
+                  {"testClass": "%s", "testMethod": "anyTool", "invocation": 2, "status": "failed",
+                   "failure": {"replay": "mvn test -Dtest='Plain#anyTool' -Dvaadin.testing.replay.step=2"}}]}
+                """.formatted(Plain.class.getName()));
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_FAILED, "true"));
+        Method anyTool = Plain.class.getDeclaredMethod("anyTool");
+
+        assertTrue(lifecycle.decide(anyTool, Plain.class, null).runs(), "the parameterized test itself");
+        assertFalse(lifecycle.decide(anyTool, Plain.class, 1).runs());
+        assertTrue(lifecycle.decide(anyTool, Plain.class, 2).runs());
+    }
+
+    @Test
+    void withNothingToReplayEveryTestIsSkippedAndSaysWhy() throws Exception {
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_FAILED, "true"));
+
+        TestLifecycle.Decision decision = lifecycle.decide(Plain.class, Plain.class);
+
+        assertFalse(decision.runs());
+        assertEquals("Nothing to replay: no summary.json in " + evidenceDir.toAbsolutePath() + ": run the tests first",
+                decision.reason());
+    }
+
+    @Test
+    void aRunWithoutReplayFailedRunsEveryTestAsBefore() throws Exception {
+        lastRunFailed();
+
+        assertTrue(lifecycle("playwright").decide(Plain.class.getDeclaredMethod("inBrowser"), Plain.class).runs());
+        assertTrue(lifecycle("browserless").decide(Plain.class.getDeclaredMethod("anyTool"), Plain.class).runs());
+        assertTrue(lifecycle("playwright").decide(ExtendsBrowserClass.class, ExtendsBrowserClass.class).runs());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void eachFailedScenarioHoldsBeforeItsOwnStepAndEndAllSkipsTheRest() throws Exception {
+        lastRunFailed();
+        TestLifecycle lifecycle = lifecycle("browserless",
+                Map.of(Settings.REPLAY_FAILED, "true", Settings.REPLAY_HEADLESS, "true"));
+        Path replayDir = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+
+        java.util.concurrent.atomic.AtomicReference<String> output = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.CompletableFuture<Throwable> test = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            Throwable[] failure = new Throwable[1];
+            output.set(printed(() -> {
+                TestLifecycle.OpenTest open = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(),
+                        SAVES);
+                try {
+                    open.page().navigate("profile");
+                } catch (Throwable t) {
+                    failure[0] = t;
+                }
+                open.close(failure[0], SAVES);
+            }));
+            return failure[0];
+        });
+        Path consoleJson = replayDir.resolve("console.json");
+        while (!Files.exists(consoleJson) && !test.isDone()) {
+            Thread.sleep(10);
+        }
+        assertTrue(Files.exists(consoleJson), "held before step 1 of ProfileTest#saves, the step its Replay line names");
+        consoleCommand(consoleJson, "end all");
+
+        assertTrue(test.get(10, java.util.concurrent.TimeUnit.SECONDS) instanceof StepRecorder.ReplayEnded);
+        assertTrue(output.get().contains("Replay held before User Step 1"), output.get());
+        assertTrue(output.get().contains("end all)"), output.get());
+        TestLifecycle.Decision next = lifecycle.decide(Plain.class.getDeclaredMethod("anyTool"), Plain.class);
+        assertFalse(next.runs(), "the remaining failed scenario is skipped");
+        assertEquals("The Replay of the last run's failed scenarios was ended with end all", next.reason());
+    }
+
+    /** Sends a command to a held Replay through its {@code console.json}, as {@code UnifiedConsole.java} does. */
+    private static String consoleCommand(Path consoleJson, String command) throws Exception {
+        String json = Files.readString(consoleJson);
+        java.util.regex.Matcher port = java.util.regex.Pattern.compile("\"port\": (\\d+)").matcher(json);
+        java.util.regex.Matcher token = java.util.regex.Pattern.compile("\"token\": \"([0-9a-f]+)\"").matcher(json);
+        assertTrue(port.find() && token.find(), json);
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                .proxy(java.net.http.HttpClient.Builder.NO_PROXY).build();
+        return client.send(java.net.http.HttpRequest.newBuilder(
+                java.net.URI.create("http://127.0.0.1:" + port.group(1) + "/command"))
+                .header("X-Replay-Token", token.group(1))
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(command)).build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+    }
+
     @Test
     void aUnifiedFailureNamesItsEvidenceDirectoryAndFiles() {
         TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null),

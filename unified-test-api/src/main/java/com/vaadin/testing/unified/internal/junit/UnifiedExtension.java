@@ -37,8 +37,10 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         if (context.getElement().isEmpty()) {
             return ConditionEvaluationResult.enabled("no element");
         }
-        TestLifecycle.Decision decision = lifecycle(context)
-                .decide(context.getElement().get(), context.getTestClass().orElse(null));
+        // one run of a parameterized or repeated test: a Replay of the failed scenarios skips the runs that passed
+        Matcher invocation = INVOCATION.matcher(context.getUniqueId());
+        TestLifecycle.Decision decision = lifecycle(context).decide(context.getElement().get(),
+                context.getTestClass().orElse(null), invocation.find() ? Integer.valueOf(invocation.group(1)) : null);
         return decision.runs()
                 ? ConditionEvaluationResult.enabled(decision.reason())
                 : ConditionEvaluationResult.disabled(decision.reason());

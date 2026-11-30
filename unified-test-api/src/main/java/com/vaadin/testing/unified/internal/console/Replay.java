@@ -28,6 +28,7 @@ import java.util.function.Supplier;
  * <li>{@code describe} answers the Findable View of the page.</li>
  * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
+ * <li>{@code end all}, in a Replay of one of the last run's failed scenarios (#782), stops it and skips the rest.</li>
  * </ul>
  * After a failed entry it holds once more, so the page after the failure can be looked at. Without a command for the
  * idle timeout, it ends as {@code end} does. The endpoint and its files exist only while the Replay can be held.
@@ -121,6 +122,10 @@ public final class Replay implements StepRecorder.Holds {
     private volatile String targetNote;
     /** The held step's one target, which {@code describe} marks; null otherwise. */
     private volatile UnifiedElement heldTarget;
+    /** Whether this is one of the last run's failed scenarios, replayed one after another (#782). */
+    private boolean oneOfSeveral;
+    /** Whether {@code end all}, or the idle timeout, ended it: the remaining failed scenarios are skipped. */
+    private boolean endedAll;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -140,6 +145,20 @@ public final class Replay implements StepRecorder.Holds {
     /** A person's window: the console page and the spotlight. Without one, the Replay is an AI Agent's. */
     public void window(Window window) {
         this.window = window;
+    }
+
+    /**
+     * Makes it one of the last run's failed scenarios, replayed one after another (#782): {@code end} and
+     * {@code resume} let the build go on to the next one, {@code end all} skips the rest, and so does the idle
+     * timeout, since no one is there.
+     */
+    public void oneOfSeveral() {
+        this.oneOfSeveral = true;
+    }
+
+    /** Whether {@code end all}, or the idle timeout, ended it: the remaining failed scenarios are skipped. */
+    public boolean endedAll() {
+        return endedAll;
     }
 
     /** The page {@code describe} and {@code find} answer about. */
@@ -254,7 +273,8 @@ public final class Replay implements StepRecorder.Holds {
         if (targetNote != null) {
             out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
         }
-        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, find '<lookup>', resume, end)");
+        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, find '<lookup>', resume, end"
+                + (oneOfSeveral ? ", end all)" : ")"));
         if (window != null) {
             out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
         }
@@ -280,7 +300,10 @@ public final class Replay implements StepRecorder.Holds {
                         return;
                     }
                 } else if (System.nanoTime() - idleSince >= idleTimeout.toNanos()) {
-                    end("no command for " + minutes(idleTimeout), heldBefore == null);
+                    // no one is there: the next failed scenarios would wait as long
+                    endedAll = oneOfSeveral;
+                    end("no command for " + minutes(idleTimeout)
+                            + (oneOfSeveral ? "; the remaining failed scenarios are skipped" : ""), heldBefore == null);
                     return;
                 } else if (watchWindows()) {
                     browserClosed = true;
@@ -370,6 +393,9 @@ public final class Replay implements StepRecorder.Holds {
         if (note != null) {
             status.with("target", note);
         }
+        if (oneOfSeveral) {
+            status.with("endAll", true);
+        }
         return status.toString();
     }
 
@@ -409,8 +435,20 @@ public final class Replay implements StepRecorder.Holds {
                 return true;
             }
             case "end" -> {
-                command.answer().complete(Json.object().with("ended", true).toString());
-                end("ended by the end command", heldBefore == null);
+                boolean all = words.length > 1 && words[1].strip().equalsIgnoreCase("all");
+                if (words.length > 1 && !all) {
+                    command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
+                            + "”; end ends the Replay" + (oneOfSeveral ? ", end all also skips the remaining failed scenarios" : "")).toString());
+                    return false;
+                }
+                Json answer = Json.object().with("ended", true);
+                if (all) {
+                    endedAll = true;
+                    answer.with("endedAll", true);
+                }
+                command.answer().complete(answer.toString());
+                end(all ? "ended by the end all command" + (oneOfSeveral ? ": the remaining failed scenarios are skipped" : "")
+                        : "ended by the end command", heldBefore == null);
                 return true;
             }
             case "find" -> {

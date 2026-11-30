@@ -48,6 +48,7 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
     <button data-cmd="describe" title="The Findable View of the page as it is now">describe</button>
     <button data-cmd="resume" title="Run the rest of the test without holding">resume</button>
     <button data-cmd="end" title="Stop the test now">end</button>
+    <button data-cmd="end all" id="end-all" hidden title="Stop the test now and skip the remaining failed scenarios">end all</button>
   </div>
   <form id="find"><input id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false"><button>find</button></form>
   <p class="hint">Click a lookup in a Findable View to try it with find.</p>
@@ -84,6 +85,7 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
   function showStatus(s) {
     if (s.held === false) { where.textContent = 'Running…'; target.hidden = true; return; }
     where.textContent = 'Held ' + s.held;
+    document.getElementById('end-all').hidden = !s.endAll;
     target.hidden = !s.target;
     if (s.target) {
       target.textContent = /^(spotlighted|marked)/.test(s.target) ? 'The held step’s target is ' + s.target : s.target;

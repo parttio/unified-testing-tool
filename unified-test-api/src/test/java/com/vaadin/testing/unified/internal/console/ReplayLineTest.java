@@ -29,6 +29,13 @@ class ReplayLineTest {
     }
 
     @Test
+    void theStepALineHoldsBeforeIsReadBackFromIt() {
+        assertEquals(Optional.of("3"), ReplayLine.step(EDIT_PERSON.command()));
+        assertEquals(Optional.of("2.1"), ReplayLine.step(ReplayLine.atStep(EDIT_PERSON.command(), "2.1")));
+        assertEquals(Optional.empty(), ReplayLine.step("mvn test -Dtest='ProfileTest#saves'"));
+    }
+
+    @Test
     void aLineFromCiSaysWhereAndHowTheRunEndedSinceTheReplayHasNoEvidenceOfIt() {
         // a person may edit the tool and browser; the Replay still knows what CI ran on (#780)
         ReplayLine line = new ReplayLine(ReplayLine.Runner.SUREFIRE, "demo.ProfileTest", "saves", null, "2",

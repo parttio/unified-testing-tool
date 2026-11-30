@@ -362,6 +362,25 @@ A Browserless failure is replayed in a visible Playwright browser when `unified-
 
 **Timeouts while a Replay is held.** The Unified API's timeouts only count during a call, so none of them fires while a Replay waits for a command. A JUnit timeout would: when one applies to the test, the line adds `-Djunit.jupiter.execution.timeout.mode=disabled`. A fork timeout of Surefire or Failsafe (`forkedProcessTimeoutInSeconds`, none by default) below 15 minutes can kill a held Replay: raise it, or replay with `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0` for Failsafe) when the POM sets it through that property.
 
+### Replaying the last run's failed scenarios
+
+To go through every failure of a local run, run the build again with one setting, and the same settings as that run:
+
+```
+mvn verify -Dvaadin.testing.replay.failed=true
+```
+
+It reads the failed scenarios from the `summary.json` of the last run, in the evidence directory, and replays them one after another: each is a Replay of its own, held before the step its Replay line names, with its evidence in `replay/<Class>.<method>[n]/`. Every other Unified UI Test is skipped (`Not a failed scenario of the last run`), and so are the runs of a parameterized test that passed. The selection happens inside the JUnit run, so it is the same under Surefire, Failsafe and Gradle (with the [snippet above](#replaying-a-ci-failure)); `mvn test` is enough when the failures are Surefire's. A Replay writes no `summary.json` of the run, so the list stays the last run's until the next ordinary run.
+
+```
+Replay of the last run's 2 failed scenarios, one after another: EditPersonTest#renames before step 3, GridTest#sorts[2] before step 2.1. end or resume goes on to the next one; end all skips the rest
+Replay of the failed scenario EditPersonTest#renames, held before step 3
+Replay held before User Step 3: click button “Save”
+  Send commands: java …/replay/EditPersonTest.renames/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end, end all)
+```
+
+`end` ends the held scenario and `resume` runs it to its end; either way the build goes on to the next one, which holds in turn, with its own `UnifiedConsole.java`. `end all` ends the held scenario and skips the remaining ones, as does the idle timeout, since no one is there to answer. The console page has an *end all* button. A failed scenario without a Replay line, which failed before its first step, has nothing to hold before and is skipped too.
+
 ## Other CI servers
 
 The reports are written the same way on any CI server: only the GitHub job summary needs GitHub. Two things to set up yourself:
