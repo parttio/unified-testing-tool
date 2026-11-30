@@ -46,6 +46,26 @@ final class TemplateClasses {
         }
     }
 
+    /** The only class in these packages that declares a tag and has this simple name; none when no class or several do. */
+    static Optional<Class<?>> forSimpleName(String simpleName, Collection<String> packages) {
+        if (packages.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> named = SCANNED.computeIfAbsent(new TreeSet<>(packages), TemplateClasses::scan).values().stream()
+                .flatMap(List::stream)
+                .filter(n -> n.substring(Math.max(n.lastIndexOf('.'), n.lastIndexOf('$')) + 1).equals(simpleName))
+                .distinct().toList();
+        if (named.size() != 1) {
+            return Optional.empty();
+        }
+        try {
+            Class<?> type = Class.forName(named.get(0), false, Thread.currentThread().getContextClassLoader());
+            return Component.class.isAssignableFrom(type) ? Optional.of(type) : Optional.empty();
+        } catch (ClassNotFoundException | LinkageError e) {
+            return Optional.empty();
+        }
+    }
+
     private static Map<String, List<String>> scan(Set<String> packages) {
         Map<String, List<String>> byTag = new HashMap<>();
         try (ScanResult result = new ClassGraph().enableClassInfo().enableAnnotationInfo()

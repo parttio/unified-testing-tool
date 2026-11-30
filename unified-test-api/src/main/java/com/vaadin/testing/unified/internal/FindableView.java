@@ -188,6 +188,90 @@ public final class FindableView {
         return file;
     }
 
+    /**
+     * For the Unified Console's {@code find} (ADR 0026): each component the lookup matches now, as the view of the
+     * lookup's scope lists it, with that scope's lookups; no waiting. A match the view doesn't list (past its limit)
+     * gets its kind and the lookup as given.
+     *
+     * @param element the lookup
+     * @param prefix what the scope's lookups start with: {@code page.}, or the scope's own lookup and a dot
+     * @param lookup the lookup as given, for a match the view doesn't list
+     */
+    public static List<String> linesOf(LazyElement element, String prefix, String lookup) {
+        TestRun run = element.run();
+        return run.steps().unrecorded(() -> {
+            if (!(element.source() instanceof ElementSource source)) {
+                return List.<String>of();
+            }
+            List<UnifiedElement> matches = source.resolveNow();
+            if (matches.isEmpty()) {
+                return List.<String>of();
+            }
+            UnifiedElement scope = source.parent() == null ? null : source.parent().tryConcrete().orElse(null);
+            List<Line> listed = components(run, scope, ElementSource.entersTemplate(source.parent()), prefix).lines();
+            String kind = source.wrapperType() != null ? StepTarget.kindOf(source.wrapperType()) : StepTarget.kindOf(source);
+            List<Line> lines = new ArrayList<>();
+            for (UnifiedElement match : matches) {
+                lines.add(listed.stream().filter(l -> l.element() != null && same(l.element(), match)).findFirst()
+                        .orElseGet(() -> new Line(kind, matches.size() == 1 ? lookup
+                                : "not unique: " + matches.size() + " alike")));
+            }
+            StringBuilder sb = new StringBuilder();
+            appendLines(sb, lines);
+            return run.steps().mask(sb.toString()).lines().toList();
+        });
+    }
+
+    /** Whether two elements, found by different lookups, are the same component. */
+    private static boolean same(UnifiedElement a, UnifiedElement b) {
+        return a == b || a.equals(b) || a instanceof ElementIdentity identity && safely(() -> identity.isSameElement(b),
+                false);
+    }
+
+    /**
+     * The Wrapper type a lookup the view prints names by its simple name, {@code UnifiedTextField}: one of the
+     * Unified API's, or a custom Wrapper the test has looked up; or a class by its qualified name. None otherwise.
+     */
+    public static Optional<Class<?>> wrapperType(TestRun run, String name) {
+        Optional<Class<?>> known = wrapperTypes(run).stream()
+                .filter(t -> t.getSimpleName().equals(name) || t.getName().equals(name)).findFirst();
+        if (known.isPresent()) {
+            return known;
+        }
+        String qualified = name.contains(".") ? name : UnifiedButton.class.getPackageName() + "." + name;
+        try {
+            return Optional.of(Class.forName(qualified, false, Thread.currentThread().getContextClassLoader()));
+        } catch (ClassNotFoundException | LinkageError e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The Wrapper types the view lists: the Unified API's, then the custom Wrappers the test has looked up. */
+    public static List<Class<?>> wrapperTypes(TestRun run) {
+        Set<Class<?>> types = new LinkedHashSet<>(BUILT_IN);
+        types.addAll(CLICKABLE_PLAIN);
+        types.addAll(run.steps().wrapperTypes());
+        return List.copyOf(types);
+    }
+
+    /**
+     * The component class a {@code findTemplate(..)} or {@code findComponent(..)} the view prints names by its
+     * simple name: one the test has looked up, else the only one in the application's packages that declares a tag;
+     * or a class by its qualified name. None otherwise.
+     */
+    public static Optional<Class<?>> componentClass(TestRun run, String name) {
+        if (name.contains(".")) {
+            try {
+                return Optional.of(Class.forName(name, false, Thread.currentThread().getContextClassLoader()));
+            } catch (ClassNotFoundException | LinkageError e) {
+                return Optional.empty();
+            }
+        }
+        Optional<Class<?>> used = run.steps().templateTypes().stream().filter(t -> t.getSimpleName().equals(name))
+                .findFirst();
+        return used.isPresent() ? used : TemplateClasses.forSimpleName(name, run.steps().applicationPackages());
+    }
+
     // ---------------------------------------------------------------- model
 
     /**
@@ -196,7 +280,11 @@ public final class FindableView {
      * @param description kind, name, state: {@code text field “Name” = “Alan”}
      * @param lookup the code that singles it out, or what tells it apart when nothing does
      */
-    record Line(String description, String lookup) {}
+    record Line(String description, String lookup, UnifiedElement element) {
+        Line(String description, String lookup) {
+            this(description, lookup, null);
+        }
+    }
 
     /**
      * The lines of a view, and the kinds it could not list because their lookup threw, each with its error:
@@ -314,7 +402,7 @@ public final class FindableView {
                 for (Read r : t.reads()) {
                     String lookup = lookups.get(r);
                     lines.add(new Line(description(t, r, reach.get(r)), lookup != null ? lookup
-                            : apart(run, t, r, scope, inTemplate, prefix, containers)));
+                            : apart(run, t, r, scope, inTemplate, prefix, containers), r.element()));
                 }
             }
             lines.addAll(templates(run, scope, inTemplate, prefix, listed));

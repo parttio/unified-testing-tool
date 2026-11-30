@@ -1,0 +1,323 @@
+package com.vaadin.testing.unified.internal.console;
+
+import com.vaadin.flow.component.Component;
+import com.vaadin.testing.unified.Scope;
+import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.component.UnifiedGenericComponent;
+import com.vaadin.testing.unified.component.UnifiedTemplate;
+import com.vaadin.testing.unified.internal.FindableView;
+import com.vaadin.testing.unified.internal.LazyElement;
+import com.vaadin.testing.unified.internal.LookupFailures;
+import com.vaadin.testing.unified.internal.TestRun;
+import com.vaadin.testing.unified.internal.UnifiedPageImpl;
+import com.vaadin.testing.unified.internal.Wrappers;
+import com.vaadin.testing.unified.internal.console.LookupParser.Call;
+import com.vaadin.testing.unified.internal.console.LookupParser.ClassName;
+import com.vaadin.testing.unified.internal.failures.NearMisses;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.TypeVariable;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * The Unified Console's {@code find} (ADR 0026): runs the Java lookup the Findable View prints on the held page as
+ * it is now, and answers with its matches, each as the Findable View lists it, or on none with {@code didYouMean}:
+ * its Near Misses as lookups in the same form.
+ * <p>
+ * The lookup is read by {@link LookupParser} and called through reflection: {@code find}, {@code findTemplate} and
+ * {@code findComponent} on the page or on a container, and a Wrapper's filters, the methods that return a Wrapper.
+ * No action runs, nothing waits (Auto-Wait) and nothing is recorded as a User Step.
+ */
+public final class Find {
+    private Find() {}
+
+    /** The calls that start a lookup in a scope. */
+    private static final Set<String> FINDS = Set.of("find", "findTemplate", "findComponent");
+
+    /** A lookup the console can't run, in words. */
+    private static final class NotRunnable extends Exception {
+        NotRunnable(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    /**
+     * A lookup in one scope, from its {@code find..(..)} on: its calls, and the Wrapper they made.
+     *
+     * @param before the calls before it: the scopes it is in
+     */
+    private record Segment(List<Call> before, List<Call> calls, UnifiedWrapper wrapper) {
+        String scopePrefix() {
+            return "page." + (before.isEmpty() ? "" : LookupParser.code(before) + ".");
+        }
+
+        String code() {
+            return scopePrefix() + LookupParser.code(calls);
+        }
+    }
+
+    /** The answer to {@code find <lookup>}, one JSON object. */
+    public static String answer(UnifiedPage page, String lookup) {
+        List<Call> calls;
+        try {
+            calls = LookupParser.parse(lookup);
+        } catch (LookupParser.Unreadable e) {
+            return Json.object().with("error", e.getMessage()).toString();
+        }
+        if (!(page instanceof UnifiedPageImpl held)) {
+            return Json.object().with("error", "no page to look in").toString();
+        }
+        // no Auto-Wait: the page as it is now
+        TestRun run = held.run().withTimeout(Duration.ZERO);
+        try {
+            return run.steps().unrecorded(() -> {
+                try {
+                    return answer(run, segments(run, calls));
+                } catch (NotRunnable e) {
+                    return Json.object().with("error", e.getMessage()).toString();
+                }
+            });
+        } catch (RuntimeException | AssertionError e) {
+            return Json.object().with("error", "the lookup could not be run: " + oneLine(e)).toString();
+        }
+    }
+
+    private static String answer(TestRun run, List<Segment> segments) {
+        String whole = segments.get(segments.size() - 1).code();
+        for (int i = 0; i < segments.size(); i++) {
+            Segment segment = segments.get(i);
+            LazyElement element = Wrappers.lazyElementOf(segment.wrapper());
+            int count = element.matchesNow().size();
+            boolean last = i == segments.size() - 1;
+            if (count == 0) {
+                // the first part that finds nothing: its Near Misses, with the rest of the lookup after them
+                String rest = whole.substring(segment.code().length());
+                Json answer = Json.object().with("matches", 0);
+                if (!last) {
+                    answer.with("scope", segment.code() + " finds none");
+                }
+                return answer.with("didYouMean", LookupFailures.didYouMean(element).stream()
+                        .map(code -> segment.scopePrefix() + code + rest).toList()).toString();
+            }
+            if (!last && count > 1) {
+                return Json.object().with("matches", 0)
+                        .with("scope", segment.code() + " finds " + count + ", not one").toString();
+            }
+            if (last) {
+                return Json.object().with("matches", count)
+                        .with("found", FindableView.linesOf(element, segment.scopePrefix(), whole)).toString();
+            }
+        }
+        throw new IllegalStateException("no segment");
+    }
+
+    // ---------------------------------------------------------------- running the calls
+
+    private static List<Segment> segments(TestRun run, List<Call> calls) throws NotRunnable {
+        if (!FINDS.contains(calls.get(0).method())) {
+            throw new NotRunnable("a lookup starts with page.find(..), page.findTemplate(..) or "
+                    + "page.findComponent(..), not " + calls.get(0).method() + "(..)");
+        }
+        List<Segment> segments = new ArrayList<>();
+        Object current = new UnifiedPageImpl(run);
+        Class<?> type = UnifiedPage.class;
+        int start = 0;
+        for (int i = 0; i < calls.size(); i++) {
+            Call call = calls.get(i);
+            if (FINDS.contains(call.method())) {
+                if (i > 0) {
+                    segments.add(new Segment(calls.subList(0, start), calls.subList(start, i),
+                            (UnifiedWrapper) current));
+                }
+                if (!(current instanceof Scope scope)) {
+                    throw new NotRunnable(simpleName(type) + " is no container: " + call.method()
+                            + "(..) can't be called on it");
+                }
+                start = i;
+                type = classOf(run, call);
+                current = find(scope, call, type);
+                type = call.method().equals("find") ? type : call.method().equals("findTemplate")
+                        ? UnifiedTemplate.class : UnifiedGenericComponent.class;
+            } else {
+                current = filter(current, type, call);
+            }
+        }
+        segments.add(new Segment(calls.subList(0, start), calls.subList(start, calls.size()),
+                (UnifiedWrapper) current));
+        return segments;
+    }
+
+    /** The class named by a {@code find..(X.class)}. */
+    private static Class<?> classOf(TestRun run, Call call) throws NotRunnable {
+        if (call.args().size() != 1 || !(call.args().get(0) instanceof ClassName name)) {
+            throw new NotRunnable(call.method() + "(..) takes one class, as in " + call.method()
+                    + "(UnifiedButton.class): " + call);
+        }
+        if (call.method().equals("find")) {
+            Class<?> type = FindableView.wrapperType(run, name.name()).orElse(null);
+            if (type == null || !UnifiedWrapper.class.isAssignableFrom(type)) {
+                List<String> names = FindableView.wrapperTypes(run).stream().map(Class::getSimpleName).toList();
+                throw new NotRunnable("no Wrapper type " + name.name() + closest(name.name(), names)
+                        + "; find(..) takes a Wrapper of the Unified API or one the test has used");
+            }
+            return type;
+        }
+        Class<?> type = FindableView.componentClass(run, name.name()).orElse(null);
+        if (type == null || !Component.class.isAssignableFrom(type)) {
+            throw new NotRunnable("no component class " + name.name() + " the test has used or the application "
+                    + "declares; give its qualified name, as in " + call.method() + "(com.example.Card.class)");
+        }
+        return type;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static Object find(Scope scope, Call call, Class<?> type) {
+        return switch (call.method()) {
+            case "find" -> scope.find((Class) type);
+            case "findTemplate" -> scope.findTemplate((Class<? extends Component>) type);
+            default -> scope.findComponent((Class<? extends Component>) type);
+        };
+    }
+
+    /** Calls a filter: a public method of the Wrapper type that returns a Wrapper, with these arguments. */
+    private static Object filter(Object wrapper, Class<?> type, Call call) throws NotRunnable {
+        List<Method> named = Arrays.stream(type.getMethods())
+                .filter(m -> m.getName().equals(call.method()) && !Modifier.isStatic(m.getModifiers())).toList();
+        List<Method> filters = named.stream().filter(m -> isFilter(type, m)).toList();
+        if (filters.isEmpty()) {
+            if (!named.isEmpty()) {
+                throw new NotRunnable(call.method() + "(..) is no filter of " + simpleName(type)
+                        + ": find runs lookups only, no actions or reads");
+            }
+            List<String> names = Arrays.stream(type.getMethods()).filter(m -> isFilter(type, m))
+                    .map(Method::getName).distinct().toList();
+            throw new NotRunnable(simpleName(type) + " has no filter " + call.method() + closest(call.method(), names)
+                    + "; its filters: " + String.join(", ", new TreeSet<>(names)));
+        }
+        for (Method m : filters.stream().sorted(Comparator.comparing(Method::isVarArgs)).toList()) {
+            Object[] args = arguments(m, call.args());
+            if (args != null) {
+                try {
+                    return m.invoke(wrapper, args);
+                } catch (InvocationTargetException e) {
+                    throw new NotRunnable(call + " failed: " + oneLine(e.getCause()));
+                } catch (IllegalAccessException e) {
+                    throw new NotRunnable(call + " can't be called: " + oneLine(e));
+                }
+            }
+        }
+        throw new NotRunnable(call + " doesn't match " + String.join(" or ", filters.stream()
+                .map(Find::signature).distinct().toList()));
+    }
+
+    /** A method that narrows the lookup: it returns a Wrapper ({@code SELF} of a filter mixin), and isn't a timeout. */
+    private static boolean isFilter(Class<?> type, Method m) {
+        if (m.getName().equals("withTimeout") || FINDS.contains(m.getName())) {
+            return false;
+        }
+        if (m.getGenericReturnType() instanceof TypeVariable<?> variable) {
+            return variable.getGenericDeclaration() instanceof Class<?>; // SELF of CommonFilters<SELF>
+        }
+        return UnifiedWrapper.class.isAssignableFrom(m.getReturnType()) && m.getReturnType().isAssignableFrom(type);
+    }
+
+    /** The arguments converted to the method's parameters; null when they don't fit. */
+    private static Object[] arguments(Method m, List<Object> given) {
+        Class<?>[] params = m.getParameterTypes();
+        if (m.isVarArgs()) {
+            int fixed = params.length - 1;
+            if (given.size() < fixed) {
+                return null;
+            }
+            Object[] args = new Object[params.length];
+            for (int i = 0; i < fixed; i++) {
+                if ((args[i] = convert(given.get(i), params[i])) == null) {
+                    return null;
+                }
+            }
+            Class<?> component = params[fixed].getComponentType();
+            Object rest = java.lang.reflect.Array.newInstance(component, given.size() - fixed);
+            for (int i = fixed; i < given.size(); i++) {
+                Object value = convert(given.get(i), component);
+                if (value == null) {
+                    return null;
+                }
+                java.lang.reflect.Array.set(rest, i - fixed, value);
+            }
+            args[fixed] = rest;
+            return args;
+        }
+        if (given.size() != params.length) {
+            return null;
+        }
+        Object[] args = new Object[params.length];
+        for (int i = 0; i < params.length; i++) {
+            if ((args[i] = convert(given.get(i), params[i])) == null) {
+                return null;
+            }
+        }
+        return args;
+    }
+
+    /** A string, number or boolean as this parameter type; null when it doesn't fit. */
+    private static Object convert(Object value, Class<?> type) {
+        if (value instanceof String s) {
+            return type == String.class || type == Object.class || type == CharSequence.class ? s : null;
+        }
+        if (value instanceof Boolean b) {
+            return type == boolean.class || type == Boolean.class || type == Object.class ? b : null;
+        }
+        if (value instanceof BigDecimal n) {
+            try {
+                if (type == int.class || type == Integer.class) {
+                    return n.intValueExact();
+                }
+                if (type == long.class || type == Long.class) {
+                    return n.longValueExact();
+                }
+                if (type == double.class || type == Double.class) {
+                    return n.doubleValue();
+                }
+                if (type == Object.class || type == Number.class) {
+                    return n.scale() <= 0 ? (Object) n.intValueExact() : (Object) n.doubleValue();
+                }
+            } catch (ArithmeticException e) {
+                return type == Object.class || type == Number.class ? n.doubleValue() : null;
+            }
+        }
+        return null;
+    }
+
+    private static String signature(Method m) {
+        return m.getName() + "(" + String.join(", ", Arrays.stream(m.getParameterTypes())
+                .map(p -> p.isArray() ? p.getComponentType().getSimpleName() + "..." : p.getSimpleName()).toList())
+                + ")";
+    }
+
+    /** {@code ; did you mean UnifiedTextField?}: the one name at the smallest edit distance, if it is close. */
+    private static String closest(String wanted, List<String> names) {
+        int min = names.stream().mapToInt(n -> NearMisses.distance(wanted, n)).min().orElse(Integer.MAX_VALUE);
+        List<String> atMin = names.stream().filter(n -> NearMisses.distance(wanted, n) == min).distinct().toList();
+        return atMin.size() == 1 && min <= Math.max(2, wanted.length() / 4) ? " (did you mean " + atMin.get(0) + "?)"
+                : "";
+    }
+
+    private static String simpleName(Class<?> type) {
+        return type.getSimpleName();
+    }
+
+    private static String oneLine(Throwable e) {
+        String message = e.getMessage();
+        String first = message == null ? "" : message.lines().findFirst().orElse("");
+        return e.getClass().getSimpleName() + (first.isEmpty() ? "" : ": " + first);
+    }
+}
