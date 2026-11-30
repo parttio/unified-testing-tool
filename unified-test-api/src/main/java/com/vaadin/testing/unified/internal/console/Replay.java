@@ -22,6 +22,7 @@ import java.util.function.Supplier;
  * <li>{@code step} runs the held entry and holds again before the next one; a Backend Step runs as one unit.</li>
  * <li>{@code finish} runs to the end of the innermost User Task the held entry is in.</li>
  * <li>{@code describe} answers the Findable View of the page.</li>
+ * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
  * </ul>
  * After a failed entry it holds once more, so the page after the failure can be looked at. Without a command for the
@@ -88,7 +89,7 @@ public final class Replay implements StepRecorder.Holds {
         this.out = out;
     }
 
-    /** The page {@code describe} answers about. */
+    /** The page {@code describe} and {@code find} answer about. */
     public void page(UnifiedPage page) {
         this.page = page;
     }
@@ -189,7 +190,7 @@ public final class Replay implements StepRecorder.Holds {
         }
         held = true;
         out.println("Replay held " + where);
-        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, resume, end)");
+        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, find '<lookup>', resume, end)");
         out.flush();
         try {
             while (true) {
@@ -255,12 +256,12 @@ public final class Replay implements StepRecorder.Holds {
                 return true;
             }
             case "find" -> {
-                command.answer().complete(Json.object().with("error", "find is not available yet").toString());
+                command.answer().complete(Find.answer(page, words.length > 1 ? words[1] : ""));
                 return false;
             }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, finish, describe, resume and end").toString());
+                        + "”; the commands are step, finish, describe, find, resume and end").toString());
                 return false;
             }
         }

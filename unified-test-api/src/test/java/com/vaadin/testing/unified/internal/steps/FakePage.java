@@ -221,7 +221,10 @@ final class FakePage {
 
     private UnifiedElement elementProxy(Map<String, String> component) {
         return (UnifiedElement) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { UnifiedElement.class }, counted((proxy, method, args) -> switch (method.getName()) {
+                new Class<?>[] { UnifiedElement.class, com.vaadin.testing.unified.spi.ElementIdentity.class },
+                counted((proxy, method, args) -> switch (method.getName()) {
+                    // the same component, found by another lookup
+                    case "isSameElement" -> componentOf.get(args[0]) == component;
                     case "isVisible" -> {
                         if ("throws".equals(component.get("visible"))) {
                             throw new IllegalStateException("the element went stale");

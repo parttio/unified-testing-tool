@@ -228,13 +228,32 @@ public final class LookupFailures {
     }
 
     private static void addNearMisses(FailureParts parts, ElementSource source) {
+        Misses misses = nearMisses(source);
+        if (misses == null) {
+            return;
+        }
+        NearMisses.Result<Ref> result = misses.result();
+        parts.nearMisses(result.shown().stream()
+                .map(c -> new Candidate<>(c.kind(), c.value(), hidden(c.payload().element()), c.payload()).render())
+                .toList());
+        if (result.suggestion() != null) {
+            parts.suggestion(suggestion(source, misses.probe(), result.suggestion()));
+            parts.lookup(lookup(source, misses.probe(), misses.probe().wanted()));
+        }
+    }
+
+    /** The lookup's Near Misses, ranked, and how their names were read. */
+    private record Misses(Probe probe, NearMisses.Result<Ref> result) {}
+
+    /** The Near Misses of a lookup that found none; null when nothing names it or its scope is missing now. */
+    private static Misses nearMisses(ElementSource source) {
         Probe probe = probe(source);
         if (probe == null) {
-            return;
+            return null;
         }
         Optional<UnifiedElement> scope = scope(source);
         if (scope == null) {
-            return; // the scope is missing right now: its own lookup reports that
+            return null; // the scope is missing right now: its own lookup reports that
         }
         TestRun run = source.run();
         UnifiedElement parent = scope.orElse(null);
@@ -251,14 +270,43 @@ public final class LookupFailures {
         List<Candidate<Ref>> other = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
                 || probe.kind() == Filter.Kind.ACCESSIBLE_NAME ? otherKinds(source, probe.wanted(), parent, inTemplate)
                 : List.of();
-        NearMisses.Result<Ref> result = NearMisses.rank(probe.wanted(), same, other);
-        parts.nearMisses(result.shown().stream()
-                .map(c -> new Candidate<>(c.kind(), c.value(), hidden(c.payload().element()), c.payload()).render())
-                .toList());
-        if (result.suggestion() != null) {
-            parts.suggestion(suggestion(source, probe, result.suggestion()));
-            parts.lookup(lookup(source, probe, probe.wanted()));
+        return new Misses(probe, NearMisses.rank(probe.wanted(), same, other));
+    }
+
+    /**
+     * For the Unified Console's {@code find} that matched none (ADR 0026): its Near Misses as lookups, from
+     * {@code find(..)} on and relative to the lookup's scope, the suggestion first; then the lookups that enter a
+     * Template in the scope where the lookup finds components. The lookup itself is never among them.
+     */
+    public static List<String> didYouMean(LazyElement element) {
+        if (!(element.source() instanceof ElementSource source)) {
+            return List.of();
         }
+        java.util.Set<String> lookups = new java.util.LinkedHashSet<>();
+        safely(() -> {
+            Misses misses = nearMisses(source);
+            if (misses == null) {
+                return;
+            }
+            Candidate<Ref> best = misses.result().suggestion();
+            if (best != null) {
+                lookups.add(suggestion(source, misses.probe(), best));
+            }
+            misses.result().shown().forEach(c -> lookups.add(suggestion(source, misses.probe(), c)));
+            lookups.remove(lookup(source, misses.probe(), misses.probe().wanted()));
+        });
+        safely(() -> {
+            Optional<UnifiedElement> scope = scope(source);
+            if (scope == null) {
+                return;
+            }
+            UnifiedElement parent = scope.orElse(null);
+            boolean inTemplate = parent != null && ElementSource.entersTemplate(source.parent());
+            String code = asCode(source);
+            Templates.matching(source, parent, inTemplate).stream().filter(Templates.Match::known)
+                    .forEach(m -> lookups.add(m.chain() + "." + code));
+        });
+        return List.copyOf(lookups);
     }
 
     /**

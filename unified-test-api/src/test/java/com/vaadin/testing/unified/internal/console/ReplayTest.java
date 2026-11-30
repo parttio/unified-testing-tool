@@ -313,11 +313,24 @@ class ReplayTest {
     }
 
     @Test
+    void findRunsTheLookupItIsGivenAndSaysWhichPartItCantRead() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        // the page itself is a fake here: what find answers on a page is in ConsoleFindTest
+        assertEquals("{\"error\": \"the lookup can't be read at character 41, “Save)”: “Save” in the arguments of "
+                + "withText is Java the console can't run: give strings in quotes, numbers, true, false or X.class\"}",
+                send("find page.find(UnifiedButton.class).withText(Save)"));
+        assertTrue(replay.held());
+        send("end");
+    }
+
+    @Test
     void anUnknownCommandNamesTheCommands() throws Exception {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, finish, describe, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, finish, describe, find, resume and end\"}",
                 send("jump 3"));
         send("end");
     }
