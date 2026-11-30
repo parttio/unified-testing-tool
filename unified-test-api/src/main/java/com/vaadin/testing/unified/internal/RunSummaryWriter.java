@@ -51,10 +51,12 @@ import java.util.stream.Stream;
  * @param changedFiles the files changed against a base ref, e.g. {@link ChangedFiles#fromGit}
  * @param revision the code the run tests, e.g. {@link Revision#fromGit}
  * @param log where one-line notes go
+ * @param commandLineSettings the {@code vaadin.testing.*} settings the run got as system properties, for
+ *        {@code summary.json}, e.g. {@link #commandLineSettings(java.util.Properties)}
  */
 public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart, Map<String, String> env,
         Function<String, Optional<ChangedFiles>> changedFiles, Supplier<Optional<Revision>> revision,
-        Consumer<String> log) {
+        Consumer<String> log, Map<String, String> commandLineSettings) {
 
     public static final String GITHUB_STEP_SUMMARY = "GITHUB_STEP_SUMMARY";
 
@@ -79,7 +81,8 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     public static RunSummaryWriter of(Settings settings, Path workDir, Instant runStart, Map<String, String> env) {
         Consumer<String> log = line -> System.err.println("Unified UI Tests: " + line);
         return new RunSummaryWriter(settings, workDir, runStart, env,
-                ref -> ChangedFiles.fromGit(ref, workDir, log), () -> Revision.fromGit(workDir), log);
+                ref -> ChangedFiles.fromGit(ref, workDir, log), () -> Revision.fromGit(workDir), log,
+                commandLineSettings(System.getProperties()));
     }
 
     /**
@@ -116,8 +119,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Function<ScenarioResult, List<String>> evidence = s -> evidence(evidenceDir, s);
         Files.writeString(evidenceDir.resolve(RunReport.FILE), new RunReport(summary, evidence).html(),
                 StandardCharsets.UTF_8);
-        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), new RunSummaryJson(summary, evidence,
-                commandLineSettings(System.getProperties())).json(),
+        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), new RunSummaryJson(summary, evidence, commandLineSettings).json(),
                 StandardCharsets.UTF_8);
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);
         if (stepSummary != null && !stepSummary.isBlank() && settings.userStepsGithubSummary()) {

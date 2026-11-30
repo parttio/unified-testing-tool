@@ -22,6 +22,9 @@ import org.junit.jupiter.api.io.TempDir;
 /** Which files make the run's {@code summary.md}, where it goes, and when "Changed in this PR" is left out. */
 class RunSummaryWriterTest {
 
+    /** The run's {@code -D} settings, as the writer is given them: none, unless a test sets some. */
+    Map<String, String> commandLineSettings = Map.of();
+
     private static final Instant RUN_START = Instant.parse("2020-01-01T00:00:00Z");
 
     @TempDir
@@ -44,7 +47,7 @@ class RunSummaryWriterTest {
         return new RunSummaryWriter(Settings.from(ConfigurationSource.of(all)), dir, RUN_START, env, ref -> {
             refsAsked.add(ref);
             return git.apply(ref);
-        }, () -> Optional.ofNullable(revision), log::add);
+        }, () -> Optional.ofNullable(revision), log::add, commandLineSettings);
     }
 
     private RunSummaryWriter writer(Map<String, String> settings, Map<String, String> env) {
@@ -85,6 +88,17 @@ class RunSummaryWriterTest {
 
     private String summary() throws Exception {
         return Files.readString(evidence().resolve("summary.md"), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void summaryJsonHasTheSettingsTheWriterIsGivenNotTheJvmsOwn() throws Exception {
+        test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
+        commandLineSettings = Map.of("vaadin.testing.tool", "playwright");
+
+        writer(Map.of(), Map.of()).write(List.of(), "1");
+
+        String data = Files.readString(evidence().resolve("summary.json"), StandardCharsets.UTF_8);
+        assertTrue(data.contains("\"settings\": {\n    \"vaadin.testing.tool\": \"playwright\"\n  }"), data);
     }
 
     @Test
