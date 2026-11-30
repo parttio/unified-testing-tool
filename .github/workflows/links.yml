@@ -55,7 +55,7 @@ jobs:
         with:
           args: >-
             --no-progress
-            --max-cache-age 1d
+            --cache --max-cache-age 1d
             --max-retries 3
             --accept 200,206,429,503
             --cache-exclude-status 429,503
