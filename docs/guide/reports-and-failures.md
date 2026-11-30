@@ -460,7 +460,34 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/summary.json`: the 
 - **A passing scenario without a check** says `unchecked` (`all` or `end`) and lists the User Steps nothing checks; `escapeHatch` says whether it used an Escape Hatch, so the summary counts it apart.
 - **A scenario the pull request changed** says `new` or `changed`, the changed files it calls from, and how many User Steps were added and removed against the Base Run.
 
+- **A Replay's own `summary.json`** (in `replay/<Class>.<method>[n]/`) has a `replay` object: the scenario (`of`), the step it was set to hold before (`heldBefore`), where it ran (`tool`, `browser`), the run it replays (`origin`: its `report`, `commit`, and `ci`), and the `verdict`. See [A Replay's report](#a-replays-report).
+
 The User Steps themselves stay in each test's `user-steps.json`. The file is versioned (`schemaVersion`); the fields are in the spec, [`summary.json`, schema version 1](../spec/12-readable-tests.md#summaryjson-schema-version-1).
+
+## A Replay's report
+
+A [Replay](ci-setup.md#replaying-a-ci-failure) writes its own report in `<evidence dir>/replay/<Class>.<method>[n]/` and never changes the run it replays. Its `report.html` opens with what it replayed, where it ran, a link back to the run, and a verdict; the build prints the same lines at its end, with the report's path:
+
+```
+Replay of EditPersonTest › renames a person, held before User Step 3 of 5
+  on selenium (chrome), visible
+  Original run: ../../report.html (failed at User Step 3, 2026-11-29 14:02 UTC)
+  Verdict: flaky — passed on the same machine, tool and browser
+  Report: /home/me/app/target/surefire-reports/unified-evidence/replay/EditPersonTest.renamesAPerson/report.html
+```
+
+A Replay of a CI failure has nothing local to link to: `Original run: CI at 3f2a9c1 (its report is in the CI run's artifacts)`.
+
+| Verdict | Means |
+|---|---|
+| `flaky` | the run failed, and the Replay passed on the same machine, Testing Tool and browser. Report it; don't patch the test |
+| `passes-locally` | CI failed, and the Replay passed here. Not called flaky: CI's data, machine or timing may differ |
+| `passed-elsewhere` | the run failed, and the Replay passed on another Testing Tool or browser. Not called flaky: replay on the run's own to tell |
+| `fails-at-same-step` | it fails where the run failed: on another Testing Tool too, the failure is not specific to the first |
+| `fails-at-other-step` | it fails, at another User Step than the run |
+| `passed` | the replayed scenario had passed: the header just says how the Replay ended |
+
+There is no verdict when the Replay was ended before the test's end (`end`, the idle timeout), or when the run it replays left no evidence here and the line names no CI run. The fields of the `replay` object are in the spec, [A Replay's report](../spec/12-readable-tests.md#a-replays-report).
 
 ## What the page looked like at each step
 

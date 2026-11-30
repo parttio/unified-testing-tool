@@ -7,3 +7,4 @@ vite.config.ts
 vite.generated.ts
 tsconfig.json
 types.d.ts
+.vaadin-node-tasks.lock

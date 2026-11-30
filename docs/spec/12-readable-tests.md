@@ -304,6 +304,7 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `commit` | string, optional | the commit the run tested, 40 hex digits (`git rev-parse HEAD`); left out without git |
 | `uncommittedChanges` | string, optional | with `commit`, when tracked files differ from it: a fingerprint of `git diff HEAD`, 12 hex digits. Two runs of the same commit with the same fingerprint tested the same tracked files |
 | `settings` | object, optional | the `vaadin.testing.*` settings the run's JVM got as system properties (`-D`, Surefire's `systemPropertyVariables`, Gradle's `systemProperty`), by name; a Replay line carries them |
+| `replay` | object, optional | only in a Replay's own `summary.json` (`<evidence-dir>/replay/<Class>.<method>[n]/`): see [A Replay's report](#a-replays-report) |
 | `passed`, `failed`, `skipped` | number | the counts of `summary.md`'s header. `skipped` is the aborted scenarios plus the Unified UI Tests skipped without running, which have no entry in `scenarios` |
 | `changedSince` | string, optional | the base ref of "Changed in this PR"; left out outside a PR |
 | `comparedWith` | array, optional | with a run on another Testing Tool to compare with, one object per tool: `tool`, `both` (scenarios that ran on both), `endDifferently`, `takeDifferentSteps`, `onlyHere`, `onlyThere`, `sameCode` (boolean; left out when either run names no commit), and the other run's `commit` and `uncommittedChanges` when its files agree on one |
@@ -385,6 +386,51 @@ mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None -Dsurefire.failIf
 - **Quoting:** the test's name is single-quoted; a value is single-quoted when it holds anything but letters, digits and `_.,:/=@%+-`. The line is for a POSIX shell.
 - **From any step, in `report.html`** ([#781](https://github.com/parttio/unified-testing-tool/issues/781)): every User Step and Backend Step, of passing scenarios too, has a ⧉ button that copies the scenario's line with `vaadin.testing.replay.step` set to that step, and says *Copied*. A User Task heading is not a stop, and neither is a User Step inside a Backend Step, which a Replay runs as one unit: they have none. Where the browser gives no clipboard (a report opened from `file://` can be refused it), the line shows under the step, selected, and the button says *Select and copy*. A Gradle line's button also links the forwarding snippet. `summary.md` and the job summary keep only the failed step's line.
 - **Another checkout.** A Replay with `vaadin.testing.replay.commit` checks it against the checkout (`git rev-parse HEAD`, `git diff HEAD`), and on another commit, with uncommitted changes, or without git, prints a warning and carries on: `Replay: CI ran 3f2a9c1; you are on 8b04e77 with uncommitted changes. It may stop at another step.`
+- **Where the CI run ended.** A line from CI also carries `vaadin.testing.replay.origin`, the run's Testing Tool and browser and how it ended: `selenium/chrome,failed:3` (failed at User Step 3), `browserless,failed` (outside a User Step), or `…,passed`. A person may edit the tool and browser to try another; the Replay's verdict still compares with where CI ran. A local line has none: the Replay reads the run's own `user-steps.json`.
+
+### A Replay's report
+
+A Replay writes its own `report.html`, `summary.json` and `summary.md` in `<evidence-dir>/replay/<Class>.<method>[n]/` and never changes the run it replays ([#770](https://github.com/parttio/unified-testing-tool/issues/770), [#780](https://github.com/parttio/unified-testing-tool/issues/780)). Each opens with a header, which the build also prints at the Replay's end with the path of its `report.html`:
+
+```
+Replay of EditPersonTest › renames a person, held before User Step 3 of 5
+  on selenium (chrome), visible
+  Original run: ../../report.html (failed at User Step 3, 2026-11-29 14:02 UTC)
+  Verdict: flaky — passed on the same machine, tool and browser
+```
+
+- **The run it replays.** From a local failure, the scenario's `<evidence-dir>/<Class>/<method>[n]/user-steps.json`: its status, the User Step it failed at (`failure.stepIndex`), Testing Tool, browser, commit and start. `report.html` links to the run's `report.html` (`../../report.html`), else to the scenario's evidence directory. From CI (`vaadin.testing.replay.commit` set), the line alone: `Original run: CI at 3f2a9c1 (its report is in the CI run's artifacts)`, with `vaadin.testing.replay.origin` for how it ended; a CI line without it is taken to be a failure at the step it holds before, on the Testing Tool and browser the Replay runs on. With neither, the origin is not known.
+- **The verdict** depends on where the Replay ran ([#739](https://github.com/parttio/unified-testing-tool/issues/739), [#762](https://github.com/parttio/unified-testing-tool/issues/762), [#763](https://github.com/parttio/unified-testing-tool/issues/763)):
+
+  | Verdict | When | The header says |
+  |---|---|---|
+  | `flaky` | the run failed; the Replay passed on the same machine, Testing Tool and browser | `passed on the same machine, tool and browser` |
+  | `passes-locally` | CI failed; the Replay passed here on CI's Testing Tool and browser | `passed locally on selenium (chrome); CI failed at User Step 3. Not called flaky: CI's data, machine or timing may differ` |
+  | `passed-elsewhere` | the run failed; the Replay passed on another Testing Tool or browser (CI's run too) | `passed on playwright (firefox); the run failed on selenium (chrome). Not called flaky: replay on selenium (chrome) to tell` |
+  | `fails-at-same-step` | both failed at the same User Step (`failure.stepIndex`, or both outside one) | `fails at User Step 3 again`, or on another tool `fails at User Step 3 on playwright (firefox) too: not specific to selenium (chrome)` |
+  | `fails-at-other-step` | both failed, at different User Steps | `fails at User Step 4; the run failed at User Step 3` |
+  | `passed` | the replayed scenario had passed (a Replay of a passing test's step) | `the replayed scenario had passed; the Replay passed` (or `fails at User Step 4`) |
+
+  There is none (`null`, `Verdict: none — …`) when the origin is not known, or when the test didn't run to its end: `end`, the idle timeout, or an aborted test.
+- **The `replay` object** of its `summary.json`:
+  ```json
+  "replay": {
+    "of": "EditPersonTest#renamesAPerson[2]", "heldBefore": "3",
+    "tool": "selenium", "browser": "chrome",
+    "origin": { "report": "../../summary.json", "commit": "3f2a9c1", "ci": false },
+    "verdict": "flaky"
+  }
+  ```
+
+  | Field | Type | Meaning |
+  |---|---|---|
+  | `of` | string | the scenario: `<Class>#<method>`, and `[n]` for the n-th run of a parameterized test |
+  | `heldBefore` | string | `vaadin.testing.replay.step`, the index of the User Step or Backend Step it was set to hold before, as `index` in `user-steps.json` (`"3"`, `"2.1"`) |
+  | `tool`, `browser` | string | where the Replay ran; `browser` is `null` without one |
+  | `origin.report` | string or null | the run's `summary.json`, relative to the Replay's directory; `null` from CI or when it isn't on this machine |
+  | `origin.commit` | string or null | the commit the run tested, 7 digits; `null` when not known |
+  | `origin.ci` | boolean | whether the run was CI's |
+  | `verdict` | string or null | one of the verdicts above |
 ## Findable View
 
 What a Unified UI Test can find in a page or a container, one line per component: its kind, name and state in User Step words, and the lookup that singles it out ([ADR 0009](../adr/0009-findable-view-in-lookups-not-aria-yaml.md)).
