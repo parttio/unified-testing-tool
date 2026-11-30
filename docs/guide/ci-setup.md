@@ -322,6 +322,35 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **The application** is shared by the tests running at once: give them data that doesn't collide, as for two users at the same time.
 - **Log lines** of the application are given to the test whose thread logged them; see [Log lines under the User Step](../spec/12-readable-tests.md#log-lines-under-the-user-step).
 
+### Replaying a CI failure
+
+Every failed scenario prints a **Replay line**: in the failure message, in `summary.md` and the job summary, and in `summary.json`. Paste it into a checkout of the same code, in the module's directory, and the scenario runs again on the same Testing Tool and browser, held before the failed step, for a person or an AI Agent to look around ([Reading reports and failures](reports-and-failures.md), [ADR 0026](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md)):
+
+```
+mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.replay.step=3 -Dvaadin.testing.replay.invocation=2 -Dvaadin.testing.replay.commit=3f2a9c1 -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome
+```
+
+Nothing is downloaded from the workflow's artifacts. The line carries the `vaadin.testing.*` settings CI passed with `-D`, and, from CI only (`CI` or `GITHUB_ACTIONS` set), the commit CI ran. On another commit, or with uncommitted changes, the Replay says so and carries on:
+
+```
+Replay: CI ran 3f2a9c1; you are on 8b04e77 with uncommitted changes. It may stop at another step.
+```
+
+**Gradle** sets `-D` in its own JVM, not in the test JVM. Add this once to `build.gradle`, and the line, `./gradlew test --tests '…' -Dvaadin.testing.replay.step=3 …`, works as on Maven:
+
+```groovy
+tasks.withType(Test).configureEach {
+    // forwards -Dvaadin.testing.* (and JUnit's timeout mode) from the Gradle command line to the tests
+    systemProperties System.properties.findAll { key, value ->
+        key.toString().startsWith('vaadin.testing.') || key == 'junit.jupiter.execution.timeout.mode'
+    }
+}
+```
+
+Without it, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
+
+**Timeouts while a Replay is held.** The Unified API's timeouts only count during a call, so none of them fires while a Replay waits for a command. A JUnit timeout would: when one applies to the test, the line adds `-Djunit.jupiter.execution.timeout.mode=disabled`. A fork timeout of Surefire or Failsafe (`forkedProcessTimeoutInSeconds`, none by default) below 15 minutes can kill a held Replay: raise it, or replay with `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0` for Failsafe) when the POM sets it through that property.
+
 ## Other CI servers
 
 The reports are written the same way on any CI server: only the GitHub job summary needs GitHub. Two things to set up yourself:

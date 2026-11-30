@@ -139,6 +139,9 @@ class RunSummaryJsonTest {
         assertEquals("CheckoutTest$AsGuest/paysByCard/", failed.get("evidenceDir"));
         assertEquals("click button “Pay `now`”", failed.get("failedStep"));
         assertEquals(scenario(RunSummaryTest.CHECKOUT_FAILED, "x/y").failure(), failed.get("failure"));
+        assertEquals("mvn test -Dtest='CheckoutTest$AsGuest#paysByCard' -Dvaadin.testing.replay.step=1.2"
+                + " -Dvaadin.testing.tool=playwright", ((Map<?, ?>) failed.get("failure")).get("replay"),
+                "the Replay line, as in the failure message");
         assertEquals(List.of("demo.CheckoutTest$AsGuest.paysByCard.png", "CheckoutTest$AsGuest/paysByCard/trace.zip"),
                 failed.get("evidence"));
 
