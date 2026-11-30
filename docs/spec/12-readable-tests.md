@@ -130,7 +130,7 @@ Recording is always on (in memory). One Testing Tool per run, named in every hea
 
 1. **Header:** Testing Tool and counts.
 2. **Changed in this PR:** scenarios with any User Step or User Task called from a file changed against the base branch (`GITHUB_BASE_REF`, or `vaadin.testing.user-steps.changed-since`), marked new or changed. A change in a shared `…Tasks` class marks every scenario using it. A new scenario's steps are unfolded. A changed one says why it is listed (`Called from changed files: <file> (<methods>)`, each changed file it calls from with the methods calling from it, in call order), then its steps diffed against the Base Run when there is one, else unfolded. Left out outside a PR.
-3. **Failed scenarios:** `@DisplayName`, the failed User Step, Near Misses, evidence path.
+3. **Failed scenarios:** `@DisplayName`, the failed User Step, Near Misses, evidence path, and the Replay line in a `shell` block (GitHub gives it a copy button). See [The Replay line](#the-replay-line).
 4. **Compared with `<Testing Tool>`**: with `vaadin.testing.user-steps.compare-dir` set, this run against a run of the same tests on another Testing Tool: how many scenarios ran on both, then each scenario that differs. One that passes on one Testing Tool and fails on the other comes first, with the failed side's error; then those that end alike and take different User Steps. Each says where its steps part. At most ten are listed, then a count. One section per other Testing Tool found.
 5. **Scenarios without a check**: the passing scenarios that end on User Steps nothing checks, one line each: `no check`, or `no check after:` and the steps after the last check (three, then a count). At most ten are listed, then a count. Escape Hatch scenarios among them (below) are not listed: one line after the list counts them, `<n> more used the Escape Hatch and end on User Steps the report sees no check for:` and the first three display names (then `…`), and says their checks may be assertions the report can't see: checks of the UI move to `assertThat(..)`, the others are declared with `page.backendStep(..)`. It names no Migration Markers, which the run can't see. With no other scenario listed, the section is that line alone, worded `<n> passing scenarios used the Escape Hatch and end …`. Left out when there is neither.
 
@@ -229,6 +229,7 @@ A reader checks `schemaVersion` first. Version 1 only adds fields in a compatibl
 | `evidence` | array of strings, optional | the failure evidence, relative to the test's evidence directory: `failure.png` (browsers) or `failure.tree.txt` (Browserless), and `failure.view.txt`; left out when none was written |
 | `cause` | string, optional | the error the last attempt threw, as in the `Cause` line: `UnsupportedOperationException: …`; left out when the last attempt threw none |
 | `lookup` | string, optional | with `suggestion`: the failed lookup or call in the same form, as the test asked for it: `find(UnifiedTextField.class).withLabel("Email")`. The two differ in what to change; the `ApplyDidYouMean` recipe reads both |
+| `replay` | string, optional | the [Replay line](#the-replay-line): the build command that runs the scenario again and holds it before the failed step. Left out when the test recorded no User Step or Backend Step |
 
 **Entries** (`type` tells them apart)
 
@@ -324,6 +325,7 @@ UnifiedAssertionError: Editing a person in the dialog updates the grid
   Tool          playwright (chromium)
   Code          EditPersonTest.java:13 (editsAPersonInTheDialog) ← EditPersonTest.java:24 (editPerson)
   Evidence      target/surefire-reports/unified-evidence/EditPersonTest/editsAPersonInTheDialog/  (failure.png, failure.view.txt)
+  Replay        mvn test -Dtest='EditPersonTest#editsAPersonInTheDialog' -Dvaadin.testing.replay.step=2.3 -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=chromium -Dvaadin.testing.viewport=1280x720
 ```
 
 - **Near Misses** are computed on failure only:
@@ -341,12 +343,27 @@ UnifiedAssertionError: Editing a person in the dialog updates the grid
   The message is the same on every Testing Tool.
 - **When the parts are known.** Expected, Found, Nearby, Did you mean, Waited and Tool are known when the failure is thrown. The failed User Step, the step chain and Code are added when its User Step ends; the scenario and the evidence directory are known from the start of the test. `m` in `User Step n of m` is the number of User Steps the test recorded, read when the message is: after the test, all of them. `getMessage()` renders the message from its parts each time it is read, so the Test Runner, which reads it after the test, reports it whole. A test that catches the failure (`assertThrows`) reads it as it is then.
 - **Without a scenario** (outside a Unified UI Test), the first line is the summary, `Expected …, found …`. The User Step lists, the `error` of a step in `user-steps.json` and the run summary also show the summary, since the scenario is their heading.
+- **Replay**, last, is the [Replay line](#the-replay-line), added when the test ends. Any other failure of a Unified UI Test gets it as a suppressed exception, `Replay: mvn …`, after its User Steps.
 - **Waited** names where the timeout came from: `vaadin.testing.timeout`, or `withTimeout` for a Wrapper's own.
 - **Cause**, after Did you mean, names the error the last attempt threw: its simple class name and the first line of its message, `Cause  UnsupportedOperationException: Browserless has no CSS; use @RequiresBrowser`. It is left out when the last attempt threw none. An `UnsupportedOperationException` ends the wait at once, so its failure has no Waited line ([5. Waiting](05-waiting.md#failures), [ADR 0019](../adr/0019-only-what-a-testing-tool-cannot-do-ends-a-wait-early.md)).
 - **Items a component lacks** (`selectItem`, `selectTab`) fail the same way, with the component's items as Near Misses (`item “Finland”`) and a suggestion such as `selectItem("France")`.
 - **Several matches** are told apart by their nearest ancestor with a test id or an id: `in container (test id “billing”)`. Flow's own root, whose id a browser sees as `ROOT-` and a number, is never named: it holds every view and Browserless has no such element.
 - **`UnifiedElement.getAccessibleName()`** reads the accessible name (4. Locating's order), for Near Misses and for tests.
 
+
+### The Replay line
+
+Every failed Unified UI Test prints one self-contained build command that runs its scenario again as a [Replay](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md), held before the failed step ([#762](https://github.com/parttio/unified-testing-tool/issues/762), [#777](https://github.com/parttio/unified-testing-tool/issues/777)). The same line is in the failure message (`Replay`), `user-steps.json` and `summary.json` (`failure.replay`), `summary.md` and the GitHub job summary. Nothing is downloaded: the line rebuilds the run from the code.
+
+```
+mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.replay.step=3 -Dvaadin.testing.replay.invocation=2 -Dvaadin.testing.replay.commit=3f2a9c1 -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome
+```
+
+- **The form** is the plugin's that ran the test: `mvn test -Dtest='<Class>#<method>'` under Surefire, `mvn verify -Dit.test='<Class>#<method>' -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false` under Failsafe, so that no Surefire test runs first and is held too (told apart by the fork's reports directory, `failsafe-reports`; without a fork, by Failsafe's naming convention, `*IT`, `IT*`, `*ITCase`), `./gradlew test --tests '<package>.<Class>.<method>'` under Gradle, which needs the forwarding snippet in [Running in CI](../guide/ci-setup.md#replaying-a-ci-failure).
+- **The step** (`vaadin.testing.replay.step`) is the index of the outermost Backend Step the failure passed through, since a Replay runs one as a unit; else the User Step that threw it; else, for a failure outside any step (a plain JUnit assertion), the last User Step or Backend Step. A test that recorded none has no line.
+- **Then, in order:** `vaadin.testing.replay.invocation` for the n-th run of a parameterized or repeated test; `vaadin.testing.replay.commit`, the commit's first 7 digits, only when `CI` or `GITHUB_ACTIONS` is set; the Testing Tool and, in a browser, `vaadin.testing.<tool>.browser`; `vaadin.testing.viewport` in a browser when the test doesn't fix its Viewport with `@Viewport`; `-Djunit.jupiter.execution.timeout.mode=disabled` when a JUnit timeout applies to the test (`@Timeout` on its method, class, superclass or enclosing class, or one of `junit.jupiter.execution.timeout.default`, `.testable.method.default`, `.test.method.default`, `.testtemplate.method.default`); then every other `vaadin.testing.*` system property of the test JVM, by name. Not carried: the run's own `vaadin.testing.replay.*` settings, and the paths on the machine that ran (`vaadin.testing.evidence-dir`, often the POM's own, `vaadin.testing.user-steps.baseline-dir`, `vaadin.testing.user-steps.compare-dir`, `vaadin.testing.<tool>.executable`).
+- **Quoting:** the test's name is single-quoted; a value is single-quoted when it holds anything but letters, digits and `_.,:/=@%+-`. The line is for a POSIX shell.
+- **Another checkout.** A Replay with `vaadin.testing.replay.commit` checks it against the checkout (`git rev-parse HEAD`, `git diff HEAD`), and on another commit, with uncommitted changes, or without git, prints a warning and carries on: `Replay: CI ran 3f2a9c1; you are on 8b04e77 with uncommitted changes. It may stop at another step.`
 ## Findable View
 
 What a Unified UI Test can find in a page or a container, one line per component: its kind, name and state in User Step words, and the lookup that singles it out ([ADR 0009](../adr/0009-findable-view-in-lookups-not-aria-yaml.md)).

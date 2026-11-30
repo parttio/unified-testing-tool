@@ -1195,6 +1195,46 @@ public final class StepRecorder {
         return found[0];
     }
 
+    /**
+     * The index of the entry a Replay of this failure holds before: the outermost Backend Step it passed through,
+     * which a Replay runs as one unit, else the User Step that threw it, else the last entry a Replay can hold
+     * before. Null when the test recorded none.
+     */
+    public synchronized String replayIndex(Throwable failure) {
+        for (Group group : groupsThatThrew(failure)) {
+            if (group.backend) {
+                return group.index;
+            }
+        }
+        Step failed = stepThatThrew(failure);
+        return failed != null ? failed.index : lastHoldable(root.children);
+    }
+
+    /** The index of the last User Step or Backend Step, not counting the entries inside a Backend Step. */
+    private static String lastHoldable(List<Entry> entries) {
+        String last = null;
+        for (Entry entry : entries) {
+            if (entry instanceof Step step) {
+                last = step.index;
+            } else if (entry instanceof Group group) {
+                String inside = group.backend ? group.index : lastHoldable(group.children);
+                last = inside != null ? inside : last;
+            }
+        }
+        return last;
+    }
+
+    private volatile String replayLine;
+
+    /** The Replay line of the failed test, for {@code user-steps.json}; null without one. */
+    public String replayLine() {
+        return replayLine;
+    }
+
+    public void replayLine(String line) {
+        this.replayLine = line;
+    }
+
     /** The step groups the failure passed through, outermost first. */
     public synchronized List<Group> groupsThatThrew(Throwable failure) {
         List<Group> groups = new ArrayList<>();

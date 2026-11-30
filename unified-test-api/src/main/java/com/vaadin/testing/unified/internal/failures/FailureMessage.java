@@ -21,6 +21,7 @@ import java.util.List;
  *   Tool          playwright (chromium)
  *   Code          EditPersonTest.java:13 (editsAPersonInTheDialog) ← EditPersonTest.java:24 (editPerson)
  *   Evidence      target/surefire-reports/unified-evidence/EditPersonTest/editsAPersonInTheDialog/  (failure.png, failure.view.txt)
+ *   Replay        mvn test -Dtest='EditPersonTest#editsAPersonInTheDialog' -Dvaadin.testing.replay.step=2.3 …
  * </pre>
  */
 public final class FailureMessage {
@@ -57,6 +58,7 @@ public final class FailureMessage {
         }
         line(sb, "Evidence", parts.evidenceDir() == null || parts.evidenceFiles().isEmpty() ? parts.evidenceDir()
                 : parts.evidenceDir() + "  (" + String.join(", ", parts.evidenceFiles()) + ")");
+        line(sb, "Replay", parts.replay());
         return sb.toString();
     }
 

@@ -75,15 +75,50 @@ public final class TestLifecycle {
         }
     }
 
+    /**
+     * Under Gradle, a Replay setting the Gradle command line got with {@code -D} that the test JVM didn't: asked of
+     * the machine's processes once, where the Gradle client's command line is.
+     */
+    private static final class GradleClient {
+        static final Optional<String> MISSING_REPLAY_SETTING = ask();
+
+        private static Optional<String> ask() {
+            try {
+                return com.vaadin.testing.unified.internal.console.ReplayLine.missingFromGradle(
+                        RunSummaryWriter.commandLineSettings(System.getProperties()),
+                        ProcessHandle.allProcesses().filter(p -> p.pid() != ProcessHandle.current().pid())
+                                .map(p -> {
+                                    List<String> words = new ArrayList<>();
+                                    p.info().command().ifPresent(words::add);
+                                    p.info().arguments().ifPresent(a -> words.addAll(List.of(a)));
+                                    return words;
+                                }));
+            } catch (RuntimeException e) {
+                return Optional.empty();
+            }
+        }
+    }
+
     /** The name of a test's failure evidence files in its evidence directory: {@code failure.png}, … */
     static final String FAILURE_EVIDENCE = "failure";
 
     private final Settings settings;
     private final Function<TestingTool, TestingToolAdapter> adapters;
+    /** This JVM's system properties: the settings passed with {@code -D}, and which plugin runs the tests. */
+    private final java.util.Properties system;
+    /** The environment: {@code CI} or {@code GITHUB_ACTIONS} put the commit in the Replay line. */
+    private final java.util.Map<String, String> env;
 
     TestLifecycle(Settings settings, Function<TestingTool, TestingToolAdapter> adapters) {
+        this(settings, adapters, System.getProperties(), System.getenv());
+    }
+
+    TestLifecycle(Settings settings, Function<TestingTool, TestingToolAdapter> adapters, java.util.Properties system,
+            java.util.Map<String, String> env) {
         this.settings = settings;
         this.adapters = adapters;
+        this.system = system;
+        this.env = env;
     }
 
     /** The lifecycle for a run with these settings, using the adapters registered with {@link ServiceLoader}. */
@@ -178,6 +213,11 @@ public final class TestLifecycle {
         if (test != null) {
             steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
         }
+        if (settings.replayStep().isEmpty() && system.getProperty("org.gradle.test.worker") != null) {
+            GradleClient.MISSING_REPLAY_SETTING.ifPresent(error -> {
+                throw new IllegalStateException(error);
+            });
+        }
         steps.applicationPackages(ApplicationPackages.of(context));
         // before the session: an invalid regex fails the test without opening a browser
         settings.userStepsIgnoredErrors().ifPresent(steps::ignoreErrors);
@@ -230,7 +270,7 @@ public final class TestLifecycle {
         if (replay != null) {
             replay.page(page);
         }
-        return new OpenTest(session, steps, page, logs, skipReason, replay);
+        return new OpenTest(context, session, steps, page, logs, skipReason, replay);
     }
 
     /**
@@ -260,6 +300,7 @@ public final class TestLifecycle {
 
     /** One open test. Close it exactly once, when the test ends. */
     public final class OpenTest {
+        private final AdapterContext context;
         private final AdapterSession session;
         private final StepRecorder steps;
         private final UnifiedPage page;
@@ -267,8 +308,9 @@ public final class TestLifecycle {
         private final String skipReason;
         private final Replay replay;
 
-        private OpenTest(AdapterSession session, StepRecorder steps, UnifiedPage page, ServerLogs.Listening logs,
-                String skipReason, Replay replay) {
+        private OpenTest(AdapterContext context, AdapterSession session, StepRecorder steps, UnifiedPage page,
+                ServerLogs.Listening logs, String skipReason, Replay replay) {
+            this.context = context;
             this.session = session;
             this.steps = steps;
             this.page = page;
@@ -314,7 +356,11 @@ public final class TestLifecycle {
                 Path directory = testEvidenceDir(test);
                 deleteFailureEvidence(directory);
                 List<Path> evidence = failure == null ? List.of() : writeEvidence(failure, directory);
+                String replayLine = replayLine(failure, test);
                 reportUserSteps(steps, failure, test);
+                if (replayLine != null && !(failure instanceof UnifiedAssertionError)) {
+                    failure.addSuppressed(new FailureEvidence("Replay: " + replayLine));
+                }
                 keepRecording(failure, test);
                 if (settings.replayStep().isPresent()) {
                     writeReplayReport(test);
@@ -325,6 +371,43 @@ public final class TestLifecycle {
                     replay.close();
                 }
                 session.close();
+            }
+        }
+
+        /**
+         * The Replay line of a failed test (ADR 0026), given to the failure and to {@code user-steps.json}: holds
+         * before the step {@link StepRecorder#replayIndex} names. Null when the test passed, was aborted, was ended by
+         * a Replay, or recorded no step to hold before. Never fails the test for want of it.
+         */
+        private String replayLine(Throwable failure, TestId test) {
+            if (failure == null || !status(failure).equals("failed") || test == null
+                    || failure instanceof StepRecorder.ReplayEnded) {
+                return null;
+            }
+            try {
+                String index = steps.replayIndex(failure);
+                if (index == null) {
+                    return null;
+                }
+                TestingTool tool = settings.tool();
+                String toolName = tool.name().toLowerCase(Locale.ROOT);
+                ViewportSize viewport = steps.viewport();
+                boolean ci = env.containsKey("CI") || env.containsKey("GITHUB_ACTIONS");
+                String line = new com.vaadin.testing.unified.internal.console.ReplayLine(
+                        com.vaadin.testing.unified.internal.console.ReplayLine.Runner.of(system, test.className()),
+                        test.className(), test.methodName(), test.invocation(), index, toolName,
+                        tool.hasRealBrowser() ? steps.browser() : null,
+                        viewport == null || steps.viewportFixed() ? null : viewportSetting(viewport),
+                        ci ? RunRevision.VALUE.map(Revision::shortCommit).orElse(null) : null,
+                        junitTimeout(context), RunSummaryWriter.commandLineSettings(system)).command();
+                steps.replayLine(line);
+                if (failure instanceof UnifiedAssertionError unified) {
+                    unified.parts().replay(line);
+                }
+                return line;
+            } catch (RuntimeException e) {
+                System.err.println("The Replay line of " + test + " could not be written: " + e);
+                return null;
             }
         }
 
@@ -454,6 +537,47 @@ public final class TestLifecycle {
 
     // ---------------------------------------------------------------- Replay
 
+    /** A Viewport as {@code vaadin.testing.viewport} takes it: {@code phone:375x667}, {@code 1280x720}. */
+    static String viewportSetting(ViewportSize viewport) {
+        return (viewport.name() == null || viewport.name().isBlank() ? "" : viewport.name() + ":")
+                + viewport.width() + "x" + viewport.height();
+    }
+
+    /** JUnit's settings that give a test method a timeout when it has no {@code @Timeout}. */
+    private static final List<String> JUNIT_DEFAULT_TIMEOUTS = List.of("junit.jupiter.execution.timeout.default",
+            "junit.jupiter.execution.timeout.testable.method.default",
+            "junit.jupiter.execution.timeout.test.method.default",
+            "junit.jupiter.execution.timeout.testtemplate.method.default");
+
+    /** JUnit's {@code @Timeout}, by name: the core has no JUnit types (ADR 0008). */
+    private static final String JUNIT_TIMEOUT = "org.junit.jupiter.api.Timeout";
+
+    /**
+     * Whether a JUnit timeout applies to the test, which would fire while a Replay holds it (#771): {@code @Timeout}
+     * on its method, its class, a superclass or an enclosing class, or one of JUnit's default timeouts.
+     */
+    private boolean junitTimeout(AdapterContext context) {
+        if (JUNIT_DEFAULT_TIMEOUTS.stream().anyMatch(key -> settings.get(key).isPresent())) {
+            return true;
+        }
+        if (context.testMethod().map(m -> hasJUnitTimeout(m)).orElse(false)) {
+            return true;
+        }
+        for (Class<?> c = context.testClass().orElse(null); c != null; c = c.getEnclosingClass()) {
+            for (Class<?> type = c; type != null; type = type.getSuperclass()) {
+                if (hasJUnitTimeout(type)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasJUnitTimeout(AnnotatedElement element) {
+        return Arrays.stream(element.getDeclaredAnnotations())
+                .anyMatch(a -> a.annotationType().getName().equals(JUNIT_TIMEOUT));
+    }
+
     /** The directory of the Replay a run makes of the test: {@code <evidence-dir>/replay/<Class>.<method>[n]/}. */
     Path replayDir(TestId test) {
         String className = test.className();
@@ -483,6 +607,10 @@ public final class TestLifecycle {
         String className = test.className();
         String scenario = className.substring(className.lastIndexOf('.') + 1) + "#" + test.methodName()
                 + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
+        settings.replayCommit()
+                .flatMap(commit -> com.vaadin.testing.unified.internal.console.ReplayLine.commitWarning(commit,
+                        RunRevision.VALUE))
+                .ifPresent(System.out::println);
         Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), System.out);
         steps.holds(replay);
         return replay;

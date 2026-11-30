@@ -71,7 +71,8 @@ class RunSummaryTest {
                 "stepNumber": 2,
                 "codePath": [
                   {"file": "CheckoutTest.java", "line": 30, "className": "demo.CheckoutTest$AsGuest", "method": "paysByCard"}
-                ]
+                ],
+                "replay": "mvn test -Dtest='CheckoutTest$AsGuest#paysByCard' -Dvaadin.testing.replay.step=1.2 -Dvaadin.testing.tool=playwright"
               },
               "steps": [
                 {"type": "group", "index": "1", "name": "Pay", "status": "failed", "durationMs": 1900,
@@ -128,6 +129,11 @@ class RunSummaryTest {
                 - Nearby: button “Pay\\_now”, button “Cancel”
                 - Did you mean: `find(UnifiedButton.class).withText("Pay_now")`
                 - Evidence: `target/surefire-reports/unified-evidence/CheckoutTest$AsGuest/paysByCard/`
+                - Replay, holds before the failed step:
+
+                  ```shell
+                  mvn test -Dtest='CheckoutTest$AsGuest#paysByCard' -Dvaadin.testing.replay.step=1.2 -Dvaadin.testing.tool=playwright
+                  ```
 
                 **✘ totals (OrderTest)**
 

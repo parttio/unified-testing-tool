@@ -31,6 +31,7 @@ public final class Settings {
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
     public static final String REPLAY_INVOCATION = "vaadin.testing.replay.invocation";
+    public static final String REPLAY_COMMIT = "vaadin.testing.replay.commit";
     public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
     public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
 
@@ -144,6 +145,14 @@ public final class Settings {
             }
             throw new IllegalArgumentException(REPLAY_INVOCATION + ": expected a number from 1, got " + v);
         });
+    }
+
+    /**
+     * {@code vaadin.testing.replay.commit}: the commit CI ran, which only a Replay line from CI carries; a Replay on
+     * another checkout warns and carries on (#762). Empty: no check.
+     */
+    public Optional<String> replayCommit() {
+        return get(REPLAY_COMMIT).map(String::trim);
     }
 
     /** {@code vaadin.testing.replay.headless}: {@code true} for an AI Agent, no window and no console page. */
