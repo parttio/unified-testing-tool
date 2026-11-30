@@ -362,8 +362,11 @@ public final class StepRecorder {
          * @param index the index it will get, {@code "3"} or {@code "2.1"}
          * @param text what it will do, as far as it is known before it runs
          * @param backend whether it is a Backend Step
+         * @param target what the step's lookup finds right now, without acting and without waiting; null when the
+         *        step singles out nothing, such as a navigation or a Backend Step
          */
-        void before(String index, Supplier<String> text, boolean backend);
+        void before(String index, Supplier<String> text, boolean backend,
+                Supplier<List<com.vaadin.testing.unified.UnifiedElement>> target);
 
         /** A User Task or Backend Step has started; the entries recorded until it ends are inside it. */
         void groupStarted(Group group);
@@ -382,12 +385,37 @@ public final class StepRecorder {
         this.holds = holds;
     }
 
+    /** The lookup of the User Step about to start, for a Replay to spotlight: {@link #aim}. */
+    private final ThreadLocal<Supplier<List<com.vaadin.testing.unified.UnifiedElement>>> aimed = new ThreadLocal<>();
+
+    /**
+     * The User Step about to start on this thread acts on or checks what {@code lookup} finds: a Replay held before
+     * it runs the lookup, without acting, to spotlight its target (#763). Called just before the step's outermost
+     * call; inside a running step, nothing.
+     */
+    public void aim(Supplier<List<com.vaadin.testing.unified.UnifiedElement>> lookup) {
+        if (frame.get() == null && holds != null) {
+            aimed.set(lookup);
+        }
+    }
+
+    /** The aim of the step starting now, which no later step inherits. */
+    private Supplier<List<com.vaadin.testing.unified.UnifiedElement>> takeAim() {
+        Supplier<List<com.vaadin.testing.unified.UnifiedElement>> lookup = aimed.get();
+        aimed.remove();
+        if (lookup == null) {
+            return null;
+        }
+        return () -> unrecorded(lookup);
+    }
+
     /** The index the next entry recorded at this level gets. */
     private synchronized String nextIndexHere() {
         return current().peekIndex();
     }
 
     private void holdBefore(Supplier<Phrase> phrase, boolean backend, String name) {
+        Supplier<List<com.vaadin.testing.unified.UnifiedElement>> target = takeAim();
         Holds h = holds;
         if (h == null) {
             return;
@@ -398,7 +426,7 @@ public final class StepRecorder {
             } catch (RuntimeException e) {
                 return "";
             }
-        }, backend);
+        }, backend, backend ? null : target);
     }
 
     private void holdAfterFailure(String index, Throwable error) {
@@ -423,6 +451,8 @@ public final class StepRecorder {
         // a Replay can hold before a void Wrapper method only: a getter is known to be a User Step at its end
         if (voidAction) {
             holdBefore(action, false, null);
+        } else {
+            aimed.remove();
         }
         Frame f = new Frame();
         frame.set(f);

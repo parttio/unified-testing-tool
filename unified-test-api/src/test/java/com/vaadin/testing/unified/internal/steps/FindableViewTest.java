@@ -112,6 +112,22 @@ public class FindableViewTest {
     }
 
     @Test
+    void aReplayMarksTheLineOfItsHeldStepsTarget() {
+        fake.add("vaadin-text-field", "label", "Name")
+                .add("vaadin-button", "text", "Save");
+        com.vaadin.testing.unified.UnifiedElement save = com.vaadin.testing.unified.internal.Wrappers.lazyElementOf(
+                page.find(com.vaadin.testing.unified.component.UnifiedButton.class).withText("Save")).tryConcrete()
+                .orElseThrow();
+
+        assertEquals("""
+                Findable view of “/people” on browserless: 2 components
+                text field “Name”  page.find(UnifiedTextField.class).withLabel("Name")
+                button “Save”      page.find(UnifiedButton.class).withText("Save")   ← held step
+                """, com.vaadin.testing.unified.internal.FindableView.ofPage(
+                        ((com.vaadin.testing.unified.internal.UnifiedPageImpl) page).run(), save));
+    }
+
+    @Test
     void eachComponentWithItsNameStateAndLookup() {
         fake.add("vaadin-text-field", "label", "Name", "value", "Alan Turing")
                 .add("vaadin-text-field", "label", "Email")
