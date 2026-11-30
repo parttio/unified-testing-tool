@@ -344,6 +344,53 @@ class RunReportTest {
         assertFalse(html.contains("class=\"evidence\""), html);
     }
 
+    @Test
+    void aReplaysScenarioListsItsEvidenceWithLinksAndSaysWhatTheTestingToolLeftOut() {
+        String json = RunSummaryTest.EDIT_PERSON
+                .replace("\"futureField\"", "\"replayEvidence\": {\"debugPackages\": [\"demo\"], \"leftOut\": ["
+                        + "{\"evidence\": \"trace\", \"why\": \"Browserless has no browser to trace\"},"
+                        + "{\"evidence\": \"network\", \"why\": \"Browserless has no browser that makes requests\"},"
+                        + "{\"evidence\": \"console\", \"why\": \"Browserless has no browser console\"}]}, \"futureField\"")
+                .replace("\"text\": \"open People\", \"verb\": \"open\",", "\"text\": \"open People\", \"verb\": \"open\", "
+                        + "\"snapshot\": \"steps/001.tree.txt\", \"view\": \"steps/001.view.txt\", \"logs\": ["
+                        + "{\"source\": \"server\", \"level\": \"DEBUG\", \"text\": \"server DEBUG PersonService: Loaded 3\"}],");
+        String html = new RunReport(new RunSummary("Browserless", List.of(scenario(json, "EditPersonTest/editsAPerson")),
+                0, null), s -> List.of()).html();
+
+        assertTrue(html.contains("<a class=\"snap\" href=\"EditPersonTest/editsAPerson/steps/001.view.txt\">view</a>"),
+                html);
+        assertTrue(html.contains("<div class=\"log info-line\">· server DEBUG PersonService: Loaded 3</div>"), html);
+        assertTrue(html.contains("<h3>Evidence of this Replay</h3>"), html);
+        assertTrue(html.contains("<li>The application's log lines, down to DEBUG for <code>demo</code>: under each step"
+                + "</li>"), html);
+        assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, Browserless has no "
+                + "browser to trace</li>"), html);
+        assertTrue(html.contains("<li class=\"left-out\">Every browser console message: <strong>left out</strong>, "
+                + "Browserless has no browser console</li>"), html);
+    }
+
+    @Test
+    void aReplayOnPlaywrightLinksItsTraceAndNetworkRequests() {
+        String json = RunSummaryTest.EDIT_PERSON.replace("\"futureField\"",
+                "\"replayEvidence\": {\"debugPackages\": [\"demo\"], \"leftOut\": []}, \"futureField\"");
+        String html = new RunReport(new RunSummary("Playwright", List.of(scenario(json, "EditPersonTest/editsAPerson")),
+                0, null), s -> List.of("EditPersonTest/editsAPerson/trace.zip",
+                        "EditPersonTest/editsAPerson/network.txt")).html();
+
+        assertTrue(html.contains("<li>Playwright's trace: <a href=\"EditPersonTest/editsAPerson/trace.zip\" title="),
+                html);
+        assertTrue(html.contains("<li>Network requests: <a href=\"EditPersonTest/editsAPerson/network.txt\">network.txt"
+                + "</a>"), html);
+        assertTrue(html.contains("<li>Every browser console message: under each step</li>"), html);
+        assertFalse(html.contains("left-out\""), html);
+        assertFalse(html.contains("class=\"evidence\""), "a recording is no failure evidence");
+    }
+
+    @Test
+    void aScenarioOfNoReplayListsNoReplayEvidence() {
+        assertFalse(report(null).contains("Evidence of this Replay"));
+    }
+
     /** The checkout scenario, its steps with screenshots: one boxed, one whose target is gone; its failure boxed. */
     private static String highlighted() {
         String json = RunSummaryTest.CHECKOUT_FAILED

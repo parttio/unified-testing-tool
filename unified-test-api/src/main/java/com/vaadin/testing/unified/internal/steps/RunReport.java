@@ -269,6 +269,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         if (failure) {
             failure(h, s);
         }
+        replayEvidence(h, s);
         if (showDiff) {
             h.append("<pre class=\"diff\" aria-label=\"User Steps against the base run\">");
             for (StepsDiff.Line line : diff.get().lines()) {
@@ -296,10 +297,62 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 .append("\">user-steps.txt</a> · <a href=\"").append(href(evidenceDir(s) + UserStepsReport.JSON_FILE))
                 .append("\">user-steps.json</a>");
         for (String trace : evidenceFiles.apply(s).stream().filter(RunReport::isTrace).toList()) {
-            h.append(" · <a href=\"").append(href(trace)).append("\" title=\"Playwright trace: open it at ")
-                    .append("trace.playwright.dev, or with Playwright's show-trace\">trace.zip</a>");
+            h.append(" · <a href=\"").append(href(trace)).append("\" title=\"").append(TRACE_TITLE)
+                    .append("\">trace.zip</a>");
+        }
+        for (String network : evidenceFiles.apply(s).stream().filter(RunReport::isNetwork).toList()) {
+            h.append(" · <a href=\"").append(href(network)).append("\">").append(NETWORK_FILE).append("</a>");
         }
         h.append("</p>\n</details>\n");
+    }
+
+    private static final String TRACE_TITLE = "Playwright trace: open it at trace.playwright.dev, or with Playwright's "
+            + "show-trace";
+
+    /** The network requests a Replay on Playwright recorded, one line each. */
+    public static final String NETWORK_FILE = "network.txt";
+
+    /**
+     * What a Replay recorded of the scenario (ADR 0026), each kind with where it is, or why the Testing Tool left it
+     * out. Nothing for a scenario no Replay replayed.
+     */
+    private void replayEvidence(StringBuilder h, ScenarioResult s) {
+        Map<String, Object> replay = s.replayEvidence();
+        if (replay == null) {
+            return;
+        }
+        Map<String, String> leftOut = new java.util.HashMap<>();
+        for (Map<String, Object> entry : ScenarioResult.entries(replay.get("leftOut"))) {
+            leftOut.put(orEmpty(ScenarioResult.string(entry, "evidence")), orEmpty(ScenarioResult.string(entry, "why")));
+        }
+        List<String> files = evidenceFiles.apply(s);
+        List<String> packages = replay.get("debugPackages") instanceof List<?> list
+                ? list.stream().filter(String.class::isInstance).map(String.class::cast).toList() : List.of();
+        h.append("<div class=\"replay-evidence\">\n<h3>Evidence of this Replay</h3>\n<ul>\n")
+                .append("<li>A snapshot after every User Step, with its Step Target: the <em>screenshot</em> or ")
+                .append("<em>tree</em> link on each step</li>\n")
+                .append("<li>The Findable View after every User Step: the <em>view</em> link on each step</li>\n");
+        replayItem(h, "Playwright's trace", leftOut.get("trace"),
+                files.stream().filter(RunReport::isTrace).findFirst().map(f -> "<a href=\"" + href(f) + "\" title=\""
+                        + TRACE_TITLE + "\">trace.zip</a>").orElse("not kept"));
+        replayItem(h, "Network requests", leftOut.get("network"),
+                files.stream().filter(RunReport::isNetwork).findFirst().map(f -> "<a href=\"" + href(f) + "\">"
+                        + NETWORK_FILE + "</a>").orElse("not kept"));
+        h.append("<li>The application's log lines, down to DEBUG for ")
+                .append(packages.isEmpty() ? "none of its packages (none known)" : String.join(", ",
+                        packages.stream().map(p -> "<code>" + esc(p) + "</code>").toList()))
+                .append(": under each step</li>\n");
+        replayItem(h, "Every browser console message", leftOut.get("console"), "under each step");
+        h.append("</ul>\n</div>\n");
+    }
+
+    private static void replayItem(StringBuilder h, String what, String whyLeftOut, String where) {
+        if (whyLeftOut != null) {
+            h.append("<li class=\"left-out\">").append(what).append(": <strong>left out</strong>, ")
+                    .append(esc(whyLeftOut)).append("</li>\n");
+        } else {
+            h.append("<li>").append(what).append(": ").append(where).append("</li>\n");
+        }
     }
 
     private static String partingSide(String line, String tool) {
@@ -342,7 +395,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             row(h, "Code", String.join(" ← ", path.reversed().stream().map(RunReport::site).toList()), true);
         }
         h.append("</dl>\n");
-        List<String> files = evidenceFiles.apply(s).stream().filter(f -> !isTrace(f)).toList();
+        List<String> files = evidenceFiles.apply(s).stream().filter(f -> !isTrace(f) && !isNetwork(f)).toList();
         if (!files.isEmpty()) {
             h.append("<div class=\"evidence\">\n");
             for (String file : files) {
@@ -373,6 +426,10 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
 
     private static boolean isTrace(String file) {
         return file.endsWith(".zip");
+    }
+
+    private static boolean isNetwork(String file) {
+        return file.equals(NETWORK_FILE) || file.endsWith("/" + NETWORK_FILE);
     }
 
     /**
@@ -480,8 +537,11 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
     /** The lines logged during or after the entry: the application's warnings and errors, the console's errors. */
     private static void logs(StringBuilder h, Map<String, Object> entry) {
         for (Map<String, Object> line : ScenarioResult.entries(entry.get("logs"))) {
-            h.append("<div class=\"log ").append("ERROR".equals(ScenarioResult.string(line, "level")) ? "error-line"
-                    : "warn-line").append("\">⚠ ").append(esc(orEmpty(ScenarioResult.string(line, "text"))))
+            String level = orEmpty(ScenarioResult.string(line, "level"));
+            boolean warning = level.equals("ERROR") || level.equals("WARN");
+            h.append("<div class=\"log ").append(level.equals("ERROR") ? "error-line" : warning ? "warn-line"
+                    : "info-line").append("\">").append(warning ? "⚠ " : "· ")
+                    .append(esc(orEmpty(ScenarioResult.string(line, "text"))))
                     .append("</div>");
         }
     }
@@ -524,6 +584,10 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                     .append("\"").append(image ? " data-image" + highlightAttribute(entry.get("highlight"))
                             : tree ? " data-tree" : "").append(">")
                     .append(image ? "screenshot" : "tree").append("</a>");
+        }
+        String view = ScenarioResult.string(entry, "view");
+        if (view != null && dir != null) {
+            h.append("<a class=\"snap\" href=\"").append(href(dir + view)).append("\">view</a>");
         }
         if (entry.get("durationMs") instanceof Number n) {
             h.append("<span class=\"dur\">").append(duration(n.longValue())).append("</span>");
@@ -681,6 +745,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .diffstat .add,pre.diff .add{color:var(--pass)}.diffstat .del,pre.diff .del{color:var(--fail)}
             .log{margin:2px 0 2px 28px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}\
             .log.error-line{color:var(--fail)}\
+            .log.info-line{opacity:.8}\
+            .replay-evidence{margin:8px 0;font-size:13px}.replay-evidence h3{font-size:14px;margin:4px 0}\
+            .replay-evidence ul{margin:4px 0;padding-left:20px}.replay-evidence .left-out{color:var(--muted)}\
             .finding{margin:2px 0 2px 28px;font-size:12px;color:#9a6700;overflow-wrap:anywhere}\
             .badge.findings{background:#fff8e1;color:#9a6700}\
             .difference{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}\

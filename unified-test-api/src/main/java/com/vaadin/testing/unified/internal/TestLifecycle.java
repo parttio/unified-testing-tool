@@ -228,7 +228,7 @@ public final class TestLifecycle {
      * directory from the start.
      */
     public OpenTest open(AdapterContext given, StepRecorder steps, TestId test) {
-        AdapterContext context = replaySettings.isEmpty() ? given : new ReplayContext(given, replaySettings);
+        AdapterContext context = replaySettings.isEmpty() ? given : new ReplayContext(given, replaySettings, false);
         if (test != null) {
             steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
         }
@@ -236,7 +236,15 @@ public final class TestLifecycle {
         // before the session: an invalid regex fails the test without opening a browser
         settings.userStepsIgnoredErrors().ifPresent(steps::ignoreErrors);
         TestingTool tool = settings.tool();
+        if (replays(test)) {
+            context = new ReplayContext(context, java.util.Map.of(), true);
+            steps.recordEverything();
+        }
         AdapterSession session = adapters.apply(tool).open(context);
+        if (context.replay()) {
+            steps.replayEvidence(new StepRecorder.ReplayEvidence(List.copyOf(ApplicationPackages.of(context)),
+                    leftOutOfReplay(session)));
+        }
         ViewportSize viewport = viewport(context);
         String skipReason = null;
         if (tool.hasRealBrowser()) {
@@ -276,14 +284,22 @@ public final class TestLifecycle {
             }
             steps.layoutChecks(settings.layoutFindings() == Settings.LayoutFindings.FAIL, layoutScreenshots);
         }
-        if (test != null && settings.userStepsSnapshots()) {
+        // a Replay keeps every kind of evidence of its scenario, whatever the settings (ADR 0026)
+        if (test != null && (settings.userStepsSnapshots() || replay != null)) {
             Path snapshots = testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR);
             deleteSnapshots(snapshots);
             steps.snapshotsInto(snapshots);
         }
-        ServerLogs.Listening logs = settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level))
-                .orElse(null);
-        UnifiedPage page = new UnifiedPageImpl(new TestRun(tool, session, settings.timeout(), steps, null, false, viewport));
+        StepRecorder.ReplayEvidence replayEvidence = steps.replayEvidence();
+        ServerLogs.Listening logs = replayEvidence != null
+                ? ServerLogs.start(steps, settings.userStepsServerLog().orElse(ServerLogs.Level.WARN),
+                        replayEvidence.debugPackages())
+                : settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level)).orElse(null);
+        TestRun run = new TestRun(tool, session, settings.timeout(), steps, null, false, viewport);
+        UnifiedPage page = new UnifiedPageImpl(run);
+        if (replay != null) {
+            steps.viewsInto(testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR), () -> FindableView.ofPage(run));
+        }
         if (replay != null) {
             replay.page(page);
         }
@@ -642,6 +658,25 @@ public final class TestLifecycle {
     /** Where every Replay's evidence goes, inside the evidence directory, apart from the runs it replays. */
     public static final String REPLAY_DIR = "replay";
 
+    /** What the Testing Tool can't record for a Replay; a Testing Tool that can't tell has left nothing out. */
+    private static java.util.Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOutOfReplay(
+            AdapterSession session) {
+        try {
+            java.util.Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOut = session.leftOutOfReplay();
+            return leftOut == null ? java.util.Map.of() : new java.util.TreeMap<>(leftOut);
+        } catch (RuntimeException | LinkageError e) {
+            return java.util.Map.of();
+        }
+    }
+
+    /** Whether this run is a Replay that holds in the test: the invocation asked for, or any test without one. */
+    private boolean replays(TestId test) {
+        Optional<Integer> invocation = settings.replayInvocation();
+        return settings.replayStep().isPresent() && test != null
+                && (invocation.isEmpty() || invocation.get().equals(test.invocation()));
+    }
+
+
     /**
      * A Replay of the test, when this run is one (ADR 0026): its directory replaces an earlier Replay's, and it
      * holds when the test is the invocation asked for, or any test without one. Null when this run is no Replay.
@@ -753,8 +788,12 @@ public final class TestLifecycle {
         }
     }
 
-    /** A Test Runner's context with the settings a Replay for a person changes. */
-    private record ReplayContext(AdapterContext context, java.util.Map<String, String> changed) implements AdapterContext {
+    /**
+     * A Test Runner's context with the settings a Replay for a person changes (#778), and, for the scenario it
+     * replays, {@link AdapterContext#replay()} on so that the Testing Tool records every kind of evidence (#779).
+     */
+    private record ReplayContext(AdapterContext context, java.util.Map<String, String> changed, boolean replayed)
+            implements AdapterContext {
         @Override
         public Optional<String> configuration(String key) {
             return changed.containsKey(key) ? Optional.of(changed.get(key)) : context.configuration(key);
@@ -788,6 +827,11 @@ public final class TestLifecycle {
         @Override
         public String baseUrl() {
             return context.baseUrl();
+        }
+
+        @Override
+        public boolean replay() {
+            return replayed || context.replay();
         }
     }
 

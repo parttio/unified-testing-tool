@@ -52,7 +52,8 @@ public final class SeleniumAdapter implements TestingToolAdapter {
             return driver;
         };
         SeleniumSession session = null;
-        if (!"false".equalsIgnoreCase(context.configuration(REUSE_BROWSER).orElse("true"))) {
+        // the scenario a Replay replays gets a browser of its own, whose log keeps every console message (ADR 0026)
+        if (!context.replay() && !"false".equalsIgnoreCase(context.configuration(REUSE_BROWSER).orElse("true"))) {
             SharedBrowser shared = context.runScoped(SharedBrowser.class, () -> new SharedBrowser(browsers));
             TestBenchDriverProxy driver = shared.acquire(baseUrl);
             if (driver != null) { // null: in use by a test running in parallel
@@ -88,9 +89,11 @@ public final class SeleniumAdapter implements TestingToolAdapter {
             options.addArguments("--headless=new");
         }
         options.addArguments("--no-sandbox", "--disable-dev-shm-usage", "--window-size=1280,1024");
-        // the console's errors, which the reports show under the User Step during which they were logged
+        // the console's errors, which the reports show under the User Step during which they were logged; in a
+        // Replay, every console message
         org.openqa.selenium.logging.LoggingPreferences logs = new org.openqa.selenium.logging.LoggingPreferences();
-        logs.enable(org.openqa.selenium.logging.LogType.BROWSER, java.util.logging.Level.SEVERE);
+        logs.enable(org.openqa.selenium.logging.LogType.BROWSER,
+                context.replay() ? java.util.logging.Level.ALL : java.util.logging.Level.SEVERE);
         options.setCapability("goog:loggingPrefs", logs);
         // WebDriver BiDi, for an exact Viewport per tab (browsingContext.setViewport, ADR 0011)
         options.setCapability("webSocketUrl", true);

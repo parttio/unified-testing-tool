@@ -476,6 +476,8 @@ mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScop
 
 A trace is about 1 MB per test, a screenshot about 130 KB per step. With snapshots on, the demo's tests on Playwright took 7 minutes instead of 4 and wrote 542 screenshots (74 MB), so turn them on to look into a test rather than on every CI run. In CI, `trace=on-failure` keeps what you need to see why a test failed, but it records the trace of every test and only drops it when the test passes: on this project's demo it made the Playwright run about a fifth slower. To pay only when a test fails, run without the trace and, if tests failed, run those again with it, as this repository's CI does (`.github/workflows/tests.yml`). Values passed through `page.secret(..)` are masked in text snapshots, and Browserless trees show a password field's value as `••••`; screenshots and traces show the page as the browser drew it, where password fields show dots.
 
+**A Replay turns all of it on for the one scenario it replays**, whatever these settings say, and adds more: the Findable View after every step (a *view* link on each step), the network requests (`network.txt`, Playwright), the application's own log lines down to DEBUG, and every browser console message, not only the errors. It all goes into the Replay's own directory, `replay/<Class>.<method>[n]/`, and its `report.html` lists it under "Evidence of this Replay", saying what the Testing Tool couldn't record: Selenium has no trace and doesn't see the network, Browserless has no browser at all. See [What a Replay keeps](../spec/12-readable-tests.md#what-a-replay-keeps).
+
 ## The GitHub job summary
 
 A complete workflow, and the setup for other CI servers, is in [Running in CI](ci-setup.md).

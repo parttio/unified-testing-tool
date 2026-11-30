@@ -11,6 +11,7 @@ import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.internal.CurrentView;
 import com.vaadin.testing.unified.spi.AdapterSession;
+import com.vaadin.testing.unified.spi.ConsoleMessage;
 import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.QuerySpec;
 import java.lang.reflect.InvocationTargetException;
@@ -80,30 +81,70 @@ final class PlaywrightSession implements AdapterSession {
         this.ownsContext = ownsContext;
         this.trace = trace;
         page.onConsoleMessage(message -> {
-            if ("error".equals(message.type())) {
+            String level = switch (message.type()) {
+                case "error" -> "ERROR";
+                case "warning" -> "WARN";
+                case "debug", "trace" -> "DEBUG";
+                default -> "INFO";
+            };
+            if (level.equals("ERROR")) {
                 // "Failed to load resource: … 404" doesn't say which one: the location does
                 String location = message.location() == null ? "" : message.location().replaceFirst("(:\\d+){1,2}$", "");
                 // every browser asks for /favicon.ico by itself; an application without one did nothing wrong
                 if (!location.endsWith("/favicon.ico")) {
-                    consoleErrors.add(message.text() + (location.isBlank() || message.text().contains(location) ? ""
-                            : " (" + location + ")"));
+                    console.add(new ConsoleMessage(level, message.text() + (location.isBlank()
+                            || message.text().contains(location) ? "" : " (" + location + ")")));
                 }
+            } else {
+                console.add(new ConsoleMessage(level, message.text()));
             }
         });
-        page.onPageError(error -> consoleErrors.add(error));
+        page.onPageError(error -> console.add(new ConsoleMessage("ERROR", error)));
     }
 
+    /**
+     * What the page logged to its console, and the exceptions no script caught, since they were last read: every
+     * message, which a Replay keeps ({@link #consoleMessages()}), and of which other tests keep the errors.
+     */
+    private final List<ConsoleMessage> console = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 
-    /** What the page logged with console.error, and the exceptions no script caught, since they were last read. */
-    private final List<String> consoleErrors = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    private List<ConsoleMessage> drainConsole() {
+        synchronized (console) {
+            List<ConsoleMessage> messages = List.copyOf(console);
+            console.clear();
+            return messages;
+        }
+    }
 
     @Override
     public List<String> consoleErrors() {
-        synchronized (consoleErrors) {
-            List<String> errors = List.copyOf(consoleErrors);
-            consoleErrors.clear();
-            return errors;
-        }
+        return drainConsole().stream().filter(m -> m.level().equals("ERROR")).map(ConsoleMessage::text).toList();
+    }
+
+    @Override
+    public List<ConsoleMessage> consoleMessages() {
+        return drainConsole();
+    }
+
+    /** Playwright records every kind of evidence a Replay asks for. */
+    @Override
+    public java.util.Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOutOfReplay() {
+        return java.util.Map.of();
+    }
+
+    /** The network requests of this test's context, for a Replay; null when they aren't recorded. */
+    private NetworkLog network;
+
+    /**
+     * Records the network requests of this session's browser context, its windows' included, into
+     * {@code network.txt} when the test ends: for the scenario a Replay replays (ADR 0026).
+     */
+    void recordNetwork() {
+        network = new NetworkLog(baseUrl);
+        context.onRequest(network::started);
+        context.onResponse(network::responded);
+        context.onRequestFinished(network::finished);
+        context.onRequestFailed(network::failed);
     }
 
     /** A new page in the same browser context: same cookies, so the same HTTP and Vaadin session. */
@@ -614,11 +655,17 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public void stepStarted(String text) {
         context.tracing().group(text);
+        if (network != null) {
+            network.stepStarted(text);
+        }
     }
 
     @Override
     public void stepEnded() {
         context.tracing().groupEnd();
+        if (network != null) {
+            network.stepEnded();
+        }
     }
 
     /** Stops the trace: kept as {@code trace.zip} in the test's evidence directory when its mode says so. */
@@ -629,13 +676,18 @@ final class PlaywrightSession implements AdapterSession {
         }
         Path file = testEvidenceDirectory.resolve(TRACE_FILE);
         java.nio.file.Files.deleteIfExists(file);
+        List<Path> files = new ArrayList<>();
         if (trace == TraceMode.ON || failed) {
             java.nio.file.Files.createDirectories(testEvidenceDirectory);
             context.tracing().stop(new com.microsoft.playwright.Tracing.StopOptions().setPath(file));
-            return List.of(file);
+            files.add(file);
+        } else {
+            context.tracing().stop();
         }
-        context.tracing().stop();
-        return List.of();
+        if (network != null) {
+            files.add(network.write(testEvidenceDirectory));
+        }
+        return files;
     }
 
     static final String TRACE_FILE = "trace.zip";

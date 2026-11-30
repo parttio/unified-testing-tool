@@ -20,7 +20,13 @@ public class DraftErrorsView extends VerticalLayout {
 
     public DraftErrorsView() {
         add(new H1("Draft"),
-                new Button("Save draft", e -> LOG.error("Could not save the draft", new IllegalStateException("no id"))),
-                new Button("Load chart", e -> getElement().executeJs("console.error($0)", "Could not load the chart")));
+                new Button("Save draft", e -> {
+                    // what only a Replay keeps: the application's DEBUG lines (ADR 0026)
+                    LOG.debug("Saving the draft");
+                    LOG.error("Could not save the draft", new IllegalStateException("no id"));
+                }),
+                // a Replay keeps every console message, not only the error
+                new Button("Load chart", e -> getElement().executeJs("console.info($0); console.error($1)",
+                        "Loading the chart", "Could not load the chart")));
     }
 }

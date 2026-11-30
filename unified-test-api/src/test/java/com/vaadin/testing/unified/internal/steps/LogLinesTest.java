@@ -86,6 +86,32 @@ class LogLinesTest {
     }
 
     @Test
+    void aReplayKeepsTheApplicationsOwnLinesDownToDebugAndOnlyWarningsOfOthers() {
+        Logger library = LoggerFactory.getLogger("org.library.Pool");
+        ch.qos.logback.classic.Logger demo = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("demo");
+        ch.qos.logback.classic.Level before = demo.getLevel();
+        try (ServerLogs.Listening listening = ServerLogs.start(fake.steps, ServerLogs.Level.WARN,
+                java.util.Set.of("demo"))) {
+            fake.page.navigate(UserStepWordingTest.PeopleView.class);
+            SERVICE.debug("Loaded {} people", 3);
+            SERVICE.info("Saving");
+            SERVICE.trace("finer than a Replay asks for");
+            library.info("not the application's");
+            library.warn("a library's warning");
+            java.util.logging.Logger.getLogger("demo.Jul").fine("through java.util.logging: not Logback's");
+        }
+        SERVICE.debug("after the Replay");
+
+        assertEquals(List.of("server DEBUG PersonService: Loaded 3 people", "server INFO PersonService: Saving",
+                "server WARN Pool: a library's warning"),
+                fake.steps.logs(fake.steps.entries().get(0)).stream().map(StepRecorder.LogLine::text).toList());
+        assertEquals(before, demo.getLevel(), "the application's logging is as it was");
+        assertEquals(List.of("   1  open People", "      · server DEBUG PersonService: Loaded 3 people",
+                "      · server INFO PersonService: Saving", "      ⚠ server WARN Pool: a library's warning"),
+                report().text().lines().skip(1).toList());
+    }
+
+    @Test
     void consoleErrorsAreReadAfterEachStepOfTheirWindow() {
         UnifiedPage page = fake.page;
         page.navigate(UserStepWordingTest.PeopleView.class);

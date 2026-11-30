@@ -107,6 +107,28 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * Every message the browser's console got since this or {@link #consoleErrors()} was last called, oldest first,
+     * with its level: what a Replay keeps instead of the errors only (ADR 0026). The default gives the errors only;
+     * a Testing Tool that can read the other messages overrides it, and {@link #leftOutOfReplay()} says when it can't.
+     */
+    default List<ConsoleMessage> consoleMessages() {
+        return consoleErrors().stream().map(error -> new ConsoleMessage("ERROR", error)).toList();
+    }
+
+    /**
+     * The kinds of evidence a Replay asks for that this session can't record, each with why, in words for the
+     * Replay's report ({@code "Selenium can't record the browser's network requests"}). Empty when it records them
+     * all. The default records none of them.
+     */
+    default java.util.Map<ReplayEvidence, String> leftOutOfReplay() {
+        java.util.Map<ReplayEvidence, String> leftOut = new java.util.EnumMap<>(ReplayEvidence.class);
+        for (ReplayEvidence evidence : ReplayEvidence.values()) {
+            leftOut.put(evidence, getClass().getSimpleName() + " doesn't record it");
+        }
+        return leftOut;
+    }
+
+    /**
      * Whether this session records a trace of its own whose actions it can group by User Step
      * ({@link #stepStarted}, {@link #stepEnded}): Playwright with {@code vaadin.testing.playwright.trace} on.
      */
