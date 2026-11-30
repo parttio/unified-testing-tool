@@ -288,6 +288,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 json.optional("lookup", unified.getSuggestion().isPresent() ? steps.mask(unified.parts().lookup()) : null);
                 json.optional("cause", steps.mask(unified.parts().cause()));
             }
+            json.optional("replay", steps.replayLine());
             json.close('}');
         }
         json.key("steps");

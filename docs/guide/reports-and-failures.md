@@ -34,6 +34,7 @@ Changing a person's email updates the grid
   Tool          browserless
   Code          EditEmailTest.java:31 (changeEmail) ← EditEmailTest.java:33 (changeEmail)
   Evidence      target/surefire-reports/unified-evidence/EditEmailTest/changesTheEmail/  (failure.tree.txt, failure.view.txt)
+  Replay        mvn test -Dtest='EditEmailTest#changesTheEmail' -Dvaadin.testing.replay.step=2.2 -Dvaadin.testing.tool=browserless
 ```
 
 | Line | Says |
@@ -50,6 +51,7 @@ Changing a person's email updates the grid
 | `Tool` | the Testing Tool, and its browser |
 | `Code` | where it happened: the line that called the step, then the line inside it |
 | `Evidence` | the test's evidence directory: its User Steps, and the screenshot or component tree |
+| `Replay` | the build command that runs the scenario again and holds it before the failed step, to look at the live page ([Replaying a CI failure](ci-setup.md#replaying-a-ci-failure)). Any other failure gets the same line after its User Steps, as `Replay: mvn …` |
 
 ### Near Misses
 
@@ -453,7 +455,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/summary.json`: the 
 - **The code:** `commit` is the commit the run tested, and `uncommittedChanges` a fingerprint of the uncommitted changes to tracked files, when there are any. Both are left out without git.
 - **What a Replay needs to rebuild the run:** `browser` (on the run when every scenario ran in the same one, and on each scenario), `invocation` for the n-th run of a parameterized test, and `settings`, the `vaadin.testing.*` settings the run got on the command line (`-D`), which the project's own files don't show. Each `user-steps.json` has `browser`, `invocation` and `commit` too.
 - **Every scenario** is listed, passed or failed, with the directory of its files. Paths are relative to the evidence directory, so they work in a downloaded CI artifact too.
-- **A failed scenario** carries the text of the failed User Step, the `failure` object of its `user-steps.json` unchanged (expected, found, Near Misses, *Did you mean*, the code path), and its failure evidence.
+- **A failed scenario** carries the text of the failed User Step, the `failure` object of its `user-steps.json` unchanged (expected, found, Near Misses, *Did you mean*, the code path, and `replay`, the Replay line), and its failure evidence.
 - **A scenario that differs on another Testing Tool** says `differsOn`: the tool, its status there, where the User Steps part, and the failure from there.
 - **A passing scenario without a check** says `unchecked` (`all` or `end`) and lists the User Steps nothing checks; `escapeHatch` says whether it used an Escape Hatch, so the summary counts it apart.
 - **A scenario the pull request changed** says `new` or `changed`, the changed files it calls from, and how many User Steps were added and removed against the Base Run.

@@ -338,6 +338,17 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         md.append("- Error: ").append(code(error(failure))).append('\n');
         nearMisses(md, s);
         md.append("- Evidence: ").append(code(s.evidencePath())).append('\n');
+        String replay = ScenarioResult.string(failure, "replay");
+        if (replay != null) {
+            // a fenced block: GitHub gives it a copy button
+            String fence = fence(replay);
+            md.append("- Replay, holds before the failed step:\n\n  ").append(fence).append("shell\n  ")
+                    .append(replay).append("\n  ").append(fence).append('\n');
+            if (com.vaadin.testing.unified.internal.console.ReplayLine.note(replay).isPresent()) {
+                md.append("\n  Needs the `build.gradle` snippet that forwards `-D` to the tests: [Replaying a CI failure]("
+                        + com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_SNIPPET_URL + ").\n");
+            }
+        }
     }
 
     /** The failed lookup's Near Misses and the suggestion, from the {@code failure} object. */

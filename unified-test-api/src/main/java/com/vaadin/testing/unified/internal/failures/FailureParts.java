@@ -32,6 +32,7 @@ public final class FailureParts {
     private volatile List<String> codePath = List.of();
     private volatile String evidenceDir;
     private volatile List<String> evidenceFiles = List.of();
+    private volatile String replay;
     private volatile UnaryOperator<String> mask = UnaryOperator.identity();
 
     /** {@code Expected …} and {@code Found …}: what was wanted, and what there was instead (null to leave out). */
@@ -137,6 +138,11 @@ public final class FailureParts {
         this.evidenceFiles = List.copyOf(names);
     }
 
+    /** The Replay line: the build command that runs the scenario again and holds it before the failed step. */
+    public void replay(String line) {
+        this.replay = line;
+    }
+
     /** Hides secret values ({@code page.secret(..)}, password fields) wherever the parts are shown. */
     public void mask(UnaryOperator<String> newMask) {
         this.mask = newMask == null ? UnaryOperator.identity() : newMask;
@@ -167,6 +173,8 @@ public final class FailureParts {
     public List<String> codePath() { return codePath; }
     public String evidenceDir() { return evidenceDir; }
     public List<String> evidenceFiles() { return evidenceFiles; }
+    /** The Replay line, once the test has ended; else null. */
+    public String replay() { return replay; }
 
     /** Whether the recording already added the failed User Step. */
     public boolean hasFailedStep() {

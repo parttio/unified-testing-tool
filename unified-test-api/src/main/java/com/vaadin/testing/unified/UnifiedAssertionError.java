@@ -23,6 +23,7 @@ import java.util.Optional;
  *   Tool          playwright (chromium)
  *   Code          EditPersonTest.java:13 (editsAPersonInTheDialog) ← EditPersonTest.java:24 (editPerson)
  *   Evidence      target/surefire-reports/unified-evidence/EditPersonTest/editsAPersonInTheDialog/  (failure.png, failure.view.txt)
+ *   Replay        mvn test -Dtest='EditPersonTest#editsAPersonInTheDialog' -Dvaadin.testing.replay.step=2.3 …
  * </pre>
  *
  * The parts are also available as getters. Some are known only after the failure was thrown: the failed User Step

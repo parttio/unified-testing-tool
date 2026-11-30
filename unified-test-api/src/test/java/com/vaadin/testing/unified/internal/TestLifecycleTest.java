@@ -11,6 +11,7 @@ import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spi.AdapterContext;
 import com.vaadin.testing.unified.spi.AdapterSession;
@@ -112,6 +113,12 @@ class TestLifecycleTest {
     }
 
     private TestLifecycle lifecycle(String tool, Map<String, String> more) {
+        return lifecycle(tool, more, new java.util.Properties(), Map.of());
+    }
+
+    /** With the test JVM's system properties and environment the Replay line is written from. */
+    private TestLifecycle lifecycle(String tool, Map<String, String> more, java.util.Properties system,
+            Map<String, String> env) {
         Map<String, String> all = new java.util.HashMap<>(more);
         all.putAll(Map.of(Settings.TOOL, tool, Settings.EVIDENCE_DIR, evidenceDir.toString(),
                 Settings.USER_STEPS_LOG, "none"));
@@ -127,7 +134,7 @@ class TestLifecycleTest {
                 opened.add(context);
                 return session.proxy();
             }
-        });
+        }, system, env);
     }
 
     /** What a Test Runner without JUnit would hand the adapter. */
@@ -452,5 +459,185 @@ class TestLifecycleTest {
                 () -> lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder()));
         assertEquals("No adapter for vaadin.testing.tool=selenium. Add the test dependency"
                 + " org.vaadin.addons:unified-test-selenium (its version is in unified-test-bom).", e.getMessage());
+    }
+
+    // ---------------------------------------------------------------- the Replay line
+
+    private static void step(StepRecorder steps, String text) {
+        steps.action(() -> com.vaadin.testing.unified.internal.steps.Phrase.of(text, null), null, () -> {});
+    }
+
+    private static void failingStep(StepRecorder steps, String text, Throwable failure) {
+        steps.action(() -> com.vaadin.testing.unified.internal.steps.Phrase.of(text, null), null, () -> {
+            throw failure instanceof AssertionError a ? a : new AssertionError(failure);
+        });
+    }
+
+    private static com.vaadin.testing.unified.UnifiedAssertionError unifiedFailure() {
+        return new com.vaadin.testing.unified.UnifiedAssertionError(
+                com.vaadin.testing.unified.internal.failures.FailureParts.of("exactly one button “Save”", "none"), null);
+    }
+
+    private String userStepsJson(String methodDir) throws IOException {
+        return Files.readString(evidenceDir.resolve("ProfileTest").resolve(methodDir).resolve("user-steps.json"));
+    }
+
+    @Test
+    void aFailurePrintsAReplayLineThatHoldsBeforeTheFailedStep() throws Exception {
+        session.browser = "webkit";
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null), steps, SAVES);
+        com.vaadin.testing.unified.UnifiedAssertionError failure = unifiedFailure();
+        step(steps, "open ProfileView");
+        assertThrows(AssertionError.class, () -> steps.group("Save the profile", null,
+                () -> failingStep(steps, "click button “Save”", failure)));
+
+        test.close(failure, SAVES);
+
+        String line = "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2.1"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=webkit"
+                + " -Dvaadin.testing.viewport=1280x720";
+        assertTrue(failure.getMessage().endsWith("\n  Replay        " + line), failure.getMessage());
+        assertTrue(userStepsJson("saves").contains("\"replay\": \"" + line + "\""), userStepsJson("saves"));
+    }
+
+    @Test
+    void anotherFailureGetsTheLineAsEvidenceAndAFailedBackendStepIsHeldBeforeAsAWhole() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        AssertionError failure = new AssertionError("expected 1 person, was 0");
+        step(steps, "open ProfileView");
+        assertThrows(AssertionError.class, () -> steps.backend("profile is stored", null, () -> {
+            step(steps, "open AuditView");
+            failingStep(steps, "see text “Saved”", failure);
+        }));
+
+        test.close(failure, SAVES);
+
+        String line = "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2"
+                + " -Dvaadin.testing.tool=browserless";
+        assertEquals(List.of("Replay: " + line), java.util.Arrays.stream(failure.getSuppressed())
+                .map(Throwable::getMessage).filter(m -> m.startsWith("Replay")).toList());
+        assertTrue(userStepsJson("saves").contains("\"replay\": \"" + line + "\""), userStepsJson("saves"));
+    }
+
+    @Test
+    void aFailureOutsideAnyStepHoldsBeforeTheLastStepAndATestWithoutStepsHasNoLine() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        step(steps, "open ProfileView");
+        step(steps, "click button “Save”");
+        AssertionError failure = new AssertionError("expected 1 person, was 0");
+
+        test.close(failure, SAVES);
+
+        assertTrue(userStepsJson("saves").contains("\"replay\": \"mvn test -Dtest='ProfileTest#saves'"
+                + " -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=browserless\""), userStepsJson("saves"));
+
+        TestLifecycle.OpenTest empty = lifecycle("browserless").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+        AssertionError early = new AssertionError("failed before any User Step");
+        empty.close(early, SAVES);
+        assertFalse(userStepsJson("saves").contains("\"replay\""), userStepsJson("saves"));
+        assertTrue(java.util.Arrays.stream(early.getSuppressed()).noneMatch(e -> e.getMessage().startsWith("Replay")));
+    }
+
+    /** What a Replay throws to stop the test at {@code end}. */
+    static final class EndedByTheReplay extends RuntimeException implements StepRecorder.ReplayEnded {
+        EndedByTheReplay() {
+            super("Replay ended: ended by the end command");
+        }
+    }
+
+    @Test
+    void aTestTheReplayEndedHasNoLine() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        step(steps, "open ProfileView");
+        EndedByTheReplay ended = new EndedByTheReplay();
+
+        test.close(ended, SAVES);
+
+        assertFalse(userStepsJson("saves").contains("\"replay\""), userStepsJson("saves"));
+    }
+
+    @Test
+    void underGradleTheLineSaysItNeedsTheForwardingSnippet() throws Exception {
+        java.util.Properties gradleWorker = new java.util.Properties();
+        gradleWorker.setProperty("org.gradle.test.worker", "1");
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(), gradleWorker, Map.of())
+                .open(new PlainContext(Plain.class, null), steps, SAVES);
+        com.vaadin.testing.unified.UnifiedAssertionError failure = unifiedFailure();
+        assertThrows(AssertionError.class, () -> failingStep(steps, "click button “Save”", failure));
+
+        test.close(failure, SAVES);
+
+        assertTrue(failure.getMessage().endsWith("\n  Replay        ./gradlew test --tests 'demo.ProfileTest.saves'"
+                + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=browserless"
+                + "\n                needs the build.gradle snippet that forwards -D to the tests:"
+                + " https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure"),
+                failure.getMessage());
+    }
+
+    @Test
+    void aPassingTestHasNoLine() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        step(steps, "open ProfileView");
+
+        test.close(null, SAVES);
+
+        assertFalse(userStepsJson("saves").contains("\"replay\""), userStepsJson("saves"));
+    }
+
+    static class Timed {
+        @org.junit.jupiter.api.Timeout(5)
+        void timed() {}
+
+        void untimed() {}
+    }
+
+    @Test
+    void aLineFromCiCarriesTheCommitTheInvocationTheSettingsPassedWithDashDAndSwitchesJUnitTimeoutsOff()
+            throws Exception {
+        session.browser = "chrome";
+        java.util.Properties system = new java.util.Properties();
+        system.setProperty(Settings.TOOL, "selenium");
+        system.setProperty(Settings.TIMEOUT, "20s");
+        system.setProperty("user.home", "/home/ci");
+        TestLifecycle.TestId second = new TestLifecycle.TestId("demo.ProfileTest", "saves", "[2] Alan", 2);
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("selenium", Map.of(), system, Map.of("GITHUB_ACTIONS", "true"))
+                .open(new PlainContext(Timed.class, method(Timed.class, "timed")), steps, second);
+        AssertionError failure = new AssertionError("expected 1 person, was 0");
+        assertThrows(AssertionError.class, () -> failingStep(steps, "click button “Save”", failure));
+
+        test.close(failure, second);
+
+        String commit = Revision.fromGit(Path.of("").toAbsolutePath()).map(Revision::shortCommit).orElseThrow();
+        assertTrue(userStepsJson("saves[2]").contains("\"replay\": \"mvn test -Dtest='ProfileTest#saves'"
+                + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.replay.invocation=2"
+                + " -Dvaadin.testing.replay.commit=" + commit + " -Dvaadin.testing.tool=selenium"
+                + " -Dvaadin.testing.selenium.browser=chrome -Dvaadin.testing.viewport=1280x720"
+                + " -Djunit.jupiter.execution.timeout.mode=disabled -Dvaadin.testing.timeout=20s\""),
+                userStepsJson("saves[2]"));
+    }
+
+    @Test
+    void aJUnitDefaultTimeoutAlsoSwitchesTimeoutsOffButNotWithoutOne() throws Exception {
+        for (Map<String, String> config : List.of(Map.of("junit.jupiter.execution.timeout.default", "5 m"),
+                Map.<String, String>of())) {
+            StepRecorder steps = new StepRecorder();
+            TestLifecycle.OpenTest test = lifecycle("browserless", config)
+                    .open(new PlainContext(Timed.class, method(Timed.class, "untimed")), steps, SAVES);
+            AssertionError failure = new AssertionError("expected 1 person, was 0");
+            assertThrows(AssertionError.class, () -> failingStep(steps, "click button “Save”", failure));
+
+            test.close(failure, SAVES);
+
+            assertEquals(!config.isEmpty(), userStepsJson("saves").contains("timeout.mode=disabled"),
+                    userStepsJson("saves"));
+        }
     }
 }

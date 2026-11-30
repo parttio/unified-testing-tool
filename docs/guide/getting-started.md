@@ -116,6 +116,7 @@ Run it again with `mvn test -Dtest=ProfileViewTest`. It fails after the timeout 
 - **Expected** and **Found** say what the step looked for and what was there.
 - **Nearby** lists the Near Misses: components of the same kind on the page, closest first. Here the label is *Email*.
 - **Did you mean** is the lookup that finds the closest Near Miss, ready to paste.
+- **Replay** runs this scenario again and holds it before the failed step, so you can look at the live page ([Replaying a CI failure](ci-setup.md#replaying-a-ci-failure)).
 - **Code** is the line of your test, and **Evidence** the directory with the test's files.
 
 The test's User Steps are in that directory, in `user-steps.txt`. They tell the scenario as it ran, up to the step that failed:
