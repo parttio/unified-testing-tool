@@ -228,7 +228,7 @@ public final class TestLifecycle {
      * directory from the start.
      */
     public OpenTest open(AdapterContext given, StepRecorder steps, TestId test) {
-        AdapterContext context = replaySettings.isEmpty() ? given : new ReplayContext(given, replaySettings);
+        AdapterContext context = replaySettings.isEmpty() ? given : new ReplayContext(given, replaySettings, false);
         if (test != null) {
             steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
         }
@@ -237,7 +237,7 @@ public final class TestLifecycle {
         settings.userStepsIgnoredErrors().ifPresent(steps::ignoreErrors);
         TestingTool tool = settings.tool();
         if (replays(test)) {
-            context = new ReplayContext(context);
+            context = new ReplayContext(context, java.util.Map.of(), true);
             steps.recordEverything();
         }
         AdapterSession session = adapters.apply(tool).open(context);
@@ -650,48 +650,6 @@ public final class TestLifecycle {
                 && (invocation.isEmpty() || invocation.get().equals(test.invocation()));
     }
 
-    /** The test's context, telling the Testing Tool that its scenario is replayed ({@link AdapterContext#replay()}). */
-    private record ReplayContext(AdapterContext context) implements AdapterContext {
-        @Override
-        public Optional<String> configuration(String key) {
-            return context.configuration(key);
-        }
-
-        @Override
-        public java.time.Duration timeout() {
-            return context.timeout();
-        }
-
-        @Override
-        public Optional<Class<?>> testClass() {
-            return context.testClass();
-        }
-
-        @Override
-        public Optional<java.lang.reflect.Method> testMethod() {
-            return context.testMethod();
-        }
-
-        @Override
-        public <T extends AutoCloseable> T runScoped(Class<T> key, java.util.function.Supplier<T> create) {
-            return context.runScoped(key, create);
-        }
-
-        @Override
-        public Optional<Object> springContext() {
-            return context.springContext();
-        }
-
-        @Override
-        public String baseUrl() {
-            return context.baseUrl();
-        }
-
-        @Override
-        public boolean replay() {
-            return true;
-        }
-    }
 
     /**
      * A Replay of the test, when this run is one (ADR 0026): its directory replaces an earlier Replay's, and it
@@ -804,8 +762,12 @@ public final class TestLifecycle {
         }
     }
 
-    /** A Test Runner's context with the settings a Replay for a person changes. */
-    private record ReplayContext(AdapterContext context, java.util.Map<String, String> changed) implements AdapterContext {
+    /**
+     * A Test Runner's context with the settings a Replay for a person changes (#778), and, for the scenario it
+     * replays, {@link AdapterContext#replay()} on so that the Testing Tool records every kind of evidence (#779).
+     */
+    private record ReplayContext(AdapterContext context, java.util.Map<String, String> changed, boolean replayed)
+            implements AdapterContext {
         @Override
         public Optional<String> configuration(String key) {
             return changed.containsKey(key) ? Optional.of(changed.get(key)) : context.configuration(key);
@@ -839,6 +801,11 @@ public final class TestLifecycle {
         @Override
         public String baseUrl() {
             return context.baseUrl();
+        }
+
+        @Override
+        public boolean replay() {
+            return replayed || context.replay();
         }
     }
 
