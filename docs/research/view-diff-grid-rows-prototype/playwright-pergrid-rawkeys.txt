@@ -1,0 +1,156 @@
+FailureMessagesTest$Failing#missingColumn #1 open Users   [216.384 ms, 8 grids, 64/134 rows read]
+FailureMessagesTest$Failing#missingDialog #1 open Report   [31.542 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#missingDialog #2 click button “Export”   [8.023 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#rejectedPick #1 open Rejecting Pick   [21.720 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#changingText #1 open Contact   [24.229 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#changingText #2 fill text field “Name” with “Alan Turing”   [4.799 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#changingText #3 click button “Save”   [4.536 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#renamedButton #1 open Report   [30.080 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#noFilter #1 open Profile   [24.621 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#renamedLabel #1 open Contact   [20.425 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#disabledButton #1 open People   [59.029 ms, 1 grids, 3/3 rows read]
+FailureMessagesTest$Failing#ambiguousWithHidden #1 open Note   [21.764 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#ambiguousWithHidden #2 click button “Restore”   [5.745 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#missingItem #1 open Order   [23.520 ms, 0 grids, 0/0 rows read]
+FailureMessagesTest$Failing#ambiguous #1 open Checkout   [21.245 ms, 0 grids, 0/0 rows read]
+EditPersonBrowserlessMigratedTest#editsAPersonFromTheGrid #1 open People   [75.215 ms, 1 grids, 3/3 rows read]
+EditPersonBrowserlessMigratedTest#editsAPersonFromTheGrid #2 click row at index 1 in grid   [15.448 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+EditPersonBrowserlessMigratedTest#editsAPersonFromTheGrid #3 fill text field “Name” with “Alan M. Turing”   [12.853 ms, 1 grids, 3/3 rows read]
+EditPersonBrowserlessMigratedTest#editsAPersonFromTheGrid #4 click button “Save”   [13.748 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+EditPersonUnifiedTest#editsAPersonFromTheGrid #1 open People   [57.153 ms, 1 grids, 3/3 rows read]
+EditPersonUnifiedTest#editsAPersonFromTheGrid #2 click row where Name is “Alan Turing” in grid   [14.851 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+EditPersonUnifiedTest#editsAPersonFromTheGrid #3 fill text field “Name” with “Alan M. Turing”   [10.174 ms, 1 grids, 3/3 rows read]
+EditPersonUnifiedTest#editsAPersonFromTheGrid #4 click button “Save”   [12.156 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+ItemsEvidenceTest$Failing#messageCheck #1 open Chat   [30.825 ms, 0 grids, 0/0 rows read]
+ItemsEvidenceTest$Failing#buttonLookup #1 open Profile   [109.914 ms, 0 grids, 0/0 rows read]
+ItemsEvidenceTest$Failing#rowLookup #1 open Users   [114.888 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#togglesRowDetails #1 open Users   [113.599 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#togglesRowDetails #2 expand row at index 2 in grid (test id “users”)   [74.715 ms, 8 grids, 64/134 rows read]
+    ~ row "User 3" in grid "users": selected; details open
+GridInteractionTest#togglesRowDetails #3 expand row at index 2 in grid (test id “users”)   [59.527 ms, 8 grids, 64/134 rows read]
+    ~ row "User 3" in grid "users": not selected; details closed
+GridInteractionTest#findsACellComponentPageWide #1 open Users   [103.399 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#findsACellComponentPageWide #2 click button “Edit User 3”   [77.122 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#sortsAColumn #1 open Users   [105.838 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#sortsAColumn #2 sort column “Role” descending in grid (test id “roles”)   [65.199 ms, 8 grids, 64/134 rows read]
+    (grid "roles": 2 rows moved (order changed); not printed)
+GridInteractionTest#sortsAColumn #3 sort column “Role” ascending in grid (test id “roles”)   [61.631 ms, 8 grids, 64/134 rows read]
+    (grid "roles": 2 rows moved (order changed); not printed)
+GridInteractionTest#clicksAComponentInACell #1 open Users   [122.577 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAComponentInACell #2 click button “Edit” in cell “Actions” in row where Name is “User 3” in grid (test id “users”)   [122.550 ms, 8 grids, 64/134 rows read]
+    ~ grid "users": 120 → 120 rows (+50, -50, ~0)
+GridInteractionTest#clicksARowWithoutClickingTheButtonInItsFirstCell #1 open Users   [115.997 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksARowWithoutClickingTheButtonInItsFirstCell #2 click row at index 0 in grid (test id “tasks”)   [67.564 ms, 8 grids, 64/134 rows read]
+    ~ row "Done" in grid "tasks": selected
+GridInteractionTest#clicksRendererMarkupInACell #1 open Users   [106.880 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksRendererMarkupInACell #2 click edit pencil in cell at index 1 in row where Name is “Bob” in grid (test id “editable”)   [62.007 ms, 8 grids, 64/134 rows read]
+    ~ row "Bob" in grid "editable": selected
+GridInteractionTest#clicksRendererMarkupInACell #3 click card in cell “Order” in row at index 0 in grid (test id “cards”)   [66.807 ms, 8 grids, 64/134 rows read]
+    ~ row "Ada" in grid "cards": selected
+GridInteractionTest#selectsRows #1 open Users   [106.547 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#selectsRows #2 select row where Role is “Editor” in grid (test id “roles”)   [55.300 ms, 8 grids, 64/134 rows read]
+    ~ row "Editor" in grid "roles": selected
+GridInteractionTest#selectsRows #3 select all rows in grid (test id “roles”)   [56.373 ms, 8 grids, 64/134 rows read]
+    ~ row "Admin" in grid "roles": selected
+    ~ row "Viewer" in grid "roles": selected
+GridInteractionTest#selectsRows #4 deselect all rows in grid (test id “roles”)   [80.465 ms, 8 grids, 64/134 rows read]
+    ~ row "Admin" in grid "roles": not selected
+    ~ row "Editor" in grid "roles": not selected
+    ~ row "Viewer" in grid "roles": not selected
+GridInteractionTest#clicksAButtonInRowDetails #1 open Users   [124.033 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAButtonInRowDetails #2 expand row at index 2 in grid (test id “users”)   [62.965 ms, 8 grids, 64/134 rows read]
+    ~ row "User 3" in grid "users": selected; details open
+GridInteractionTest#clicksAButtonInRowDetails #3 click button “Reset password” in details in row at index 2 in grid (test id “users”)   [78.832 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAndDoubleClicksRows #1 open Users   [120.211 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAndDoubleClicksRows #2 click row at index 1 in grid (test id “users”)   [75.470 ms, 8 grids, 64/134 rows read]
+    ~ row "User 2" in grid "users": selected; details open
+GridInteractionTest#clicksAndDoubleClicksRows #3 double-click row at index 4 in grid (test id “users”)   [74.033 ms, 8 grids, 64/134 rows read]
+    ~ row "User 2" in grid "users": not selected; details closed
+    ~ row "User 5" in grid "users": details open
+GridInteractionTest#readsTextARendererDraws #1 open Users   [100.436 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#filtersThroughAHeaderField #1 open Users   [117.102 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#filtersThroughAHeaderField #2 fill text field (placeholder “Filter by name”) with “User 11” in header in column “Name” in grid (test id “users”)   [58.176 ms, 8 grids, 25/25 rows read]
+    ~ grid "users": 120 → 11 rows (+10, -49, ~0)
+GridInteractionTest#cellIndexOutOfRange #1 open Users   [96.197 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAComponentInACellByIndex #1 open Users   [105.796 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#clicksAComponentInACellByIndex #2 click button “Remove” in cell at index 1 in row where Name is “Bob” in grid (test id “accounts”)   [62.148 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#rowClickAvoidsRendererMarkup #1 open Users   [96.603 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#sortsAColumnUnderAHeaderGroup #1 open Users   [87.870 ms, 8 grids, 64/134 rows read]
+GridInteractionTest#sortsAColumnUnderAHeaderGroup #2 sort column “Email” descending in grid (test id “staff”)   [56.355 ms, 8 grids, 64/134 rows read]
+    (grid "staff": 2 rows moved (order changed); not printed)
+GridInteractionTest#sortsAColumnUnderAHeaderGroup #3 sort column “Role” ascending in grid (test id “staff”)   [51.616 ms, 8 grids, 64/134 rows read]
+EditPersonMigratedTest#editsAPersonFromTheGrid #1 open People   [46.006 ms, 1 grids, 3/3 rows read]
+EditPersonMigratedTest#editsAPersonFromTheGrid #2 click row where a cell is “Alan Turing” in grid   [9.604 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+EditPersonMigratedTest#editsAPersonFromTheGrid #3 fill text field “Name” with “Alan M. Turing”   [9.454 ms, 1 grids, 3/3 rows read]
+EditPersonMigratedTest#editsAPersonFromTheGrid #4 click button “Save”   [13.148 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+UserStepsTest#editsAPersonInNestedSteps #1 open People   [57.589 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #2 click row where Name is “Alan Turing” in grid   [10.313 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+UserStepsTest#editsAPersonInNestedSteps #3 fill text field “Name” with “Alan M. Turing”   [9.775 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #4 fill text field “Email” with “alan@example.com”   [13.002 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #5 click button “Save”   [10.961 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+PerfViewsTest#comboBoxPicksALazyItem #1 open Large Combo Box   [25.934 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#comboBoxPicksALazyItem #2 choose “Item 0742” in combo box “Product”   [5.068 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #1 open Long Form   [24.024 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #2 fill text field “City” with “Turku”   [3.901 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #3 fill integer field “Age” with “42”   [4.257 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #4 fill date picker “Birthday” with “1990-05-17”   [3.573 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #5 check checkbox “Accept terms”   [3.394 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#longFormCountsFilledFields #6 click button “Save”   [5.752 ms, 0 grids, 0/0 rows read]
+PerfViewsTest#largeGridShowsTheSelectedRow #1 open Large Grid   [48.911 ms, 1 grids, 50/500 rows read]
+PerfViewsTest#largeGridShowsTheSelectedRow #2 click row where Name is “Person 250” in grid   [14.143 ms, 1 grids, 100/500 rows read]
+EditPersonDramafinder1MigratedTest#editsAPersonFromTheGrid #1 open People   [50.376 ms, 1 grids, 3/3 rows read]
+EditPersonDramafinder1MigratedTest#editsAPersonFromTheGrid #2 click row at index 1 in grid   [10.552 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+EditPersonDramafinder1MigratedTest#editsAPersonFromTheGrid #3 fill text field (accessible name containing “Name”) with “Alan M. Turing”   [9.920 ms, 1 grids, 3/3 rows read]
+EditPersonDramafinder1MigratedTest#editsAPersonFromTheGrid #4 click button (text containing “Save”)   [11.164 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+UserStepsFilesTest$FailingInAStep#fails #1 open People   [72.457 ms, 1 grids, 3/3 rows read]
+UserStepsFilesTest$FailingInAStep#fails #2 click row where Name is “Alan Turing” in grid   [12.588 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+UserStepsFilesTest$SigningIn#fails #1 open Sign In Form   [30.153 ms, 0 grids, 0/0 rows read]
+UserStepsFilesTest$SigningIn#fails #2 sign in as “barista@vaadin.com” in login   [8.386 ms, 0 grids, 0/0 rows read]
+UserStepsFilesTest$SigningIn#fails #3 sign in as “barista@vaadin.com” in login   [4.835 ms, 0 grids, 0/0 rows read]
+UserStepsFilesTest$PasswordInTheUserName#staysOnTheForm #1 open Sign In Form   [30.089 ms, 0 grids, 0/0 rows read]
+UserStepsFilesTest$PasswordInTheUserName#staysOnTheForm #2 sign in as “admin” in login   [5.002 ms, 0 grids, 0/0 rows read]
+UserStepsTest#editsAPersonInNestedSteps #1 open People   [58.916 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #2 click row where Name is “Alan Turing” in grid   [13.427 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+UserStepsTest#editsAPersonInNestedSteps #3 fill text field “Name” with “Alan M. Turing”   [14.435 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #4 fill text field “Email” with “alan@example.com”   [11.588 ms, 1 grids, 3/3 rows read]
+UserStepsTest#editsAPersonInNestedSteps #5 click button “Save”   [13.880 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"
+ItemsViewTest#describesAGridWithARendererColumn #1 open Users   [100.456 ms, 8 grids, 64/134 rows read]
+ItemsViewTest#describesAMessageList #1 open Chat   [20.608 ms, 0 grids, 0/0 rows read]
+ItemsViewTest#describesAMessageList #2 send “Soup” in message input   [5.099 ms, 0 grids, 0/0 rows read]
+ItemsViewTest#describesAMessageList #3 send “Pancakes” in message input   [4.071 ms, 0 grids, 0/0 rows read]
+ItemsViewTest#describesAGrid #1 open Users   [107.638 ms, 8 grids, 64/134 rows read]
+GridTest#findsARowByWhatItShows #1 open Users   [106.166 ms, 8 grids, 64/134 rows read]
+GridTest#readsCountHeadersAndCells #1 open Users   [114.541 ms, 8 grids, 64/134 rows read]
+GridTest#combinesCellFilters #1 open Users   [134.302 ms, 8 grids, 64/134 rows read]
+GridTest#namesAUserTaskAfterARow #1 open Users   [101.805 ms, 8 grids, 64/134 rows read]
+GridTest#namesAUserTaskAfterARow #2 select row where Role is “Editor” in grid (test id “roles”)   [70.408 ms, 8 grids, 64/134 rows read]
+    ~ row "Editor" in grid "roles": selected
+GridTest#knowsAnEmptyGrid #1 open Users   [104.625 ms, 8 grids, 64/134 rows read]
+GridTest#readsColumnsByHeaderIdAndIndex #1 open Users   [114.621 ms, 8 grids, 64/134 rows read]
+GridTest#findsARowByCellTextInAnyColumn #1 open Users   [109.986 ms, 8 grids, 64/134 rows read]
+GridTest#readsACellByColumnIndex #1 open Users   [116.578 ms, 8 grids, 64/134 rows read]
+GridTest#readsAColumnAsItsCells #1 open Users   [123.992 ms, 8 grids, 64/134 rows read]
+GridTest#waitsForAColumnToComeAndGo #1 open Users   [108.564 ms, 8 grids, 64/134 rows read]
+GridTest#waitsForAColumnToComeAndGo #2 click button “Show archive date”   [54.275 ms, 8 grids, 64/134 rows read]
+    ~ grid "archived": columns Name → Name, Archived on
+GridTest#waitsForAColumnToComeAndGo #3 click button “Hide archive date”   [53.708 ms, 8 grids, 64/134 rows read]
+    ~ grid "archived": columns Name, Archived on → Name
+EditPersonDramafinderMigratedTest#editsAPersonFromTheGrid #1 open People   [46.213 ms, 1 grids, 3/3 rows read]
+EditPersonDramafinderMigratedTest#editsAPersonFromTheGrid #2 click row at index 1 in grid   [10.680 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": selected
+EditPersonDramafinderMigratedTest#editsAPersonFromTheGrid #3 fill text field “Name” with “Alan M. Turing”   [8.482 ms, 1 grids, 3/3 rows read]
+EditPersonDramafinderMigratedTest#editsAPersonFromTheGrid #4 click button “Save”   [11.599 ms, 1 grids, 3/3 rows read]
+    ~ row "Alan Turing" in grid "#1": Name "Alan Turing" → "Alan M. Turing"

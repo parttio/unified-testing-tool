@@ -91,6 +91,19 @@ public interface GridAccess {
         return rows;
     }
 
+    /**
+     * PROTOTYPE for #807, throwaway: the rows the Testing Tool has loaded, keyed by Flow's data key, read without
+     * scrolling or loading anything. Null where the adapter doesn't support it.
+     */
+    default PrototypeGridRows prototypeLoadedRows() {
+        return null;
+    }
+
+    /** PROTOTYPE for #807: every grid of this grid's page in one round trip, or null where not supported. */
+    default List<PrototypeGridRows> prototypeLoadedRowsOfPage() {
+        return null;
+    }
+
     /** Rows whose cell in {@code column} matches. */
     default List<Integer> rowsWhere(int column, Predicate<String> matches) {
         List<String> texts = columnTexts(column);

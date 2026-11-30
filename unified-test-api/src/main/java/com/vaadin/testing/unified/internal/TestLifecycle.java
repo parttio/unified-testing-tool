@@ -286,6 +286,7 @@ public final class TestLifecycle {
         TestRun fvRun = new TestRun(tool, session, settings.timeout(), steps, null, false, viewport);
         UnifiedPage page = new UnifiedPageImpl(fvRun);
         FvProfile.install(fvRun, steps, test);
+        GridRowsDiffPrototype.install(fvRun, steps, test); // PROTOTYPE #807
         if (replay != null) {
             replay.page(page);
         }

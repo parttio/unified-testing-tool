@@ -483,7 +483,7 @@ public final class StepRecorder {
         }
         recordFollowUps(f, window);
         if (f.acted || voidAction) {
-            afterAction();
+            afterAction(action);
         }
         return result;
     }
@@ -491,9 +491,17 @@ public final class StepRecorder {
     /** Research harness (#797): runs after each passing action User Step, when set. Not for main. */
     public volatile Runnable afterAction;
 
-    private void afterAction() {
+    /** PROTOTYPE #807: the text of the action User Step the hook runs after. */
+    public volatile String lastActionText;
+
+    private void afterAction(Supplier<Phrase> phrase) {
         Runnable hook = afterAction;
         if (hook != null && frame.get() == null) {
+            try {
+                lastActionText = phrase.get().render();
+            } catch (RuntimeException e) {
+                lastActionText = "?";
+            }
             hook.run();
         }
     }
@@ -664,7 +672,7 @@ public final class StepRecorder {
             return sneaky(body);
         }
         T result = step(phrase, window, body);
-        afterAction();
+        afterAction(phrase);
         return result;
     }
 

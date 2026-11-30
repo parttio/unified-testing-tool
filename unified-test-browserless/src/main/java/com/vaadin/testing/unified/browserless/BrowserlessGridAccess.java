@@ -171,6 +171,77 @@ final class BrowserlessGridAccess implements GridAccess {
         }
     }
 
+    // ---------------------------------------------------------------- PROTOTYPE #807: loaded rows by data key
+
+    /**
+     * PROTOTYPE for #807, throwaway: the rows the DataCommunicator has made active (sent to the client), read
+     * through its private {@code activeStart} and {@code activeKeyOrder}, each item from the KeyMapper by its key.
+     * A value column's text comes from its value provider; a component column's through GridTester; any other
+     * renderer's is null (Browserless can't read it).
+     */
+    @Override
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    public com.vaadin.testing.unified.spi.PrototypeGridRows prototypeLoadedRows() {
+        long t0 = System.nanoTime();
+        try {
+            com.vaadin.flow.data.provider.DataCommunicator<?> dc = grid.getDataCommunicator();
+            Field startField = com.vaadin.flow.data.provider.DataCommunicator.class.getDeclaredField("activeStart");
+            Field keysField = com.vaadin.flow.data.provider.DataCommunicator.class.getDeclaredField("activeKeyOrder");
+            startField.setAccessible(true);
+            keysField.setAccessible(true);
+            int start = startField.getInt(dc);
+            List<String> keys = new ArrayList<>((List<String>) keysField.get(dc));
+            List<? extends Grid.Column<?>> columns = columns();
+            List<String> headers = columns.stream().map(this::headerText).toList();
+            int total = dc.getItemCount();
+            List<com.vaadin.testing.unified.spi.PrototypeGridRows.Row> rows = new ArrayList<>();
+            for (int i = 0; i < keys.size(); i++) {
+                String key = keys.get(i);
+                Object item = ((com.vaadin.flow.data.provider.DataKeyMapper) dc.getKeyMapper()).get(key);
+                int index = start + i;
+                List<String> cells = new ArrayList<>();
+                for (int c = 0; c < columns.size(); c++) {
+                    Grid.Column<?> column = columns.get(c);
+                    String text = null;
+                    try {
+                        ValueProvider<Object, ?> provider = valueProvider(column);
+                        if (provider != null && item != null) {
+                            Object v = provider.apply(item);
+                            text = v == null ? "" : v.toString();
+                        } else if (column.getRenderer() instanceof ComponentRenderer<?, ?>) {
+                            text = tester.getCellText(index, c);
+                        }
+                    } catch (RuntimeException e) {
+                        text = null;
+                    }
+                    cells.add(text);
+                }
+                List<String> state = new ArrayList<>();
+                if (item != null && grid.getSelectedItems().contains(item)) {
+                    state.add("selected");
+                }
+                if (item != null && ((Grid) grid).isDetailsVisible(item)) {
+                    state.add("details open");
+                }
+                rows.add(new com.vaadin.testing.unified.spi.PrototypeGridRows.Row(key, index, cells,
+                        String.join(", ", state)));
+            }
+            String name = null;
+            for (String attribute : List.of("data-testid", "aria-label", "id")) {
+                String v = grid.getElement().getAttribute(attribute);
+                if (v != null && !v.isBlank()) {
+                    name = v;
+                    break;
+                }
+            }
+            return new com.vaadin.testing.unified.spi.PrototypeGridRows(name, total, keys.isEmpty() ? -1 : start,
+                    keys.isEmpty() ? -1 : start + keys.size() - 1, headers, rows, "active-range",
+                    System.nanoTime() - t0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ---------------------------------------------------------------- selection, clicks
 
     @Override public void select(int row) { session.act(grid, () -> { tester.select(row); roundTrip(); }); }

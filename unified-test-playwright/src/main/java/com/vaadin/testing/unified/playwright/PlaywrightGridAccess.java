@@ -157,6 +157,123 @@ final class PlaywrightGridAccess implements GridAccess {
               return texts;
             }""";
 
+    // ---------------------------------------------------------------- PROTOTYPE #807: loaded rows by data key
+
+    /**
+     * PROTOTYPE for #807, throwaway: in one script, the items vaadin-grid holds in its cache (what Flow has sent),
+     * each with its Flow data key ({@code item.key}). A column with a {@code path} (Flow's value columns, whose
+     * value is in the item JSON) is read from the item; any other column from the rendered row's cell, when the row
+     * is rendered, else null. Falls back to the rendered rows only when the cache isn't reachable. Never scrolls or
+     * loads.
+     */
+    private static final String LOADED_ROWS = """
+            (g) => {
+              const t0 = performance.now();
+              const cols = g._getColumns().filter(c => !c.hidden && !c.localName.endsWith('selection-column'))
+                  .sort((a, b) => a._order - b._order);
+              const text = el => el ? (el.innerText || '').trim() : '';
+              const headerOf = c => {
+                for (let p = c; p && p.localName && p.localName.startsWith('vaadin-grid-column'); p = p.parentElement) {
+                  const t = (p.header || '').trim() || text(p._headerCell && p._headerCell._content);
+                  if (t) return t;
+                }
+                return '';
+              };
+              const headers = cols.map(headerOf);
+              const rendered = new Map();
+              for (const tr of g._getRenderedRows()) {
+                if (tr.hidden || tr.hasAttribute('loading') || !tr._item) continue;
+                rendered.set(tr._item.key, tr);
+              }
+              const cellText = (item, c) => {
+                if (c.path) {
+                  const v = item[c.path];
+                  return v === undefined || v === null ? '' : String(v);
+                }
+                const tr = rendered.get(item.key);
+                if (!tr) return null;
+                const cell = [...tr.children].find(td => td._column === c);
+                const slot = cell && cell.querySelector('slot');
+                const content = slot && slot.assignedElements()[0];
+                return content ? (content.innerText || '').trim() : null;
+              };
+              const stateOf = item => {
+                const s = [];
+                if (g._isSelected && g._isSelected(item)) s.push('selected');
+                if (g._isDetailsOpened && g._isDetailsOpened(item)) s.push('details open');
+                return s.join(', ');
+              };
+              const rows = [];
+              let source;
+              const ctl = g._dataProviderController;
+              const cache = ctl && ctl.rootCache;
+              if (cache && cache.items) {
+                source = 'cache';
+                const walk = (c, prefix) => {
+                  for (let i = 0; i < c.items.length; i++) {
+                    const item = c.items[i];
+                    if (!item) continue;
+                    rows.push([String(item.key), prefix + i, cols.map(col => cellText(item, col)), stateOf(item)]);
+                    const sub = c.itemCaches && c.itemCaches[i];
+                    if (sub) walk(sub, prefix + i + '.');
+                  }
+                };
+                walk(cache, '');
+              } else {
+                source = 'rendered';
+                for (const [key, tr] of rendered) rows.push([String(key), String(tr.index), cols.map(col => cellText(tr._item, col)), stateOf(tr._item)]);
+              }
+              const name = ['data-testid', 'aria-label', 'id'].map(a => g.getAttribute(a)).find(v => v && v.trim()) || null;
+              return { name, total: g._flatSize || 0, headers, rows, source, ms: performance.now() - t0,
+                       rendered: rendered.size };
+            }""";
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public com.vaadin.testing.unified.spi.PrototypeGridRows prototypeLoadedRows() {
+        return parseLoadedRows(locator.evaluate(LOADED_ROWS));
+    }
+
+    /** PROTOTYPE #807: every vaadin-grid of the page (light DOM), in document order, in one script. */
+    @Override
+    public List<com.vaadin.testing.unified.spi.PrototypeGridRows> prototypeLoadedRowsOfPage() {
+        Object read = locator.page().evaluate("() => [...document.querySelectorAll('vaadin-grid')]"
+                + ".filter(g => g._getColumns).map(" + LOADED_ROWS + ")");
+        if (!(read instanceof List<?> all)) {
+            return null;
+        }
+        return all.stream().map(PlaywrightGridAccess::parseLoadedRows).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static com.vaadin.testing.unified.spi.PrototypeGridRows parseLoadedRows(Object read) {
+        if (!(read instanceof java.util.Map<?, ?> m)) {
+            return null;
+        }
+        List<String> headers = ((List<Object>) m.get("headers")).stream().map(String::valueOf).toList();
+        List<com.vaadin.testing.unified.spi.PrototypeGridRows.Row> rows = new java.util.ArrayList<>();
+        int first = -1;
+        int last = -1;
+        for (Object o : (List<Object>) m.get("rows")) {
+            List<Object> r = (List<Object>) o;
+            String indexText = String.valueOf(r.get(1));
+            int index = indexText.contains(".") ? -1 : (int) Double.parseDouble(indexText);
+            if (index >= 0) {
+                first = first < 0 ? index : Math.min(first, index);
+                last = Math.max(last, index);
+            }
+            List<String> cells = ((List<Object>) r.get(2)).stream().map(c -> c == null ? null : String.valueOf(c))
+                    .toList();
+            rows.add(new com.vaadin.testing.unified.spi.PrototypeGridRows.Row(String.valueOf(r.get(0)), index,
+                    cells, String.valueOf(r.get(3))));
+        }
+        int total = ((Number) m.get("total")).intValue();
+        long scriptNanos = (long) (((Number) m.get("ms")).doubleValue() * 1_000_000);
+        return new com.vaadin.testing.unified.spi.PrototypeGridRows((String) m.get("name"), total, first, last,
+                headers, rows,
+                m.get("source") + "/" + m.get("rendered") + " rendered", scriptNanos);
+    }
+
     // ---------------------------------------------------------------- selection, clicks
 
     @Override
