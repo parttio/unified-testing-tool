@@ -64,6 +64,7 @@ nav:
           - Common mistakes: guide/common-mistakes.md
       - Read and review:
           - Reading reports and failures: guide/reports-and-failures.md
+          - Replaying a failure: guide/replay.md
           - Reviewing a test: guide/reviewing-tests.md
           - Troubleshooting: guide/troubleshooting.md
       - Run:
@@ -100,6 +101,7 @@ nav:
       - 11. Users: spec/11-users.md
       - 12. Readable tests: spec/12-readable-tests.md
       - 13. Performance: spec/13-performance.md
+      - 14. Replay: spec/14-replay.md
       - Open questions: spec/open-questions.md
       - "Appendix: gaps": spec/appendix-gaps.md
       - "Appendix: mapping": spec/appendix-mapping.md
@@ -129,6 +131,8 @@ nav:
       - adr/0022-a-second-user-signs-in-through-the-app-open-new-session.md
       - adr/0023-hasnoerrors-ignores-lines-matching-one-run-wide-regex.md
       - adr/0024-a-check-outside-the-ui-is-a-backend-step.md
+      - adr/0025-a-login-password-is-hidden-where-it-is-written-not-searched-for.md
+      - adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md
   - Release notes:
       - Unreleased: releases/unreleased.md
       - 0.1.0-alpha6: releases/0.1.0-alpha6.md

@@ -34,6 +34,7 @@ Every action and assertion is reported as a User Step, in the user's words. The 
     - [Common mistakes](common-mistakes.md): code to look for in a test, and what to write instead.
 - **Read and review:**
     - [Reading reports and failures](reports-and-failures.md): the CI log, `user-steps.txt`, the run summary, the failure message with its Near Misses;
+    - [Replaying a failure](replay.md): run a failed scenario again, held before the failing step, and look at the live page from a console page or the command line;
     - [Reviewing a test](reviewing-tests.md): what to read, in order, and a checklist for a test a colleague or an agent wrote;
     - [Troubleshooting](troubleshooting.md): what a failure, a skip or a setup error says, its likely cause and the fix.
 - **Run:**

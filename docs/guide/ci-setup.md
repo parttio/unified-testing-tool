@@ -324,7 +324,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 ### Replaying a CI failure
 
-Every failed scenario prints a **Replay line**: in the failure message, in `summary.md` and the job summary, and in `summary.json`. Paste it into a checkout of the same code, in the module's directory, and the scenario runs again on the same Testing Tool and browser, held before the failed step, for a person or an AI Agent to look around ([Reading reports and failures](reports-and-failures.md), [ADR 0026](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md)):
+Every failed scenario prints a **Replay line**: in the failure message, in `summary.md` and the job summary, and in `summary.json`. Paste it into a checkout of the same code, in the module's directory, and the scenario runs again on the same Testing Tool and browser, held before the failed step, for a person or an AI Agent to look around ([Replaying a failure](replay.md)):
 
 ```
 mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.replay.step=3 -Dvaadin.testing.replay.invocation=2 -Dvaadin.testing.replay.commit=3f2a9c1 -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome
@@ -349,37 +349,7 @@ tasks.withType(Test).configureEach {
 
 Without it, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
 
-**What a person sees.** The page opens in a visible window of the browser that failed, held before the step, with the step's target spotlighted as in the report. A second window of the same browser shows the **console page**, with the same commands as `UnifiedConsole.java` and their answers rendered; on Browserless, where there is no window, the build prints its URL, and its Findable View marks the target's line instead:
-
-```
-Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
-  held step's lookup finds no match
-  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end)
-  Console page: http://127.0.0.1:35763/?token=507154d9…
-```
-
-A Browserless failure is replayed in a visible Playwright browser when `unified-test-playwright` is on the test classpath (`Replay of a Browserless failure in a visible Playwright browser (chromium)`); otherwise the JVM is held, with the console page only. Closing the browser ends the Replay (`Replay ended: the browser was closed`). Closing the console page doesn't: the build prints its URL again. An AI Agent adds `-Dvaadin.testing.replay.headless=true`: no window, no console page.
-
-**Timeouts while a Replay is held.** The Unified API's timeouts only count during a call, so none of them fires while a Replay waits for a command. A JUnit timeout would: when one applies to the test, the line adds `-Djunit.jupiter.execution.timeout.mode=disabled`. A fork timeout of Surefire or Failsafe (`forkedProcessTimeoutInSeconds`, none by default) below 15 minutes can kill a held Replay: raise it, or replay with `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0` for Failsafe) when the POM sets it through that property.
-
-### Replaying the last run's failed scenarios
-
-To go through every failure of a local run, run the build again with one setting, and the same settings as that run:
-
-```
-mvn verify -Dvaadin.testing.replay.failed=true
-```
-
-It reads the failed scenarios from the `summary.json` of the last run, in the evidence directory, and replays them one after another: each is a Replay of its own, held before the step its Replay line names, with its evidence in `replay/<Class>.<method>[n]/`. Every other Unified UI Test is skipped (`Not a failed scenario of the last run`), and so are the runs of a parameterized test that passed. The selection happens inside the JUnit run, so it is the same under Surefire, Failsafe and Gradle (with the [snippet above](#replaying-a-ci-failure)); `mvn test` is enough when the failures are Surefire's. A Replay writes no `summary.json` of the run, so the list stays the last run's until the next ordinary run.
-
-```
-Replay of the last run's 2 failed scenarios, one after another: EditPersonTest#renames before step 3, GridTest#sorts[2] before step 2.1. end or resume goes on to the next one; end all skips the rest
-Replay of the failed scenario EditPersonTest#renames, held before step 3
-Replay held before User Step 3: click button “Save”
-  Send commands: java …/replay/EditPersonTest.renames/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end, end all)
-```
-
-`end` ends the held scenario and `resume` runs it to its end; either way the build goes on to the next one, which holds in turn, with its own `UnifiedConsole.java`. `end all` ends the held scenario and skips the remaining ones, as does the idle timeout, since no one is there to answer. The console page has an *end all* button. A failed scenario without a Replay line, which failed before its first step, has nothing to hold before and is skipped too.
+**What happens next**, from the console page and its commands to the Replay's own report and verdict, is in [Replaying a failure](replay.md). There too: holding before another step, replaying on another Testing Tool or browser, [the last run's failed scenarios](replay.md#the-last-runs-failed-scenarios), and the [timeouts](replay.md#timeouts) that can end a held Replay (a Surefire or Failsafe fork timeout below 15 minutes).
 
 ## Other CI servers
 

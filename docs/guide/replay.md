@@ -1,0 +1,199 @@
+# Replaying a failure
+
+A failure message and its evidence usually say why a step failed. When they don't, a **Replay** runs the scenario again, with every kind of evidence on, and holds it just before the step you choose: the failing one by default. You stand on the live page, look around, try lookups, and run the steps one at a time. A person drives it from a console page next to the browser; an AI Agent from the command line. Both are the **Unified Console**, with the same commands and the same answers ([ADR 0026](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md)).
+
+A Replay never starts by itself and never runs in CI. It starts from a **Replay line**, a build command printed with every failure.
+
+## From a failure
+
+[Getting started](getting-started.md#4-break-it) breaks `ProfileViewTest` by giving the Email field a label the view doesn't have. Its failure ends with the Replay line:
+
+```
+com.vaadin.testing.unified.UnifiedAssertionError:
+  Failed at     User Step 3 of 3: fill text field “E-mail” with “alice@example.com”
+  Expected      exactly one text field labelled “E-mail”
+  Found         none
+  Nearby        text field “Email”, text field “Name”
+  Did you mean  find(UnifiedTextField.class).withLabel("Email")
+  …
+  Evidence      target/surefire-reports/unified-evidence/ProfileViewTest/savesName/  (failure.tree.txt, failure.view.txt)
+  Replay        mvn test -Dtest='ProfileViewTest#savesName' -Dvaadin.testing.replay.step=3 -Dvaadin.testing.tool=browserless
+```
+
+Here `Did you mean` already gives the fix, and a Replay adds nothing. Replay when the evidence leaves the question open: the component is there in `failure.view.txt` but the step still fails, the failure happens only sometimes, or you want to see what the page did in the steps before.
+
+Paste the line in the module's directory (the line has no `-pl`). The build runs the scenario up to User Step 3 and holds there:
+
+```
+Replay of a Browserless failure in a visible Playwright browser (chromium)
+Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
+  held step's lookup finds no match
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end)
+  Console page: http://127.0.0.1:42459/?token=1f18…
+```
+
+The line has the scenario's Testing Tool, browser and Viewport, the run's own `-D` settings, and `-Djunit.jupiter.execution.timeout.mode=disabled` when a JUnit timeout applies to the test. The fields of the line are in the spec, [The Replay line](../spec/12-readable-tests.md#the-replay-line).
+
+## Where the line is
+
+- **In the failure message**, as above, and in the CI log.
+- **In `summary.md`** and the GitHub job summary, in a code block with a copy button, and in `summary.json` (`failure.replay`). See [Reading reports and failures](reports-and-failures.md).
+- **On every step in `report.html`**, passing scenarios too: the ⧉ button copies the scenario's line set to hold before that step. Use it to stand on the page a few steps before the failure, or to see a passing scenario's page.
+- **From CI.** A line printed in CI also carries the commit CI ran (`vaadin.testing.replay.commit`) and where and how CI's run ended (`vaadin.testing.replay.origin`). Run it in a checkout of that commit; nothing is downloaded from CI. On another commit the Replay says so, and carries on:
+
+  ```
+  Replay: CI ran 3f2a9c1; you are on 8b04e77 with uncommitted changes. It may stop at another step.
+  ```
+
+  More in [Running in CI](ci-setup.md#replaying-a-ci-failure).
+- **Every failure of the last run**, one after another: see [The last run's failed scenarios](#the-last-runs-failed-scenarios).
+
+**On Gradle**, the line is `./gradlew test --tests '…' -Dvaadin.testing.replay.step=3 …`, and it works only once `build.gradle` forwards `-D` to the tests: add the snippet in [Running in CI](ci-setup.md#replaying-a-ci-failure). A Gradle Replay that runs to the end without printing `Replay held` means the snippet is missing.
+
+## Another step, Testing Tool or browser
+
+The line is plain text: edit it.
+
+- **Another step:** change `-Dvaadin.testing.replay.step=3` to the index of any User Step or Backend Step, `2` or `2.1`, as `user-steps.txt` numbers them. A Backend Step runs as one unit: a Replay never holds inside one.
+- **Another Testing Tool or browser:** change `-Dvaadin.testing.tool` and `-Dvaadin.testing.<tool>.browser`. A Selenium failure on Chrome, replayed on Firefox:
+
+  ```
+  mvn test -Dtest='EditPersonTest#renames' -Dvaadin.testing.replay.step=3 -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=firefox
+  ```
+
+  When it passes there, the verdict is `passed-elsewhere`, not `flaky`: only a pass on the same Testing Tool and browser says the test is flaky. Keep `vaadin.testing.replay.origin` when you edit a line from CI; the verdict compares with it.
+- **One run of a parameterized test:** the line has `-Dvaadin.testing.replay.invocation=2` for its `[2]`.
+
+## What a person sees
+
+Without `vaadin.testing.replay.headless`, a Replay is a person's:
+
+- **The page** opens in a visible window of the Testing Tool and browser that failed, held before the step. The step's target is **spotlighted** on the page, as in the report's screenshots. When the step's lookup finds no match or several, the build says so instead (`held step's lookup finds no match`, `… finds 3 matches`).
+- **The console page** opens as a second window of the same browser: the held step, a button per command, a field for `find`, and the answers. Click a lookup in a Findable View to try it with `find`.
+- **A Browserless failure** moves to a visible Playwright browser when `unified-test-playwright` is on the test classpath. Without it, the JVM is held on Browserless, the build prints the console page's URL to open in any browser, and `describe` marks the target's line with `← held step`.
+
+Closing the console page doesn't end the Replay: the build prints its URL again. Closing the browser ends it (`Replay of ProfileViewTest#savesName ended: the browser was closed`).
+
+## The commands
+
+The console page has a button for each. From a terminal, run the `Send commands` line the build printed, with one command:
+
+| Command | Does | Answer |
+|---|---|---|
+| `describe` | the Findable View of the page as it is now, each component with the lookup that finds it; the held step's target marked `← held step` when it isn't spotlighted | `{"view": [lines]}` |
+| `find '<lookup>'` | runs a lookup as the Findable View prints it (`page.find(UnifiedTextField.class).withLabel("Email")`) on the page as it is now: no action, no waiting, no User Step | `{"matches": 1, "found": [lines]}`, or `{"matches": 0, "didYouMean": [lookups]}` |
+| `step` | runs the held step, and holds before the next one; after a failed step, holds once more on the page as the failure left it | `{"ran": "3", "result": "passed", "heldBefore": "4", "next": …}`, or `"result": "failed"` with `heldAfter` and `failure` |
+| `finish` | runs to the end of the User Task the held step is in | as `step` |
+| `resume` | runs the rest of the test without holding | `{"resumed": true}` |
+| `end` | stops the test now | `{"ended": true}` |
+| `end all` | only for [the last run's failed scenarios](#the-last-runs-failed-scenarios): stops this one and skips the rest | `{"ended": true, "endedAll": true}` |
+
+`find` takes the lookups a test contains: strings in quotes, numbers, `true`, `false` and class literals, chained from `page.` (which may be left out, so a failure's `Did you mean` pastes as it is). It runs no other Java. A grid's rows are not among the lookups it runs (`{"error": "row(..) is no filter of UnifiedGrid: find runs lookups only, no actions or reads"}`), and `describe` lists a grid without its rows: to see the rows, `step` the held step and read the Replay's `failure.view.txt` when it fails. There are no commands that act on the page by hand: the page stays the test's.
+
+The `ProfileViewTest` Replay above, from a terminal:
+
+```
+$ java …/UnifiedConsole.java describe
+{"view": ["Findable view of “/profile” on browserless: 7 components", "text field “Name” = “Alice”             page.find(UnifiedTextField.class).withLabel(\"Name\")", "text field “Email”                      page.find(UnifiedTextField.class).withLabel(\"Email\")", "text field (no name; placeholder “Nickname”)  page.find(UnifiedTextField.class).withPlaceholder(\"Nickname\")", "button “Save”                           page.find(UnifiedButton.class).withText(\"Save\")", …]}
+$ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("E-mail")'
+{"matches": 0, "didYouMean": ["page.find(UnifiedTextField.class).withLabel(\"Email\")", "page.find(UnifiedTextField.class).withLabel(\"Name\")"]}
+$ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("Email")'
+{"matches": 1, "found": ["text field “Email”  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}
+$ java …/UnifiedConsole.java step
+{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: The user saves a name and an email and sees a confirmation"}
+$ java …/UnifiedConsole.java end
+{"ended": true}
+```
+
+A mistake gets an `error` answer and leaves the Replay held:
+
+```
+$ java …/UnifiedConsole.java find 'withLabel(Email)'
+{"error": "the lookup can't be read at character 11, “Email)”: “Email” in the arguments of withLabel is Java the console can't run: give strings in quotes, numbers, true, false or X.class"}
+$ java …/UnifiedConsole.java finish
+{"error": "the held step is in no User Task; use step or resume"}
+```
+
+## For an AI Agent
+
+An AI Agent sees no screen. It adds `-Dvaadin.testing.replay.headless=true` to the line, runs the build in the background, and waits for `Replay held` in its output:
+
+```
+mvn test -Dtest='ProfileViewTest#savesName' -Dvaadin.testing.replay.step=3 -Dvaadin.testing.tool=browserless -Dvaadin.testing.replay.headless=true
+```
+
+No window opens, there is no console page, and a Browserless test stays on Browserless, the fastest. Commands go through `UnifiedConsole.java`, a single-file Java program the Replay writes into its own directory with the port and token inside: it needs only the project's JDK. The [`write-unified-ui-tests` skill](for-agents.md#the-skill) teaches the whole recipe: evidence first, then a Replay, always ended, and a flaky test reported rather than patched.
+
+## The last run's failed scenarios
+
+To go through every failure of a local run, run the build again with the same settings and one more:
+
+```
+mvn test -Dtest='ProfileViewTest' -Dvaadin.testing.replay.failed=true
+```
+
+It reads the failed scenarios from the last run's `summary.json` in the evidence directory and replays them one after another, each held before the step its Replay line names. Every other Unified UI Test is skipped (`Not a failed scenario of the last run`):
+
+```
+Replay of the last run's 1 failed scenario, one after another: ProfileViewTest#savesName before step 3. end or resume goes on to the next one; end all skips the rest
+Replay of the failed scenario ProfileViewTest#savesName, held before step 3
+Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
+  held step's lookup finds no match
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end, end all)
+```
+
+`end` or `resume` goes on to the next failed scenario, which holds with its own `UnifiedConsole.java`; `end all` skips the rest, and the console page has an *end all* button. The selection happens inside the JUnit run, so it works the same under Surefire, Failsafe and Gradle (with the snippet). A Replay writes no `summary.json` of the run, so the list stays the last run's until the next ordinary run. A failed scenario that failed before its first step has nothing to hold before, and is skipped too.
+
+## How a Replay ends
+
+- **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held after a failed step, `end` lets the original failure go on instead.
+- **`resume`**: the test runs to its end, and the build passes or fails as the test does. A failure in a Replay prints its own Replay line, with the Testing Tool it ran on.
+- **The idle timeout**: with no command for 15 minutes (`vaadin.testing.replay.idle-timeout`), it ends as `end` does: `Replay of ProfileViewTest#savesName ended: no command for 15 min`. Among the last run's failed scenarios, it also skips the rest.
+- **The browser closed**, in a person's Replay; or the build stopped (Ctrl+C). `console.json` and `UnifiedConsole.java`, which hold the token, are deleted in every case.
+- **The step never reached**: the test passed or failed before it, and nothing was held:
+
+  ```
+  Replay of ProfileViewTest#savesName: the test passed before reaching step 9; nothing was held
+  ```
+
+### Timeouts
+
+The Unified API's timeouts count only during a call, so none fires while a Replay is held, and `step` waits as the test does. A JUnit timeout would fire: the line switches it off. A fork timeout of Surefire or Failsafe below 15 minutes (`forkedProcessTimeoutInSeconds`, none by default) can kill a held Replay: raise it, or add `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0`) to the line when the POM sets it through that property.
+
+## The evidence and the verdict
+
+A Replay writes into a directory of its own, `<evidence dir>/replay/<Class>.<method>[n]/`, and never changes the run it replays. The next Replay of the same scenario replaces it. For the replayed scenario every kind of evidence is on, whatever the settings say: a snapshot and the Findable View after every step, Playwright's trace and network requests, the application's log lines down to DEBUG, and every browser console message ([What the page looked like at each step](reports-and-failures.md#what-the-page-looked-like-at-each-step)).
+
+When the Replay ends, the build prints its header, which also opens its `report.html`:
+
+```
+Replay of ProfileViewTest › The user saves a name and an email and sees a confirmation, held before User Step 3 of 8
+  on browserless, headless
+  Original run: ../../report.html (failed at User Step 3, 2026-11-30 13:34 UTC)
+  Verdict: flaky — passed on the same machine, tool and browser
+  Report: /home/me/app/target/surefire-reports/unified-evidence/replay/ProfileViewTest.savesName/report.html
+```
+
+| Verdict | Then |
+|---|---|
+| `fails-at-same-step` | the failure is real: fix the test or the application, as [Reading reports and failures](reports-and-failures.md) says |
+| `fails-at-other-step` | read that failure: something before the step changed |
+| `flaky` | it passed on the same machine, Testing Tool and browser. Report it; a test that passes sometimes needs its cause found, not a patch |
+| `passes-locally` | CI failed, and it passes here: CI's data, machine or timing differ |
+| `passed-elsewhere` | it passed on another Testing Tool or browser: replay on the run's own to tell |
+| `passed` | the replayed scenario had passed |
+
+There is no verdict after `end` or the idle timeout (`Verdict: none — the Replay was ended before the test's end`). The table's full wording is in [A Replay's report](reports-and-failures.md#a-replays-report), and the `replay` object of its `summary.json` in the spec, [14. Replay](../spec/14-replay.md).
+
+## Settings
+
+| Setting | Default |
+|---|---|
+| `vaadin.testing.replay.step` | unset; the step to hold before. Set, the run is a Replay |
+| `vaadin.testing.replay.invocation` | unset; with `replay.step`, the run `[n]` of a parameterized test |
+| `vaadin.testing.replay.headless` | `false`: a person's Replay; `true` for an AI Agent |
+| `vaadin.testing.replay.idle-timeout` | `15m` |
+| `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios |
+| `vaadin.testing.replay.commit`, `vaadin.testing.replay.origin` | in a line from CI only |
+
+Each is described in [Configuration](configuration.md).
