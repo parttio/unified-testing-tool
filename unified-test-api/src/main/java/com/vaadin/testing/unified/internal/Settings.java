@@ -34,6 +34,7 @@ public final class Settings {
     public static final String REPLAY_COMMIT = "vaadin.testing.replay.commit";
     public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
     public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
+    public static final String REPLAY_FAILED = "vaadin.testing.replay.failed";
 
     /** What a Layout Finding of the automatic layout checks does: shows in the reports, or fails its User Step. */
     public enum LayoutFindings { REPORT, FAIL }
@@ -158,6 +159,23 @@ public final class Settings {
     /** {@code vaadin.testing.replay.headless}: {@code true} for an AI Agent, no window and no console page. */
     public boolean replayHeadless() {
         return get(REPLAY_HEADLESS).map(v -> v.trim().equalsIgnoreCase("true")).orElse(false);
+    }
+
+    /**
+     * {@code vaadin.testing.replay.failed}: {@code true} replays the last run's failed scenarios one after another,
+     * each held before the step its Replay line names (#782); {@code false}, the default, replays none.
+     */
+    public boolean replayFailed() {
+        return get(REPLAY_FAILED).map(v -> switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalArgumentException(REPLAY_FAILED + ": expected true or false, got " + v);
+        }).orElse(false);
+    }
+
+    /** Whether this run is a Replay: of one scenario ({@code replay.step}), or of the last run's failed ones. */
+    public boolean replaying() {
+        return replayStep().isPresent() || replayFailed();
     }
 
     /** {@code vaadin.testing.replay.idle-timeout}: how long a held Replay waits for a command; 15 minutes. */

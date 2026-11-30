@@ -109,8 +109,16 @@ class ReplayTest {
     }
 
     private void start(String target, boolean saveFails, Duration idleTimeout) {
+        start(target, saveFails, idleTimeout, false);
+    }
+
+    /** {@code oneOfSeveral}: a Replay of one of the last run's failed scenarios (#782). */
+    private void start(String target, boolean saveFails, Duration idleTimeout, boolean oneOfSeveral) {
         replay = new Replay(target, "EditPersonTest#renamesAPerson", directory, idleTimeout,
                 new PrintStream(output, true, StandardCharsets.UTF_8));
+        if (oneOfSeveral) {
+            replay.oneOfSeveral();
+        }
         replay.page(page());
         if (window != null) {
             replay.window(window);
@@ -311,6 +319,60 @@ class ReplayTest {
         assertInstanceOf(Replay.Ended.class, failure);
         assertTrue(output().contains("ended: no command for 0 s"), output());
         assertEquals(List.of(), ran.subList(0, ran.size() - 1));
+    }
+
+    // ---------------------------------------------------------------- one of several failed scenarios (#782)
+
+    @Test
+    void oneOfSeveralScenariosOffersEndAll() throws Exception {
+        start("1", false, Duration.ofMinutes(15), true);
+        awaitHeld();
+
+        assertTrue(output().contains("(step, finish, describe, find '<lookup>', resume, end, end all)"), output());
+        assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", replay.status());
+        send("end");
+    }
+
+    @Test
+    void endMovesOnToTheNextScenario() throws Exception {
+        start("1", false, Duration.ofMinutes(15), true);
+        awaitHeld();
+
+        assertEquals("{\"ended\": true}", send("end"));
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS));
+        assertFalse(replay.endedAll(), "the build goes on to the next failed scenario");
+    }
+
+    @Test
+    void endAllEndsThisScenarioAndSkipsTheRest() throws Exception {
+        start("1", false, Duration.ofMinutes(15), true);
+        awaitHeld();
+
+        assertEquals("{\"ended\": true, \"endedAll\": true}", send("end all"));
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS));
+        assertTrue(replay.endedAll());
+        assertTrue(output().contains("ended by the end all command: the remaining failed scenarios are skipped"),
+                output());
+    }
+
+    @Test
+    void withoutACommandForTheIdleTimeoutNoOneIsThereSoTheRestAreSkippedToo() throws Exception {
+        start("1", false, Duration.ofMillis(300), true);
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS));
+        assertTrue(replay.endedAll());
+    }
+
+    @Test
+    void aSingleScenariosReplayOffersNoEndAll() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertTrue(output().contains("(step, finish, describe, find '<lookup>', resume, end)"), output());
+        assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", replay.status());
+        send("end");
     }
 
     @Test

@@ -123,6 +123,17 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
                 java.util.regex.Matcher.quoteReplacement(" -D" + REPLAY_STEP + "=" + shell(step)));
     }
 
+    /**
+     * The step a Replay line holds before: the first {@code vaadin.testing.replay.step} in it, the line's own (#782).
+     * Empty when it names none.
+     */
+    public static Optional<String> step(String line) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile(" -D" + java.util.regex.Pattern.quote(REPLAY_STEP) + "=('?)([0-9.]+)\\1(?:\\s|$)")
+                .matcher(line);
+        return m.find() ? Optional.of(m.group(2)) : Optional.empty();
+    }
+
     private static final String REPLAY_STEP = "vaadin.testing.replay.step";
     /** What every Replay setting's name starts with: {@code vaadin.testing.replay.}. */
     private static final String REPLAY_SETTINGS = REPLAY_STEP.substring(0, REPLAY_STEP.lastIndexOf('.') + 1);

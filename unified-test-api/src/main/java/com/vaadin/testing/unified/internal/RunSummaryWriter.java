@@ -362,4 +362,28 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
             channel.write(ByteBuffer.wrap(bytes), 0);
         }
     }
+
+    /**
+     * When the run started. In a Surefire fork, the Maven JVM that started the forks (Surefire may start them
+     * through a shell), so every fork reads the files of all forks of this run; otherwise this JVM.
+     */
+    public static Instant currentRunStart() {
+        Instant jvmStart = Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        boolean surefireFork = System.getProperty("surefire.real.class.path") != null
+                || System.getProperty("surefire.test.class.path") != null;
+        if (!surefireFork) {
+            return jvmStart;
+        }
+        Optional<ProcessHandle> ancestor = ProcessHandle.current().parent();
+        for (int level = 0; level < 3 && ancestor.isPresent(); level++) {
+            ProcessHandle.Info info = ancestor.get().info();
+            boolean java = info.command().map(c -> Path.of(c).getFileName().toString().startsWith("java"))
+                    .orElse(false);
+            if (java) {
+                return info.startInstant().filter(start -> start.isBefore(jvmStart)).orElse(jvmStart);
+            }
+            ancestor = ancestor.get().parent();
+        }
+        return jvmStart;
+    }
 }

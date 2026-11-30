@@ -7,6 +7,7 @@ import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.ViewportSize;
+import com.vaadin.testing.unified.internal.console.FailedScenarios;
 import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.logs.ServerLogs;
 import com.vaadin.testing.unified.internal.steps.Revision;
@@ -104,7 +105,7 @@ public final class TestLifecycle {
         this.env = env;
         java.util.Map<String, String> changed = new java.util.LinkedHashMap<>();
         String note = null;
-        if (settings.replayStep().isPresent() && !settings.replayHeadless()) {
+        if (settings.replaying() && !settings.replayHeadless()) {
             // ADR 0026: the Testing Tool and browser that failed, in a visible window; Browserless in Playwright's
             TestingTool tool = settings.tool();
             if (tool == TestingTool.BROWSERLESS) {
@@ -157,7 +158,23 @@ public final class TestLifecycle {
      * before anything else of the test, a Spring context included, so that failure comes first.
      */
     public Decision decide(AnnotatedElement element, Class<?> testClass) {
+        return decide(element, testClass, null);
+    }
+
+    /**
+     * {@link #decide(AnnotatedElement, Class)} for one run of a parameterized or repeated test, the n-th: a run
+     * that replays the last run's failed scenarios (#782) skips the runs that didn't fail.
+     *
+     * @param invocation the n-th run; null for a test that isn't one, or for the parameterized test itself
+     */
+    public Decision decide(AnnotatedElement element, Class<?> testClass, Integer invocation) {
         VaadinVersionCheck.check();
+        if (settings.replayFailed()) {
+            Optional<String> skipped = notReplayed(element, testClass, invocation);
+            if (skipped.isPresent()) {
+                return new Decision(false, skipped.get());
+            }
+        }
         TestingTool tool = settings.tool();
         Optional<RequiresTestingTool> requiredTool = find(element, testClass, RequiresTestingTool.class);
         if (requiredTool.isPresent() && Arrays.stream(requiredTool.get().value()).noneMatch(t -> t == tool)) {
@@ -168,6 +185,37 @@ public final class TestLifecycle {
             return new Decision(false, "Requires a real browser, this run uses " + tool);
         }
         return new Decision(true, "Runs on " + tool);
+    }
+
+    /**
+     * Why a run that replays the last run's failed scenarios skips the test, class or invocation: none of them is
+     * in it, there is nothing to replay, or {@code end all} skipped the rest. Empty when it runs.
+     */
+    private Optional<String> notReplayed(AnnotatedElement element, Class<?> testClass, Integer invocation) {
+        FailedScenarios failed = FailedScenarios.read(settings.evidenceDir());
+        failed.announce(System.out);
+        if (failed.nothingToReplay().isPresent()) {
+            return Optional.of("Nothing to replay: " + failed.nothingToReplay().get());
+        }
+        if (FailedScenarios.endedAll(settings.evidenceDir(), RunStart.VALUE)) {
+            return Optional.of("The Replay of the last run's failed scenarios was ended with end all");
+        }
+        boolean replayed;
+        if (element instanceof Class<?> c) {
+            replayed = failed.inClass(c.getName());
+        } else if (element instanceof java.lang.reflect.Method m) {
+            String className = (testClass == null ? m.getDeclaringClass() : testClass).getName();
+            replayed = invocation == null ? failed.inMethod(className, m.getName())
+                    : failed.step(className, m.getName(), invocation).isPresent();
+        } else {
+            replayed = true;
+        }
+        return replayed ? Optional.empty() : Optional.of("Not a failed scenario of the last run");
+    }
+
+    /** When this build run started, which tells an {@code end all} of this run from one of an earlier run. */
+    private static final class RunStart {
+        static final java.time.Instant VALUE = RunSummaryWriter.currentRunStart();
     }
 
     private static <A extends Annotation> Optional<A> find(AnnotatedElement element, Class<?> testClass, Class<A> type) {
@@ -378,6 +426,9 @@ public final class TestLifecycle {
                 if (replay != null) {
                     steps.holds(null);
                     replay.testEnded(status(failure));
+                    if (settings.replayFailed() && replay.endedAll()) {
+                        FailedScenarios.endAll(settings.evidenceDir());
+                    }
                 }
                 // the last console errors, then no more log lines: the reports are written from here on
                 steps.errors();
@@ -398,7 +449,7 @@ public final class TestLifecycle {
                                     .map(note -> "\n  " + note).orElse("")));
                 }
                 keepRecording(failure, test);
-                if (settings.replayStep().isPresent()) {
+                if (settings.replaying()) {
                     writeReplayReport(test);
                 }
                 return evidence;
@@ -600,7 +651,7 @@ public final class TestLifecycle {
         String className = test.className();
         String classDir = className.substring(className.lastIndexOf('.') + 1);
         String methodDir = test.methodName() + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
-        Path root = settings.replayStep().isPresent() ? replayDir(test) : settings.evidenceDir();
+        Path root = settings.replaying() ? replayDir(test) : settings.evidenceDir();
         return root.resolve(classDir).resolve(methodDir);
     }
 
@@ -669,11 +720,27 @@ public final class TestLifecycle {
         }
     }
 
-    /** Whether this run is a Replay that holds in the test: the invocation asked for, or any test without one. */
+    /** Whether this run is a Replay that holds in the test. */
     private boolean replays(TestId test) {
+        return replayStep(test).isPresent();
+    }
+
+    /**
+     * The step the Replay holds the test before: {@code replay.step} in the invocation asked for, or any test
+     * without one; in a run that replays the last run's failed scenarios, the step each one's Replay line names
+     * ({@code replay.step} overrides it). Empty when it holds no step of the test.
+     */
+    private Optional<String> replayStep(TestId test) {
+        if (test == null) {
+            return Optional.empty();
+        }
+        if (settings.replayFailed()) {
+            Optional<String> failed = FailedScenarios.read(settings.evidenceDir())
+                    .step(test.className(), test.methodName(), test.invocation());
+            return failed.isPresent() ? settings.replayStep().or(() -> failed) : Optional.empty();
+        }
         Optional<Integer> invocation = settings.replayInvocation();
-        return settings.replayStep().isPresent() && test != null
-                && (invocation.isEmpty() || invocation.get().equals(test.invocation()));
+        return settings.replayStep().filter(s -> invocation.isEmpty() || invocation.get().equals(test.invocation()));
     }
 
 
@@ -682,19 +749,21 @@ public final class TestLifecycle {
      * holds when the test is the invocation asked for, or any test without one. Null when this run is no Replay.
      */
     private Replay replay(TestId test, StepRecorder steps) {
-        Optional<String> step = settings.replayStep();
-        if (step.isEmpty() || test == null) {
+        if (!settings.replaying() || test == null) {
             return null;
         }
         Path directory = replayDir(test);
         deleteRecursively(directory);
-        Optional<Integer> invocation = settings.replayInvocation();
-        if (invocation.isPresent() && !invocation.get().equals(test.invocation())) {
+        Optional<String> step = replayStep(test);
+        if (step.isEmpty()) {
             return null;
         }
         String className = test.className();
         String scenario = className.substring(className.lastIndexOf('.') + 1) + "#" + test.methodName()
                 + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
+        if (settings.replayFailed()) {
+            System.out.println("Replay of the failed scenario " + scenario + ", held before step " + step.get());
+        }
         settings.replayCommit()
                 .flatMap(commit -> com.vaadin.testing.unified.internal.console.ReplayLine.commitWarning(commit,
                         RunRevision.VALUE))
@@ -703,6 +772,9 @@ public final class TestLifecycle {
             System.out.println(replayNote);
         }
         Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), System.out);
+        if (settings.replayFailed()) {
+            replay.oneOfSeveral();
+        }
         steps.holds(replay);
         return replay;
     }

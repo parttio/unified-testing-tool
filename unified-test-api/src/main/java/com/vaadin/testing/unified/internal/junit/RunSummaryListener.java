@@ -3,7 +3,6 @@ package com.vaadin.testing.unified.internal.junit;
 import com.vaadin.testing.unified.internal.RunSummaryWriter;
 import com.vaadin.testing.unified.internal.Settings;
 
-import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -84,7 +83,7 @@ public final class RunSummaryListener implements TestExecutionListener {
             return;
         }
         Settings settings = Settings.from(key -> testPlan.getConfigurationParameters().get(key));
-        if (settings.replayStep().isPresent()) {
+        if (settings.replaying()) {
             // a Replay writes its own report in its own directory; the run it replays keeps its report (ADR 0026)
             return;
         }
@@ -97,27 +96,8 @@ public final class RunSummaryListener implements TestExecutionListener {
         }
     }
 
-    /**
-     * When the run started. In a Surefire fork, the Maven JVM that started the forks (Surefire may start them
-     * through a shell), so every fork reads the files of all forks of this run; otherwise this JVM.
-     */
+    /** When the run started: {@link RunSummaryWriter.currentRunStart()}. */
     static Instant runStart() {
-        Instant jvmStart = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
-        boolean surefireFork = System.getProperty("surefire.real.class.path") != null
-                || System.getProperty("surefire.test.class.path") != null;
-        if (!surefireFork) {
-            return jvmStart;
-        }
-        Optional<ProcessHandle> ancestor = ProcessHandle.current().parent();
-        for (int level = 0; level < 3 && ancestor.isPresent(); level++) {
-            ProcessHandle.Info info = ancestor.get().info();
-            boolean java = info.command().map(c -> Path.of(c).getFileName().toString().startsWith("java"))
-                    .orElse(false);
-            if (java) {
-                return info.startInstant().filter(start -> start.isBefore(jvmStart)).orElse(jvmStart);
-            }
-            ancestor = ancestor.get().parent();
-        }
-        return jvmStart;
+        return RunSummaryWriter.currentRunStart();
     }
 }

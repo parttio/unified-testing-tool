@@ -1,7 +1,9 @@
 package com.vaadin.testing.unified.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.ViewportSize;
 import java.util.Map;
@@ -36,6 +38,16 @@ class SettingsTest {
                 settings(Map.of(Settings.REPLAY_IDLE_TIMEOUT, "5m")).replayIdleTimeout());
         assertEquals(false, settings(Map.of()).replayHeadless());
         assertEquals(true, settings(Map.of(Settings.REPLAY_HEADLESS, "true")).replayHeadless());
+    }
+
+    @Test
+    void replayFailedIsOffUnlessTrueAndMakesTheRunAReplay() {
+        assertFalse(settings(Map.of()).replayFailed());
+        assertFalse(settings(Map.of()).replaying());
+        assertTrue(settings(Map.of(Settings.REPLAY_FAILED, "true")).replayFailed());
+        assertTrue(settings(Map.of(Settings.REPLAY_FAILED, "true")).replaying());
+        assertTrue(settings(Map.of(Settings.REPLAY_STEP, "3")).replaying());
+        assertThrows(IllegalArgumentException.class, () -> settings(Map.of(Settings.REPLAY_FAILED, "yes")).replayFailed());
     }
 
     @Test
