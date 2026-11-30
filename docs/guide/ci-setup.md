@@ -349,6 +349,17 @@ tasks.withType(Test).configureEach {
 
 Without it, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
 
+**What a person sees.** The page opens in a visible window of the browser that failed, held before the step, with the step's target spotlighted as in the report. A second window of the same browser shows the **console page**, with the same commands as `UnifiedConsole.java` and their answers rendered; on Browserless, where there is no window, the build prints its URL, and its Findable View marks the target's line instead:
+
+```
+Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
+  held step's lookup finds no match
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end)
+  Console page: http://127.0.0.1:35763/?token=507154d9…
+```
+
+A Browserless failure is replayed in a visible Playwright browser when `unified-test-playwright` is on the test classpath (`Replay of a Browserless failure in a visible Playwright browser (chromium)`); otherwise the JVM is held, with the console page only. Closing the browser ends the Replay (`Replay ended: the browser was closed`). Closing the console page doesn't: the build prints its URL again. An AI Agent adds `-Dvaadin.testing.replay.headless=true`: no window, no console page.
+
 **Timeouts while a Replay is held.** The Unified API's timeouts only count during a call, so none of them fires while a Replay waits for a command. A JUnit timeout would: when one applies to the test, the line adds `-Djunit.jupiter.execution.timeout.mode=disabled`. A fork timeout of Surefire or Failsafe (`forkedProcessTimeoutInSeconds`, none by default) below 15 minutes can kill a held Replay: raise it, or replay with `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0` for Failsafe) when the POM sets it through that property.
 
 ## Other CI servers

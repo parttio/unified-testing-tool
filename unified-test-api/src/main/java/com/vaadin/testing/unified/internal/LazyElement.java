@@ -98,6 +98,14 @@ public final class LazyElement implements UnifiedElement {
         return countNow() > Math.max(index, 0);
     }
 
+    /**
+     * The User Step about to start acts on or checks this element: a Replay held before it spotlights what the
+     * lookup finds then (#763).
+     */
+    public void aim() {
+        run.steps().aim(this::candidatesNow);
+    }
+
     /** The adapter's element, waiting until it can be singled out. */
     public UnifiedElement concrete() {
         int[] lastCount = {0};
@@ -141,6 +149,7 @@ public final class LazyElement implements UnifiedElement {
      */
     public void act(Supplier<Phrase> phrase, String action, java.util.function.Predicate<UnifiedElement> ready,
             Consumer<UnifiedElement> body) {
+        aim();
         run.steps().action(phrase, run.window(), () -> StaleRetry.call(run, () -> {
             UnifiedElement element = run.pollFor(() -> {
                 UnifiedElement e = concrete();

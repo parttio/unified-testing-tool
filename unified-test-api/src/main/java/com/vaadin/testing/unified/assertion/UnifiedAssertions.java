@@ -353,6 +353,7 @@ public final class UnifiedAssertions {
         SELF self() { return (SELF) this; }
 
         SELF check(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
+            element.aim();
             UnifiedAssertions.checkTarget(run, () -> StepTarget.of(element), element.describe(), expectation, expected,
                     actual, ok);
             return self();
