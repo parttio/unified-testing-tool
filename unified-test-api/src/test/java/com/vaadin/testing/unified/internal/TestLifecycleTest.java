@@ -321,6 +321,122 @@ class TestLifecycleTest {
         assertFalse(Files.exists(evidenceDir.resolve("summary.json")), "the run's report is not touched");
     }
 
+    // ---------------------------------------------------------------- a Replay's window (#778)
+
+    /** The Testing Tools opened, in order. */
+    final List<TestingTool> openedTools = new ArrayList<>();
+
+    /** A lifecycle whose run has no adapter for {@code missing}, as without its module on the classpath. */
+    private TestLifecycle lifecycleWithout(TestingTool missing, String tool, Map<String, String> more) {
+        Map<String, String> all = new java.util.HashMap<>(more);
+        all.putAll(Map.of(Settings.TOOL, tool, Settings.EVIDENCE_DIR, evidenceDir.toString(),
+                Settings.USER_STEPS_LOG, "none"));
+        return new TestLifecycle(Settings.from(ConfigurationSource.of(all)), t -> {
+            if (t == missing) {
+                throw new IllegalStateException("No adapter for vaadin.testing.tool=" + t.name().toLowerCase());
+            }
+            return new TestingToolAdapter() {
+                @Override
+                public TestingTool tool() {
+                    return t;
+                }
+
+                @Override
+                public AdapterSession open(AdapterContext context) {
+                    opened.add(context);
+                    openedTools.add(t);
+                    return session.proxy();
+                }
+            };
+        }, new java.util.Properties(), Map.of());
+    }
+
+    /** What {@code run} printed to the build's output. */
+    private static String printed(Runnable run) {
+        java.io.PrintStream out = System.out;
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(bytes, true, java.nio.charset.StandardCharsets.UTF_8));
+        try {
+            run.run();
+        } finally {
+            System.setOut(out);
+        }
+        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayForAPersonTurnsTheTestingToolsHeadlessSettingOff() {
+        TestLifecycle lifecycle = lifecycleWithout(null, "selenium", Map.of(Settings.REPLAY_STEP, "9"));
+
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.close(null, SAVES);
+
+        assertEquals(Optional.of("false"), opened.get(0).configuration("vaadin.testing.selenium.headless"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void anAiAgentsReplayLeavesTheTestingToolHeadless() {
+        TestLifecycle lifecycle = lifecycleWithout(null, "selenium",
+                Map.of(Settings.REPLAY_STEP, "9", Settings.REPLAY_HEADLESS, "true"));
+
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.close(null, SAVES);
+
+        assertEquals(Optional.empty(), opened.get(0).configuration("vaadin.testing.selenium.headless"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aBrowserlessFailureIsReplayedForAPersonInAVisiblePlaywrightBrowser() {
+        TestLifecycle lifecycle = lifecycleWithout(null, "browserless", Map.of(Settings.REPLAY_STEP, "9"));
+
+        String output = printed(() -> lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES)
+                .close(null, SAVES));
+
+        assertEquals(List.of(TestingTool.PLAYWRIGHT), openedTools);
+        assertEquals(Optional.of("false"), opened.get(0).configuration("vaadin.testing.playwright.headless"));
+        assertTrue(output.contains("Replay of a Browserless failure in a visible Playwright browser"), output);
+        assertEquals(TestingTool.PLAYWRIGHT, lifecycle.settings().tool());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void withoutPlaywrightABrowserlessReplayHoldsTheBrowserlessJvm() {
+        TestLifecycle lifecycle = lifecycleWithout(TestingTool.PLAYWRIGHT, "browserless",
+                Map.of(Settings.REPLAY_STEP, "9"));
+
+        String output = printed(() -> lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES)
+                .close(null, SAVES));
+
+        assertEquals(List.of(TestingTool.BROWSERLESS), openedTools);
+        assertTrue(output.contains("Replay of a Browserless failure on Browserless, with the JVM held and the console "
+                + "page only: add org.vaadin.addons:unified-test-playwright to see it in a visible browser"), output);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void anAiAgentsReplayOfABrowserlessFailureStaysOnBrowserless() {
+        TestLifecycle lifecycle = lifecycleWithout(null, "browserless",
+                Map.of(Settings.REPLAY_STEP, "9", Settings.REPLAY_HEADLESS, "true"));
+
+        lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES).close(null, SAVES);
+
+        assertEquals(List.of(TestingTool.BROWSERLESS), openedTools);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aRunThatIsNoReplayIsLeftAsItIs() {
+        TestLifecycle lifecycle = lifecycleWithout(null, "browserless", Map.of());
+
+        lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES).close(null, SAVES);
+
+        assertEquals(List.of(TestingTool.BROWSERLESS), openedTools);
+        assertEquals(Optional.empty(), opened.get(0).configuration("vaadin.testing.browserless.headless"));
+    }
+
     @Test
     @org.junit.jupiter.api.Timeout(30)
     void aReplayHoldsOnlyInTheInvocationAskedFor() {

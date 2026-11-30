@@ -31,6 +31,11 @@ import java.util.concurrent.TimeUnit;
  * JSON object. A request for another host name (DNS rebinding) or without the token is refused. Commands go to the
  * test thread, which answers them while it is held.
  * <p>
+ * A Replay for a person also serves the console page (#778): {@code GET /?token=…}, which sends the same commands
+ * to {@code POST /command?token=…} and reads where the Replay is held from {@code GET /status?token=…}. The token
+ * is in the URL, the {@code Host} check is the same, and there are no CORS headers, so no other site's page can
+ * read an answer.
+ * <p>
  * Where it is goes into the Replay's directory, readable by its owner only: {@code console.json}, and
  * {@code UnifiedConsole.java}, a single-file program with the port and token inside that an AI Agent runs with
  * {@code java UnifiedConsole.java <command>}. Both are deleted when the endpoint closes, and by a shutdown hook
@@ -49,29 +54,40 @@ final class ConsoleEndpoint {
     private final String token;
     private final Path directory;
     private final Thread cleanup;
+    /** Where the Replay is held, as JSON, for the console page; null: no console page (an AI Agent's Replay). */
+    private final java.util.function.Supplier<String> status;
+    private final String scenario;
 
-    private ConsoleEndpoint(HttpServer server, ExecutorService executor, String token, Path directory) {
+    private ConsoleEndpoint(HttpServer server, ExecutorService executor, String token, Path directory,
+            java.util.function.Supplier<String> status, String scenario) {
         this.server = server;
         this.executor = executor;
         this.token = token;
         this.directory = directory;
+        this.status = status;
+        this.scenario = scenario;
         this.cleanup = new Thread(this::deleteFiles, "unified-console-cleanup");
     }
 
-    /** Starts the endpoint and writes its files into {@code directory}. */
-    static ConsoleEndpoint start(Path directory, String scenario, BlockingQueue<Replay.Command> commands)
-            throws IOException {
+    /**
+     * Starts the endpoint and writes its files into {@code directory}.
+     *
+     * @param status where the Replay is held, as JSON, for the console page; null serves no console page
+     */
+    static ConsoleEndpoint start(Path directory, String scenario, BlockingQueue<Replay.Command> commands,
+            java.util.function.Supplier<String> status) throws IOException {
         byte[] random = new byte[24];
         new SecureRandom().nextBytes(random);
         String token = HexFormat.of().formatHex(random);
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        // more than one: the console page reads the status while a command waits for the test thread
+        ExecutorService executor = Executors.newFixedThreadPool(4, r -> {
             Thread t = new Thread(r, "unified-console");
             t.setDaemon(true);
             return t;
         });
         server.setExecutor(executor);
-        ConsoleEndpoint endpoint = new ConsoleEndpoint(server, executor, token, directory);
+        ConsoleEndpoint endpoint = new ConsoleEndpoint(server, executor, token, directory, status, scenario);
         server.createContext("/", exchange -> endpoint.handle(exchange, commands));
         server.start();
         try {
@@ -96,6 +112,11 @@ final class ConsoleEndpoint {
         return token;
     }
 
+    /** The console page's URL, with the token in it. */
+    String pageUrl() {
+        return "http://127.0.0.1:" + port() + "/?token=" + token;
+    }
+
     /**
      * {@code UnifiedConsole.java}, as the output names it: an absolute path, since the test JVM runs in the module's
      * directory and whoever sends commands may not.
@@ -113,12 +134,26 @@ final class ConsoleEndpoint {
                 return;
             }
             String given = exchange.getRequestHeaders().getFirst(TOKEN_HEADER);
+            if (given == null && status != null) {
+                given = tokenInUrl(exchange.getRequestURI().getRawQuery());
+            }
             if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8),
                     token.getBytes(StandardCharsets.UTF_8))) {
-                send(exchange, 403, Json.object().with("error", "wrong or missing token; use " + CONSOLE_PROGRAM));
+                send(exchange, 403, Json.object().with("error", "wrong or missing token; use " + CONSOLE_PROGRAM
+                        + (status == null ? "" : " or the console page's URL the build printed")));
                 return;
             }
-            if (!"POST".equals(exchange.getRequestMethod()) || !"/command".equals(exchange.getRequestURI().getPath())) {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            if (status != null && "GET".equals(method) && "/".equals(path)) {
+                sendPage(exchange);
+                return;
+            }
+            if (status != null && "GET".equals(method) && "/status".equals(path)) {
+                send(exchange, 200, status.get());
+                return;
+            }
+            if (!"POST".equals(method) || !"/command".equals(path)) {
                 send(exchange, 404, Json.object().with("error", "POST /command with one command"));
                 return;
             }
@@ -149,6 +184,35 @@ final class ConsoleEndpoint {
         }
         String port = ":" + port();
         return host.equals("127.0.0.1" + port) || host.equals("localhost" + port);
+    }
+
+    /** {@code token=…} in a query string, or null. */
+    private static String tokenInUrl(String query) {
+        if (query == null) {
+            return null;
+        }
+        for (String pair : query.split("&")) {
+            if (pair.startsWith("token=")) {
+                return java.net.URLDecoder.decode(pair.substring("token=".length()), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    /** The console page, for this Replay's test. Its URL holds the token: it is never cached nor sent on. */
+    private void sendPage(HttpExchange exchange) throws IOException {
+        byte[] bytes = ConsolePage.html(scenario).getBytes(StandardCharsets.UTF_8);
+        var headers = exchange.getResponseHeaders();
+        headers.set("Content-Type", "text/html; charset=utf-8");
+        headers.set("Cache-Control", "no-store");
+        headers.set("Referrer-Policy", "no-referrer");
+        headers.set("X-Frame-Options", "DENY");
+        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+                + "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
     }
 
     private static String body(InputStream in) throws IOException {

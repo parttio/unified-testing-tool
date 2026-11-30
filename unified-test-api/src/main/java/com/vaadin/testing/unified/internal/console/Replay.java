@@ -1,6 +1,9 @@
 package com.vaadin.testing.unified.internal.console;
 
+import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.internal.FindableView;
+import com.vaadin.testing.unified.internal.UnifiedPageImpl;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -8,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -27,6 +31,15 @@ import java.util.function.Supplier;
  * </ul>
  * After a failed entry it holds once more, so the page after the failure can be looked at. Without a command for the
  * idle timeout, it ends as {@code end} does. The endpoint and its files exist only while the Replay can be held.
+ * <p>
+ * Held before a User Step, it runs the step's lookup without acting (#763): one match is spotlighted on the live
+ * page, or marked in the Findable View where there is no page to draw on (Browserless); otherwise the console says
+ * that the lookup finds no match or several.
+ * <p>
+ * A Replay for a person has a {@link Window} (#778): the console page opens as a second window of the replayed
+ * page's browser, or the build prints its URL. Closing the browser ends the Replay; closing the console page
+ * doesn't, and the build prints its URL again. An AI Agent's Replay ({@code vaadin.testing.replay.headless}) has
+ * none, and serves no console page.
  */
 public final class Replay implements StepRecorder.Holds {
 
@@ -43,6 +56,30 @@ public final class Replay implements StepRecorder.Holds {
         /** Was told to end: unwinds the test. */
         ENDED
     }
+
+    /**
+     * What a person sees of a Replay: the replayed page's browser window, and the console page beside it. Every
+     * method is called on the test thread, while the Replay is held.
+     */
+    public interface Window {
+        /** Opens the console page as a second window of the browser; false when the Testing Tool has none. */
+        boolean openConsolePage(String url);
+
+        /** Whether the console page {@link #openConsolePage} opened is still open. */
+        boolean consolePageOpen();
+
+        /** Whether the person closed the replayed page's browser. */
+        boolean browserClosed();
+
+        /** Spotlights the held step's target on the live page, as the report does; false when it can't. */
+        boolean spotlight(UnifiedElement target);
+
+        /** Takes the spotlight away again, before anything runs on the page. */
+        void clearSpotlight();
+    }
+
+    /** How often a held Replay looks whether the person closed a window. */
+    private static final Duration WATCH = Duration.ofMillis(250);
 
     /** A command from the Unified Console, answered on the test thread. */
     record Command(String line, CompletableFuture<String> answer) {
@@ -73,6 +110,17 @@ public final class Replay implements StepRecorder.Holds {
     private boolean failedSinceRelease;
     private boolean held;
     private ConsoleEndpoint endpoint;
+    private Window window;
+    /** Whether the console page is open, as far as the Replay knows; false: it was closed, or never opened. */
+    private boolean consolePageOpen;
+    private boolean spotlighted;
+    private volatile boolean browserClosed;
+    /** Where the Replay is held now, for the console page; null while it runs. */
+    private volatile String heldWhere;
+    /** What the held step's lookup found, in words; null when the held step singles out nothing. */
+    private volatile String targetNote;
+    /** The held step's one target, which {@code describe} marks; null otherwise. */
+    private volatile UnifiedElement heldTarget;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -89,6 +137,11 @@ public final class Replay implements StepRecorder.Holds {
         this.out = out;
     }
 
+    /** A person's window: the console page and the spotlight. Without one, the Replay is an AI Agent's. */
+    public void window(Window window) {
+        this.window = window;
+    }
+
     /** The page {@code describe} and {@code find} answer about. */
     public void page(UnifiedPage page) {
         this.page = page;
@@ -97,7 +150,8 @@ public final class Replay implements StepRecorder.Holds {
     // ---------------------------------------------------------------- the recorder's hooks
 
     @Override
-    public void before(String index, Supplier<String> text, boolean backend) {
+    public void before(String index, Supplier<String> text, boolean backend,
+            Supplier<List<UnifiedElement>> lookup) {
         if (insideBackendStep()) {
             return;
         }
@@ -111,7 +165,12 @@ public final class Replay implements StepRecorder.Holds {
             return;
         }
         String what = (backend ? "Backend Step " : "User Step ") + index + ": " + text.get();
-        answerWaiting(ranAnswer().with("heldBefore", index).with("next", what));
+        aimAt(lookup);
+        Json answer = ranAnswer().with("heldBefore", index).with("next", what);
+        if (targetNote != null) {
+            answer.with("target", targetNote);
+        }
+        answerWaiting(answer);
         hold("before " + what, index);
     }
 
@@ -135,6 +194,8 @@ public final class Replay implements StepRecorder.Holds {
             return;
         }
         // held after it: the page as the failure left it; the failure propagates once the Replay lets go
+        heldTarget = null;
+        targetNote = null;
         answerWaiting(ranAnswer().with("heldAfter", index).with("failure", firstLine(error)));
         hold("after the failed step " + index + ": " + firstLine(error), null);
     }
@@ -189,30 +250,126 @@ public final class Replay implements StepRecorder.Holds {
             return;
         }
         held = true;
+        heldWhere = where;
         out.println("Replay held " + where);
+        if (targetNote != null) {
+            out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
+        }
         out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, find '<lookup>', resume, end)");
+        if (window != null) {
+            out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
+        }
         out.flush();
         try {
+            long idleSince = System.nanoTime();
             while (true) {
                 Command command;
+                long idle = idleTimeout.toNanos() - (System.nanoTime() - idleSince);
                 try {
-                    command = commands.poll(idleTimeout.toMillis(), TimeUnit.MILLISECONDS);
+                    command = idle <= 0 ? null
+                            : commands.poll(window == null ? idle : Math.min(idle, WATCH.toNanos()), TimeUnit.NANOSECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     end("the test thread was interrupted", heldBefore == null);
                     return;
                 }
-                if (command == null) {
+                if (command != null) {
+                    idleSince = System.nanoTime();
+                    if (run(command, heldBefore)) {
+                        return;
+                    }
+                } else if (System.nanoTime() - idleSince >= idleTimeout.toNanos()) {
                     end("no command for " + minutes(idleTimeout), heldBefore == null);
                     return;
-                }
-                if (run(command, heldBefore)) {
+                } else if (watchWindows()) {
+                    browserClosed = true;
+                    end("the browser was closed", heldBefore == null);
                     return;
                 }
             }
         } finally {
             held = false;
+            heldWhere = null;
+            clearSpotlight();
         }
+    }
+
+    /**
+     * Looks at the person's windows while held: true when the browser was closed. A console page that was closed
+     * leaves the Replay held, and the build prints its URL again.
+     */
+    private boolean watchWindows() {
+        if (window == null) {
+            return false;
+        }
+        try {
+            if (window.browserClosed()) {
+                return true;
+            }
+            if (consolePageOpen && !window.consolePageOpen()) {
+                consolePageOpen = false;
+                out.println("  The console page was closed; the Replay is still held. Reopen it: " + endpoint.pageUrl());
+                out.flush();
+            }
+        } catch (RuntimeException e) {
+            // a window that can't be asked is left alone: the idle timeout still ends the Replay
+        }
+        return false;
+    }
+
+    /** Runs the held step's lookup, without acting: spotlights its one match, or says what it found. */
+    private void aimAt(Supplier<List<UnifiedElement>> lookup) {
+        heldTarget = null;
+        targetNote = null;
+        if (lookup == null) {
+            return;
+        }
+        List<UnifiedElement> found;
+        try {
+            found = lookup.get();
+        } catch (RuntimeException e) {
+            targetNote = "held step's lookup can't be run: " + firstLine(e);
+            return;
+        }
+        if (found.size() != 1) {
+            targetNote = found.isEmpty() ? "held step's lookup finds no match"
+                    : "held step's lookup finds " + found.size() + " matches";
+            return;
+        }
+        heldTarget = found.get(0);
+        if (window != null) {
+            try {
+                spotlighted = window.spotlight(heldTarget);
+            } catch (RuntimeException e) {
+                spotlighted = false;
+            }
+        }
+        targetNote = spotlighted ? "spotlighted on the page" : "marked in the Findable View (describe)";
+    }
+
+    private void clearSpotlight() {
+        if (spotlighted) {
+            spotlighted = false;
+            try {
+                window.clearSpotlight();
+            } catch (RuntimeException e) {
+                // the page is gone, or changed: nothing to take away
+            }
+        }
+    }
+
+    /** Where the Replay is held, for the console page: {@code {"held": "before User Step 3: …", "target": …}}. */
+    String status() {
+        String where = heldWhere;
+        if (where == null) {
+            return Json.object().with("held", false).toString();
+        }
+        Json status = Json.object().with("held", where);
+        String note = targetNote;
+        if (note != null) {
+            status.with("target", note);
+        }
+        return status.toString();
     }
 
     /** Runs one command while held; true when it lets the test thread go. */
@@ -297,7 +454,10 @@ public final class Replay implements StepRecorder.Holds {
             return Json.object().with("error", "no page to describe").toString();
         }
         try {
-            return Json.object().with("view", page.describe().lines().toList()).toString();
+            UnifiedElement marked = heldTarget;
+            String view = marked != null && page instanceof UnifiedPageImpl impl
+                    ? FindableView.ofPage(impl.run(), marked) : page.describe();
+            return Json.object().with("view", view.lines().toList()).toString();
         } catch (RuntimeException e) {
             return Json.object().with("error", "the page could not be described: " + e).toString();
         }
@@ -322,8 +482,20 @@ public final class Replay implements StepRecorder.Holds {
 
     private void ensureEndpoint() throws IOException {
         if (endpoint == null) {
-            endpoint = ConsoleEndpoint.start(directory, scenario, commands);
+            endpoint = ConsoleEndpoint.start(directory, scenario, commands, window == null ? null : this::status);
+            if (window != null) {
+                try {
+                    consolePageOpen = window.openConsolePage(endpoint.pageUrl());
+                } catch (RuntimeException e) {
+                    consolePageOpen = false;
+                }
+            }
         }
+    }
+
+    /** Whether the Replay ended because the person closed the browser: closing what is left of it may fail. */
+    public boolean browserClosed() {
+        return browserClosed;
     }
 
     /** Whether the test thread is held now. */

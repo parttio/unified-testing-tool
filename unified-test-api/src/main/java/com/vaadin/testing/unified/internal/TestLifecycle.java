@@ -89,12 +89,54 @@ public final class TestLifecycle {
         this(settings, adapters, System.getProperties(), System.getenv());
     }
 
+    /**
+     * The settings a Replay for a person changes (#778): the Testing Tool's window shown, and a Browserless run moved
+     * to Playwright. Every adapter is given them through its {@link AdapterContext}. Empty for any other run.
+     */
+    private final java.util.Map<String, String> replaySettings;
+    /** What the build says about where a Replay for a person runs, when it isn't simply where the run failed. */
+    private final String replayNote;
+
     TestLifecycle(Settings settings, Function<TestingTool, TestingToolAdapter> adapters, java.util.Properties system,
             java.util.Map<String, String> env) {
-        this.settings = settings;
         this.adapters = adapters;
         this.system = system;
         this.env = env;
+        java.util.Map<String, String> changed = new java.util.LinkedHashMap<>();
+        String note = null;
+        if (settings.replayStep().isPresent() && !settings.replayHeadless()) {
+            // ADR 0026: the Testing Tool and browser that failed, in a visible window; Browserless in Playwright's
+            TestingTool tool = settings.tool();
+            if (tool == TestingTool.BROWSERLESS) {
+                if (available(adapters, TestingTool.PLAYWRIGHT)) {
+                    tool = TestingTool.PLAYWRIGHT;
+                    changed.put(Settings.TOOL, "playwright");
+                    note = "Replay of a Browserless failure in a visible Playwright browser ("
+                            + settings.get(PLAYWRIGHT_BROWSER).orElse("chromium") + ")";
+                } else {
+                    note = "Replay of a Browserless failure on Browserless, with the JVM held and the console page only:"
+                            + " add org.vaadin.addons:unified-test-playwright to see it in a visible browser";
+                }
+            }
+            if (tool.hasRealBrowser()) {
+                changed.put("vaadin.testing." + tool.name().toLowerCase(Locale.ROOT) + ".headless", "false");
+            }
+        }
+        this.replaySettings = java.util.Map.copyOf(changed);
+        this.replayNote = note;
+        this.settings = changed.isEmpty() ? settings : settings.with(changed);
+    }
+
+    /** Playwright's browser setting, which a Browserless Replay moved to Playwright names. */
+    private static final String PLAYWRIGHT_BROWSER = "vaadin.testing.playwright.browser";
+
+    /** Whether the run has an adapter for the Testing Tool: its module is on the classpath. */
+    private static boolean available(Function<TestingTool, TestingToolAdapter> adapters, TestingTool tool) {
+        try {
+            return adapters.apply(tool) != null;
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     /** The lifecycle for a run with these settings, using the adapters registered with {@link ServiceLoader}. */
@@ -185,7 +227,8 @@ public final class TestLifecycle {
      * {@link #open(AdapterContext, StepRecorder)} for a known test: its failures name its scenario and evidence
      * directory from the start.
      */
-    public OpenTest open(AdapterContext context, StepRecorder steps, TestId test) {
+    public OpenTest open(AdapterContext given, StepRecorder steps, TestId test) {
+        AdapterContext context = replaySettings.isEmpty() ? given : new ReplayContext(given, replaySettings);
         if (test != null) {
             steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
         }
@@ -222,6 +265,9 @@ public final class TestLifecycle {
             steps.invocation(test.invocation());
         }
         Replay replay = replay(test, steps);
+        if (replay != null && !settings.replayHeadless()) {
+            replay.window(new SessionWindow(session));
+        }
         if (tool.hasRealBrowser() && settings.layoutChecks()) {
             Path layoutScreenshots = null;
             if (test != null && settings.layoutChecksScreenshots()) {
@@ -343,7 +389,15 @@ public final class TestLifecycle {
                 if (replay != null) {
                     replay.close();
                 }
-                session.close();
+                if (replay != null && replay.browserClosed()) {
+                    try {
+                        session.close();
+                    } catch (RuntimeException e) {
+                        // the person closed the browser: what is left of it can't always be closed
+                    }
+                } else {
+                    session.close();
+                }
             }
         }
 
@@ -584,6 +638,9 @@ public final class TestLifecycle {
                 .flatMap(commit -> com.vaadin.testing.unified.internal.console.ReplayLine.commitWarning(commit,
                         RunRevision.VALUE))
                 .ifPresent(System.out::println);
+        if (replayNote != null) {
+            System.out.println(replayNote);
+        }
         Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), System.out);
         steps.holds(replay);
         return replay;
@@ -667,6 +724,80 @@ public final class TestLifecycle {
     static final class FailureEvidence extends RuntimeException {
         FailureEvidence(String message) {
             super(message, null, false, false);
+        }
+    }
+
+    /** A Test Runner's context with the settings a Replay for a person changes. */
+    private record ReplayContext(AdapterContext context, java.util.Map<String, String> changed) implements AdapterContext {
+        @Override
+        public Optional<String> configuration(String key) {
+            return changed.containsKey(key) ? Optional.of(changed.get(key)) : context.configuration(key);
+        }
+
+        @Override
+        public java.time.Duration timeout() {
+            return context.timeout();
+        }
+
+        @Override
+        public Optional<Class<?>> testClass() {
+            return context.testClass();
+        }
+
+        @Override
+        public Optional<java.lang.reflect.Method> testMethod() {
+            return context.testMethod();
+        }
+
+        @Override
+        public <T extends AutoCloseable> T runScoped(Class<T> key, java.util.function.Supplier<T> create) {
+            return context.runScoped(key, create);
+        }
+
+        @Override
+        public Optional<Object> springContext() {
+            return context.springContext();
+        }
+
+        @Override
+        public String baseUrl() {
+            return context.baseUrl();
+        }
+    }
+
+    /** What a person sees of a Replay, on the session's Testing Tool: its browser window, and the console page. */
+    private static final class SessionWindow implements Replay.Window {
+        private final AdapterSession session;
+        private java.util.function.BooleanSupplier consolePage;
+
+        SessionWindow(AdapterSession session) {
+            this.session = session;
+        }
+
+        @Override
+        public boolean openConsolePage(String url) {
+            consolePage = session.openSideWindow(url);
+            return consolePage != null;
+        }
+
+        @Override
+        public boolean consolePageOpen() {
+            return consolePage != null && consolePage.getAsBoolean();
+        }
+
+        @Override
+        public boolean browserClosed() {
+            return session.windowClosed();
+        }
+
+        @Override
+        public boolean spotlight(com.vaadin.testing.unified.UnifiedElement target) {
+            return session.spotlight(target);
+        }
+
+        @Override
+        public void clearSpotlight() {
+            session.clearSpotlight();
         }
     }
 

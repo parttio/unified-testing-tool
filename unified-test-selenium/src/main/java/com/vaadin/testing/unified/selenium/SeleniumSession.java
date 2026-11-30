@@ -608,4 +608,62 @@ final class SeleniumSession implements AdapterSession {
             browser.current = null;
         }
     }
+
+    // ---------------------------------------------------------------- a Replay for a person (#778)
+
+    /**
+     * A new window of this browser, beside the test's, then back to the test's window. It shares the browser's
+     * profile, which holds nothing of the console page's loopback address; the shared browser's cleaning closes it.
+     */
+    @Override
+    public java.util.function.BooleanSupplier openSideWindow(String url) {
+        try {
+            driver();
+            String side = driver.switchTo().newWindow(WindowType.WINDOW).getWindowHandle();
+            browser.current = side;
+            driver.get(url);
+            driver();
+            return () -> {
+                try {
+                    return driver.getWindowHandles().contains(side);
+                } catch (org.openqa.selenium.WebDriverException e) {
+                    return false;
+                }
+            };
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return null;
+        }
+    }
+
+    /** The test's window is gone from the browser's, or the browser itself: its session no longer answers. */
+    @Override
+    public boolean windowClosed() {
+        try {
+            return !driver.getWindowHandles().contains(handle);
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return true;
+        }
+    }
+
+    @Override
+    public boolean spotlight(com.vaadin.testing.unified.UnifiedElement target) {
+        if (!(target instanceof SeleniumElement element)) {
+            return false;
+        }
+        try {
+            js("(" + com.vaadin.testing.unified.spi.Spotlight.SHOW + ")(arguments[0])", element.webElement());
+            return true;
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public void clearSpotlight() {
+        try {
+            js("(" + com.vaadin.testing.unified.spi.Spotlight.CLEAR + ")()");
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // the window is gone, or navigating: no spotlight left to take away
+        }
+    }
 }
