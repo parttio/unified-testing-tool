@@ -639,7 +639,8 @@ class ReplayTest {
         assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
                 + "\"next\": \"User Step 2.1: click row “Alan Turing”\", "
                 + "\"target\": \"held step's lookup finds 3 matches\"}", send("step"));
-        assertTrue(output().contains("  held step's lookup finds 3 matches"), output());
+        // the answer comes as the Replay holds again, just before it prints where
+        awaitOutput("  held step's lookup finds 3 matches");
         assertTrue(window.calls.stream().noneMatch(c -> c.startsWith("spotlight")), window.calls.toString());
         send("end");
     }

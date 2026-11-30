@@ -249,7 +249,6 @@ public final class Replay implements StepRecorder.Holds {
             mode = Mode.RESUMED;
             return;
         }
-        held = true;
         heldWhere = where;
         out.println("Replay held " + where);
         if (targetNote != null) {
@@ -260,6 +259,8 @@ public final class Replay implements StepRecorder.Holds {
             out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
         }
         out.flush();
+        // held once it has said where, and how to send commands
+        held = true;
         try {
             long idleSince = System.nanoTime();
             while (true) {
