@@ -34,10 +34,14 @@ public class LayoutAppLayoutView extends AppLayout {
         for (String item : List.of("File", "Edit", "View", "Insert", "Format", "Share", "Print")) {
             menu.addItem(item, e -> chosen.setText("Chose " + item));
         }
-        // items of one width, whatever the browser's font: at 375 px, exactly Share and Print overflow (#490)
-        Html fixedWidths = new Html("<style>#app-menu > vaadin-menu-bar-button:not([slot='overflow']) {"
-                + " box-sizing: border-box; width: 48px; min-width: 48px; padding: 0; overflow: hidden;"
-                + " text-overflow: ellipsis; }</style>");
+        // Exactly Share and Print overflow, whatever the machine's fonts (#490, #811). The menu bar folds an item
+        // when its right edge passes (menu bar width - overflow button width), so all three widths are fixed:
+        // 40 px items and overflow button in a 260 px menu bar on a phone. Five items fit (200 < 220), six don't
+        // (240 > 220), with 20 px to spare either way. Wider, the menu bar takes the navbar's room and nothing folds.
+        Html fixedWidths = new Html("<style>@media (max-width: 599px) {"
+                + " #app-menu { box-sizing: border-box; width: 260px; min-width: 260px; flex: none; } }"
+                + " #app-menu > vaadin-menu-bar-button { box-sizing: border-box; width: 40px; min-width: 40px;"
+                + " padding: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }</style>");
         addToNavbar(new DrawerToggle(), menu, fixedWidths);
         SideNav nav = new SideNav();
         nav.addItem(new SideNavItem("Dashboard", "dashboard"), new SideNavItem("Persons", "persons"),
