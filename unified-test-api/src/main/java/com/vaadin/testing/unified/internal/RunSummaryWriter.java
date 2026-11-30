@@ -294,13 +294,18 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         return files;
     }
 
-    /** A scenario's failure evidence, then its Playwright trace if this run kept one. */
+    /**
+     * A scenario's failure evidence, then its Playwright trace and, in a Replay, its network requests, if this run
+     * kept them.
+     */
     private List<String> evidence(Path evidenceDir, ScenarioResult scenario) {
         List<String> files = new ArrayList<>(failureEvidence(evidenceDir, scenario));
         Path scenarioDir = Path.of(scenario.evidencePath());
-        Path trace = scenarioDir.resolve("trace.zip");
-        if (Files.isRegularFile(trace) && isFromThisRun(trace)) {
-            files.add(evidenceDir.relativize(trace).toString().replace('\\', '/'));
+        for (String recording : List.of("trace.zip", RunReport.NETWORK_FILE)) {
+            Path file = scenarioDir.resolve(recording);
+            if (Files.isRegularFile(file) && isFromThisRun(file)) {
+                files.add(evidenceDir.relativize(file).toString().replace('\\', '/'));
+            }
         }
         return files;
     }

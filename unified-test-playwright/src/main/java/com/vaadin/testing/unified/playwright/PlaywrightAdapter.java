@@ -32,6 +32,8 @@ import java.util.Optional;
  * Playwright's trace, grouped by User Step, and keep it as {@code trace.zip} in the test's evidence directory
  * (always, or when the test failed)</li>
  * </ul>
+ * The scenario a Replay replays ({@code AdapterContext.replay()}) keeps its trace whatever the setting, its network
+ * requests as {@code network.txt} ({@link NetworkLog}), and every console message.
  */
 public final class PlaywrightAdapter implements TestingToolAdapter {
 
@@ -61,7 +63,9 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
         String baseUrl = context.baseUrl();
         BrowserContext browserContext = browser.newContext();
         browserContext.setDefaultTimeout(context.timeout().toMillis()); // also for windows opened later
-        PlaywrightSession.TraceMode trace = PlaywrightSession.TraceMode.parse(context.configuration(TRACE).orElse("off"));
+        // the scenario a Replay replays keeps its trace whatever the setting (ADR 0026)
+        PlaywrightSession.TraceMode trace = context.replay() ? PlaywrightSession.TraceMode.ON
+                : PlaywrightSession.TraceMode.parse(context.configuration(TRACE).orElse("off"));
         if (trace != PlaywrightSession.TraceMode.OFF) {
             // screenshots and DOM snapshots per action, and the test's sources aren't needed: the steps say where
             browserContext.tracing().start(new com.microsoft.playwright.Tracing.StartOptions().setScreenshots(true)
@@ -70,6 +74,9 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
         Page page = browserContext.newPage();
         PlaywrightSession session = new PlaywrightSession(browserContext, page, baseUrl, context.timeout().toMillis(),
                 trace, release);
+        if (context.replay()) {
+            session.recordNetwork();
+        }
         // @WithMockUser / @WithUserDetails: log the browser in before the test body
         if (LoginSupport.isAvailable()) {
             LoginSupport.testUserUrl(baseUrl).ifPresent(session::logIn);

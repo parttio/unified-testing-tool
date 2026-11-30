@@ -34,7 +34,7 @@ public final class StepRecorder {
      * ({@link #CONSOLE}).
      *
      * @param source {@link #SERVER} or {@link #CONSOLE}
-     * @param level {@code ERROR} or {@code WARN}
+     * @param level {@code ERROR} or {@code WARN}; in a Replay also {@code INFO} and {@code DEBUG}
      * @param logger the logger's name; null for the console
      * @param message the message, as logged
      * @param error the logged exception, {@code IllegalStateException: no id}; null without one
@@ -72,6 +72,7 @@ public final class StepRecorder {
         private Throwable error;
         private List<CallSite> codePath = List.of();
         private String snapshot;
+        private volatile String view;
         private com.vaadin.testing.unified.spi.Highlight highlight;
         private Layout layout;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
@@ -101,6 +102,8 @@ public final class StepRecorder {
         public List<CallSite> codePath() { return codePath; }
         /** Its snapshot, relative to the test's evidence directory ({@code steps/003.png}); null without one. */
         public String snapshot() { return snapshot; }
+        /** The Findable View right after it, relative to the test's evidence directory ({@code steps/003.view.txt}); null without one. */
+        public String view() { return view; }
         /** Where its screenshot shows its Step Target; null without one. */
         public com.vaadin.testing.unified.spi.Highlight highlight() { return highlight; }
         /** What the automatic layout checks measured during the step; null when they didn't. */
@@ -332,6 +335,39 @@ public final class StepRecorder {
 
     /** The most log lines one test keeps: an application that logs in a loop doesn't fill the reports. */
     public static final int MAX_LOG_LINES = 100;
+    /** The most log lines a Replay keeps: its DEBUG lines and every console message ({@link #recordEverything}). */
+    public static final int MAX_REPLAY_LOG_LINES = 5_000;
+    private int maxLogLines = MAX_LOG_LINES;
+    /** Whether the consoles' every message is kept, not only their errors. */
+    private volatile boolean everyConsoleMessage;
+
+    /**
+     * For the scenario a Replay replays (ADR 0026): keeps every console message, with its level, instead of the
+     * errors only, and up to {@value #MAX_REPLAY_LOG_LINES} log lines.
+     */
+    public synchronized void recordEverything() {
+        everyConsoleMessage = true;
+        maxLogLines = MAX_REPLAY_LOG_LINES;
+    }
+
+    /**
+     * What a Replay recorded of its scenario beyond the usual evidence, for its report: the application's packages
+     * whose DEBUG lines it keeps, and the kinds of evidence the Testing Tool left out, with why.
+     */
+    public record ReplayEvidence(List<String> debugPackages,
+            Map<com.vaadin.testing.unified.spi.ReplayEvidence, String> leftOut) {
+    }
+
+    private volatile ReplayEvidence replayEvidence;
+
+    public void replayEvidence(ReplayEvidence evidence) {
+        this.replayEvidence = evidence;
+    }
+
+    /** What the Replay recorded of this scenario; null when it is no Replay's scenario. */
+    public ReplayEvidence replayEvidence() {
+        return replayEvidence;
+    }
     private int windows = 1;
     private int newSessions = 1;
     private volatile String scenario;
@@ -460,23 +496,26 @@ public final class StepRecorder {
         // a void Wrapper method is a User Step whatever it does; a getter is known to be one only at the end
         AdapterSession traced = voidAction ? traceStart(window, () -> action.get().render()) : null;
         Object result;
+        Step added = null;
         Step failed = null;
         Throwable failure = null;
         try {
             result = body.run();
             if (f.acted || voidAction) {
-                add(f, action.get(), window, null);
+                added = add(f, action.get(), window, null);
             } else if (f.read) {
                 countRead();
             }
         } catch (Throwable t) {
             failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
+            added = failed;
             failure = t;
             throw t;
         } finally {
             ended(f);
             frame.remove();
             traceEnd(traced);
+            view(added);
             if (failed != null) {
                 holdAfterFailure(failed.index(), failure);
             }
@@ -513,7 +552,7 @@ public final class StepRecorder {
      * during which it was logged, whatever caused it.
      */
     public synchronized void logged(LogLine line) {
-        if (++logLines > MAX_LOG_LINES) {
+        if (++logLines > maxLogLines) {
             return;
         }
         if (running != null) {
@@ -556,7 +595,7 @@ public final class StepRecorder {
 
     /** How many lines were logged beyond {@link #MAX_LOG_LINES} and left out. */
     public synchronized int logLinesLeftOut() {
-        return Math.max(0, logLines - MAX_LOG_LINES);
+        return Math.max(0, logLines - maxLogLines);
     }
 
     /**
@@ -595,9 +634,15 @@ public final class StepRecorder {
         }
     }
 
-    /** The errors the session's browser console got since they were last read. */
+    /** The errors the session's browser console got since they were last read; in a Replay, every message. */
     private void console(AdapterSession session) {
         try {
+            if (everyConsoleMessage) {
+                for (com.vaadin.testing.unified.spi.ConsoleMessage message : session.consoleMessages()) {
+                    logged(new LogLine(LogLine.CONSOLE, message.level(), null, message.text(), null));
+                }
+                return;
+            }
             for (String error : session.consoleErrors()) {
                 logged(new LogLine(LogLine.CONSOLE, "ERROR", null, error, null));
             }
@@ -676,19 +721,22 @@ public final class StepRecorder {
         started(f);
         AdapterSession traced = traceStart(window, () -> phrase.get().render());
         T result;
+        Step added = null;
         Step failed = null;
         Throwable failure = null;
         try {
             result = sneaky(body);
-            add(f, phrase.get(), window, null);
+            added = add(f, phrase.get(), window, null);
         } catch (Throwable t) {
             failed = add(f, phrase.get(), window, t);
+            added = failed;
             failure = t;
             throw t;
         } finally {
             ended(f);
             frame.remove();
             traceEnd(traced);
+            view(added);
             if (failed != null) {
                 holdAfterFailure(failed.index(), failure);
             }
@@ -860,6 +908,41 @@ public final class StepRecorder {
     /** Turns snapshots on: one per User Step, into this directory, up to {@value #MAX_SNAPSHOTS}. */
     public void snapshotsInto(Path directory) {
         this.snapshotDir = directory;
+    }
+
+    /**
+     * Turns the Findable View after every User Step on, for a Replay (ADR 0026): written by {@code view} into
+     * {@code directory} as {@code <number>.view.txt}, up to {@value #MAX_SNAPSHOTS}.
+     *
+     * @param view the Findable View of the test's page as it is now; called on the test thread, outside any User
+     *        Step and outside the recorder's lock
+     */
+    public void viewsInto(Path directory, Supplier<String> view) {
+        this.viewDir = directory;
+        this.view = view;
+    }
+
+    private volatile Path viewDir;
+    private volatile Supplier<String> view;
+    private final java.util.concurrent.atomic.AtomicInteger views = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** The Findable View after the step, when they are on; one that can't be read is left out. */
+    private void view(Step step) {
+        Path dir = viewDir;
+        Supplier<String> describe = view;
+        if (step == null || dir == null || describe == null || views.get() >= MAX_SNAPSHOTS) {
+            return;
+        }
+        try {
+            String text = unrecorded(describe);
+            java.nio.file.Files.createDirectories(dir);
+            Path file = dir.resolve(String.format(java.util.Locale.ROOT, "%03d", step.number) + ".view.txt");
+            java.nio.file.Files.writeString(file, text, java.nio.charset.StandardCharsets.UTF_8);
+            views.incrementAndGet();
+            step.view = dir.getFileName() + "/" + file.getFileName();
+        } catch (Exception | LinkageError e) {
+            // evidence is a help, never a reason to fail the test
+        }
     }
 
     /** The step's snapshot, from its window's session. A snapshot that can't be taken is left out. */
@@ -1240,6 +1323,28 @@ public final class StepRecorder {
         return failed != null ? failed.index : lastHoldable(root.children);
     }
 
+    /**
+     * The index of the first entry a Replay can hold before: the first User Step or Backend Step, not counting the
+     * entries inside a Backend Step. Null when the test recorded none.
+     */
+    public synchronized String firstHoldable() {
+        return firstHoldable(root.children);
+    }
+
+    private static String firstHoldable(List<Entry> entries) {
+        for (Entry entry : entries) {
+            if (entry instanceof Step step) {
+                return step.index;
+            } else if (entry instanceof Group group) {
+                String inside = group.backend ? group.index : firstHoldable(group.children);
+                if (inside != null) {
+                    return inside;
+                }
+            }
+        }
+        return null;
+    }
+
     /** The index of the last User Step or Backend Step, not counting the entries inside a Backend Step. */
     private static String lastHoldable(List<Entry> entries) {
         String last = null;
@@ -1255,6 +1360,19 @@ public final class StepRecorder {
     }
 
     private volatile String replayLine;
+    private volatile String scenarioReplayLine;
+
+    /**
+     * The scenario's Replay line, passed or failed, held before its first User Step or Backend Step: what each step's
+     * copy button in {@code report.html} re-aims at itself (#781). Null without one.
+     */
+    public String scenarioReplayLine() {
+        return scenarioReplayLine;
+    }
+
+    public void scenarioReplayLine(String line) {
+        this.scenarioReplayLine = line;
+    }
 
     /** The Replay line of the failed test, for {@code user-steps.json}; null without one. */
     public String replayLine() {

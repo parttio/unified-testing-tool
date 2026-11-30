@@ -16,8 +16,11 @@ final class JulHook {
         Handler handler = new Handler() {
             @Override
             public void publish(LogRecord record) {
-                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
-                    ServerLogs.logged(record.getLevel().intValue() >= Level.SEVERE.intValue(), record.getLoggerName(),
+                int level = record.getLevel().intValue();
+                if (level >= Level.FINE.intValue() && ServerLogs.wants(level < Level.WARNING.intValue())) {
+                    ServerLogs.logged(level >= Level.SEVERE.intValue() ? "ERROR"
+                            : level >= Level.WARNING.intValue() ? "WARN"
+                            : level >= Level.INFO.intValue() ? "INFO" : "DEBUG", record.getLoggerName(),
                             formatter.formatMessage(record), record.getThrown());
                 }
             }
@@ -30,8 +33,30 @@ final class JulHook {
             public void close() {
             }
         };
-        handler.setLevel(Level.WARNING);
+        // the lines below WARNING reach it from a Replay's application packages only, which it sets to FINE
+        handler.setLevel(Level.FINE);
         root.addHandler(handler);
-        return () -> root.removeHandler(handler);
+        return new ServerLogs.Hook() {
+            @Override
+            public void detach() {
+                root.removeHandler(handler);
+            }
+
+            @Override
+            public Runnable debug(String packageName) {
+                // held here until set back: java.util.logging keeps its loggers weakly
+                Logger logger = Logger.getLogger(packageName);
+                Level own = logger.getLevel();
+                Logger parent = logger;
+                while (parent != null && parent.getLevel() == null) {
+                    parent = parent.getParent();
+                }
+                if (parent == null || parent.getLevel().intValue() > Level.FINE.intValue()) {
+                    logger.setLevel(Level.FINE);
+                    return () -> logger.setLevel(own);
+                }
+                return () -> { };
+            }
+        };
     }
 }

@@ -192,6 +192,18 @@ class ReplayLineTest {
                 + " It may stop at another step."), ReplayLine.commitWarning(CI_COMMIT, Optional.empty()));
     }
 
+    // ---------------------------------------------------------------- any step of the scenario
+
+    @Test
+    void aStoredLineHoldsBeforeAnotherStepWithEverythingElseKept() {
+        String line = "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=1"
+                + " -Dvaadin.testing.tool=browserless -Dvaadin.testing.flow.packages='demo.replay.step=1'";
+
+        assertEquals("mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2.1"
+                + " -Dvaadin.testing.tool=browserless -Dvaadin.testing.flow.packages='demo.replay.step=1'",
+                ReplayLine.atStep(line, "2.1"));
+    }
+
     // ---------------------------------------------------------------- Gradle doesn't forward -D
 
     @Test

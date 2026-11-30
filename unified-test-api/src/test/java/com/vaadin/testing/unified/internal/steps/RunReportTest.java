@@ -125,6 +125,76 @@ class RunReportTest {
         assertTrue(heading >= 0 && name > heading && inside > name, html);
     }
 
+    private static final String EDIT_PERSON_LINE = "mvn test -Dtest='EditPersonTest#editsAPerson'"
+            + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=playwright"
+            + " -Dvaadin.testing.playwright.browser=chromium";
+
+    private static String withReplay(String json, String line) {
+        return json.replaceFirst("\"status\": \"passed\",", "\"status\": \"passed\", \"replay\": \""
+                + line.replace("\\", "\\\\") + "\",");
+    }
+
+    private static String reportOf(String json) {
+        return new RunReport(new RunSummary("Playwright", List.of(scenario(json, "EditPersonTest/editsAPerson")), 0,
+                null), s -> List.of()).html();
+    }
+
+    @Test
+    void everyUserStepOfAPassingScenarioHasAButtonThatCopiesItsReplayLineButAUserTaskHeadingHasNone() {
+        String html = reportOf(withReplay(RunSummaryTest.EDIT_PERSON, EDIT_PERSON_LINE));
+
+        assertTrue(html.contains("<button type=\"button\" class=\"copy\" aria-label=\"Copy the Replay line that"
+                + " holds before User Step 3\" data-replay=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39;"
+                + " -Dvaadin.testing.replay.step=3 -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.playwright.browser=chromium\">⧉</button>"), html);
+        assertTrue(html.contains("holds before User Step 1\""), html);
+        assertTrue(html.contains("holds before User Step 2.1\" data-replay=\"mvn test"
+                + " -Dtest=&#39;EditPersonTest#editsAPerson&#39; -Dvaadin.testing.replay.step=2.1 "), html);
+        // the User Task “Edit Alan Turing” (2) is not a stop
+        assertFalse(html.contains("holds before User Step 2\""), html);
+        assertEquals(3, html.split("class=\"copy\"", -1).length - 1, html);
+        // where it says “Copied”, or “Select and copy” when the clipboard is refused
+        assertTrue(html.contains("<span class=\"copied\" role=\"status\"></span>"), html);
+    }
+
+    @Test
+    void aBackendStepHasAButtonAndTheUserStepsInsideItHaveNoneSinceAReplayRunsItAsOneUnit() {
+        String backend = RunSummaryTest.EDIT_PERSON.replace("\"type\": \"group\"", "\"type\": \"backend\"")
+                .replace("\"name\": \"Edit Alan Turing\"",
+                        "\"name\": \"order is stored\", \"text\": \"backend: order is stored\"");
+
+        String html = reportOf(withReplay(backend, EDIT_PERSON_LINE));
+
+        assertTrue(html.contains("aria-label=\"Copy the Replay line that holds before Backend Step 2\""
+                + " data-replay=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39; -Dvaadin.testing.replay.step=2 "),
+                html);
+        assertFalse(html.contains("Step 2.1\""), html);
+    }
+
+    @Test
+    void aFailedScenarioFromBeforeTheScenarioLineCopiesItsFailuresLineReAimed() {
+        String html = new RunReport(new RunSummary("Playwright",
+                List.of(scenario(RunSummaryTest.CHECKOUT_FAILED, "CheckoutTest$AsGuest/paysByCard")), 0, null),
+                s -> List.of()).html();
+
+        assertTrue(html.contains("aria-label=\"Copy the Replay line that holds before User Step 1.1\" data-replay=\""
+                + "mvn test -Dtest=&#39;CheckoutTest$AsGuest#paysByCard&#39; -Dvaadin.testing.replay.step=1.1"
+                + " -Dvaadin.testing.tool=playwright\""), html);
+    }
+
+    @Test
+    void aGradleLineSaysItNeedsTheForwardingSnippetAndAScenarioWithoutALineHasNoButtons() {
+        String gradle = "./gradlew test --tests 'demo.EditPersonTest.editsAPerson' -Dvaadin.testing.replay.step=1"
+                + " -Dvaadin.testing.tool=playwright";
+
+        String html = reportOf(withReplay(RunSummaryTest.EDIT_PERSON, gradle));
+
+        assertTrue(html.contains(" data-note=\"needs the build.gradle snippet that forwards -D to the tests\""
+                + " data-href=\"https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure\""),
+                html);
+        assertFalse(reportOf(RunSummaryTest.EDIT_PERSON).contains("class=\"copy\""));
+    }
+
     @Test
     void escapeHatchScenariosComeAfterTheOthersWithTheirOwnBadge() {
         String escapes = RunSummaryTest.EDIT_PERSON.replace("\"verb\": \"see\"", "\"verb\": \"click\"");
@@ -272,6 +342,53 @@ class RunReportTest {
         // a passing scenario links its trace too, and the trace is not shown as failure evidence
         assertTrue(html.contains(" · <a href=\"EditPersonTest/editsAPerson/trace.zip\""), html);
         assertFalse(html.contains("class=\"evidence\""), html);
+    }
+
+    @Test
+    void aReplaysScenarioListsItsEvidenceWithLinksAndSaysWhatTheTestingToolLeftOut() {
+        String json = RunSummaryTest.EDIT_PERSON
+                .replace("\"futureField\"", "\"replayEvidence\": {\"debugPackages\": [\"demo\"], \"leftOut\": ["
+                        + "{\"evidence\": \"trace\", \"why\": \"Browserless has no browser to trace\"},"
+                        + "{\"evidence\": \"network\", \"why\": \"Browserless has no browser that makes requests\"},"
+                        + "{\"evidence\": \"console\", \"why\": \"Browserless has no browser console\"}]}, \"futureField\"")
+                .replace("\"text\": \"open People\", \"verb\": \"open\",", "\"text\": \"open People\", \"verb\": \"open\", "
+                        + "\"snapshot\": \"steps/001.tree.txt\", \"view\": \"steps/001.view.txt\", \"logs\": ["
+                        + "{\"source\": \"server\", \"level\": \"DEBUG\", \"text\": \"server DEBUG PersonService: Loaded 3\"}],");
+        String html = new RunReport(new RunSummary("Browserless", List.of(scenario(json, "EditPersonTest/editsAPerson")),
+                0, null), s -> List.of()).html();
+
+        assertTrue(html.contains("<a class=\"snap\" href=\"EditPersonTest/editsAPerson/steps/001.view.txt\">view</a>"),
+                html);
+        assertTrue(html.contains("<div class=\"log info-line\">· server DEBUG PersonService: Loaded 3</div>"), html);
+        assertTrue(html.contains("<h3>Evidence of this Replay</h3>"), html);
+        assertTrue(html.contains("<li>The application's log lines, down to DEBUG for <code>demo</code>: under each step"
+                + "</li>"), html);
+        assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, Browserless has no "
+                + "browser to trace</li>"), html);
+        assertTrue(html.contains("<li class=\"left-out\">Every browser console message: <strong>left out</strong>, "
+                + "Browserless has no browser console</li>"), html);
+    }
+
+    @Test
+    void aReplayOnPlaywrightLinksItsTraceAndNetworkRequests() {
+        String json = RunSummaryTest.EDIT_PERSON.replace("\"futureField\"",
+                "\"replayEvidence\": {\"debugPackages\": [\"demo\"], \"leftOut\": []}, \"futureField\"");
+        String html = new RunReport(new RunSummary("Playwright", List.of(scenario(json, "EditPersonTest/editsAPerson")),
+                0, null), s -> List.of("EditPersonTest/editsAPerson/trace.zip",
+                        "EditPersonTest/editsAPerson/network.txt")).html();
+
+        assertTrue(html.contains("<li>Playwright's trace: <a href=\"EditPersonTest/editsAPerson/trace.zip\" title="),
+                html);
+        assertTrue(html.contains("<li>Network requests: <a href=\"EditPersonTest/editsAPerson/network.txt\">network.txt"
+                + "</a>"), html);
+        assertTrue(html.contains("<li>Every browser console message: under each step</li>"), html);
+        assertFalse(html.contains("left-out\""), html);
+        assertFalse(html.contains("class=\"evidence\""), "a recording is no failure evidence");
+    }
+
+    @Test
+    void aScenarioOfNoReplayListsNoReplayEvidence() {
+        assertFalse(report(null).contains("Evidence of this Replay"));
     }
 
     /** The checkout scenario, its steps with screenshots: one boxed, one whose target is gone; its failure boxed. */
