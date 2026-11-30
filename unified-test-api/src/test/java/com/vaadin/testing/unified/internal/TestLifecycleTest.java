@@ -52,6 +52,8 @@ class TestLifecycleTest {
         String layout;
         /** Why this Testing Tool can't set a Viewport; null when it can. */
         String cannotSetViewport;
+        /** The browser the session names; null for none. */
+        String browser;
         /** What the server has heard, one answer per call, the last repeated; none: the app doesn't tell. */
         final List<com.vaadin.testing.unified.ViewportSize> heard = new java.util.ArrayList<>();
 
@@ -90,6 +92,7 @@ class TestLifecycleTest {
                             // another window records into the same list
                             case "openWindow", "openAsUser", "openNewSession" -> proxy;
                             case "isAt" -> false;
+                            case "browserName" -> browser;
                             default -> null;
                         };
                     });
@@ -217,7 +220,7 @@ class TestLifecycleTest {
 
         assertEquals(List.of(), test.close(null, SAVES));
         // the console is read after each User Step, and once more when the test ends
-        assertEquals(List.of("setViewport[1280 × 720]", "tracesSteps", "navigate[profile]", "consoleErrors", "consoleErrors",
+        assertEquals(List.of("setViewport[1280 × 720]", "browserName", "tracesSteps", "navigate[profile]", "consoleErrors", "consoleErrors",
                 "testEnded[" + evidenceDir.resolve("ProfileTest").resolve("saves") + ", false]", "close"), session.calls);
         // a passing test still gets its User Steps report
         assertTrue(Files.exists(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.txt")));
@@ -258,6 +261,32 @@ class TestLifecycleTest {
         assertEquals(0, suppressed[0].getStackTrace().length);
         assertTrue(suppressed[1].getMessage().startsWith("User Steps (" + saves.toAbsolutePath() + "):\n"),
                 suppressed[1].getMessage());
+    }
+
+    @Test
+    void userStepsJsonNamesTheBrowserAndTheInvocationARunCanBeRebuiltFrom() throws Exception {
+        session.browser = "webkit";
+        TestLifecycle.TestId second = new TestLifecycle.TestId("demo.ProfileTest", "saves", "[2] Alan", 2);
+        TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), second);
+
+        test.close(null, second);
+
+        String json = Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves[2]").resolve("user-steps.json"));
+        assertTrue(json.contains("\"browser\": \"webkit\""), json);
+        assertTrue(json.contains("\"invocation\": 2"), json);
+    }
+
+    @Test
+    void browserlessNamesNoBrowser() throws Exception {
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+
+        test.close(null, SAVES);
+
+        String json = Files.readString(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.json"));
+        assertFalse(json.contains("\"browser\""), json);
+        assertFalse(json.contains("\"invocation\""), json);
     }
 
     @Test

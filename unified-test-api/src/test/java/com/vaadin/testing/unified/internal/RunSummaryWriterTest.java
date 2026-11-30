@@ -88,6 +88,18 @@ class RunSummaryWriterTest {
     }
 
     @Test
+    void theCommandLineSettingsAreTheVaadinTestingSystemProperties() {
+        java.util.Properties properties = new java.util.Properties();
+        properties.setProperty("vaadin.testing.tool", "selenium");
+        properties.setProperty("vaadin.testing.selenium.browser", "firefox");
+        properties.setProperty("vaadin.testing.timeout", " ");
+        properties.setProperty("java.version", "21");
+
+        assertEquals(Map.of("vaadin.testing.tool", "selenium", "vaadin.testing.selenium.browser", "firefox"),
+                RunSummaryWriter.commandLineSettings(properties));
+    }
+
+    @Test
     void writesAReadablePageBesideEachComponentTreeTheReportShows() throws Exception {
         test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z", "failure.tree.txt");
         Path json = evidence().resolve("EditPersonTest/edits/user-steps.json");

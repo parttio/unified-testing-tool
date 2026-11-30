@@ -57,6 +57,22 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Consumer<String> log) {
 
     public static final String GITHUB_STEP_SUMMARY = "GITHUB_STEP_SUMMARY";
+
+    /**
+     * The {@code vaadin.testing.*} settings among the JVM's system properties: what {@code -D}, Surefire's
+     * {@code systemPropertyVariables} or Gradle's {@code systemProperty} gave the run, which a Replay line has to
+     * carry since the project's files don't hold them. Blank values count as unset.
+     */
+    static java.util.Map<String, String> commandLineSettings(java.util.Properties properties) {
+        java.util.Map<String, String> settings = new java.util.TreeMap<>();
+        for (String name : properties.stringPropertyNames()) {
+            String value = properties.getProperty(name);
+            if (name.startsWith("vaadin.testing.") && value != null && !value.isBlank()) {
+                settings.put(name, value);
+            }
+        }
+        return settings;
+    }
     static final String SKIPPED_DIR = ".summary";
 
     /** Asks git in {@code workDir}, and logs to stderr. */
@@ -100,7 +116,8 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Function<ScenarioResult, List<String>> evidence = s -> evidence(evidenceDir, s);
         Files.writeString(evidenceDir.resolve(RunReport.FILE), new RunReport(summary, evidence).html(),
                 StandardCharsets.UTF_8);
-        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), new RunSummaryJson(summary, evidence).json(),
+        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), new RunSummaryJson(summary, evidence,
+                commandLineSettings(System.getProperties())).json(),
                 StandardCharsets.UTF_8);
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);
         if (stepSummary != null && !stepSummary.isBlank() && settings.userStepsGithubSummary()) {

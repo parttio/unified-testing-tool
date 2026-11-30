@@ -451,6 +451,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/summary.json`: the 
 
 - **The verdict:** `status` is `failed` when any scenario failed. The counts are those of the summary's header.
 - **The code:** `commit` is the commit the run tested, and `uncommittedChanges` a fingerprint of the uncommitted changes to tracked files, when there are any. Both are left out without git.
+- **What a Replay needs to rebuild the run:** `browser` (on the run when every scenario ran in the same one, and on each scenario), `invocation` for the n-th run of a parameterized test, and `settings`, the `vaadin.testing.*` settings the run got on the command line (`-D`), which the project's own files don't show. Each `user-steps.json` has `browser`, `invocation` and `commit` too.
 - **Every scenario** is listed, passed or failed, with the directory of its files. Paths are relative to the evidence directory, so they work in a downloaded CI artifact too.
 - **A failed scenario** carries the text of the failed User Step, the `failure` object of its `user-steps.json` unchanged (expected, found, Near Misses, *Did you mean*, the code path), and its failure evidence.
 - **A scenario that differs on another Testing Tool** says `differsOn`: the tool, its status there, where the User Steps part, and the failure from there.

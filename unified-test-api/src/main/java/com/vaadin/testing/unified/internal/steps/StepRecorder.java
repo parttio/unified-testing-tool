@@ -828,6 +828,40 @@ public final class StepRecorder {
         return viewportFixed;
     }
 
+    private String browser;
+    private Integer invocation;
+    private Revision revision;
+
+    /** The browser the test ran in, as a failure message names it ({@code chromium}); not called without one. */
+    public void browser(String name) {
+        this.browser = name == null || name.isBlank() ? null : name;
+    }
+
+    /** The browser the test ran in; null without one. */
+    public String browser() {
+        return browser;
+    }
+
+    /** The n-th run of a parameterized or repeated test, the {@code [n]} of its evidence directory; null otherwise. */
+    public void invocation(Integer n) {
+        this.invocation = n;
+    }
+
+    /** The n-th run of a parameterized or repeated test; null otherwise. */
+    public Integer invocation() {
+        return invocation;
+    }
+
+    /** The code the test ran, as git names it; not called without git. */
+    public void revision(Revision revision) {
+        this.revision = revision;
+    }
+
+    /** The code the test ran; null without git. */
+    public Revision revision() {
+        return revision;
+    }
+
     public void describeTest(String scenario, String evidenceDir) {
         describeTest(scenario, false, evidenceDir);
     }

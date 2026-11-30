@@ -8,6 +8,7 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.ViewportSize;
 import com.vaadin.testing.unified.internal.logs.ServerLogs;
+import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.internal.steps.UserStepsReport;
 import com.vaadin.testing.unified.spi.AdapterContext;
@@ -54,6 +55,22 @@ public final class TestLifecycle {
          */
         public boolean authoredName() {
             return invocation == null;
+        }
+    }
+
+    /**
+     * The code this JVM's tests run, asked of git once in the working directory (the module, under Surefire and
+     * Gradle); empty without git.
+     */
+    private static final class RunRevision {
+        static final Optional<Revision> VALUE = ask();
+
+        private static Optional<Revision> ask() {
+            try {
+                return Revision.fromGit(Path.of("").toAbsolutePath());
+            } catch (RuntimeException e) {
+                return Optional.empty();
+            }
         }
     }
 
@@ -182,6 +199,16 @@ public final class TestLifecycle {
             }
         }
         steps.session(null, session);
+        if (tool.hasRealBrowser()) {
+            try {
+                steps.browser(session.browserName());
+            } catch (RuntimeException e) {
+                // the reports never fail for want of the browser's name
+            }
+        }
+        if (test != null) {
+            steps.invocation(test.invocation());
+        }
         if (tool.hasRealBrowser() && settings.layoutChecks()) {
             Path layoutScreenshots = null;
             if (test != null && settings.layoutChecksScreenshots()) {
@@ -364,6 +391,8 @@ public final class TestLifecycle {
      */
     private void reportUserSteps(StepRecorder steps, Throwable failure, TestId test) {
         steps.finish();
+        steps.invocation(test.invocation());
+        RunRevision.VALUE.ifPresent(steps::revision);
         String status = failure == null ? "passed"
                 : failure.getClass().getName().equals("org.opentest4j.TestAbortedException") ? "aborted" : "failed";
         UserStepsReport report = new UserStepsReport(test.className(), test.methodName(), test.displayName(),

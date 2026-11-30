@@ -36,6 +36,51 @@ class RunSummaryJsonTest {
                 .filter(s -> method.equals(s.get("testMethod"))).findFirst().orElseThrow();
     }
 
+    private static String withBrowser(String json, String browser, Integer invocation) {
+        return json.replaceFirst("\"tool\":\\s*\"([a-z]+)\"", "\"tool\": \"$1\", \"browser\": \"" + browser + "\""
+                + (invocation == null ? "" : ", \"invocation\": " + invocation));
+    }
+
+    @Test
+    void theRunAndEachScenarioNameTheirBrowserAndInvocation() {
+        List<ScenarioResult> scenarios = List.of(
+                scenario(withBrowser(RunSummaryTest.ORDER_FAILED, "chromium", 2), "OrderTest/totals[2]"),
+                scenario(withBrowser(RunSummaryTest.EDIT_PERSON, "chromium", null), "EditPersonTest/editsAPerson"));
+        Map<String, Object> run = read(new RunSummary("Playwright", scenarios, 0, null), Map.of());
+
+        assertEquals("chromium", run.get("browser"));
+        assertEquals("chromium", scenarioOf(run, "totals").get("browser"));
+        assertEquals(2L, ((Number) scenarioOf(run, "totals").get("invocation")).longValue());
+        assertNull(scenarioOf(run, "editsAPerson").get("invocation"));
+    }
+
+    @Test
+    void aRunOnSeveralBrowsersNamesThemOnItsScenariosOnly() {
+        List<ScenarioResult> scenarios = List.of(
+                scenario(withBrowser(RunSummaryTest.ORDER_FAILED, "chromium", null), "OrderTest/totals"),
+                scenario(withBrowser(RunSummaryTest.EDIT_PERSON, "firefox", null), "EditPersonTest/editsAPerson"));
+        Map<String, Object> run = read(new RunSummary("Playwright", scenarios, 0, null), Map.of());
+
+        assertFalse(run.containsKey("browser"));
+        assertEquals("firefox", scenarioOf(run, "editsAPerson").get("browser"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theSettingsGivenOnTheCommandLineAreRecorded() {
+        String json = new RunSummaryJson(new RunSummary("Playwright", run(), 0, null), s -> List.of(),
+                Map.of("vaadin.testing.tool", "playwright", "vaadin.testing.layout-findings", "fail")).json();
+        Map<String, Object> run = (Map<String, Object>) JsonReader.parse(json);
+
+        assertEquals(Map.of("vaadin.testing.tool", "playwright", "vaadin.testing.layout-findings", "fail"),
+                run.get("settings"));
+    }
+
+    @Test
+    void withoutSettingsOnTheCommandLineThereIsNoSettingsObject() {
+        assertFalse(read(new RunSummary("Playwright", run(), 0, null), Map.of()).containsKey("settings"));
+    }
+
     @Test
     void aPassingRunIsShort() {
         RunSummary summary = new RunSummary("Browserless",

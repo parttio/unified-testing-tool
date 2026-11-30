@@ -203,6 +203,9 @@ A reader checks `schemaVersion` first. Version 1 only adds fields in a compatibl
 | `testMethod` | string | `editsAPersonInTheDialog` |
 | `displayName` | string | the scenario: `@DisplayName`, or the method name |
 | `tool` | string | `browserless`, `playwright` or `selenium` |
+| `browser` | string, optional | in a browser, the browser the test ran in, as a failure names it: `chromium`, `firefox`, `webkit`, `chrome` |
+| `invocation` | number, optional | the n-th run of a parameterized or repeated test, the `[n]` of its evidence directory |
+| `commit`, `uncommittedChanges` | string, optional | the code the test ran, as in `summary.json`; left out without git |
 | `viewport` | object, optional | in a browser, the Viewport the test ran at: `name` (string, empty without one), `width`, `height` (numbers, CSS pixels), `fixed` (boolean: the test declares it with `@Viewport`) |
 | `status` | string | `passed`, `failed` or `aborted` (an assumption failed) |
 | `startedAt` | string | ISO-8601 instant, UTC |
@@ -273,11 +276,13 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 |---|---|---|
 | `schemaVersion` | number | `1` |
 | `tool` | string | the Testing Tool, lower case, as in `user-steps.json` |
+| `browser` | string, optional | the browser, when every scenario that names one ran in the same |
 | `status` | string | `failed` when any scenario failed, else `passed` |
 | `startedAt` | string, optional | when the first scenario started (UTC, ISO-8601); left out for a run whose tests were all skipped without running |
 | `durationMs` | number, optional | from `startedAt` to the end of the scenario that ended last |
 | `commit` | string, optional | the commit the run tested, 40 hex digits (`git rev-parse HEAD`); left out without git |
 | `uncommittedChanges` | string, optional | with `commit`, when tracked files differ from it: a fingerprint of `git diff HEAD`, 12 hex digits. Two runs of the same commit with the same fingerprint tested the same tracked files |
+| `settings` | object, optional | the `vaadin.testing.*` settings the run's JVM got as system properties (`-D`, Surefire's `systemPropertyVariables`, Gradle's `systemProperty`), by name; a Replay line carries them |
 | `passed`, `failed`, `skipped` | number | the counts of `summary.md`'s header. `skipped` is the aborted scenarios plus the Unified UI Tests skipped without running, which have no entry in `scenarios` |
 | `changedSince` | string, optional | the base ref of "Changed in this PR"; left out outside a PR |
 | `comparedWith` | array, optional | with a run on another Testing Tool to compare with, one object per tool: `tool`, `both` (scenarios that ran on both), `endDifferently`, `takeDifferentSteps`, `onlyHere`, `onlyThere`, `sameCode` (boolean; left out when either run names no commit), and the other run's `commit` and `uncommittedChanges` when its files agree on one |
@@ -287,7 +292,7 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 
 | Field | Type | Meaning |
 |---|---|---|
-| `testClass`, `testMethod`, `displayName`, `status`, `startedAt`, `durationMs` | | as in its `user-steps.json` |
+| `testClass`, `testMethod`, `displayName`, `browser`, `invocation`, `status`, `startedAt`, `durationMs` | | as in its `user-steps.json`; `browser` and `invocation` only when it has them |
 | `evidenceDir` | string | the test's evidence directory, `EditPersonTest/editsAPerson/` |
 | `userSteps` | string | its `user-steps.json`, `EditPersonTest/editsAPerson/user-steps.json`; `user-steps.txt` is next to it |
 | `change` | string, optional | under "Changed in this PR": `new` or `changed` |
