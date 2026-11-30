@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -18,7 +17,7 @@ import java.util.Map;
 /**
  * The network requests of a replayed scenario's browser context (ADR 0026), kept as {@code network.txt}: one line
  * per request, in the order they started, with when it started, its method, status, path, kind and duration, and the
- * User Step it started during. Playwright's trace has each request in full (headers, bodies, timings) for its trace
+ * User Step it started during. A request still going when the test ended is written as {@code pending}. Playwright's trace has each request in full (headers, bodies, timings) for its trace
  * viewer; this file is the overview a person scans and an AI Agent reads or greps without tools:
  * <pre>
  * +0.412s  POST   200     /?v-r=uidl&amp;v-uiId=0  (fetch, 31 ms)  during “click button “Save””
@@ -28,8 +27,19 @@ import java.util.Map;
  */
 final class NetworkLog {
 
-    /** A request's line, once it has ended. */
-    private record Line(double startedAt, String text) {}
+    /** A request, from its start: its status and how it ended once known. */
+    private static final class Entry {
+        final double startedAt;
+        final String step;
+        String status = "—";
+        /** {@code 31 ms}, the failure, or null while it hasn't ended. */
+        String ended;
+
+        Entry(double startedAt, String step) {
+            this.startedAt = startedAt;
+            this.step = step;
+        }
+    }
 
     /** The longest path a line shows, so that a data URL doesn't fill the file. */
     private static final int MAX_PATH = 200;
@@ -38,10 +48,10 @@ final class NetworkLog {
 
     private final String baseUrl;
     private final double start = System.currentTimeMillis();
-    private final Map<Request, String> stepOf = new IdentityHashMap<>();
-    private final Map<Request, Integer> statusOf = new IdentityHashMap<>();
+    /** Every request since the test started, in the order they started. */
+    private final Map<Request, Entry> requests = new IdentityHashMap<>();
+    private final List<Request> order = new ArrayList<>();
     private final Deque<String> steps = new ArrayDeque<>();
-    private final List<Line> lines = new ArrayList<>();
     private int leftOut;
 
     NetworkLog(String baseUrl) {
@@ -57,44 +67,61 @@ final class NetworkLog {
     }
 
     synchronized void started(Request request) {
-        String step = steps.peek();
-        if (step != null) {
-            stepOf.put(request, step);
-        }
+        entry(request);
     }
 
     synchronized void responded(Response response) {
-        statusOf.put(response.request(), response.status());
+        Entry entry = entry(response.request());
+        if (entry != null) {
+            entry.status = String.valueOf(response.status());
+        }
     }
 
     synchronized void finished(Request request) {
-        Integer status = statusOf.remove(request);
-        double took = request.timing() == null ? -1 : request.timing().responseEnd;
-        add(request, status == null ? "—" : String.valueOf(status), took < 0 ? null : Math.round(took) + " ms");
+        Entry entry = entry(request);
+        if (entry != null) {
+            double took = request.timing() == null ? -1 : request.timing().responseEnd;
+            entry.ended = took < 0 ? "" : Math.round(took) + " ms";
+        }
     }
 
     synchronized void failed(Request request) {
-        statusOf.remove(request);
-        add(request, "FAILED", request.failure());
+        Entry entry = entry(request);
+        if (entry != null) {
+            entry.status = "FAILED";
+            entry.ended = request.failure();
+        }
     }
 
-    private void add(Request request, String status, String detail) {
-        String step = stepOf.remove(request);
-        if (lines.size() >= MAX_LINES) {
-            leftOut++;
-            return;
+    /** The request's entry, made when it is first heard of; null beyond {@value #MAX_LINES}. */
+    private Entry entry(Request request) {
+        Entry entry = requests.get(request);
+        if (entry == null) {
+            if (order.size() >= MAX_LINES) {
+                leftOut++;
+                return null;
+            }
+            entry = new Entry(System.currentTimeMillis(), steps.peek());
+            requests.put(request, entry);
+            order.add(request);
         }
+        return entry;
+    }
+
+    private String line(Request request, Entry entry) {
         double startedAt = request.timing() != null && request.timing().startTime > 0 ? request.timing().startTime
-                : System.currentTimeMillis();
+                : entry.startedAt;
         double offset = Math.max(0, startedAt - start) / 1000;
         String path = request.url().startsWith(baseUrl + "/") ? request.url().substring(baseUrl.length())
                 : request.url();
         if (path.length() > MAX_PATH) {
             path = path.substring(0, MAX_PATH - 1) + "…";
         }
+        // a request still going when the test ended is written too: its events may not have come yet
+        String detail = entry.ended == null ? "pending" : entry.ended.isEmpty() ? null : entry.ended;
         String kind = request.resourceType() + (detail == null ? "" : ", " + detail);
-        lines.add(new Line(startedAt, String.format(Locale.ROOT, "+%.3fs  %-6s %-6s  %s  (%s)%s", offset,
-                request.method(), status, path, kind, step == null ? "" : "  during “" + step + "”")));
+        return String.format(Locale.ROOT, "+%.3fs  %-6s %-6s  %s  (%s)%s", offset, request.method(), entry.status,
+                path, kind, entry.step == null ? "" : "  during “" + entry.step + "”");
     }
 
     /** Writes {@code network.txt} into the test's evidence directory. */
@@ -102,8 +129,9 @@ final class NetworkLog {
         Files.createDirectories(directory);
         Path file = directory.resolve("network.txt");
         StringBuilder text = new StringBuilder();
-        lines.stream().sorted(Comparator.comparingDouble(Line::startedAt))
-                .forEach(line -> text.append(line.text()).append('\n'));
+        for (Request request : order) {
+            text.append(line(request, requests.get(request))).append('\n');
+        }
         if (leftOut > 0) {
             text.append("… ").append(leftOut).append(" more requests left out\n");
         }

@@ -48,14 +48,11 @@ class PlaywrightReplayEvidenceTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            byte[] body = (path.equals("/") ? PAGE : path.equals("/data.json") ? "{\"people\": 3}" : "")
-                    .getBytes(StandardCharsets.UTF_8);
+            byte[] body = (path.equals("/") ? PAGE : path.equals("/data.json") ? "{\"people\": 3}"
+                    : "{\"error\": \"not found\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", path.equals("/") ? "text/html" : "application/json");
-            exchange.sendResponseHeaders(path.equals("/") || path.equals("/data.json") ? 200 : 404,
-                    body.length == 0 ? -1 : body.length);
-            if (body.length > 0) {
-                exchange.getResponseBody().write(body);
-            }
+            exchange.sendResponseHeaders(path.equals("/") || path.equals("/data.json") ? 200 : 404, body.length);
+            exchange.getResponseBody().write(body);
             exchange.close();
         });
         server.start();
@@ -117,9 +114,10 @@ class PlaywrightReplayEvidenceTest {
             List<String> network = Files.readAllLines(dir.resolve("network.txt"));
             assertTrue(network.stream().anyMatch(l -> l.matches("\\+\\d+\\.\\d{3}s +GET +200 +/ +\\(document, \\d+ ms\\)"
                     + " +during “open “Replay””")), String.join("\n", network));
-            assertTrue(network.stream().anyMatch(l -> l.matches(".*GET +200 +/data\\.json +\\(fetch, \\d+ ms\\).*")),
+            // every request that started has its line, though its last events may come after the test has ended
+            assertTrue(network.stream().anyMatch(l -> l.matches(".*GET +(200|—) +/data\\.json +\\(fetch, .*")),
                     String.join("\n", network));
-            assertTrue(network.stream().anyMatch(l -> l.matches(".*GET +404 +/missing\\.json .*")),
+            assertTrue(network.stream().anyMatch(l -> l.matches(".*GET +\\S+ +/missing\\.json +\\(fetch, .*")),
                     String.join("\n", network));
         } finally {
             session.close();
