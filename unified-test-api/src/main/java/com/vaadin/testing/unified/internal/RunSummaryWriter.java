@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.internal;
 import com.vaadin.testing.unified.internal.steps.BaseRun;
 import com.vaadin.testing.unified.internal.steps.ChangedFiles;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
+import com.vaadin.testing.unified.internal.steps.ReplayReport;
 import com.vaadin.testing.unified.internal.steps.RunReport;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
@@ -94,6 +95,25 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
      * @return the summary written, if any
      */
     public Optional<Path> write(Collection<String> skippedHere, String processId) throws IOException {
+        return write(skippedHere, processId, null).map(Written::summary);
+    }
+
+    /**
+     * Writes a Replay's own {@code summary.md}, {@code report.html} and {@code summary.json}, its evidence directory
+     * being this writer's: each opens with what the Replay says about itself.
+     *
+     * @param replay what the Replay says about itself, from its scenario's {@code user-steps.json}
+     * @return what it said; empty when it recorded no scenario
+     */
+    public Optional<ReplayReport> writeReplay(Function<ScenarioResult, ReplayReport> replay) throws IOException {
+        return write(List.of(), "replay", replay).map(Written::replay);
+    }
+
+    private record Written(Path summary, ReplayReport replay) {
+    }
+
+    private Optional<Written> write(Collection<String> skippedHere, String processId,
+            Function<ScenarioResult, ReplayReport> replayOf) throws IOException {
         Path evidenceDir = settings.evidenceDir();
         if (!skippedHere.isEmpty()) {
             Path list = evidenceDir.resolve(SKIPPED_DIR).resolve("skipped-" + processId + ".txt");
@@ -111,21 +131,23 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
                 settings.tool().name(), scenarios, otherRuns(dir), summariesIn(dir))).orElse(List.of());
         RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons,
                 revision.get().orElse(null));
-        String markdown = summary.markdown();
+        ReplayReport replay = replayOf == null || scenarios.isEmpty() ? null : replayOf.apply(scenarios.get(0));
+        String markdown = (replay == null ? "" : "```\n" + String.join("\n", replay.header()) + "\n```\n\n")
+                + summary.markdown();
         Path file = evidenceDir.resolve(RunSummary.FILE);
         Files.createDirectories(evidenceDir);
         Files.writeString(file, markdown, StandardCharsets.UTF_8);
         scenarios.forEach(s -> treePages(evidenceDir, s));
         Function<ScenarioResult, List<String>> evidence = s -> evidence(evidenceDir, s);
-        Files.writeString(evidenceDir.resolve(RunReport.FILE), new RunReport(summary, evidence).html(),
+        Files.writeString(evidenceDir.resolve(RunReport.FILE), new RunReport(summary, evidence, replay).html(),
                 StandardCharsets.UTF_8);
-        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), new RunSummaryJson(summary, evidence, commandLineSettings).json(),
-                StandardCharsets.UTF_8);
+        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE),
+                new RunSummaryJson(summary, evidence, commandLineSettings, replay).json(), StandardCharsets.UTF_8);
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);
         if (stepSummary != null && !stepSummary.isBlank() && settings.userStepsGithubSummary()) {
             putInJobSummary(Path.of(stepSummary), key(evidenceDir), markdown);
         }
-        return Optional.of(file);
+        return Optional.of(new Written(file, replay));
     }
 
     private String toolName() {

@@ -321,6 +321,85 @@ class TestLifecycleTest {
         assertFalse(Files.exists(evidenceDir.resolve("summary.json")), "the run's report is not touched");
     }
 
+    /** The run being replayed: its {@code user-steps.json}, and its run's report, as a local failure leaves them. */
+    private Path failedRun(String tool, String browser, String failedAt) throws Exception {
+        Path original = evidenceDir.resolve("ProfileTest").resolve("saves");
+        Files.createDirectories(original);
+        Files.writeString(original.resolve("user-steps.json"), "{\"schemaVersion\": 1, \"testClass\": \"demo.ProfileTest\","
+                + " \"testMethod\": \"saves\", \"displayName\": \"saves\", \"tool\": \"" + tool + "\""
+                + (browser == null ? "" : ", \"browser\": \"" + browser + "\"") + ", \"commit\": \"8b04e77aa\","
+                + " \"status\": \"failed\", \"startedAt\": \"2026-11-29T14:02:31Z\","
+                + " \"failure\": {\"type\": \"java.lang.AssertionError\", \"stepIndex\": \"" + failedAt + "\"},"
+                + " \"steps\": []}");
+        Files.writeString(evidenceDir.resolve("report.html"), "the run's report");
+        Files.writeString(evidenceDir.resolve("summary.json"), "the run's summary");
+        return original;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> replayObject(Path replay) throws Exception {
+        Map<String, Object> summary = (Map<String, Object>) com.vaadin.testing.unified.internal.steps.JsonReader
+                .parse(Files.readString(replay.resolve("summary.json")));
+        return (Map<String, Object>) summary.get("replay");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aLocalReplayLinksBackToTheRunItReplaysAndGivesItsVerdict() throws Exception {
+        failedRun("browserless", null, "1");
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.page().navigate("profile");
+
+        test.close(null, SAVES);
+
+        Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+        String report = Files.readString(replay.resolve("report.html"));
+        assertTrue(report.contains("Replay of ProfileTest › saves, set to hold before step 9, which it never reached"),
+                report);
+        assertTrue(report.contains("Original run: <a href=\"../../report.html\">../../report.html</a>"
+                + " (failed at User Step 1, 2026-11-29 14:02 UTC)"), report);
+        assertTrue(report.contains("Verdict: flaky — passed on the same machine, tool and browser"), report);
+        assertEquals(Map.of("of", "ProfileTest#saves", "heldBefore", "9", "tool", "browserless", "verdict", "flaky",
+                "origin", Map.of("report", "../../summary.json", "commit", "8b04e77", "ci", false)),
+                withoutNulls(replayObject(replay)));
+        assertTrue(replayObject(replay).containsKey("browser"), "browser is null on Browserless, not left out");
+        assertEquals("the run's report", Files.readString(evidenceDir.resolve("report.html")), "never changed");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayFromCiNamesTheCommitAndHasNoReportToLinkTo() throws Exception {
+        // a local run of the scenario is no evidence of the CI run
+        failedRun("browserless", null, "1");
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9",
+                Settings.REPLAY_COMMIT, "3f2a9c1", Settings.REPLAY_ORIGIN, "browserless,failed:1"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.page().navigate("profile");
+
+        test.close(null, SAVES);
+
+        Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+        String report = Files.readString(replay.resolve("report.html"));
+        assertTrue(report.contains("Original run: CI at 3f2a9c1 (its report is in the CI run&#39;s artifacts)"),
+                report);
+        Map<String, Object> origin = (Map<String, Object>) replayObject(replay).get("origin");
+        assertTrue(origin.containsKey("report") && origin.get("report") == null, origin.toString());
+        assertEquals("3f2a9c1", origin.get("commit"));
+        assertEquals(true, origin.get("ci"));
+        assertEquals("passes-locally", replayObject(replay).get("verdict"));
+    }
+
+    private static Map<String, Object> withoutNulls(Map<String, Object> map) {
+        Map<String, Object> copy = new java.util.HashMap<>();
+        map.forEach((k, v) -> {
+            if (v != null) {
+                copy.put(k, v instanceof Map<?, ?> m ? withoutNulls((Map<String, Object>) m) : v);
+            }
+        });
+        return copy;
+    }
+
     @Test
     @org.junit.jupiter.api.Timeout(30)
     void aReplayHoldsOnlyInTheInvocationAskedFor() {
@@ -618,7 +697,8 @@ class TestLifecycleTest {
         String commit = Revision.fromGit(Path.of("").toAbsolutePath()).map(Revision::shortCommit).orElseThrow();
         assertTrue(userStepsJson("saves[2]").contains("\"replay\": \"mvn test -Dtest='ProfileTest#saves'"
                 + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.replay.invocation=2"
-                + " -Dvaadin.testing.replay.commit=" + commit + " -Dvaadin.testing.tool=selenium"
+                + " -Dvaadin.testing.replay.commit=" + commit
+                + " -Dvaadin.testing.replay.origin=selenium/chrome,failed:1 -Dvaadin.testing.tool=selenium"
                 + " -Dvaadin.testing.selenium.browser=chrome -Dvaadin.testing.viewport=1280x720"
                 + " -Djunit.jupiter.execution.timeout.mode=disabled -Dvaadin.testing.timeout=20s\""),
                 userStepsJson("saves[2]"));

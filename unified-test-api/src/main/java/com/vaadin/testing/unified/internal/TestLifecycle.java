@@ -8,6 +8,9 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.ViewportSize;
 import com.vaadin.testing.unified.internal.console.Replay;
+import com.vaadin.testing.unified.internal.steps.ReplayReport;
+import com.vaadin.testing.unified.internal.steps.RunReport;
+import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.logs.ServerLogs;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -372,7 +375,8 @@ public final class TestLifecycle {
                         tool.hasRealBrowser() ? steps.browser() : null,
                         viewport == null || steps.viewportFixed() ? null : viewportSetting(viewport),
                         ci ? RunRevision.VALUE.map(Revision::shortCommit).orElse(null) : null,
-                        junitTimeout(context), RunSummaryWriter.commandLineSettings(system)).command();
+                        junitTimeout(context), RunSummaryWriter.commandLineSettings(system),
+                        result(failure)).command();
                 steps.replayLine(line);
                 if (failure instanceof UnifiedAssertionError unified) {
                     unified.parts().replay(line);
@@ -382,6 +386,12 @@ public final class TestLifecycle {
                 System.err.println("The Replay line of " + test + " could not be written: " + e);
                 return null;
             }
+        }
+
+        /** How the test failed, as the Replay line from CI says it: {@code failed:<index>}, or {@code failed}. */
+        private String result(Throwable failure) {
+            StepRecorder.Step failed = steps.stepThatThrew(failure);
+            return failed == null ? "failed" : "failed:" + failed.index();
         }
 
         /** What the session recorded for the test, such as Playwright's trace, into its evidence directory. */
@@ -597,12 +607,57 @@ public final class TestLifecycle {
         Path directory = replayDir(test);
         java.util.Map<String, String> env = new java.util.HashMap<>(System.getenv());
         env.remove(RunSummaryWriter.GITHUB_STEP_SUMMARY);
+        ReplayReport.Origin origin = replayOrigin(test);
+        String window = settings.replayHeadless() ? "headless" : settings.tool().hasRealBrowser() ? "visible" : null;
         try {
-            RunSummaryWriter.of(settings.withEvidenceDir(directory), Path.of("").toAbsolutePath(),
-                    java.time.Instant.EPOCH, env).write(List.of(), "replay");
+            java.util.Optional<ReplayReport> replay = RunSummaryWriter.of(settings.withEvidenceDir(directory),
+                    Path.of("").toAbsolutePath(), java.time.Instant.EPOCH, env).writeReplay(
+                            scenario -> ReplayReport.of(scenario, origin, settings.replayStep().orElse(null), window));
+            replay.ifPresent(r -> {
+                // at the build's end: what the Replay says about itself, and where its report is
+                r.header().forEach(System.out::println);
+                System.out.println("  Report: " + directory.resolve(RunReport.FILE).toAbsolutePath());
+                System.out.flush();
+            });
         } catch (Exception | LinkageError e) {
             System.err.println("The Replay's report could not be written to " + directory + ": " + e);
         }
+    }
+
+    /**
+     * The run a Replay replays: from CI, as its Replay line tells it ({@code replay.commit}, {@code replay.origin}),
+     * since none of its files is on this machine; else from the scenario's {@code user-steps.json} in the evidence
+     * directory, linked from the Replay's directory two levels down.
+     */
+    private ReplayReport.Origin replayOrigin(TestId test) {
+        Optional<String> commit = settings.replayCommit();
+        if (commit.isPresent()) {
+            return ReplayReport.Origin.ofCi(commit.get(), settings.replayOrigin().orElse(null),
+                    settings.replayStep().orElse(null));
+        }
+        Path root = settings.evidenceDir();
+        Path scenarioDir = root.resolve(relativeEvidenceDir(test));
+        Path userSteps = scenarioDir.resolve(UserStepsReport.JSON_FILE);
+        if (!Files.isRegularFile(userSteps)) {
+            return ReplayReport.Origin.unknown();
+        }
+        String up = "../../";
+        try {
+            return ReplayReport.Origin.ofEvidence(Files.readString(userSteps),
+                    Files.isRegularFile(root.resolve(RunSummaryJson.FILE)) ? up + RunSummaryJson.FILE : null,
+                    Files.isRegularFile(root.resolve(RunReport.FILE)) ? up + RunReport.FILE
+                            : up + relativeEvidenceDir(test).toString().replace('\\', '/') + "/");
+        } catch (java.io.IOException | RuntimeException e) {
+            System.err.println("The run being replayed could not be read from " + userSteps + ": " + e);
+            return ReplayReport.Origin.unknown();
+        }
+    }
+
+    /** {@code <Class>/<method>[n]}: a test's evidence directory inside the evidence directory, or a Replay's. */
+    private static Path relativeEvidenceDir(TestId test) {
+        String className = test.className();
+        return Path.of(className.substring(className.lastIndexOf('.') + 1),
+                test.methodName() + (test.invocation() == null ? "" : "[" + test.invocation() + "]"));
     }
 
     private static void deleteRecursively(Path directory) {
