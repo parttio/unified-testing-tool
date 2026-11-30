@@ -145,8 +145,19 @@ public final class FindableView {
 
     // ---------------------------------------------------------------- entry points
 
+    /** How the view marks a Replay's held step's target (#763), after its lookup. */
+    public static final String HELD_STEP_MARK = "← held step";
+
     /** The view of the whole page, lookups starting with {@code page.}. */
     public static String ofPage(TestRun run) {
+        return ofPage(run, null);
+    }
+
+    /**
+     * The view of the whole page, with the line of {@code marked}, a Replay's held step's target, marked
+     * {@value #HELD_STEP_MARK} after its lookup: where there is no live page to spotlight it on (Browserless).
+     */
+    public static String ofPage(TestRun run, UnifiedElement marked) {
         String where;
         try {
             String path = run.session().currentPath();
@@ -156,8 +167,14 @@ public final class FindableView {
         }
         com.vaadin.testing.unified.ViewportSize viewport = run.tool().hasRealBrowser()
                 ? run.steps().currentViewport(run.window()) : null;
+        Listing listing = components(run, null, false, "page.");
+        if (marked != null) {
+            listing = new Listing(listing.lines().stream().map(l -> l.element() != null && same(l.element(), marked)
+                    ? new Line(l.description(), l.lookup() + "   " + HELD_STEP_MARK, l.element()) : l).toList(),
+                    listing.notListed());
+        }
         return run.steps().mask(render("Findable view of " + where + " on " + run.toolName()
-                + (viewport == null ? "" : " at Viewport " + viewport), components(run, null, false, "page.")));
+                + (viewport == null ? "" : " at Viewport " + viewport), listing));
     }
 
     /**

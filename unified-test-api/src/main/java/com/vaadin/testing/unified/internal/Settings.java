@@ -174,6 +174,12 @@ public final class Settings {
         return get(REPLAY_IDLE_TIMEOUT).map(v -> parseDuration(REPLAY_IDLE_TIMEOUT, v)).orElse(Duration.ofMinutes(15));
     }
 
+    /** These settings with some values replaced: a Replay for a person changes the Testing Tool's window. */
+    public Settings with(java.util.Map<String, String> values) {
+        java.util.Map<String, String> copy = java.util.Map.copyOf(values);
+        return new Settings(key -> copy.containsKey(key) ? Optional.of(copy.get(key)) : source.get(key));
+    }
+
     /** These settings with another evidence directory: a Replay writes its own. */
     public Settings withEvidenceDir(Path directory) {
         return new Settings(key -> key.equals(EVIDENCE_DIR) ? Optional.of(directory.toString()) : source.get(key));
