@@ -11,6 +11,7 @@ import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +34,7 @@ class ReplayEvidenceTest {
     @Tag("launched-only")
     static class Replayed {
         @Test
+        @DisplayName("The user saves a draft and loads a chart, both of which go wrong behind their back")
         void savesADraftAndLoadsAChart(UnifiedPage page) {
             page.navigate(DraftErrorsView.class);
             page.find(UnifiedButton.class).withText("Save draft").click();
