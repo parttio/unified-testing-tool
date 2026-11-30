@@ -374,6 +374,7 @@ public final class TestLifecycle {
                 deleteFailureEvidence(directory);
                 List<Path> evidence = failure == null ? List.of() : writeEvidence(failure, directory);
                 String replayLine = replayLine(failure, test);
+                scenarioReplayLine(failure, test);
                 reportUserSteps(steps, failure, test);
                 if (replayLine != null && !(failure instanceof UnifiedAssertionError)) {
                     failure.addSuppressed(new FailureEvidence("Replay: " + replayLine
@@ -416,17 +417,7 @@ public final class TestLifecycle {
                 if (index == null) {
                     return null;
                 }
-                TestingTool tool = settings.tool();
-                String toolName = tool.name().toLowerCase(Locale.ROOT);
-                ViewportSize viewport = steps.viewport();
-                boolean ci = env.containsKey("CI") || env.containsKey("GITHUB_ACTIONS");
-                String line = new com.vaadin.testing.unified.internal.console.ReplayLine(
-                        com.vaadin.testing.unified.internal.console.ReplayLine.Runner.of(system, test.className()),
-                        test.className(), test.methodName(), test.invocation(), index, toolName,
-                        tool.hasRealBrowser() ? steps.browser() : null,
-                        viewport == null || steps.viewportFixed() ? null : viewportSetting(viewport),
-                        ci ? RunRevision.VALUE.map(Revision::shortCommit).orElse(null) : null,
-                        junitTimeout(context), RunSummaryWriter.commandLineSettings(system)).command();
+                String line = replayLine(test, index);
                 steps.replayLine(line);
                 if (failure instanceof UnifiedAssertionError unified) {
                     unified.parts().replay(line);
@@ -436,6 +427,41 @@ public final class TestLifecycle {
                 System.err.println("The Replay line of " + test + " could not be written: " + e);
                 return null;
             }
+        }
+
+        /**
+         * The scenario's Replay line for {@code user-steps.json}, held before its first User Step or Backend Step,
+         * whether it passed or failed: {@code report.html} re-aims it at each step for that step's copy button (#781).
+         * None when the test was aborted, was ended by a Replay, or recorded no step to hold before.
+         */
+        private void scenarioReplayLine(Throwable failure, TestId test) {
+            if (test == null || failure instanceof StepRecorder.ReplayEnded
+                    || failure != null && !status(failure).equals("failed")) {
+                return;
+            }
+            try {
+                String index = steps.firstHoldable();
+                if (index != null) {
+                    steps.scenarioReplayLine(replayLine(test, index));
+                }
+            } catch (RuntimeException e) {
+                System.err.println("The Replay line of " + test + " could not be written: " + e);
+            }
+        }
+
+        /** The test's Replay line, held before the step at {@code index}. */
+        private String replayLine(TestId test, String index) {
+            TestingTool tool = settings.tool();
+            String toolName = tool.name().toLowerCase(Locale.ROOT);
+            ViewportSize viewport = steps.viewport();
+            boolean ci = env.containsKey("CI") || env.containsKey("GITHUB_ACTIONS");
+            return new com.vaadin.testing.unified.internal.console.ReplayLine(
+                    com.vaadin.testing.unified.internal.console.ReplayLine.Runner.of(system, test.className()),
+                    test.className(), test.methodName(), test.invocation(), index, toolName,
+                    tool.hasRealBrowser() ? steps.browser() : null,
+                    viewport == null || steps.viewportFixed() ? null : viewportSetting(viewport),
+                    ci ? RunRevision.VALUE.map(Revision::shortCommit).orElse(null) : null,
+                    junitTimeout(context), RunSummaryWriter.commandLineSettings(system)).command();
         }
 
         /** What the session recorded for the test, such as Playwright's trace, into its evidence directory. */
