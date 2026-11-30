@@ -158,6 +158,7 @@ public final class FindableView {
      * {@value #HELD_STEP_MARK} after its lookup: where there is no live page to spotlight it on (Browserless).
      */
     public static String ofPage(TestRun run, UnifiedElement marked) {
+        long fvHeader = FvProfile.start();
         String where;
         try {
             String path = run.session().currentPath();
@@ -167,6 +168,7 @@ public final class FindableView {
         }
         com.vaadin.testing.unified.ViewportSize viewport = run.tool().hasRealBrowser()
                 ? run.steps().currentViewport(run.window()) : null;
+        FvProfile.add(FvProfile.Phase.HEADER, fvHeader);
         Listing listing = components(run, null, false, "page.");
         if (marked != null) {
             listing = new Listing(listing.lines().stream().map(l -> l.element() != null && same(l.element(), marked)
@@ -381,8 +383,10 @@ public final class FindableView {
                     + annotation.selector().strip())) {
                 continue; // the test looked this type up: listed in full above
             }
+            long fvClick = FvProfile.start();
             try {
                 OfType found = clickable(run, type, annotation, scope, inTemplate);
+                FvProfile.add(FvProfile.Phase.CLICKABLE, fvClick);
                 if (found != null) {
                     all.add(found);
                 }
@@ -399,6 +403,7 @@ public final class FindableView {
             Set<String> listed = new HashSet<>();
             List<OfType> all = listTypes(run, scope, inTemplate, notListed, listed);
             List<Container> containers = new ArrayList<>();
+            long fvLookups = FvProfile.start();
             Map<Read, String> lookups = new IdentityHashMap<>();
             for (OfType t : all) {
                 for (Read r : t.reads()) {
@@ -412,8 +417,13 @@ public final class FindableView {
                     }
                 }
             }
-            Map<Read, String> reach = scope == null && !inTemplate && run.tool().hasRealBrowser() ? reach(run, all)
+            FvProfile.add(FvProfile.Phase.LOOKUPS, fvLookups);
+            long fvReach = FvProfile.start();
+            Map<Read, String> reach = scope == null && !inTemplate && run.tool().hasRealBrowser()
+                    && !FvProfile.noReach ? reach(run, all)
                     : Map.of();
+            FvProfile.add(FvProfile.Phase.REACH, fvReach);
+            long fvApart = FvProfile.start();
             List<Line> lines = new ArrayList<>();
             for (OfType t : all) {
                 for (Read r : t.reads()) {
@@ -422,7 +432,10 @@ public final class FindableView {
                             : apart(run, t, r, scope, inTemplate, prefix, containers), r.element()));
                 }
             }
+            FvProfile.add(FvProfile.Phase.APART, fvApart);
+            long fvTemplates = FvProfile.start();
             lines.addAll(templates(run, scope, inTemplate, prefix, listed));
+            FvProfile.add(FvProfile.Phase.TEMPLATES, fvTemplates);
             return new Listing(lines, notListed);
         });
     }
@@ -458,14 +471,19 @@ public final class FindableView {
             return null;
         }
         List<Filter> selector = Wrappers.typeFilters(type, annotation, tag);
+        long fvQuery = FvProfile.start();
         List<UnifiedElement> found = run.session().find(new QuerySpec(annotation.value(), tag, selector, scope,
                 inTemplate));
+        FvProfile.add(found.isEmpty() ? FvProfile.Phase.EMPTY_QUERY : FvProfile.Phase.FOUND_QUERY, fvQuery);
         if (found.isEmpty()) {
             return null;
         }
         int foundCount = found.size();
         found = found.subList(0, Math.min(found.size(), MAX_PER_TYPE));
+        long fvFacts = FvProfile.start();
         List<ElementFacts> facts = LookupFailures.facts(run, found);
+        FvProfile.add(FvProfile.Phase.FACTS, fvFacts);
+        long fvReads = FvProfile.start();
         List<Namer> namers = namers(type, inTemplate);
         TestRun quick = run.withTimeout(Duration.ZERO);
         List<Read> reads = new ArrayList<>();
@@ -475,6 +493,8 @@ public final class FindableView {
             }
             reads.add(read(quick, type, namers, found.get(i), facts.get(i), i));
         }
+        FvProfile.add(FvProfile.Phase.READS, fvReads);
+        FvProfile.elements += reads.size();
         if (reads.isEmpty()) {
             return null;
         }

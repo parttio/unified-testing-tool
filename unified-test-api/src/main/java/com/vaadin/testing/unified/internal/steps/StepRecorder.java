@@ -482,7 +482,20 @@ public final class StepRecorder {
             }
         }
         recordFollowUps(f, window);
+        if (f.acted || voidAction) {
+            afterAction();
+        }
         return result;
+    }
+
+    /** Research harness (#797): runs after each passing action User Step, when set. Not for main. */
+    public volatile Runnable afterAction;
+
+    private void afterAction() {
+        Runnable hook = afterAction;
+        if (hook != null && frame.get() == null) {
+            hook.run();
+        }
     }
 
     /**
@@ -650,7 +663,9 @@ public final class StepRecorder {
             current.acted = true;
             return sneaky(body);
         }
-        return step(phrase, window, body);
+        T result = step(phrase, window, body);
+        afterAction();
+        return result;
     }
 
     public void action(Supplier<Phrase> phrase, String window, Runnable body) {

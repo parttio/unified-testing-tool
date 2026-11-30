@@ -283,7 +283,9 @@ public final class TestLifecycle {
         }
         ServerLogs.Listening logs = settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level))
                 .orElse(null);
-        UnifiedPage page = new UnifiedPageImpl(new TestRun(tool, session, settings.timeout(), steps, null, false, viewport));
+        TestRun fvRun = new TestRun(tool, session, settings.timeout(), steps, null, false, viewport);
+        UnifiedPage page = new UnifiedPageImpl(fvRun);
+        FvProfile.install(fvRun, steps, test);
         if (replay != null) {
             replay.page(page);
         }
