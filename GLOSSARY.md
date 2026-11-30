@@ -108,9 +108,13 @@ _Avoid_: Server step, non-UI check, data check
 The component a User Step acts on or checks, marked in its snapshot and failure evidence on every Testing Tool: its line in a Browserless tree, a spotlighted box over a browser screenshot.
 _Avoid_: Highlighted element, focus, subject
 
-**Step Change**:
-A component that appeared, vanished or changed state during one action User Step, as seen by comparing the Findable View before and after it; one that no later check reads is an unchecked Step Change.
-_Avoid_: Effect, side effect, diff, delta
+**View Diff**:
+The comparison of the Findable View before and after one action User Step: the View Changes that action made.
+_Avoid_: Step Change, effect, side effect, delta
+
+**View Change**:
+One component that appeared, vanished or changed state in a View Diff; one that no later check reads is an unchecked View Change.
+_Avoid_: Step Change, effect, side effect, delta
 
 **Secret Value**:
 A value the test marks as secret, which its reports show as `••••` wherever it occurs, except in the scenario name the author wrote. A sign-in password is not one: the reports never write it, but don't search other texts for it.

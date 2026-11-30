@@ -37,7 +37,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
   - While held, the held step's target is spotlighted on the live page, or the console says that its lookup finds no match or several.
 - **Timeouts:** Unified timeouts only count during a call, so nothing ticks while held, and `step` waits with the normal timeout. A Replay ends on `end`, on `resume` reaching the end, after an idle timeout (`vaadin.testing.replay.idle-timeout`, 15 minutes), when the visible browser is closed, or when the build stops. Closing the console page doesn't end it. A shutdown hook deletes the token files.
 - **Evidence in a directory of its own:** `<evidence-dir>/replay/<Class>.<method>[n]/`, a full evidence directory with its own `report.html` and `summary.json`. The next Replay of that scenario replaces it, and the original run's files are never touched. The Replay's report links back to the original run (for a CI failure, it names only the commit). Its `summary.json` gets a `replay` object whose `verdict` is `flaky`, `passes-locally`, `fails-at-same-step`, `fails-at-other-step`, `passed-elsewhere` or `passed`. Flaky means only a pass on the same machine, tool and browser.
-- **The code lives in `unified-test-api`** (`internal.console`) with no new dependency. The Unified Console and the command runner are the core the live session (#288) will reuse; Replay is built on its own needs and doesn't wait for it, nor for Step Changes (#723).
+- **The code lives in `unified-test-api`** (`internal.console`) with no new dependency. The Unified Console and the command runner are the core the live session (#288) will reuse; Replay is built on its own needs and doesn't wait for it, nor for View Diffs (#723).
 
 ## Considered Options
 
