@@ -251,6 +251,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.close('}');
         }
         json.field("status", status);
+        json.optional("replay", steps.scenarioReplayLine());
         json.field("startedAt", steps.startedAt().toString());
         json.field("durationMs", steps.durationNanos() / 1_000_000);
         json.field("stepCount", steps.stepCount());

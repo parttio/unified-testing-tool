@@ -24,13 +24,15 @@ import java.util.Optional;
  * @param fixedViewport whether the test declares its Viewport with {@code @Viewport}
  * @param browser the browser the test ran in ({@code chromium}); null without one, or when the file predates it
  * @param invocation the n-th run of a parameterized or repeated test; null otherwise
+ * @param replay the scenario's Replay line, held before one of its steps, which each step's copy button re-aims
+ *        ({@code replay}, else, in a file that predates it, {@code failure.replay}); null without one
  * @param replayEvidence what a Replay recorded of the scenario ({@code replayEvidence}, ADR 0026); null for a
  *        scenario no Replay replayed
  */
 public record ScenarioResult(String testClass, String testMethod, String displayName, String tool, String status,
         Instant startedAt, long durationMs, Map<String, Object> failure, List<Map<String, Object>> steps, int readsBeforeFirstEntry,
         String evidencePath, com.vaadin.testing.unified.ViewportSize viewport, boolean fixedViewport, String browser,
-        Integer invocation, Map<String, Object> replayEvidence) {
+        Integer invocation, String replay, Map<String, Object> replayEvidence) {
 
     /**
      * Reads a {@code user-steps.json}.
@@ -56,6 +58,7 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 test.get("readsBeforeFirstEntry") instanceof Number n ? n.intValue() : 0, evidencePath,
                 viewport(test.get("viewport")), test.get("viewport") instanceof Map<?, ?> v && Boolean.TRUE.equals(v.get("fixed")),
                 string(test, "browser"), test.get("invocation") instanceof Number i ? Integer.valueOf(i.intValue()) : null,
+                Optional.ofNullable(string(test, "replay")).orElse(failure == null ? null : string(failure, "replay")),
                 test.get("replayEvidence") instanceof Map<?, ?> r ? cast(r) : null);
     }
 

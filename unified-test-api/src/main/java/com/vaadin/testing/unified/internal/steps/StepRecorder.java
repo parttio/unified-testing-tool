@@ -1323,6 +1323,28 @@ public final class StepRecorder {
         return failed != null ? failed.index : lastHoldable(root.children);
     }
 
+    /**
+     * The index of the first entry a Replay can hold before: the first User Step or Backend Step, not counting the
+     * entries inside a Backend Step. Null when the test recorded none.
+     */
+    public synchronized String firstHoldable() {
+        return firstHoldable(root.children);
+    }
+
+    private static String firstHoldable(List<Entry> entries) {
+        for (Entry entry : entries) {
+            if (entry instanceof Step step) {
+                return step.index;
+            } else if (entry instanceof Group group) {
+                String inside = group.backend ? group.index : firstHoldable(group.children);
+                if (inside != null) {
+                    return inside;
+                }
+            }
+        }
+        return null;
+    }
+
     /** The index of the last User Step or Backend Step, not counting the entries inside a Backend Step. */
     private static String lastHoldable(List<Entry> entries) {
         String last = null;
@@ -1338,6 +1360,19 @@ public final class StepRecorder {
     }
 
     private volatile String replayLine;
+    private volatile String scenarioReplayLine;
+
+    /**
+     * The scenario's Replay line, passed or failed, held before its first User Step or Backend Step: what each step's
+     * copy button in {@code report.html} re-aims at itself (#781). Null without one.
+     */
+    public String scenarioReplayLine() {
+        return scenarioReplayLine;
+    }
+
+    public void scenarioReplayLine(String line) {
+        this.scenarioReplayLine = line;
+    }
 
     /** The Replay line of the failed test, for {@code user-steps.json}; null without one. */
     public String replayLine() {

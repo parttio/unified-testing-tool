@@ -292,7 +292,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         if (s.steps().isEmpty()) {
             h.append("<li class=\"gap\">(no User Steps)</li>\n");
         }
-        entries(h, s.steps(), evidenceDir(s), s.viewport());
+        entries(h, s.steps(), evidenceDir(s), s.viewport(), s.replay());
         h.append("</ol>\n<p class=\"files\"><a href=\"").append(href(evidenceDir(s) + UserStepsReport.TEXT_FILE))
                 .append("\">user-steps.txt</a> · <a href=\"").append(href(evidenceDir(s) + UserStepsReport.JSON_FILE))
                 .append("\">user-steps.json</a>");
@@ -432,9 +432,13 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         return file.equals(NETWORK_FILE) || file.endsWith("/" + NETWORK_FILE);
     }
 
-    /** The entries as a tree; {@code dir} is the scenario's evidence directory, for the snapshots' links. */
+    /**
+     * The entries as a tree; {@code dir} is the scenario's evidence directory, for the snapshots' links, and
+     * {@code replay} the scenario's Replay line for the copy buttons, null for none: inside a Backend Step, which a
+     * Replay runs as one unit, or without a line.
+     */
     private static void entries(StringBuilder h, List<Map<String, Object>> entries, String dir,
-            com.vaadin.testing.unified.ViewportSize viewport) {
+            com.vaadin.testing.unified.ViewportSize viewport, String replay) {
         for (Map<String, Object> entry : entries) {
             String type = ScenarioResult.string(entry, "type");
             boolean failed = "failed".equals(ScenarioResult.string(entry, "status"));
@@ -446,11 +450,12 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 h.append("<span class=\"text\">");
                 window(h, window);
                 h.append(esc(ScenarioResult.heading(entry))).append("</span>");
-                meta(h, entry, null);
+                boolean backend = "backend".equals(type);
+                meta(h, entry, null, backend ? replay : null);
                 h.append("</summary>\n");
                 logs(h, entry);
                 h.append("<ol>\n");
-                entries(h, ScenarioResult.entries(entry.get("steps")), dir, viewport);
+                entries(h, ScenarioResult.entries(entry.get("steps")), dir, viewport, backend ? null : replay);
                 h.append("</ol></details></li>\n");
             } else if ("gap".equals(type)) {
                 h.append("<li class=\"gap\">");
@@ -466,7 +471,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 h.append(esc(orEmpty(ScenarioResult.string(entry, "text"))))
                         .append(failed ? " <span class=\"mark\" aria-label=\"failed\">✘</span>" : "")
                         .append("</span>");
-                meta(h, entry, dir);
+                meta(h, entry, dir, replay);
                 String error = ScenarioResult.string(entry, "error");
                 if (failed && error != null) {
                     h.append("<div class=\"error\">").append(esc(error)).append("</div>");
@@ -551,9 +556,26 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         }
     }
 
-    /** Snapshot link, duration and call site, at the end of the line. */
-    private static void meta(StringBuilder h, Map<String, Object> entry, String dir) {
+    /**
+     * The copy button, snapshot link, duration and call site, at the end of the line. The button copies the
+     * scenario's Replay line held before this step (#781); none without a {@code replay}.
+     */
+    private static void meta(StringBuilder h, Map<String, Object> entry, String dir, String replay) {
         h.append("<span class=\"meta\">");
+        String index = ScenarioResult.string(entry, "index");
+        if (replay != null && index != null) {
+            String line = com.vaadin.testing.unified.internal.console.ReplayLine.atStep(replay, index);
+            h.append("<span class=\"replay\"><button type=\"button\" class=\"copy\" aria-label=\"Copy the Replay line")
+                    .append(" that holds before ").append("backend".equals(ScenarioResult.string(entry, "type"))
+                            ? "Backend Step " : "User Step ").append(esc(index)).append("\" data-replay=\"")
+                    .append(esc(line)).append('"');
+            if (com.vaadin.testing.unified.internal.console.ReplayLine.note(line).isPresent()) {
+                h.append(" data-note=\"").append(esc(com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_NOTE))
+                        .append("\" data-href=\"")
+                        .append(esc(com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_SNIPPET_URL)).append('"');
+            }
+            h.append(">⧉</button><span class=\"copied\" role=\"status\"></span></span>");
+        }
         String snapshot = ScenarioResult.string(entry, "snapshot");
         if (snapshot != null && dir != null) {
             boolean image = snapshot.endsWith(".png");
@@ -737,6 +759,14 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             pre.diff .del{background:color-mix(in srgb,var(--fail) 12%,transparent)}
             main:not(.full-steps) .has-diff>ol.steps{display:none}main.full-steps pre.diff{display:none}
             a{color:var(--accent)}
+            .replay{display:inline-flex;gap:4px;align-items:baseline}
+            button.copy{font:12px/1 system-ui,sans-serif;padding:2px 5px;border:1px solid var(--line);border-radius:4px;\
+            background:var(--surface);color:var(--muted);cursor:pointer}
+            button.copy:hover,button.copy:focus-visible{color:var(--accent);border-color:var(--accent)}
+            .copied{font-size:12px;font-weight:400;color:var(--pass)}.copied.manual{color:var(--muted)}.copied:empty{display:none}
+            code.replay-line{display:block;grid-column:2/-1;margin:4px 0;padding:4px 6px;font-weight:400;\
+            white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+            details>code.replay-line{margin-left:calc(2.6em + 8px)}
             @media (max-width:600px){dl.failure{grid-template-columns:1fr}dl.failure dd{margin-bottom:6px}\
             li.step,li.group>details>summary{grid-template-columns:2.2em minmax(0,1fr)}\
             .meta{grid-column:2;justify-content:flex-start;white-space:normal;flex-wrap:wrap;gap:0 8px}\
@@ -867,6 +897,42 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 shown.className='snap-tree';shown.title='The component tree after this step';
                 shown.src=a.getAttribute('href');
                 li.appendChild(shown);
+              });
+              // a step's copy button: its Replay line to the clipboard; where the clipboard API is missing or refused
+              // (a report opened from file://), the line is selected under the step, copied if the browser lets it
+              document.addEventListener('click',function(e){
+                var b=e.target.closest('button.copy');
+                if(!b){return;}
+                e.preventDefault(); // a Backend Step's button is in its heading: it doesn't fold it
+                var line=b.getAttribute('data-replay'),status=b.nextElementSibling,
+                    row=b.closest('li.step')||b.closest('summary'),shown=row.parentNode.querySelector('.replay-line');
+                if(shown){shown.remove();}
+                function say(text,keep){
+                  status.textContent=text;status.classList.toggle('manual',!!keep);
+                  var note=b.getAttribute('data-note');
+                  if(note){
+                    var a=document.createElement('a');
+                    a.href=b.getAttribute('data-href');a.textContent=note;
+                    status.appendChild(document.createTextNode(' · '));status.appendChild(a);
+                  }
+                  clearTimeout(b.timer);
+                  if(!keep&&!note){b.timer=setTimeout(function(){status.textContent='';},2000);}
+                }
+                function select(){
+                  var code=document.createElement('code');
+                  code.className='replay-line';code.textContent=line;
+                  if(row.tagName==='SUMMARY'){row.after(code);}else{row.appendChild(code);}
+                  var range=document.createRange(),sel=window.getSelection();
+                  range.selectNodeContents(code);sel.removeAllRanges();sel.addRange(range);
+                  var copied=false;
+                  try{copied=document.execCommand('copy');}catch(err){}
+                  if(copied){sel.removeAllRanges();code.remove();say('Copied');}else{say('Select and copy',true);}
+                }
+                if(navigator.clipboard&&window.isSecureContext){
+                  navigator.clipboard.writeText(line).then(function(){say('Copied');},select);
+                }else{
+                  select();
+                }
               });
               search.addEventListener('input',apply);
             })();

@@ -110,6 +110,19 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
         return line.toString();
     }
 
+    /**
+     * The same Replay line, holding before another User Step or Backend Step of its scenario (#781): each step's copy
+     * button in {@code report.html} takes the scenario's line this way. The step setting comes right after the test's
+     * name, before any carried setting, so only its first occurrence is the line's own.
+     *
+     * @param line a line {@link #command()} built
+     * @param step the index to hold before, {@code 3} or {@code 2.1}
+     */
+    public static String atStep(String line, String step) {
+        return line.replaceFirst(" -D" + java.util.regex.Pattern.quote(REPLAY_STEP) + "=\\S+",
+                java.util.regex.Matcher.quoteReplacement(" -D" + REPLAY_STEP + "=" + shell(step)));
+    }
+
     private static final String REPLAY_STEP = "vaadin.testing.replay.step";
     /** What every Replay setting's name starts with: {@code vaadin.testing.replay.}. */
     private static final String REPLAY_SETTINGS = REPLAY_STEP.substring(0, REPLAY_STEP.lastIndexOf('.') + 1);
@@ -169,6 +182,9 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
     public static final String GRADLE_SNIPPET_URL =
             "https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure";
 
+    /** What a Gradle Replay line needs, before the link to it. */
+    public static final String GRADLE_NOTE = "needs the build.gradle snippet that forwards -D to the tests";
+
     /**
      * What to know before running a Replay line, shown under it: a Gradle line needs the {@code build.gradle} snippet
      * that forwards {@code -D} to the tests, since Gradle sets them in its own JVM only, and without it the Replay
@@ -176,7 +192,7 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
      */
     public static Optional<String> note(String command) {
         return command != null && command.startsWith("./gradlew ")
-                ? Optional.of("needs the build.gradle snippet that forwards -D to the tests: " + GRADLE_SNIPPET_URL)
+                ? Optional.of(GRADLE_NOTE + ": " + GRADLE_SNIPPET_URL)
                 : Optional.empty();
     }
 }

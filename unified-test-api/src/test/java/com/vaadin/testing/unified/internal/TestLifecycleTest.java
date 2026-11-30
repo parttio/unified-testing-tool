@@ -799,14 +799,21 @@ class TestLifecycleTest {
     }
 
     @Test
-    void aPassingTestHasNoLine() throws Exception {
+    void aPassingTestHasNoFailureLineButItsScenarioHasOneForTheReportsCopyButtons() throws Exception {
+        session.browser = "firefox";
         StepRecorder steps = new StepRecorder();
-        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null), steps, SAVES);
+        steps.group("Sign in", null, () -> step(steps, "open LoginView"));
         step(steps, "open ProfileView");
 
         test.close(null, SAVES);
 
-        assertFalse(userStepsJson("saves").contains("\"replay\""), userStepsJson("saves"));
+        String json = userStepsJson("saves");
+        assertFalse(json.contains("\"failure\""), json);
+        // held before the first User Step: inside the User Task, whose heading is not a stop
+        assertTrue(json.contains("\"replay\": \"mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=1.1"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=firefox"
+                + " -Dvaadin.testing.viewport=1280x720\""), json);
     }
 
     static class Timed {
