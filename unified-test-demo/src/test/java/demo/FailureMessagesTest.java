@@ -182,7 +182,10 @@ class FailureMessagesTest {
         // the test's evidence directory, and the failure evidence in it
         assertEquals("  Evidence      " + evidence.toString().replace('\\', '/') + "/  ("
                 + (tool.hasRealBrowser() ? "failure.png" : "failure.tree.txt") + ", failure.view.txt)", lines.get(10));
-        assertEquals(11, lines.size(), failure.getMessage());
+        // the Replay line: holds before the failed User Step, 2.1 inside “Fill in the contact”
+        assertTrue(lines.get(11).startsWith("  Replay        mvn test -Dtest='FailureMessagesTest$Failing#renamedLabel'"
+                + " -Dvaadin.testing.replay.step=2.1"), lines.get(11));
+        assertEquals(12, lines.size(), failure.getMessage());
 
         // the same parts in user-steps.json
         JsonNode json = new ObjectMapper().readTree(Files.readString(evidence.resolve("user-steps.json")))
