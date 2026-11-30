@@ -737,6 +737,44 @@ class TestLifecycleTest {
         assertEquals("The Replay of the last run's failed scenarios was ended with end all", next.reason());
     }
 
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayEndedWhereItHeldSaysItHeldThereInItsHeader() throws Exception {
+        failedRun("browserless", null, "1");
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "1",
+                Settings.REPLAY_HEADLESS, "true"));
+        Path replayDir = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+
+        java.util.concurrent.atomic.AtomicReference<String> output = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.CompletableFuture<Throwable> test = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            Throwable[] failure = new Throwable[1];
+            output.set(printed(() -> {
+                TestLifecycle.OpenTest open = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(),
+                        SAVES);
+                try {
+                    open.page().navigate("profile");
+                } catch (Throwable t) {
+                    failure[0] = t;
+                }
+                open.close(failure[0], SAVES);
+            }));
+            return failure[0];
+        });
+        Path consoleJson = replayDir.resolve("console.json");
+        while (!Files.exists(consoleJson) && !test.isDone()) {
+            Thread.sleep(10);
+        }
+        assertTrue(Files.exists(consoleJson), "held before step 1");
+        consoleCommand(consoleJson, "end");
+
+        assertTrue(test.get(10, java.util.concurrent.TimeUnit.SECONDS) instanceof StepRecorder.ReplayEnded);
+        String header = "Replay of ProfileTest › saves, held before User Step 1 of 1";
+        assertTrue(output.get().contains(header + "\n"), output.get());
+        assertTrue(Files.readString(replayDir.resolve("report.html")).contains(header), "report.html");
+        assertTrue(Files.readString(replayDir.resolve("summary.md")).contains(header), "summary.md");
+        assertFalse(output.get().contains("never reached"), output.get());
+    }
+
     /** Sends a command to a held Replay through its {@code console.json}, as {@code UnifiedConsole.java} does. */
     private static String consoleCommand(Path consoleJson, String command) throws Exception {
         String json = Files.readString(consoleJson);

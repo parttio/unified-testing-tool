@@ -100,7 +100,7 @@ $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel
 $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("Email")'
 {"matches": 1, "found": ["text field “Email”  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}
 $ java …/UnifiedConsole.java step
-{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: The user saves a name and an email and sees a confirmation"}
+{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none"}
 $ java …/UnifiedConsole.java end
 {"ended": true}
 ```
@@ -146,7 +146,7 @@ Replay held before User Step 3: fill text field “E-mail” with “alice@examp
 
 ## How a Replay ends
 
-- **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held after a failed step, `end` lets the original failure go on instead.
+- **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held after a failed step, `end` lets the original failure go on instead. The header still says where it held, though that step never ran: `…, held before User Step 3 of 3`.
 - **`resume`**: the test runs to its end, and the build passes or fails as the test does. A failure in a Replay prints its own Replay line, with the Testing Tool it ran on.
 - **The idle timeout**: with no command for 15 minutes (`vaadin.testing.replay.idle-timeout`), it ends as `end` does: `Replay of ProfileViewTest#savesName ended: no command for 15 min`. Among the last run's failed scenarios, it also skips the rest.
 - **The browser closed**, in a person's Replay; or the build stopped (Ctrl+C). `console.json` and `UnifiedConsole.java`, which hold the token, are deleted in every case.

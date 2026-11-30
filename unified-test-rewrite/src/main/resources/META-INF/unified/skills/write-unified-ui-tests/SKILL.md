@@ -231,8 +231,8 @@ scenario again and holds it before the failing step, on the live page.
      or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
      can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
    - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
-     holds on the page the failure left (`heldAfter`). The failure's `Expected` and `Found` are in the build's
-     output, and its files in the Replay's own evidence directory,
+     holds on the page the failure left (`heldAfter`), with the failure in one line (`"failure": "…: Expected …,
+     found …"`). The whole failure is in the build's output, and its files in the Replay's own evidence directory,
      `<evidence-dir>/replay/<Class>.<method>/<Class>/<method>/`. `finish` runs to the end of the User Task.
 4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After a failed
    `step`, the test fails as in the run. Ended before that, it is reported as an error, `Replay ended: …`: that is

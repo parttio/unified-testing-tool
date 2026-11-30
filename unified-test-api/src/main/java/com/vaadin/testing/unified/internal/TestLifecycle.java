@@ -453,7 +453,7 @@ public final class TestLifecycle {
                 }
                 keepRecording(failure, test);
                 if (settings.replaying()) {
-                    writeReplayReport(test);
+                    writeReplayReport(test, replay);
                 }
                 return evidence;
             } finally {
@@ -795,7 +795,7 @@ public final class TestLifecycle {
      * The Replay's own {@code report.html}, {@code summary.json} and {@code summary.md}, in its directory: the run's
      * are left as they are. Never into the GitHub job summary.
      */
-    private void writeReplayReport(TestId test) {
+    private void writeReplayReport(TestId test, Replay held) {
         Path directory = replayDir(test);
         java.util.Map<String, String> env = new java.util.HashMap<>(System.getenv());
         env.remove(RunSummaryWriter.GITHUB_STEP_SUMMARY);
@@ -804,7 +804,8 @@ public final class TestLifecycle {
         try {
             java.util.Optional<ReplayReport> replay = RunSummaryWriter.of(settings.withEvidenceDir(directory),
                     Path.of("").toAbsolutePath(), java.time.Instant.EPOCH, env).writeReplay(
-                            scenario -> ReplayReport.of(scenario, origin, replayStep(test).orElse(null), window));
+                            scenario -> ReplayReport.of(scenario, origin, replayStep(test).orElse(null), window,
+                                    held == null ? null : held.heldBefore()));
             replay.ifPresent(r -> {
                 // at the build's end: what the Replay says about itself, and where its report is
                 r.header().forEach(System.out::println);

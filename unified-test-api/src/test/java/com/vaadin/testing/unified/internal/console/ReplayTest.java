@@ -54,6 +54,9 @@ class ReplayTest {
     volatile List<com.vaadin.testing.unified.UnifiedElement> rows;
     /** The person's window, for a Replay for a person; null for an AI Agent's. */
     FakeWindow window;
+    /** What step 2.2 throws when it fails. */
+    volatile java.util.function.Supplier<AssertionError> saveFailure =
+            () -> new AssertionError("Expected exactly one button “Save”, found none");
 
     @AfterEach
     void closeTheReplay() {
@@ -84,7 +87,7 @@ class ReplayTest {
             if (saveFails) {
                 steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
                     ran.add("click button “Save”");
-                    throw new AssertionError("Expected exactly one button “Save”, found none");
+                    throw saveFailure.get();
                 });
             } else {
                 step("click button “Save”");
@@ -277,6 +280,26 @@ class ReplayTest {
     }
 
     @Test
+    void aUnifiedFailureIsAnsweredWithItsSummaryNotItsScenario() throws Exception {
+        saveFailure = () -> {
+            com.vaadin.testing.unified.internal.failures.FailureParts parts =
+                    com.vaadin.testing.unified.internal.failures.FailureParts.of("exactly one button “Save”", "none");
+            parts.scenario("The user renames a person and saves");
+            return new com.vaadin.testing.unified.UnifiedAssertionError(parts, null);
+        };
+        start("2.2", true);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"2.2\", \"result\": \"failed\", \"heldAfter\": \"2.2\", \"failure\": "
+                + "\"UnifiedAssertionError: Expected exactly one button “Save”, found none\"}", send("step"));
+        assertTrue(output().contains("Replay held after the failed step 2.2: UnifiedAssertionError: Expected exactly"
+                + " one button “Save”, found none"), output());
+        assertEquals("{\"held\": \"after the failed step 2.2: UnifiedAssertionError: Expected exactly one button"
+                + " “Save”, found none\"}", replay.status(), "the console page says it too");
+        send("end");
+    }
+
+    @Test
     void resumeRunsTheRestWithoutHolding() throws Exception {
         start("1", false);
         awaitHeld();
@@ -299,6 +322,8 @@ class ReplayTest {
         assertInstanceOf(Replay.Ended.class, failure);
         assertEquals("Replay ended: ended by the end command", failure.getMessage());
         assertEquals(List.of("open PeopleView"), ran.subList(0, ran.size() - 1));
+        assertEquals(new com.vaadin.testing.unified.internal.steps.ReplayReport.Held("2.1", false, "click row “Alan Turing”"), replay.heldBefore(),
+                "the report says it held there, though the step never ran");
     }
 
     @Test
@@ -319,6 +344,7 @@ class ReplayTest {
         assertInstanceOf(Replay.Ended.class, failure);
         assertTrue(output().contains("ended: no command for 0 s"), output());
         assertEquals(List.of(), ran.subList(0, ran.size() - 1));
+        assertEquals(new com.vaadin.testing.unified.internal.steps.ReplayReport.Held("1", false, "open PeopleView"), replay.heldBefore());
     }
 
     // ---------------------------------------------------------------- one of several failed scenarios (#782)
@@ -355,6 +381,18 @@ class ReplayTest {
         assertTrue(replay.endedAll());
         assertTrue(output().contains("ended by the end all command: the remaining failed scenarios are skipped"),
                 output());
+        assertEquals(new com.vaadin.testing.unified.internal.steps.ReplayReport.Held("1", false, "open PeopleView"), replay.heldBefore());
+    }
+
+    @Test
+    void endBeforeABackendStepSaysItHeldBeforeABackendStep() throws Exception {
+        start("3", false);
+        awaitHeld();
+
+        send("end");
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS));
+        assertEquals(new com.vaadin.testing.unified.internal.steps.ReplayReport.Held("3", true, "backend: person is stored"), replay.heldBefore());
     }
 
     @Test
@@ -381,6 +419,7 @@ class ReplayTest {
 
         assertNull(test.get(10, TimeUnit.SECONDS));
         assertTrue(output().contains("the test passed before reaching step 9; nothing was held"), output());
+        assertNull(replay.heldBefore());
         assertFalse(Files.exists(directory.resolve(ConsoleEndpoint.CONSOLE_JSON)));
     }
 

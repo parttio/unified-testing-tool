@@ -33,6 +33,16 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
             "fails-at-other-step", "passed-elsewhere", "passed");
 
     /**
+     * Where the Replay held before an entry, as it said so when it held there.
+     *
+     * @param index the entry's index, {@code "3"}
+     * @param backend whether it is a Backend Step
+     * @param text the entry in words; empty when not known
+     */
+    public record Held(String index, boolean backend, String text) {
+    }
+
+    /**
      * The run a Replay replays: its local evidence, or what a Replay line from CI says about it.
      *
      * @param report the original run's {@code summary.json}, relative to the Replay's directory; null when it isn't
@@ -103,8 +113,9 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
      * @param origin the run it replays
      * @param heldBefore the index it was set to hold before ({@code vaadin.testing.replay.step})
      * @param window {@code visible}, {@code headless}, or null to say nothing
+     * @param held where the Replay held before {@code heldBefore}; null when it never held there
      */
-    public static ReplayReport of(ScenarioResult replay, Origin origin, String heldBefore, String window) {
+    public static ReplayReport of(ScenarioResult replay, Origin origin, String heldBefore, String window, Held held) {
         String simpleClass = replay.simpleClassName();
         String of = simpleClass + "#" + replay.testMethod()
                 + (replay.invocation() == null ? "" : "[" + replay.invocation() + "]");
@@ -114,7 +125,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
                     replay.browser(), origin.status(), origin.failedAt(), origin.startedAt());
         }
         String verdict = verdict(replay, origin);
-        return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore),
+        return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore, held),
                 replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin));
     }
 
@@ -151,16 +162,39 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
             .withZone(ZoneOffset.UTC);
 
-    /** Where the Replay held: {@code held before User Step 3 of 5}, or the step it never reached. */
-    private static String held(ScenarioResult replay, String heldBefore) {
+    /**
+     * Where the Replay held: {@code held before User Step 3 of 5}, or the step it never reached. A Replay ended
+     * where it held ({@code end}, {@code end all}, the idle timeout) never ran that step, so its own
+     * {@code user-steps.json} doesn't have it: the Replay says where it held instead ({@code held}), and the step
+     * is the last one it reached.
+     */
+    private static String held(ScenarioResult replay, String heldBefore, Held held) {
         if (heldBefore == null) {
             return "held nowhere";
         }
+        long top = replay.steps().stream().filter(e -> e.get("index") != null).count();
         return replay.entry(heldBefore).map(entry -> {
             String kind = "backend".equals(entry.get("type")) ? "Backend Step " : "User Step ";
-            long top = replay.steps().stream().filter(e -> e.get("index") != null).count();
             return "held before " + kind + heldBefore + (heldBefore.contains(".") ? "" : " of " + top);
-        }).orElse("set to hold before step " + heldBefore + ", which it never reached");
+        }).orElseGet(() -> {
+            if (held == null) {
+                return "set to hold before step " + heldBefore + ", which it never reached";
+            }
+            String index = held.index();
+            if (held.text() == null || held.text().isEmpty()) {
+                return "held before step " + index;
+            }
+            String kind = held.backend() ? "Backend Step " : "User Step ";
+            return "held before " + kind + index + (index.contains(".") ? "" : " of " + Math.max(top, number(index)));
+        });
+    }
+
+    private static long number(String index) {
+        try {
+            return Long.parseLong(index);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static String verdict(ScenarioResult replay, Origin origin) {
