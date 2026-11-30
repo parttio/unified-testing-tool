@@ -144,6 +144,10 @@ public final class StepRecorder {
         public long durationNanos() { return durationNanos; }
         public Throwable error() { return error; }
 
+        String peekIndex() {
+            return index == null ? String.valueOf(numbered + 1) : index + "." + (numbered + 1);
+        }
+
         String nextIndex() {
             numbered++;
             return index == null ? String.valueOf(numbered) : index + "." + numbered;
@@ -344,6 +348,66 @@ public final class StepRecorder {
     /** Where snapshots go, inside the test's evidence directory. */
     public static final String SNAPSHOT_DIR = "steps";
 
+    // ---------------------------------------------------------------- Replay
+
+    /**
+     * Where a Replay holds the test thread (ADR 0026): told before each User Step or Backend Step starts, around
+     * each User Task and Backend Step, and after an entry failed. Called on the test thread, outside any frame and
+     * outside the recorder's lock, so it may block and may run Unified API calls such as {@code describe()}.
+     */
+    public interface Holds {
+        /**
+         * A User Step or Backend Step is about to start.
+         *
+         * @param index the index it will get, {@code "3"} or {@code "2.1"}
+         * @param text what it will do, as far as it is known before it runs
+         * @param backend whether it is a Backend Step
+         */
+        void before(String index, Supplier<String> text, boolean backend);
+
+        /** A User Task or Backend Step has started; the entries recorded until it ends are inside it. */
+        void groupStarted(Group group);
+
+        /** A User Task or Backend Step has ended, passed or failed. */
+        void groupEnded(Group group);
+
+        /** A User Step or Backend Step failed; the failure propagates once this returns. */
+        void failed(String index, Throwable error);
+    }
+
+    private volatile Holds holds;
+
+    /** Lets a Replay hold the test thread between entries; null: no Replay. */
+    public void holds(Holds holds) {
+        this.holds = holds;
+    }
+
+    /** The index the next entry recorded at this level gets. */
+    private synchronized String nextIndexHere() {
+        return current().peekIndex();
+    }
+
+    private void holdBefore(Supplier<Phrase> phrase, boolean backend, String name) {
+        Holds h = holds;
+        if (h == null) {
+            return;
+        }
+        h.before(nextIndexHere(), backend ? () -> BACKEND_PREFIX + name : () -> {
+            try {
+                return mask(phrase.get().render());
+            } catch (RuntimeException e) {
+                return "";
+            }
+        }, backend);
+    }
+
+    private void holdAfterFailure(String index, Throwable error) {
+        Holds h = holds;
+        if (h != null && index != null) {
+            h.failed(index, error);
+        }
+    }
+
     // ---------------------------------------------------------------- recording
 
     /**
@@ -356,12 +420,18 @@ public final class StepRecorder {
         if (frame.get() != null) {
             return body.run();
         }
+        // a Replay can hold before a void Wrapper method only: a getter is known to be a User Step at its end
+        if (voidAction) {
+            holdBefore(action, false, null);
+        }
         Frame f = new Frame();
         frame.set(f);
         started(f);
         // a void Wrapper method is a User Step whatever it does; a getter is known to be one only at the end
         AdapterSession traced = voidAction ? traceStart(window, () -> action.get().render()) : null;
         Object result;
+        Step failed = null;
+        Throwable failure = null;
         try {
             result = body.run();
             if (f.acted || voidAction) {
@@ -370,12 +440,16 @@ public final class StepRecorder {
                 countRead();
             }
         } catch (Throwable t) {
-            add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
+            failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
+            failure = t;
             throw t;
         } finally {
             ended(f);
             frame.remove();
             traceEnd(traced);
+            if (failed != null) {
+                holdAfterFailure(failed.index(), failure);
+            }
         }
         recordFollowUps(f, window);
         return result;
@@ -565,22 +639,29 @@ public final class StepRecorder {
     }
 
     private <T> T step(Supplier<Phrase> phrase, String window, Body<T> body) {
+        holdBefore(phrase, false, null);
         Frame f = new Frame();
         f.step = true;
         frame.set(f);
         started(f);
         AdapterSession traced = traceStart(window, () -> phrase.get().render());
         T result;
+        Step failed = null;
+        Throwable failure = null;
         try {
             result = sneaky(body);
             add(f, phrase.get(), window, null);
         } catch (Throwable t) {
-            add(f, phrase.get(), window, t);
+            failed = add(f, phrase.get(), window, t);
+            failure = t;
             throw t;
         } finally {
             ended(f);
             frame.remove();
             traceEnd(traced);
+            if (failed != null) {
+                holdAfterFailure(failed.index(), failure);
+            }
         }
         recordFollowUps(f, window);
         return result;
@@ -650,6 +731,9 @@ public final class StepRecorder {
 
     private void group(String name, String window, Runnable body, boolean backend) {
         CallSite callSite = CallSite.here();
+        if (backend) {
+            holdBefore(null, true, name);
+        }
         Group group;
         synchronized (this) {
             Group container = current();
@@ -660,6 +744,10 @@ public final class StepRecorder {
         }
         long t0 = System.nanoTime();
         AdapterSession traced = traceStart(window, () -> name);
+        Holds h = holds;
+        if (h != null) {
+            h.groupStarted(group);
+        }
         try {
             body.run();
         } catch (Throwable t) {
@@ -672,10 +760,17 @@ public final class StepRecorder {
             synchronized (this) {
                 open.remove(group);
             }
+            if (h != null) {
+                h.groupEnded(group);
+                // a Backend Step is held after it as a whole; a User Task's failure was its failed step's
+                if (backend && group.status == Status.FAILED && !(group.error instanceof ReplayEnded)) {
+                    holdAfterFailure(group.index(), group.error);
+                }
+            }
         }
     }
 
-    private synchronized void add(Frame f, Phrase given, String window, Throwable error) {
+    private synchronized Step add(Frame f, Phrase given, String window, Throwable error) {
         Phrase phrase = f.targetName == null || given.target() == null || given.target().name() != null ? given
                 : given.withTarget(given.target().withName(f.targetName));
         Group container = current();
@@ -715,6 +810,14 @@ public final class StepRecorder {
         if (session != null) {
             console(session);
         }
+        return step;
+    }
+
+    /**
+     * Thrown on the test thread when a Replay ends before the test does ({@code end}, the idle timeout): a Backend
+     * Step it unwinds through is not held again.
+     */
+    public interface ReplayEnded {
     }
 
     // ---------------------------------------------------------------- snapshots and trace groups

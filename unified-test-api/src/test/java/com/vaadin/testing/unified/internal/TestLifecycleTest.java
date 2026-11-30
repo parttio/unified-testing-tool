@@ -290,6 +290,47 @@ class TestLifecycleTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayWritesItsEvidenceAndReportInItsOwnDirectoryAndLeavesTheRunAlone() throws Exception {
+        Path original = evidenceDir.resolve("ProfileTest").resolve("saves");
+        Files.createDirectories(original);
+        Files.writeString(original.resolve("user-steps.json"), "the run being replayed");
+        Path earlier = evidenceDir.resolve("replay").resolve("ProfileTest.saves").resolve("old.txt");
+        Files.createDirectories(earlier.getParent());
+        Files.writeString(earlier, "an earlier Replay");
+        // step 9 never comes: the test runs to its end without holding
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.page().navigate("profile");
+
+        test.close(null, SAVES);
+
+        Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
+        assertEquals("the run being replayed", Files.readString(original.resolve("user-steps.json")));
+        assertFalse(Files.exists(earlier), "an earlier Replay of the scenario is replaced");
+        assertTrue(Files.exists(replay.resolve("ProfileTest").resolve("saves").resolve("user-steps.json")));
+        assertTrue(Files.exists(replay.resolve("summary.json")), "the Replay's own report");
+        assertTrue(Files.exists(replay.resolve("report.html")));
+        assertFalse(Files.exists(evidenceDir.resolve("summary.json")), "the run's report is not touched");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aReplayHoldsOnlyInTheInvocationAskedFor() {
+        TestLifecycle.TestId first = new TestLifecycle.TestId("demo.ProfileTest", "saves", "[1] Alan", 1);
+        TestLifecycle lifecycle = lifecycle("browserless",
+                Map.of(Settings.REPLAY_STEP, "1", Settings.REPLAY_INVOCATION, "2"));
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), new StepRecorder(), first);
+
+        // step 1 of invocation 1 runs on: only [2] is held
+        test.page().navigate("profile");
+        test.close(null, first);
+
+        assertTrue(Files.exists(evidenceDir.resolve("replay").resolve("ProfileTest.saves[1]").resolve("ProfileTest")
+                .resolve("saves[1]").resolve("user-steps.json")), "its evidence still goes to the Replay's directory");
+    }
+
+    @Test
     void aUnifiedFailureNamesItsEvidenceDirectoryAndFiles() {
         TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null),
                 new StepRecorder(), SAVES);

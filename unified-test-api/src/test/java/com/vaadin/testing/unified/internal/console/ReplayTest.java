@@ -1,0 +1,409 @@
+package com.vaadin.testing.unified.internal.console;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.internal.steps.Phrase;
+import com.vaadin.testing.unified.internal.steps.StepRecorder;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * A Replay held on a test thread of its own, driven the way an AI Agent drives it: through the endpoint whose port
+ * and token are in {@code console.json}. The scenario is recorded straight into a {@link StepRecorder}.
+ */
+@Timeout(30)
+class ReplayTest {
+
+    @TempDir
+    Path directory;
+
+    final StepRecorder steps = new StepRecorder();
+    /** What the scenario did, in order: the entries that ran, and how the test ended. */
+    final List<String> ran = Collections.synchronizedList(new ArrayList<>());
+    final ByteArrayOutputStream output = new ByteArrayOutputStream();
+    final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
+    Replay replay;
+    CompletableFuture<Throwable> test;
+
+    @AfterEach
+    void closeTheReplay() {
+        if (replay != null) {
+            replay.close();
+        }
+    }
+
+    // ---------------------------------------------------------------- the scenario
+
+    /**
+     * <pre>
+     * 1  open PeopleView
+     * 2  Edit Alan Turing's name       (User Task)
+     *    2.1  click row “Alan Turing”
+     *    2.2  click button “Save”      (fails when told to)
+     * 3  backend: person is stored     (Backend Step, with a User Step inside)
+     * 4  see notification “Saved”
+     * </pre>
+     */
+    private void scenario(boolean saveFails) {
+        step("open PeopleView");
+        steps.group("Edit Alan Turing's name", null, () -> {
+            step("click row “Alan Turing”");
+            if (saveFails) {
+                steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
+                    ran.add("click button “Save”");
+                    throw new AssertionError("Expected exactly one button “Save”, found none");
+                });
+            } else {
+                step("click button “Save”");
+            }
+        });
+        steps.backend("person is stored", null, () -> {
+            ran.add("backend: person is stored");
+            step("open AuditView");
+        });
+        step("see notification “Saved”");
+    }
+
+    private void step(String text) {
+        steps.action(() -> Phrase.of(text, null), null, () -> {
+            ran.add(text);
+        });
+    }
+
+    /** Runs the scenario on a test thread of its own, with a Replay that holds before {@code target}. */
+    private void start(String target, boolean saveFails) {
+        start(target, saveFails, Duration.ofMinutes(15));
+    }
+
+    private void start(String target, boolean saveFails, Duration idleTimeout) {
+        replay = new Replay(target, "EditPersonTest#renamesAPerson", directory, idleTimeout,
+                new PrintStream(output, true, StandardCharsets.UTF_8));
+        replay.page(page());
+        steps.holds(replay);
+        test = CompletableFuture.supplyAsync(() -> {
+            Throwable failure = null;
+            try {
+                scenario(saveFails);
+            } catch (Throwable t) {
+                failure = t;
+            }
+            steps.holds(null);
+            replay.testEnded(failure == null ? "passed" : "failed");
+            ran.add(failure == null ? "passed" : "failed: " + failure.getMessage());
+            return failure;
+        });
+    }
+
+    private static UnifiedPage page() {
+        return (UnifiedPage) Proxy.newProxyInstance(ReplayTest.class.getClassLoader(), new Class<?>[] { UnifiedPage.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "describe" -> "Findable view of “/people”: 1 component\n"
+                            + "button “Save”  page.find(UnifiedButton.class).withText(\"Save\")\n";
+                    case "toString" -> "page";
+                    default -> null;
+                });
+    }
+
+    // ---------------------------------------------------------------- the console
+
+    /** Waits until the Replay is held and its files are written. */
+    private void awaitHeld() throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (!(replay.held() && Files.exists(directory.resolve(ConsoleEndpoint.CONSOLE_JSON)))) {
+            if (System.nanoTime() > deadline || test.isDone()) {
+                throw new AssertionError("not held; output:\n" + output());
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    private String send(String command) throws Exception {
+        return send(command, token()).body().strip();
+    }
+
+    private HttpResponse<String> send(String command, String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + "/command"))
+                .POST(HttpRequest.BodyPublishers.ofString(command));
+        if (token != null) {
+            request.header(ConsoleEndpoint.TOKEN_HEADER, token);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String consoleJson() throws Exception {
+        return Files.readString(directory.resolve(ConsoleEndpoint.CONSOLE_JSON));
+    }
+
+    private int port() throws Exception {
+        Matcher m = Pattern.compile("\"port\": (\\d+)").matcher(consoleJson());
+        assertTrue(m.find(), consoleJson());
+        return Integer.parseInt(m.group(1));
+    }
+
+    private String token() throws Exception {
+        Matcher m = Pattern.compile("\"token\": \"([0-9a-f]+)\"").matcher(consoleJson());
+        assertTrue(m.find(), consoleJson());
+        return m.group(1);
+    }
+
+    private String output() {
+        return output.toString(StandardCharsets.UTF_8);
+    }
+
+    // ---------------------------------------------------------------- holding
+
+    @Test
+    void holdsBeforeTheChosenStepAndSaysHowToSendCommands() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals(List.of("open PeopleView"), List.copyOf(ran));
+        assertTrue(output().contains("Replay held before User Step 2.1: click row “Alan Turing”"), output());
+        assertTrue(output().contains("Send commands: java "), output());
+        assertTrue(output().contains(ConsoleEndpoint.CONSOLE_PROGRAM + " <command>"), output());
+        send("end");
+    }
+
+    @Test
+    void describeAnswersTheFindableViewAsLines() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"view\": [\"Findable view of “/people”: 1 component\", "
+                + "\"button “Save”  page.find(UnifiedButton.class).withText(\\\"Save\\\")\"]}", send("describe"));
+        send("end");
+    }
+
+    @Test
+    void stepRunsTheHeldStepAndHoldsBeforeTheNextOne() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
+                + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", send("step"));
+        assertEquals(List.of("open PeopleView"), List.copyOf(ran));
+        send("end");
+    }
+
+    @Test
+    void aBackendStepRunsAsOneUnitWithTheUserStepsInside() throws Exception {
+        start("3", false);
+        awaitHeld();
+        assertTrue(output().contains("Replay held before Backend Step 3: backend: person is stored"), output());
+
+        assertEquals("{\"ran\": \"3\", \"result\": \"passed\", \"heldBefore\": \"4\", "
+                + "\"next\": \"User Step 4: see notification “Saved”\"}", send("step"));
+        assertTrue(ran.contains("open AuditView"), ran.toString());
+        send("end");
+    }
+
+    @Test
+    void finishRunsToTheEndOfTheUserTask() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"2.1\", \"result\": \"passed\", \"heldBefore\": \"3\", "
+                + "\"next\": \"Backend Step 3: backend: person is stored\"}", send("finish"));
+        assertEquals(List.of("open PeopleView", "click row “Alan Turing”", "click button “Save”"), List.copyOf(ran));
+        send("end");
+    }
+
+    @Test
+    void finishOutsideAUserTaskSaysSo() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"the held step is in no User Task; use step or resume\"}", send("finish"));
+        assertTrue(replay.held());
+        send("end");
+    }
+
+    @Test
+    void aFailedStepIsHeldAfterSoThePageCanBeLookedAt() throws Exception {
+        start("2.2", true);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"2.2\", \"result\": \"failed\", \"heldAfter\": \"2.2\", "
+                + "\"failure\": \"AssertionError: Expected exactly one button “Save”, found none\"}", send("step"));
+        assertTrue(send("describe").startsWith("{\"view\": "));
+
+        assertEquals("{\"ended\": \"failed\"}", send("step"));
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+        assertInstanceOf(AssertionError.class, failure, "the test's own failure goes on");
+    }
+
+    @Test
+    void resumeRunsTheRestWithoutHolding() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"resumed\": true}", send("resume"));
+
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        assertEquals("passed", ran.get(ran.size() - 1));
+        assertTrue(output().contains("ended: the test passed"), output());
+    }
+
+    @Test
+    void endStopsTheTestAtOnce() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"ended\": true}", send("end"));
+
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+        assertInstanceOf(Replay.Ended.class, failure);
+        assertEquals("Replay ended: ended by the end command", failure.getMessage());
+        assertEquals(List.of("open PeopleView"), ran.subList(0, ran.size() - 1));
+    }
+
+    @Test
+    void stepAfterTheLastStepAnswersHowTheTestEnded() throws Exception {
+        start("4", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"4\", \"result\": \"passed\", \"ended\": \"passed\"}", send("step"));
+        assertNull(test.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void withoutACommandForTheIdleTimeoutItEndsAsEndDoes() throws Exception {
+        start("1", false, Duration.ofMillis(300));
+
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+
+        assertInstanceOf(Replay.Ended.class, failure);
+        assertTrue(output().contains("ended: no command for 0 s"), output());
+        assertEquals(List.of(), ran.subList(0, ran.size() - 1));
+    }
+
+    @Test
+    void aTestThatNeverReachesTheStepSaysNothingWasHeld() throws Exception {
+        start("9", false);
+
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        assertTrue(output().contains("the test passed before reaching step 9; nothing was held"), output());
+        assertFalse(Files.exists(directory.resolve(ConsoleEndpoint.CONSOLE_JSON)));
+    }
+
+    @Test
+    void anUnknownCommandNamesTheCommands() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, finish, describe, resume and end\"}",
+                send("jump 3"));
+        send("end");
+    }
+
+    // ---------------------------------------------------------------- the endpoint and its files
+
+    @Test
+    void aRequestWithoutTheTokenIsRefused() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        HttpResponse<String> response = send("describe", "not-the-token");
+
+        assertEquals(403, response.statusCode());
+        assertTrue(replay.held());
+        send("end");
+    }
+
+    @Test
+    void aRequestForAnotherHostIsRefused() throws Exception {
+        start("1", false);
+        awaitHeld();
+        // a page on evil.example resolved to 127.0.0.1 (DNS rebinding) sends its own host name
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port())) {
+            socket.getOutputStream().write(("POST /command HTTP/1.1\r\nHost: evil.example\r\n"
+                    + ConsoleEndpoint.TOKEN_HEADER + ": " + token() + "\r\nContent-Length: 8\r\nConnection: close\r\n\r\n"
+                    + "describe").getBytes(StandardCharsets.US_ASCII));
+            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(answer.startsWith("HTTP/1.1 403"), answer);
+        }
+        send("end");
+    }
+
+    @Test
+    void theFilesAreTheOwnersOnlyAndGoneWhenTheReplayEnds() throws Exception {
+        start("1", false);
+        awaitHeld();
+        Path program = directory.resolve(ConsoleEndpoint.CONSOLE_PROGRAM);
+        assertTrue(Files.readString(program).contains("127.0.0.1:" + port()));
+        if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(program)));
+            assertEquals("rw-------", PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(directory.resolve(ConsoleEndpoint.CONSOLE_JSON))));
+        }
+
+        send("resume");
+        test.get(10, TimeUnit.SECONDS);
+
+        assertFalse(Files.exists(program));
+        assertFalse(Files.exists(directory.resolve(ConsoleEndpoint.CONSOLE_JSON)));
+    }
+
+    @Test
+    void theConsoleProgramSendsOneCommandWithTheJdkOnly() throws Exception {
+        start("1", false);
+        awaitHeld();
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+
+        Process process = new ProcessBuilder(java.toString(), directory.resolve(ConsoleEndpoint.CONSOLE_PROGRAM).toString(),
+                "step").redirectErrorStream(true).start();
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+        assertTrue(process.waitFor(20, TimeUnit.SECONDS));
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
+                + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", answer.lines()
+                        .filter(l -> l.startsWith("{")).findFirst().orElse(answer));
+        send("end");
+    }
+
+    @Test
+    void theConsoleProgramSaysWhenNoReplayIsHeld() throws Exception {
+        Path program = directory.resolve(ConsoleEndpoint.CONSOLE_PROGRAM);
+        // a port nothing listens on: the files a killed JVM left behind
+        int closed;
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            closed = socket.getLocalPort();
+        }
+        Files.writeString(program, ConsoleEndpoint.program(closed, "0"));
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+
+        Process process = new ProcessBuilder(java.toString(), program.toString(), "describe").redirectErrorStream(true)
+                .start();
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+        assertTrue(process.waitFor(20, TimeUnit.SECONDS));
+        assertEquals(1, process.exitValue());
+        assertTrue(answer.contains("{\"error\": \"no Replay is held here (it ended or was killed)\"}"), answer);
+    }
+}

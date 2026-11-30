@@ -7,6 +7,7 @@ import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.ViewportSize;
+import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.logs.ServerLogs;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -209,6 +210,7 @@ public final class TestLifecycle {
         if (test != null) {
             steps.invocation(test.invocation());
         }
+        Replay replay = replay(test, steps);
         if (tool.hasRealBrowser() && settings.layoutChecks()) {
             Path layoutScreenshots = null;
             if (test != null && settings.layoutChecksScreenshots()) {
@@ -224,8 +226,11 @@ public final class TestLifecycle {
         }
         ServerLogs.Listening logs = settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level))
                 .orElse(null);
-        return new OpenTest(session, steps, new UnifiedPageImpl(new TestRun(tool, session, settings.timeout(), steps, null, false, viewport)),
-                logs, skipReason);
+        UnifiedPage page = new UnifiedPageImpl(new TestRun(tool, session, settings.timeout(), steps, null, false, viewport));
+        if (replay != null) {
+            replay.page(page);
+        }
+        return new OpenTest(session, steps, page, logs, skipReason, replay);
     }
 
     /**
@@ -260,14 +265,16 @@ public final class TestLifecycle {
         private final UnifiedPage page;
         private final ServerLogs.Listening logs;
         private final String skipReason;
+        private final Replay replay;
 
         private OpenTest(AdapterSession session, StepRecorder steps, UnifiedPage page, ServerLogs.Listening logs,
-                String skipReason) {
+                String skipReason, Replay replay) {
             this.session = session;
             this.steps = steps;
             this.page = page;
             this.logs = logs;
             this.skipReason = skipReason;
+            this.replay = replay;
         }
 
         /**
@@ -293,6 +300,10 @@ public final class TestLifecycle {
          */
         public List<Path> close(Throwable failure, TestId test) {
             try {
+                if (replay != null) {
+                    steps.holds(null);
+                    replay.testEnded(status(failure));
+                }
                 // the last console errors, then no more log lines: the reports are written from here on
                 steps.errors();
                 if (logs != null) {
@@ -305,8 +316,14 @@ public final class TestLifecycle {
                 List<Path> evidence = failure == null ? List.of() : writeEvidence(failure, directory);
                 reportUserSteps(steps, failure, test);
                 keepRecording(failure, test);
+                if (settings.replayStep().isPresent()) {
+                    writeReplayReport(test);
+                }
                 return evidence;
             } finally {
+                if (replay != null) {
+                    replay.close();
+                }
                 session.close();
             }
         }
@@ -393,8 +410,7 @@ public final class TestLifecycle {
         steps.finish();
         steps.invocation(test.invocation());
         RunRevision.VALUE.ifPresent(steps::revision);
-        String status = failure == null ? "passed"
-                : failure.getClass().getName().equals("org.opentest4j.TestAbortedException") ? "aborted" : "failed";
+        String status = status(failure);
         UserStepsReport report = new UserStepsReport(test.className(), test.methodName(), test.displayName(),
                 settings.tool().name().toLowerCase(Locale.ROOT), status, failure, steps);
         // the test may have been opened before it was named; the reports' scenario and a failure need its name
@@ -432,7 +448,79 @@ public final class TestLifecycle {
         String className = test.className();
         String classDir = className.substring(className.lastIndexOf('.') + 1);
         String methodDir = test.methodName() + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
-        return settings.evidenceDir().resolve(classDir).resolve(methodDir);
+        Path root = settings.replayStep().isPresent() ? replayDir(test) : settings.evidenceDir();
+        return root.resolve(classDir).resolve(methodDir);
+    }
+
+    // ---------------------------------------------------------------- Replay
+
+    /** The directory of the Replay a run makes of the test: {@code <evidence-dir>/replay/<Class>.<method>[n]/}. */
+    Path replayDir(TestId test) {
+        String className = test.className();
+        String classDir = className.substring(className.lastIndexOf('.') + 1);
+        String methodDir = test.methodName() + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
+        return settings.evidenceDir().resolve(REPLAY_DIR).resolve(classDir + "." + methodDir);
+    }
+
+    /** Where every Replay's evidence goes, inside the evidence directory, apart from the runs it replays. */
+    public static final String REPLAY_DIR = "replay";
+
+    /**
+     * A Replay of the test, when this run is one (ADR 0026): its directory replaces an earlier Replay's, and it
+     * holds when the test is the invocation asked for, or any test without one. Null when this run is no Replay.
+     */
+    private Replay replay(TestId test, StepRecorder steps) {
+        Optional<String> step = settings.replayStep();
+        if (step.isEmpty() || test == null) {
+            return null;
+        }
+        Path directory = replayDir(test);
+        deleteRecursively(directory);
+        Optional<Integer> invocation = settings.replayInvocation();
+        if (invocation.isPresent() && !invocation.get().equals(test.invocation())) {
+            return null;
+        }
+        String className = test.className();
+        String scenario = className.substring(className.lastIndexOf('.') + 1) + "#" + test.methodName()
+                + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
+        Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), System.out);
+        steps.holds(replay);
+        return replay;
+    }
+
+    /**
+     * The Replay's own {@code report.html}, {@code summary.json} and {@code summary.md}, in its directory: the run's
+     * are left as they are. Never into the GitHub job summary.
+     */
+    private void writeReplayReport(TestId test) {
+        Path directory = replayDir(test);
+        java.util.Map<String, String> env = new java.util.HashMap<>(System.getenv());
+        env.remove(RunSummaryWriter.GITHUB_STEP_SUMMARY);
+        try {
+            RunSummaryWriter.of(settings.withEvidenceDir(directory), Path.of("").toAbsolutePath(),
+                    java.time.Instant.EPOCH, env).write(List.of(), "replay");
+        } catch (Exception | LinkageError e) {
+            System.err.println("The Replay's report could not be written to " + directory + ": " + e);
+        }
+    }
+
+    private static void deleteRecursively(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(directory)) {
+            for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(file);
+            }
+        } catch (java.io.IOException e) {
+            System.err.println("An earlier Replay could not be removed from " + directory + ": " + e);
+        }
+    }
+
+    /** {@code passed}, {@code failed}, or {@code aborted} when an assumption failed. */
+    private static String status(Throwable failure) {
+        return failure == null ? "passed"
+                : failure.getClass().getName().equals("org.opentest4j.TestAbortedException") ? "aborted" : "failed";
     }
 
     /** Removes the failure evidence an earlier run of the test left, so a passing test has none. */
