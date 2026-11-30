@@ -188,7 +188,7 @@ Off by default; both settings below cost time and disk on every step.
 
 ### What a Replay keeps
 
-The scenario a [Replay](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md) replays keeps every kind of evidence, whatever the settings above say, in its Replay directory (`<evidence-dir>/replay/<Class>.<method>[n]/<Class>/<method>[n]/`) ([#779](https://github.com/parttio/unified-testing-tool/issues/779)). The other tests of the same run keep what their settings say.
+The scenario a [Replay](14-replay.md) replays keeps every kind of evidence, whatever the settings above say, in its Replay directory (`<evidence-dir>/replay/<Class>.<method>[n]/<Class>/<method>[n]/`) ([#779](https://github.com/parttio/unified-testing-tool/issues/779)). The other tests of the same run keep what their settings say.
 
 | Evidence | Where | Testing Tools |
 |---|---|---|
@@ -374,7 +374,7 @@ UnifiedAssertionError: Editing a person in the dialog updates the grid
 
 ### The Replay line
 
-Every failed Unified UI Test prints one self-contained build command that runs its scenario again as a [Replay](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md), held before the failed step ([#762](https://github.com/parttio/unified-testing-tool/issues/762), [#777](https://github.com/parttio/unified-testing-tool/issues/777)). The same line is in the failure message (`Replay`), `user-steps.json` and `summary.json` (`failure.replay`), `summary.md` and the GitHub job summary. Nothing is downloaded: the line rebuilds the run from the code.
+Every failed Unified UI Test prints one self-contained build command that runs its scenario again as a [Replay](14-replay.md), held before the failed step ([#762](https://github.com/parttio/unified-testing-tool/issues/762), [#777](https://github.com/parttio/unified-testing-tool/issues/777)). The same line is in the failure message (`Replay`), `user-steps.json` and `summary.json` (`failure.replay`), `summary.md` and the GitHub job summary. Nothing is downloaded: the line rebuilds the run from the code.
 
 ```
 mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.replay.step=3 -Dvaadin.testing.replay.invocation=2 -Dvaadin.testing.replay.commit=3f2a9c1 -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome
@@ -487,7 +487,7 @@ The skill covers:
 - reading the view class (and its translation keys) before writing a lookup;
 - `@DisplayName`, comments and User Tasks;
 - proving the test on every Testing Tool it allows (Browserless then Playwright, or only a browser for a browser-only suite, under Surefire or Failsafe), plus `UnifiedStyleTest` and `user-steps.txt` in the run's evidence directory;
-- reading a failure;
+- reading a failure, and replaying it through the Unified Console when its evidence isn't enough ([14. Replay](14-replay.md));
 - reviewing a test: the scenario against its User Steps, the code against the canonical forms, the runs, and what a change made to pass took away;
 - when the Escape Hatch is acceptable.
 

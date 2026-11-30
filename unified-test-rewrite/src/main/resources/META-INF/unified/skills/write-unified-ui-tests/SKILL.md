@@ -212,6 +212,33 @@ Decide who is wrong before changing anything:
   notification, a saved value, a row): stop and report the failure's `Expected` and `Found` to the person who asked,
   with the view code involved. Change the expectation only when they confirm the new behaviour is intended.
 
+### Replay a failure
+
+Replay when the failure and its evidence leave the cause open: the component is in `failure.view.txt` yet the
+step fails, or the failure comes and goes. A Replay runs the scenario again and holds it before the failing step,
+on the live page.
+
+1. **Start** the failure's `Replay` line, from the module's directory, with `-Dvaadin.testing.replay.headless=true`
+   added, as a background command. On a test that allows Browserless (no `@RequiresBrowser`), set
+   `-Dvaadin.testing.tool=browserless` in the line: it is the fastest.
+2. **Wait** for `Replay held before User Step <n>` in the build's output, with the line
+   `Send commands: java <path>/UnifiedConsole.java <command>`. When the build ends first, the test passed or failed
+   before that step: read that failure instead.
+3. **Look.** Run `java <path>/UnifiedConsole.java <command>`; each answers one JSON object:
+   - `describe`: the page's Findable View, one component per line with the lookup that finds it; `← held step`
+     marks the held step's target.
+   - `find '<lookup>'`: a lookup as `describe` prints it, run on the page as it is now: `found`, or `didYouMean`.
+     Try the test's lookup and your fix here.
+   - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
+     holds on the page the failure left (`heldAfter`). `finish` runs to the end of the User Task.
+4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After `end` the
+   build reports the test as an error, `Replay ended: …`: that is the Replay, not a new failure.
+5. **Fix** the test, then prove it as above: a normal run, and its `user-steps.txt`.
+
+A step that fails in the run and passes in the Replay (`"result": "passed"`, `Verdict: flaky` when the build ends)
+is a **flaky** test: report it to the person who asked, with the Replay's `report.html` path, and leave the test
+as it is. `Verdict: passed-elsewhere` means the Replay ran on another Testing Tool: replay on the line's own to tell.
+
 ## Configuration
 
 Every setting is a JUnit configuration parameter (`src/test/resources/junit-platform.properties`, or Surefire's
@@ -235,7 +262,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.user-steps.changed-since` | in a GitHub pull request, `origin/$GITHUB_BASE_REF`; else unset. The git ref "Changed in this PR" compares with |
 | `vaadin.testing.user-steps.baseline-dir` | unset; the base branch's evidence directory: changed scenarios show a diff of their User Steps against it |
 | `vaadin.testing.user-steps.compare-dir` | unset; the evidence directory of a run on another Testing Tool: the run summary says which scenarios differ |
-| `vaadin.testing.replay.step` | unset; a step's index (`3`, `2.1`): a Replay holds each test before that User Step or Backend Step; send `step`, `finish`, `describe`, `find '<lookup>'` (a lookup as `describe` prints it: its matches, or `didYouMean`), `resume`, `end` with the `java …/UnifiedConsole.java <command>` line it prints. On Gradle, a Replay that runs to the end without `Replay held` means `build.gradle` lacks the snippet that forwards `-D` to the tests (CI guide, *Replaying a CI failure*) |
+| `vaadin.testing.replay.step` | unset; a step's index (`3`, `2.1`): a Replay holds each test before that User Step or Backend Step (see Replay a failure). On Gradle, a Replay that runs to the end without `Replay held` means `build.gradle` lacks the snippet that forwards `-D` to the tests (CI guide, *Replaying a CI failure*) |
 | `vaadin.testing.replay.invocation` | unset; with `replay.step`, hold only in run `[n]` of a parameterized test |
 | `vaadin.testing.replay.commit` | unset; in a failure's Replay line from CI: the commit CI ran. On another checkout the Replay warns and carries on, and may stop at another step |
 | `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, in the `replay` object of its `summary.json`) compares with it |

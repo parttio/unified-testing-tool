@@ -1,0 +1,118 @@
+# 14. Replay
+
+Decided on the map [Replay](https://github.com/parttio/unified-testing-tool/issues/734) and in [ADR 0026](../adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md). Terms: **Replay**, **Unified Console** and **AI Agent** in [GLOSSARY.md](../../GLOSSARY.md). How to use it: [Replaying a failure](../guide/replay.md).
+
+A Replay runs one scenario again, with every kind of evidence on, and holds the test thread before a chosen User Step or Backend Step, so a person or an AI Agent can look at the page, try lookups and run the steps one at a time. This chapter says how a Replay starts, holds and ends, and what the Unified Console accepts and answers. What a Replay writes is in [12. Readable tests](12-readable-tests.md), next to the reports it extends: [The Replay line](12-readable-tests.md#the-replay-line) that starts one, [What a Replay keeps](12-readable-tests.md#what-a-replay-keeps), and [A Replay's report](12-readable-tests.md#a-replays-report) with its verdicts.
+
+## Starting
+
+A run is a Replay when `vaadin.testing.replay.step` or `vaadin.testing.replay.failed=true` is set. Nothing starts one automatically, and CI never runs one.
+
+- **`vaadin.testing.replay.step=<index>`** names the entry to hold before, as `index` in `user-steps.json`: `3`, `2.1`. Every Unified UI Test of the run that reaches that index holds there; the Replay line names one test, so one does. `vaadin.testing.replay.invocation=<n>` holds only in the n-th run of a parameterized or repeated test.
+- **`vaadin.testing.replay.failed=true`** replays the failed scenarios of the last run's `summary.json`, in the evidence directory, one after another ([#782](https://github.com/parttio/unified-testing-tool/issues/782)). Each holds before the step its `failure.replay` line names (`replay.step`, when given, wins). The Test Runner integration skips every other Unified UI Test, and the runs of a parameterized test that passed, as `Not a failed scenario of the last run`. A failed scenario without a Replay line has nothing to hold before and is skipped. With none to replay, every test is skipped with the reason: `Nothing to replay: no summary.json in <dir>: run the tests first`, or `Nothing to replay: the last run has no failed scenario with a Replay line`; after `end all`, with `The Replay of the last run's failed scenarios was ended with end all`. A Replay writes no `summary.json` of the run, so the list stays the last run's.
+- **Who it is for.** `vaadin.testing.replay.headless=true` is an AI Agent's Replay: no window, no console page, and the run's own Testing Tool and `headless` settings. Without it, a person's Replay:
+  - runs the Testing Tool and browser of the line with their `headless` setting turned off;
+  - moves a Browserless run to Playwright when `unified-test-playwright` is on the test classpath, and prints `Replay of a Browserless failure in a visible Playwright browser (chromium)`; without it, holds the Browserless JVM and prints `Replay of a Browserless failure on Browserless, with the JVM held and the console page only: add org.vaadin.addons:unified-test-playwright to see it in a visible browser`.
+- **Another Testing Tool or browser** is chosen by editing `vaadin.testing.tool` and `vaadin.testing.<tool>.browser` in the line. There is no setting of its own.
+
+## Holding
+
+The core's step recorder asks the Replay before every User Step and Backend Step it records, and after one fails.
+
+- **Before the target entry** the test thread holds. Nothing runs on the page while it is held, and the Unified API's timeouts only count during a call, so none of them fires.
+- **A Backend Step runs as one unit.** The Replay never holds before an entry inside one, nor after one of those fails.
+- **After a failed entry**, once the Replay has let go (`step` or `finish`), it holds once more on the page as the failure left it. When it lets go again, the failure goes on as it would have.
+- **The held step's target.** Before it holds, the Replay runs the held User Step's lookup without acting, and without Auto-Wait. With one match, a person's Replay spotlights it on the live page as the report spotlights a Step Target ([ADR 0010](../adr/0010-browser-screenshots-are-highlighted-by-the-report.md)), and takes the spotlight away before anything runs on the page again; where there is no page to draw on (Browserless, an AI Agent's Replay), `describe` marks its line `← held step`. With none or several, the build and the answer say so: `held step's lookup finds no match`, `held step's lookup finds 3 matches`.
+- **The build says where it holds**, every time, and how to send commands:
+
+  ```
+  Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
+    held step's lookup finds no match
+    Send commands: java /…/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end)
+    Console page: http://127.0.0.1:36681/?token=ac3726…
+  ```
+
+  The `Console page` line is a person's Replay's only. After a failed entry: `Replay held after the failed step 3: UnifiedAssertionError: …`. A test that ends before reaching the target: `Replay of ProfileViewTest#savesName: the test passed before reaching step 9; nothing was held`.
+
+## The Unified Console
+
+The held JVM opens one HTTP endpoint with the JDK's `HttpServer`, on the loopback address and a random port, the first time it holds, and closes it when the Replay ends.
+
+- **A token**, 24 random bytes in hex, is required on every request: in the `X-Replay-Token` header, or, in a person's Replay only, as `?token=` in the URL. A request without it, or for any `Host` other than `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding), gets `403`. There are no CORS headers.
+- **Its files**, in the Replay's directory `<evidence-dir>/replay/<Class>.<method>[n]/`, readable by their owner only: `console.json` (`port`, `token`, `pid`, `test`) and `UnifiedConsole.java`, a single-file program with the port and token inside that sends its arguments as one command and prints the answer (`java UnifiedConsole.java <command>`, any JDK 11 or later; exit code 0 on an answer, 1 when no Replay is held there). Both are deleted when the endpoint closes, and by a shutdown hook when the build is stopped. Several Replays at once each have their own directory, so the path picks the Replay.
+- **`POST /command`**, one command as the body (64 KiB at most), answers one JSON object. Commands run on the test thread, one at a time.
+- **A person's Replay** also serves `GET /?token=…`, the console page (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`, a Content Security Policy that allows only its own inline script and style and requests to itself), and `GET /status?token=…`, where it is held: `{"held": "before User Step 3: …", "target": …, "endAll": true}`, or `{"held": false}` while it runs. The page opens as a second window of the replayed page's browser, outside the test's session, or, when the Testing Tool has none (Browserless), the build prints its URL. Closing the page leaves the Replay held, and the build prints the URL again.
+
+Standard input is not a channel: in a forked test JVM it belongs to Surefire's or Gradle's own channel.
+
+## Commands
+
+| Command | Does | Answer |
+|---|---|---|
+| `describe` | the Findable View of the page as it is now, the held step's target marked | `{"view": ["…", …]}` |
+| `find <lookup>` | runs the lookup on the page as it is now (below) | `{"matches": n, "found": ["…"]}`, or `{"matches": 0, "didYouMean": ["…"]}` |
+| `step` | lets the held entry run, and holds before the next one or after it fails | when it holds again (below) |
+| `finish` | lets the entries run until the innermost User Task the held entry is in ends, then holds before the next one; held after a failure, as `step` | when it holds again; `{"error": "the held step is in no User Task; use step or resume"}` outside one |
+| `resume` | lets the rest of the test run without holding | `{"resumed": true}` |
+| `end` | ends the Replay now (below) | `{"ended": true}` |
+| `end all` | in a Replay of the last run's failed scenarios: `end`, and the remaining failed scenarios of this build run are skipped | `{"ended": true, "endedAll": true}` |
+
+- **`step` and `finish` answer once the Replay holds again**, with what the released entry did: `{"ran": "3", "result": "passed", "heldBefore": "4", "next": "User Step 4: click button “Save”", "target": "marked in the Findable View (describe)"}`, or after a failure `{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: …"}`. When the test ends instead, `ended` is how: `{"ran": "8", "result": "passed", "ended": "passed"}`.
+- **Unknown commands and mistakes** answer `{"error": "…"}` and leave the Replay held: `unknown command “bogus”; the commands are step, finish, describe, find, resume and end`.
+- **No command acts on the page by hand.** A Replay runs only the test's own steps, so the page stays the test's ([#737](https://github.com/parttio/unified-testing-tool/issues/737)).
+
+### `find`
+
+`find` takes the Java lookup the Findable View prints and a test contains, and calls it through reflection on the held page, as it is now ([#776](https://github.com/parttio/unified-testing-tool/issues/776)). It runs no action, doesn't wait, and records no User Step.
+
+- **What it reads:** an optional `page.`, then calls separated by dots, each with arguments that are strings in double quotes, numbers, `true`, `false` or class literals (`UnifiedButton.class`). Nothing else of Java: no variables, expressions or lambdas. A lookup it can't read is an `error` that names the character: `the lookup can't be read at character 11, “Email)”: “Email” in the arguments of withLabel is Java the console can't run: give strings in quotes, numbers, true, false or X.class`.
+- **What it calls:** `find`, `findTemplate` and `findComponent` on the page or on a container, and a Wrapper's filters (methods that return a Wrapper). A class is a Unified API Wrapper, a Wrapper the test used, a Template class by its simple name, or a qualified name. An unknown name or filter is an `error` that names the closest one.
+- **What it answers:** with matches, each as the Findable View lists it in its scope; with none, `didYouMean`, every Near Miss as a lookup in the same form, closest first, and `scope` when a container of the chain is what finds none or several:
+
+  ```
+  {"matches": 0, "didYouMean": ["page.find(UnifiedTextField.class).withLabel(\"Email\")", "page.find(UnifiedTextField.class).withLabel(\"Name\")"]}
+  ```
+
+## Ending
+
+| What ends it | The build prints | The test |
+|---|---|---|
+| `end`, held before an entry | `Replay of <Class>#<method> ended: ended by the end command` | ends with an error, `Replay ended: …`; it gets no Replay line |
+| `end`, held after a failure | the same | fails with its own failure |
+| `resume` | `… resumed: the test runs to its end`, then `… ended: the test passed` (or `failed`) | as it ends |
+| the idle timeout, `vaadin.testing.replay.idle-timeout` (15 minutes) with no command | `… ended: no command for 15 min` | as `end` |
+| the visible browser closed (a person's Replay) | `… ended: the browser was closed` | as `end` |
+| the build stopped | nothing | the shutdown hook deletes the token files |
+
+In a Replay of the last run's failed scenarios, `end` and `resume` let the build go on to the next one, `end all` skips the rest, and so does the idle timeout, since no one is there. `end all` writes `replay-ended-all` into `<evidence-dir>/replay/`, which counts only when written after the build run started, so a later test JVM of the same build run (Failsafe after Surefire) sees it, and the next build run doesn't.
+
+When it ends, the build prints the Replay's header and the path of its `report.html` ([A Replay's report](12-readable-tests.md#a-replays-report)).
+
+### Timeouts outside the Unified API
+
+- **JUnit timeouts** would fire while held: the Replay line adds `-Djunit.jupiter.execution.timeout.mode=disabled` when one applies.
+- **A Surefire or Failsafe fork timeout** (`forkedProcessTimeoutInSeconds`) below the idle timeout can kill a held Replay. It is documented, not detected ([#771](https://github.com/parttio/unified-testing-tool/issues/771)).
+- **Gradle** forwards no `-D` to the tests without the `build.gradle` snippet in [Running in CI](../guide/ci-setup.md#replaying-a-ci-failure): the test runs as usual and the Replay never holds.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| `vaadin.testing.replay.step` | unset | the index of the entry to hold before; set, the run is a Replay |
+| `vaadin.testing.replay.invocation` | unset | with `replay.step`, the run `[n]` of a parameterized or repeated test to hold in |
+| `vaadin.testing.replay.failed` | `false` | `true` replays the last run's failed scenarios one after another |
+| `vaadin.testing.replay.headless` | `false` | `true`: an AI Agent's Replay, with no window and no console page |
+| `vaadin.testing.replay.idle-timeout` | `15m` | how long a held Replay waits for a command |
+| `vaadin.testing.replay.commit` | unset | in a line from CI: the commit CI ran; another checkout warns and carries on |
+| `vaadin.testing.replay.origin` | unset | in a line from CI: where and how CI's run ended, for the verdict |
+
+The last two are in [The Replay line](12-readable-tests.md#the-replay-line).
+
+## Requirements on Testing Tool adapters
+
+All of these have defaults, so an adapter without a browser window needs none of them.
+
+- **The replayed scenario's evidence:** see [12. Readable tests](12-readable-tests.md#requirements-on-testing-tool-adapters) (`AdapterContext.replay()`, `consoleMessages`, `leftOutOfReplay`).
+- **A side window** (`AdapterSession.openSideWindow(url)`): open the console page in a second window of the session's browser, outside the test's session, and return whether it is still open. Null, the default, when the Testing Tool can't: the build prints the URL.
+- **A closed browser** (`windowClosed()`): whether a person closed the page's window or its browser, in one round trip at most, never throwing. Defaults to never.
+- **The spotlight** (`spotlight(target)`, `clearSpotlight()`): spotlight the held step's target on the live page with the core's `Spotlight` script, letting every event through; return false when there is no page to draw on, the default.

@@ -51,7 +51,7 @@ Changing a person's email updates the grid
 | `Tool` | the Testing Tool, and its browser |
 | `Code` | where it happened: the line that called the step, then the line inside it |
 | `Evidence` | the test's evidence directory: its User Steps, and the screenshot or component tree |
-| `Replay` | the build command that runs the scenario again and holds it before the failed step, to look at the live page ([Replaying a CI failure](ci-setup.md#replaying-a-ci-failure)). Any other failure gets the same line after its User Steps, as `Replay: mvn …` |
+| `Replay` | the build command that runs the scenario again and holds it before the failed step, to look at the live page ([Replaying a failure](replay.md)). Any other failure gets the same line after its User Steps, as `Replay: mvn …` |
 
 ### Near Misses
 
@@ -466,7 +466,7 @@ The User Steps themselves stay in each test's `user-steps.json`. The file is ver
 
 ## A Replay's report
 
-A [Replay](ci-setup.md#replaying-a-ci-failure) writes its own report in `<evidence dir>/replay/<Class>.<method>[n]/` and never changes the run it replays. Its `report.html` opens with what it replayed, where it ran, a link back to the run, and a verdict; the build prints the same lines at its end, with the report's path:
+A [Replay](replay.md) writes its own report in `<evidence dir>/replay/<Class>.<method>[n]/` and never changes the run it replays. Its `report.html` opens with what it replayed, where it ran, a link back to the run, and a verdict; the build prints the same lines at its end, with the report's path:
 
 ```
 Replay of EditPersonTest › renames a person, held before User Step 3 of 5
