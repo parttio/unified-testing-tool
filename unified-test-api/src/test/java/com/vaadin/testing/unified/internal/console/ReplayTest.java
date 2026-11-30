@@ -50,6 +50,10 @@ class ReplayTest {
     final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
     Replay replay;
     CompletableFuture<Throwable> test;
+    /** What the lookup of step 2.1, click row “Alan Turing”, finds while it is held; null: the step has no target. */
+    volatile List<com.vaadin.testing.unified.UnifiedElement> rows;
+    /** The person's window, for a Replay for a person; null for an AI Agent's. */
+    FakeWindow window;
 
     @AfterEach
     void closeTheReplay() {
@@ -73,6 +77,9 @@ class ReplayTest {
     private void scenario(boolean saveFails) {
         step("open PeopleView");
         steps.group("Edit Alan Turing's name", null, () -> {
+            if (rows != null) {
+                steps.aim(() -> rows);
+            }
             step("click row “Alan Turing”");
             if (saveFails) {
                 steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
@@ -105,6 +112,9 @@ class ReplayTest {
         replay = new Replay(target, "EditPersonTest#renamesAPerson", directory, idleTimeout,
                 new PrintStream(output, true, StandardCharsets.UTF_8));
         replay.page(page());
+        if (window != null) {
+            replay.window(window);
+        }
         steps.holds(replay);
         test = CompletableFuture.supplyAsync(() -> {
             Throwable failure = null;
@@ -418,5 +428,242 @@ class ReplayTest {
         assertTrue(process.waitFor(20, TimeUnit.SECONDS));
         assertEquals(1, process.exitValue());
         assertTrue(answer.contains("{\"error\": \"no Replay is held here (it ended or was killed)\"}"), answer);
+    }
+
+    // ---------------------------------------------------------------- a Replay for a person
+
+    /** The visible browser and the console page, as the Testing Tool would show them to a person. */
+    static final class FakeWindow implements Replay.Window {
+        final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+        /** Whether the Testing Tool can open a second window: not on Browserless. */
+        volatile boolean canOpen = true;
+        volatile boolean canSpotlight = true;
+        volatile boolean consolePageOpen;
+        volatile boolean browserClosed;
+
+        @Override
+        public boolean openConsolePage(String url) {
+            calls.add("open " + url);
+            consolePageOpen = canOpen;
+            return canOpen;
+        }
+
+        @Override
+        public boolean consolePageOpen() {
+            return consolePageOpen;
+        }
+
+        @Override
+        public boolean browserClosed() {
+            return browserClosed;
+        }
+
+        @Override
+        public boolean spotlight(com.vaadin.testing.unified.UnifiedElement target) {
+            calls.add("spotlight " + target);
+            return canSpotlight;
+        }
+
+        @Override
+        public void clearSpotlight() {
+            calls.add("clear spotlight");
+        }
+    }
+
+    private static com.vaadin.testing.unified.UnifiedElement element(String name) {
+        return (com.vaadin.testing.unified.UnifiedElement) Proxy.newProxyInstance(ReplayTest.class.getClassLoader(),
+                new Class<?>[] { com.vaadin.testing.unified.UnifiedElement.class },
+                (proxy, method, args) -> method.getName().equals("toString") ? name : null);
+    }
+
+    private String consoleUrl() throws Exception {
+        return "http://127.0.0.1:" + port() + "/?token=" + token();
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + path)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private void awaitOutput(String text) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!output().contains(text)) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("never printed “" + text + "”; output:\n" + output());
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    @Test
+    void aReplayForAPersonOpensTheConsolePageAsASecondWindowAndPrintsItsUrl() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        assertEquals(List.of("open " + consoleUrl()), List.copyOf(window.calls));
+        assertTrue(output().contains("  Console page: " + consoleUrl()), output());
+        send("end");
+    }
+
+    @Test
+    void onBrowserlessThereIsNoSecondWindowAndTheBuildPrintsTheConsoleUrl() throws Exception {
+        window = new FakeWindow();
+        window.canOpen = false;
+        start("1", false);
+        awaitHeld();
+
+        assertTrue(output().contains("  Console page: " + consoleUrl() + "   (open it in a browser)"), output());
+        send("end");
+    }
+
+    @Test
+    void theConsolePageIsServedWithTheTokenInItsUrl() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        HttpResponse<String> page = get("/?token=" + token());
+
+        assertEquals(200, page.statusCode());
+        assertTrue(page.headers().firstValue("Content-Type").orElse("").startsWith("text/html"), page.headers().toString());
+        assertTrue(page.body().contains("<title>Unified Console"), page.body());
+        assertTrue(page.headers().firstValue("Access-Control-Allow-Origin").isEmpty(), "no CORS");
+        assertEquals(403, get("/?token=not-the-token").statusCode());
+        assertEquals(403, get("/").statusCode());
+        send("end");
+    }
+
+    @Test
+    void theConsolePageForAnotherHostIsRefused() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port())) {
+            socket.getOutputStream().write(("GET /?token=" + token() + " HTTP/1.1\r\nHost: evil.example:" + port()
+                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(answer.startsWith("HTTP/1.1 403"), answer);
+        }
+        send("end");
+    }
+
+    @Test
+    void theConsolePageSendsTheSameCommandsWithTheTokenInItsUrl() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        HttpResponse<String> answer = client.send(HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + port() + "/command?token=" + token()))
+                .POST(HttpRequest.BodyPublishers.ofString("step")).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
+                + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", answer.body().strip());
+        send("end");
+    }
+
+    @Test
+    void theConsolePageReadsWhereTheReplayIsHeld() throws Exception {
+        window = new FakeWindow();
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"held\": \"before User Step 2.1: click row “Alan Turing”\"}",
+                get("/status?token=" + token()).body().strip());
+        send("end");
+    }
+
+    @Test
+    void anAiAgentsReplayServesNoConsolePage() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        // without a console page, a token in the URL isn't one
+        assertEquals(403, get("/?token=" + token()).statusCode());
+        assertFalse(output().contains("Console page"), output());
+        send("end");
+    }
+
+    @Test
+    void closingTheBrowserEndsTheReplay() throws Exception {
+        window = new FakeWindow();
+        start("2.1", false);
+        awaitHeld();
+
+        window.browserClosed = true;
+
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+        assertInstanceOf(Replay.Ended.class, failure);
+        assertEquals("Replay ended: the browser was closed", failure.getMessage());
+        assertTrue(output().contains("ended: the browser was closed"), output());
+    }
+
+    @Test
+    void closingTheConsolePageLeavesTheReplayHeldAndPrintsItsUrlAgain() throws Exception {
+        window = new FakeWindow();
+        start("2.1", false);
+        awaitHeld();
+
+        window.consolePageOpen = false;
+
+        awaitOutput("The console page was closed; the Replay is still held. Reopen it: " + consoleUrl());
+        assertTrue(replay.held());
+        send("end");
+    }
+
+    @Test
+    void theHeldStepsTargetIsSpotlightedWhenItsLookupFindsOne() throws Exception {
+        window = new FakeWindow();
+        rows = List.of(element("row “Alan Turing”"));
+        start("2.1", false);
+        awaitHeld();
+
+        assertTrue(window.calls.contains("spotlight row “Alan Turing”"), window.calls.toString());
+        assertTrue(output().contains("  The held step's target is spotlighted on the page"), output());
+        assertEquals("{\"held\": \"before User Step 2.1: click row “Alan Turing”\", "
+                + "\"target\": \"spotlighted on the page\"}", get("/status?token=" + token()).body().strip());
+
+        send("step");
+        assertEquals("clear spotlight", window.calls.get(window.calls.size() - 1), "gone before the step runs");
+        send("end");
+    }
+
+    @Test
+    void whenTheHeldStepsLookupFindsSeveralTheConsoleSaysHowMany() throws Exception {
+        window = new FakeWindow();
+        rows = List.of(element("row 1"), element("row 2"), element("row 3"));
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
+                + "\"next\": \"User Step 2.1: click row “Alan Turing”\", "
+                + "\"target\": \"held step's lookup finds 3 matches\"}", send("step"));
+        // the answer comes as the Replay holds again, just before it prints where
+        awaitOutput("  held step's lookup finds 3 matches");
+        assertTrue(window.calls.stream().noneMatch(c -> c.startsWith("spotlight")), window.calls.toString());
+        send("end");
+    }
+
+    @Test
+    void whenTheHeldStepsLookupFindsNothingTheConsoleSaysSo() throws Exception {
+        rows = List.of();
+        start("2.1", false);
+        awaitHeld();
+
+        assertTrue(output().contains("  held step's lookup finds no match"), output());
+        send("end");
+    }
+
+    @Test
+    void onBrowserlessTheTargetIsMarkedInTheFindableViewInstead() throws Exception {
+        window = new FakeWindow();
+        window.canSpotlight = false;
+        rows = List.of(element("row “Alan Turing”"));
+        start("2.1", false);
+        awaitHeld();
+
+        assertTrue(output().contains("  The held step's target is marked in the Findable View (describe)"), output());
+        send("end");
     }
 }

@@ -185,6 +185,44 @@ public interface AdapterSession extends AutoCloseable {
         throw new UnsupportedOperationException(getClass().getSimpleName() + " can't measure the layout");
     }
 
+    // ---------------------------------------------------------------- a Replay for a person (#778)
+
+    /**
+     * Opens {@code url}, the Unified Console's page, in a second window of this session's browser, beside the test's
+     * page and outside its session (no cookies shared), while a Replay holds the test. This session closes it when
+     * it closes. Called on the test thread.
+     *
+     * @return whether that window is still open, asked on the test thread; null when the Testing Tool can't open one,
+     *         as the default says (Browserless): the build prints the URL instead
+     */
+    default java.util.function.BooleanSupplier openSideWindow(String url) {
+        return null;
+    }
+
+    /**
+     * Whether a person closed the window of this session's page, or its whole browser: that ends a Replay. One
+     * round trip at most, no waiting, never throwing. The default: never, as on Browserless.
+     */
+    default boolean windowClosed() {
+        return false;
+    }
+
+    /**
+     * Spotlights {@code target} on the live page as the report spotlights a Step Target (ADR 0010): everything else
+     * dimmed, an accent outline with a white halo, following the element as the page scrolls. It lets every event
+     * through, and {@link #clearSpotlight} takes it away before anything runs on the page again. Run with
+     * {@link Spotlight#SHOW}.
+     *
+     * @return whether it is shown; false when the Testing Tool has no page to draw on, as the default says
+     */
+    default boolean spotlight(UnifiedElement target) {
+        return false;
+    }
+
+    /** Takes {@link #spotlight}'s spotlight away, with {@link Spotlight#CLEAR}. The default does nothing. */
+    default void clearSpotlight() {
+    }
+
     /** Another window of the same user and session. This session closes it when it closes. */
     AdapterSession openWindow();
 

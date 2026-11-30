@@ -739,6 +739,14 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public void close() {
         try {
+            if (sideContext != null) {
+                try {
+                    sideContext.close();
+                } catch (com.microsoft.playwright.PlaywrightException e) {
+                    // the person closed it, or the whole browser
+                }
+                sideContext = null;
+            }
             for (PlaywrightSession child : children) {
                 child.close();
             }
@@ -749,6 +757,70 @@ final class PlaywrightSession implements AdapterSession {
             }
         } finally {
             release.run();
+        }
+    }
+
+    // ---------------------------------------------------------------- a Replay for a person (#778)
+
+    /** The console page's own context, in the same browser: another window, sharing no cookies with the test. */
+    private BrowserContext sideContext;
+
+    @Override
+    public java.util.function.BooleanSupplier openSideWindow(String url) {
+        com.microsoft.playwright.Browser browser = context.browser();
+        if (browser == null) {
+            return null;
+        }
+        try {
+            // no fixed viewport: the console page follows its window's size
+            sideContext = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions()
+                    .setViewportSize(null));
+            Page side = sideContext.newPage();
+            side.navigate(url);
+            return () -> !side.isClosed() && browser.isConnected();
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            return null;
+        }
+    }
+
+    /**
+     * One round trip, which also lets Playwright take in the events that came while the test thread was held: a
+     * page the person closed is closed from then on.
+     */
+    @Override
+    public boolean windowClosed() {
+        com.microsoft.playwright.Browser browser = context.browser();
+        if (page.isClosed() || browser != null && !browser.isConnected()) {
+            return true;
+        }
+        try {
+            page.title();
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            return page.isClosed() || browser != null && !browser.isConnected();
+        }
+        return page.isClosed();
+    }
+
+    @Override
+    public boolean spotlight(com.vaadin.testing.unified.UnifiedElement target) {
+        if (!(target instanceof PlaywrightElement element)) {
+            return false;
+        }
+        try {
+            element.locator().evaluate(com.vaadin.testing.unified.spi.Spotlight.SHOW, null,
+                    new com.microsoft.playwright.Locator.EvaluateOptions().setTimeout(2000));
+            return true;
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public void clearSpotlight() {
+        try {
+            page.evaluate(com.vaadin.testing.unified.spi.Spotlight.CLEAR);
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            // the page is gone, or navigating: no spotlight left to take away
         }
     }
 

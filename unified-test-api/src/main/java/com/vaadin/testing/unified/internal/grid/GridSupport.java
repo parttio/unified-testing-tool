@@ -121,6 +121,7 @@ public final class GridSupport {
     /** A row or column action: a User Step of its own, with Auto-Wait on the grid. */
     static void record(UnifiedGrid grid, Supplier<Phrase> phrase, String action, Consumer<GridAccess> body) {
         TestRun run = runOf(grid);
+        Wrappers.lazyElementOf(grid).aim();
         run.steps().action(phrase, run.window(), () -> act(grid, action, body));
     }
 

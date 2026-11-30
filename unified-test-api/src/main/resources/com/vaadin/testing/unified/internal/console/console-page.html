@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Unified Console · {{scenario}}</title>
+<style>
+:root{--bg:#fafaf8;--surface:#fff;--text:#1d1d1f;--muted:#606066;--line:#dcdcd8;--accent:#1f5fbf;
+  --badge:#eef3fb;--fail:#c62828;--fail-bg:#fdecea;--pass:#2e7d32;--mark:#fff4c2;--code:#f3f3f1;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--surface:#202024;--text:#ececef;--muted:#a0a0a8;
+  --line:#2e2e33;--accent:#7aa7ff;--badge:#22304a;--fail:#ff6b6b;--fail-bg:#3a1e1e;--pass:#57c470;--mark:#3d3518;--code:#26262b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 16px}
+h1{font-size:15px;margin:0 0 6px;font-weight:600}
+h1 .tag{display:inline-block;padding:0 8px;margin-right:6px;border-radius:10px;background:var(--badge);color:var(--accent);font-size:12px;font-weight:600}
+#where{margin:0 0 4px}#target{margin:0;color:var(--muted)}#target.warn{color:var(--fail)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button{font:inherit;padding:4px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+form{display:flex;gap:6px;margin-top:8px}
+input{flex:1;min-width:0;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
+main{padding:8px 16px 32px}
+.entry{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin:10px 0;overflow:hidden}
+.entry .cmd{padding:6px 10px;border-bottom:1px solid var(--line);font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted)}
+.entry .body{padding:8px 10px}
+.entry.error .body{background:var(--fail-bg);color:var(--fail)}
+.kv{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.failed{color:var(--fail)}.passed{color:var(--pass)}
+pre.view{margin:0;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto}
+pre.view .line{display:block;padding:0 4px;border-radius:3px}
+pre.view .line.marked{background:var(--mark);font-weight:600}
+pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-decoration:underline}
+.ended{padding:10px 12px;border-radius:8px;background:var(--fail-bg);color:var(--fail);margin:10px 0}
+.hint{color:var(--muted);font-size:12px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="tag">Replay</span>{{scenario}}</h1>
+  <p id="where">Connecting…</p>
+  <p id="target" hidden></p>
+  <div class="bar">
+    <button class="primary" data-cmd="step" title="Run the held step and hold before the next one">step</button>
+    <button data-cmd="finish" title="Run to the end of the User Task">finish</button>
+    <button data-cmd="describe" title="The Findable View of the page as it is now">describe</button>
+    <button data-cmd="resume" title="Run the rest of the test without holding">resume</button>
+    <button data-cmd="end" title="Stop the test now">end</button>
+  </div>
+  <form id="find"><input id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false"><button>find</button></form>
+  <p class="hint">Click a lookup in a Findable View to try it with find.</p>
+</header>
+<main id="log"></main>
+<script>
+(function () {
+  'use strict';
+  var token = new URLSearchParams(location.search).get('token') || '';
+  var log = document.getElementById('log');
+  var where = document.getElementById('where');
+  var target = document.getElementById('target');
+  var lookup = document.getElementById('lookup');
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('button'));
+  var busy = false, over = false;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function setBusy(b) { busy = b; buttons.forEach(function (x) { x.disabled = b || over; }); }
+
+  function ended(why) {
+    if (over) return;
+    over = true;
+    setBusy(false);
+    where.textContent = 'The Replay has ended.';
+    target.hidden = true;
+    log.prepend(el('div', 'ended', why || 'No Replay is held here any more (it ended or was killed). This page can be closed.'));
+  }
+
+  function showStatus(s) {
+    if (s.held === false) { where.textContent = 'Running…'; target.hidden = true; return; }
+    where.textContent = 'Held ' + s.held;
+    target.hidden = !s.target;
+    if (s.target) {
+      target.textContent = /^(spotlighted|marked)/.test(s.target) ? 'The held step’s target is ' + s.target : s.target;
+      target.className = /^(spotlighted|marked)/.test(s.target) ? '' : 'warn';
+    }
+  }
+
+  function status() {
+    if (over) return Promise.resolve();
+    return fetch('/status?token=' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(showStatus)
+      .catch(function () { ended(); });
+  }
+
+  function view(lines, header) {
+    var pre = el('pre', 'view');
+    lines.forEach(function (line, i) {
+      var row = el('span', 'line' + (/← held step/.test(line) ? ' marked' : ''));
+      var m = !(header && i === 0) && /^(.*?\s{2,})((?:page\.)?find\(.*)$/.exec(line);
+      if (m) {
+        row.appendChild(document.createTextNode(m[1]));
+        var code = m[2].replace(/\s+← held step.*$/, '');
+        var a = el('span', 'lookup', code);
+        a.title = 'Try it with find';
+        a.addEventListener('click', function () { lookup.value = code; lookup.focus(); });
+        row.appendChild(a);
+        if (code !== m[2]) row.appendChild(document.createTextNode(m[2].substring(code.length)));
+      } else {
+        row.textContent = line;
+      }
+      pre.appendChild(row);
+    });
+    return pre;
+  }
+
+  function render(answer) {
+    if (answer.view) return view(answer.view, true);
+    if (answer.found) {
+      var box = el('div');
+      box.appendChild(el('p', null, answer.matches === 1 ? '1 match' : answer.matches + ' matches'));
+      box.appendChild(view(answer.found, false));
+      return box;
+    }
+    var dl = el('dl', 'kv');
+    Object.keys(answer).forEach(function (k) {
+      var v = answer[k];
+      dl.appendChild(el('dt', null, k));
+      var dd = el('dd', k === 'result' ? String(v) : null);
+      if (Array.isArray(v)) { dd.appendChild(view(v, false)); } else { dd.textContent = String(v); }
+      dl.appendChild(dd);
+    });
+    return dl;
+  }
+
+  function send(command) {
+    if (busy || over) return;
+    setBusy(true);
+    var entry = el('div', 'entry');
+    entry.appendChild(el('div', 'cmd', '> ' + command));
+    var body = el('div', 'body', 'Waiting for the test thread…');
+    entry.appendChild(body);
+    log.prepend(entry);
+    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: command, cache: 'no-store' })
+      .then(function (r) { return r.text(); })
+      .then(function (text) {
+        var answer;
+        try { answer = JSON.parse(text); } catch (e) { answer = { error: text }; }
+        if (answer.error) entry.classList.add('error');
+        body.textContent = '';
+        body.appendChild(answer.error ? el('span', null, answer.error) : render(answer));
+        setBusy(false);
+        if (answer.ended !== undefined && answer.ended !== false && answer.heldBefore === undefined) {
+          ended(answer.ended === true ? 'The Replay ended.' : 'The Replay ended: the test ' + answer.ended + '.');
+        } else if (answer.resumed) {
+          ended('The test runs to its end without holding.');
+        } else {
+          status();
+        }
+      })
+      .catch(function () { setBusy(false); ended(); });
+  }
+
+  buttons.forEach(function (b) {
+    if (b.dataset.cmd) b.addEventListener('click', function () { send(b.dataset.cmd); });
+  });
+  document.getElementById('find').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (lookup.value.trim()) send('find ' + lookup.value.trim());
+  });
+
+  status().then(function () { if (!over) send('describe'); });
+  setInterval(function () { if (!busy) status(); }, 2000);
+}());
+</script>
+</body>
+</html>
