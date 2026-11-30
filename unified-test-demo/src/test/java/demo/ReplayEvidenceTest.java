@@ -98,7 +98,10 @@ class ReplayEvidenceTest {
                 assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, "
                         + "Selenium has no trace"), html);
                 assertTrue(html.contains("<li class=\"left-out\">Network requests: <strong>left out</strong>, "
-                        + "Selenium doesn't see"), html);
+                        + "Selenium doesn&#39;t see"), html);
+                // Chrome's log, which the Replay's own browser keeps at every level
+                assertTrue(text.lines().anyMatch(l -> l.contains("· console INFO: ") && l.contains("Loading the chart")),
+                        text);
             }
             case BROWSERLESS -> {
                 assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, "
