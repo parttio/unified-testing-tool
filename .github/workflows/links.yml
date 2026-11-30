@@ -48,6 +48,8 @@ jobs:
         run: python3 scripts/release_notes.py unreleased docs/releases/unreleased.md
       # The site itself is left out: a page a pull request adds isn't on it until the merge.
       # docs/research isn't published.
+      # github.com answers a burst of link checks with 503, which lychee rejects without a retry,
+      # so requests to one host are kept to 2 at a time, half a second apart.
       - name: Check
         uses: lycheeverse/lychee-action@v2
         with:
@@ -56,6 +58,8 @@ jobs:
             --cache --max-cache-age 1d
             --max-retries 3
             --accept 200,206,429
+            --host-concurrency 2
+            --host-request-interval 500ms
             --exclude '^https?://localhost'
             --exclude '^https://parttio\.github\.io/unified-testing-tool'
             README.md GLOSSARY.md CONTRIBUTING.md
