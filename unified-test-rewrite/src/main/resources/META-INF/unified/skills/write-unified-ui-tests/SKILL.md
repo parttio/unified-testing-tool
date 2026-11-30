@@ -214,9 +214,9 @@ Decide who is wrong before changing anything:
 
 ### Replay a failure
 
-Replay when the failure and its evidence leave the cause open: the component is in `failure.view.txt` yet the
-step fails, or the failure comes and goes. A Replay runs the scenario again and holds it before the failing step,
-on the live page.
+When `failure.view.txt` and the view's code show the cause, fix it without a Replay. Replay when they leave it
+open: the component is in `failure.view.txt` yet the step fails, or the failure comes and goes. A Replay runs the
+scenario again and holds it before the failing step, on the live page.
 
 1. **Start** the failure's `Replay` line, from the module's directory, with `-Dvaadin.testing.replay.headless=true`
    added, as a background command. On a test that allows Browserless (no `@RequiresBrowser`), set
@@ -227,12 +227,16 @@ on the live page.
 3. **Look.** Run `java <path>/UnifiedConsole.java <command>`; each answers one JSON object:
    - `describe`: the page's Findable View, one component per line with the lookup that finds it; `← held step`
      marks the held step's target.
-   - `find '<lookup>'`: a lookup as `describe` prints it, run on the page as it is now: `found`, or `didYouMean`.
-     Try the test's lookup and your fix here.
+   - `find '<lookup>'`: a `page.find(..)` lookup as `describe` prints it, run on the page as it is now: `found`,
+     or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
+     can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
    - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
-     holds on the page the failure left (`heldAfter`). `finish` runs to the end of the User Task.
-4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After `end` the
-   build reports the test as an error, `Replay ended: …`: that is the Replay, not a new failure.
+     holds on the page the failure left (`heldAfter`). The failure's `Expected` and `Found` are in the build's
+     output, and its files in the Replay's own evidence directory,
+     `<evidence-dir>/replay/<Class>.<method>/<Class>/<method>/`. `finish` runs to the end of the User Task.
+4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After a failed
+   `step`, the test fails as in the run. Ended before that, it is reported as an error, `Replay ended: …`: that is
+   the Replay, not a new failure.
 5. **Fix** the test, then prove it as above: a normal run, and its `user-steps.txt`.
 
 A step that fails in the run and passes in the Replay (`"result": "passed"`, `Verdict: flaky` when the build ends)

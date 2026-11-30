@@ -88,7 +88,7 @@ The console page has a button for each. From a terminal, run the `Send commands`
 | `end` | stops the test now | `{"ended": true}` |
 | `end all` | only for [the last run's failed scenarios](#the-last-runs-failed-scenarios): stops this one and skips the rest | `{"ended": true, "endedAll": true}` |
 
-`find` takes the lookups a test contains: strings in quotes, numbers, `true`, `false` and class literals, chained from `page.` (which may be left out, so a failure's `Did you mean` pastes as it is). It runs no other Java. There are no commands that act on the page by hand: the page stays the test's.
+`find` takes the lookups a test contains: strings in quotes, numbers, `true`, `false` and class literals, chained from `page.` (which may be left out, so a failure's `Did you mean` pastes as it is). It runs no other Java. A grid's rows are not among the lookups it runs (`{"error": "row(..) is no filter of UnifiedGrid: find runs lookups only, no actions or reads"}`), and `describe` lists a grid without its rows: to see the rows, `step` the held step and read the Replay's `failure.view.txt` when it fails. There are no commands that act on the page by hand: the page stays the test's.
 
 The `ProfileViewTest` Replay above, from a terminal:
 
