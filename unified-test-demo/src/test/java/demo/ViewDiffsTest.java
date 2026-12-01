@@ -29,6 +29,8 @@ class ViewDiffsTest {
     @Test
     @DisplayName("Each action's View Diff lists what it changed, the same on every Testing Tool")
     void eachActionRecordsWhatItChanged(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
         page.navigate(PeopleView.class);
         page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing").click();
         page.find(UnifiedTextField.class).withLabel("Name").setValue("Alan M. Turing");
