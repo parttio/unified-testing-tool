@@ -121,14 +121,6 @@ public final class FindableView {
     static final Set<String> CLICKABLE_ROLES = Set.of("button", "link", "tab", "menuitem", "menuitemcheckbox",
             "menuitemradio", "checkbox", "radio", "switch", "option");
 
-    /**
-     * The fields whose {@code value} property is what a user sees. A combo box's or a radio button group's is an
-     * item key in a browser, so they show none. A password field shows none: its value is a secret.
-     */
-    private static final Set<Class<?>> SHOWS_VALUE = Set.of(UnifiedTextField.class, UnifiedTextArea.class,
-            UnifiedEmailField.class, UnifiedNumberField.class, UnifiedIntegerField.class, UnifiedBigDecimalField.class,
-            UnifiedDatePicker.class, UnifiedDateTimePicker.class);
-
     /** Last words of a custom filter's name that make it a name, as in the User Steps: {@code withHeaderTitle}. */
     private static final Set<String> NAMING_WORDS = Set.of("title", "text", "name", "label", "caption");
 
@@ -239,6 +231,56 @@ public final class FindableView {
         });
     }
 
+    /**
+     * One component of the batched view: its key, its kind ({@code button}; a clickable plain one's with why,
+     * {@code div (role tab)}), its name, the value its field shows, and its states, as the Findable View prints
+     * them: a grid's or message list's summary, {@code checked}, then {@code invalid: “…”}, {@code disabled},
+     * {@code hidden} and the rest. Name and value are null when it shows none.
+     *
+     * @param key the Flow state node it is bound to (ADR 0027), or null without one: such a component is matched
+     *        by its kind and name instead
+     */
+    public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states) {
+        public ViewComponent {
+            states = List.copyOf(states);
+        }
+    }
+
+    /**
+     * The batched view of the page (ADR 0027): the components {@link #ofPage} lists, in its order, with the same
+     * names and states, but without lookups, Reach or Templates, which cost lookups and a layout script. Every type
+     * is found with one call to the Testing Tool, and each type's components are read with its facts, so a browser
+     * needs about two round trips per type on the page. Reads only, and the test's secrets are masked.
+     */
+    public static List<ViewComponent> batched(TestRun run) {
+        return run.steps().unrecorded(() -> {
+            List<ViewComponent> view = new ArrayList<>();
+            for (OfType t : listTypes(run, null, false, new ArrayList<>(), new HashSet<>())) {
+                for (Read r : t.reads()) {
+                    List<String> states = new ArrayList<>();
+                    if (r.summary() != null) {
+                        states.add(r.summary());
+                    }
+                    if (r.state().checked()) {
+                        states.add("checked");
+                    }
+                    states.addAll(states(r));
+                    if (r.hidden()) {
+                        states.add("hidden");
+                    }
+                    String name = name(t, r);
+                    String value = value(r);
+                    view.add(new ViewComponent(r.facts().node(),
+                            kind(t) + (r.clickable() == null ? "" : " (" + r.clickable() + ")"),
+                            name == null ? null : run.steps().mask(name),
+                            value == null ? null : run.steps().mask(value),
+                            states.stream().map(run.steps()::mask).toList()));
+                }
+            }
+            return view;
+        });
+    }
+
     /** Whether two elements, found by different lookups, are the same component. */
     private static boolean same(UnifiedElement a, UnifiedElement b) {
         return a == b || a.equals(b) || a instanceof ElementIdentity identity && safely(() -> identity.isSameElement(b),
@@ -328,16 +370,24 @@ public final class FindableView {
         }
     }
 
-    /** One component as read. {@code values} are its namers' values, normalized, null when it has none. */
-    private record Read(UnifiedElement element, ElementFacts facts, Map<Namer, String> values, String value,
-            boolean hidden, boolean disabled, String summary, String clickable, String state, int position) {
+    /**
+     * One component as read. {@code values} are its namers' values, normalized, null when it has none;
+     * {@code state} what it shows of its state (ADR 0027), {@code summary} and {@code own} what its Testing Tool's
+     * access reads of a grid, message list, side nav item or app layout.
+     */
+    private record Read(UnifiedElement element, ElementFacts facts, Map<Namer, String> values,
+            ElementFacts.State state, String summary, String clickable, String own, int position) {
         String valueOf(Namer namer) {
             return values.get(namer);
         }
 
+        boolean hidden() {
+            return !state.visible();
+        }
+
         /** This read, listed because it says it is clickable: {@code role button}, {@code focusable}. */
         Read clickable(String why) {
-            return new Read(element, facts, values, value, hidden, disabled, summary, why, state, position);
+            return new Read(element, facts, values, state, summary, why, own, position);
         }
     }
 
@@ -354,26 +404,29 @@ public final class FindableView {
 
     // ---------------------------------------------------------------- reading
 
-    /** The components of every Wrapper type in the scope; the types whose lookup threw go to {@code notListed}. */
+    /**
+     * The components of every Wrapper type in the scope; the types whose lookup threw go to {@code notListed}. Every
+     * type's lookups are asked of the Testing Tool at once ({@link com.vaadin.testing.unified.spi.AdapterSession#findEach}),
+     * and one by one when that fails, so that a type whose lookup throws is named with its error.
+     */
     private static List<OfType> listTypes(TestRun run, UnifiedElement scope, boolean inTemplate, List<String> notListed,
             Set<String> listed) {
-        List<OfType> all = new ArrayList<>();
         Set<Class<?>> types = new LinkedHashSet<>(BUILT_IN);
         types.addAll(run.steps().wrapperTypes());
+        List<Listed> toList = new ArrayList<>();
         for (Class<?> type : types) {
             UnifiedComponent annotation = type.getAnnotation(UnifiedComponent.class);
             if (annotation == null || !listed.add(Wrappers.tagOf(annotation.value(), annotation.tag()) + " "
                     + annotation.selector().strip())) {
                 continue; // a custom Wrapper of the same components as one listed already
             }
-            try {
-                OfType found = ofType(run, type, annotation, scope, inTemplate);
-                if (found != null) {
-                    all.add(found);
-                }
-            } catch (RuntimeException | AssertionError e) {
-                notListed.add(notListed(type, e));
+            String tag = Wrappers.tagOf(annotation.value(), annotation.tag());
+            if (tag == null || tag.equals("*")) {
+                continue;
             }
+            List<Filter> selector = Wrappers.typeFilters(type, annotation, tag);
+            toList.add(new Listed(type, annotation, tag, selector, false, List.of(new QuerySpec(annotation.value(),
+                    tag, selector, scope, inTemplate))));
         }
         for (Class<?> type : CLICKABLE_PLAIN) {
             UnifiedComponent annotation = type.getAnnotation(UnifiedComponent.class);
@@ -381,16 +434,47 @@ public final class FindableView {
                     + annotation.selector().strip())) {
                 continue; // the test looked this type up: listed in full above
             }
+            String tag = Wrappers.tagOf(annotation.value(), annotation.tag());
+            // those with a role, then those with a tabindex
+            toList.add(new Listed(type, annotation, tag, List.of(), true, List.of(
+                    new QuerySpec(annotation.value(), tag, List.of(new Filter(Filter.Kind.ATTRIBUTE, "role", null,
+                            true)), scope, inTemplate),
+                    new QuerySpec(annotation.value(), tag, List.of(new Filter(Filter.Kind.ATTRIBUTE, "tabindex", null,
+                            true)), scope, inTemplate))));
+        }
+        List<List<UnifiedElement>> found = findEach(run, toList);
+        List<OfType> all = new ArrayList<>();
+        int at = 0;
+        for (Listed l : toList) {
             try {
-                OfType found = clickable(run, type, annotation, scope, inTemplate);
-                if (found != null) {
-                    all.add(found);
+                List<List<UnifiedElement>> own = found != null ? found.subList(at, at + l.specs().size())
+                        : l.specs().stream().map(run.session()::find).toList();
+                OfType t = l.clickable() ? clickable(run, l, own.get(0), own.get(1), scope, inTemplate)
+                        : ofType(run, l, own.get(0), inTemplate);
+                if (t != null) {
+                    all.add(t);
                 }
             } catch (RuntimeException | AssertionError e) {
-                notListed.add(notListed(type, e));
+                notListed.add(notListed(l.type(), e));
             }
+            at += l.specs().size();
         }
         return all;
+    }
+
+    /** A Wrapper type to list, with its lookups: its own, or a clickable plain type's by role and by tabindex. */
+    private record Listed(Class<?> type, UnifiedComponent annotation, String tag, List<Filter> selector,
+            boolean clickable, List<QuerySpec> specs) {}
+
+    /** Every lookup's matches from one call to the Testing Tool, in order; null when it fails. */
+    private static List<List<UnifiedElement>> findEach(TestRun run, List<Listed> toList) {
+        List<QuerySpec> specs = toList.stream().flatMap(l -> l.specs().stream()).toList();
+        try {
+            List<List<UnifiedElement>> found = run.session().findEach(specs);
+            return found != null && found.size() == specs.size() ? found : null;
+        } catch (RuntimeException | AssertionError e) {
+            return null; // one by one, naming the type whose lookup throws
+        }
     }
 
     static Listing components(TestRun run, UnifiedElement scope, boolean inTemplate, String prefix) {
@@ -451,15 +535,8 @@ public final class FindableView {
         return lines;
     }
 
-    private static OfType ofType(TestRun run, Class<?> type, UnifiedComponent annotation, UnifiedElement scope,
-            boolean inTemplate) {
-        String tag = Wrappers.tagOf(annotation.value(), annotation.tag());
-        if (tag == null || tag.equals("*")) {
-            return null;
-        }
-        List<Filter> selector = Wrappers.typeFilters(type, annotation, tag);
-        List<UnifiedElement> found = run.session().find(new QuerySpec(annotation.value(), tag, selector, scope,
-                inTemplate));
+    private static OfType ofType(TestRun run, Listed l, List<UnifiedElement> found, boolean inTemplate) {
+        Class<?> type = l.type();
         if (found.isEmpty()) {
             return null;
         }
@@ -478,7 +555,7 @@ public final class FindableView {
         if (reads.isEmpty()) {
             return null;
         }
-        return new OfType(type, annotation, tag, selector, namers, reads, false, foundCount);
+        return new OfType(type, l.annotation(), l.tag(), l.selector(), namers, reads, false, foundCount);
     }
 
     private static Read read(TestRun quick, Class<?> type, List<Namer> namers, UnifiedElement e,
@@ -503,19 +580,13 @@ public final class FindableView {
             }
             values.put(namer, normalize(value));
         }
-        boolean hidden = safely(() -> !e.isVisible(), false);
-        boolean disabled = safely(() -> !e.isEnabled(), false);
-        String value = null;
-        if (UnifiedCheckbox.class.isAssignableFrom(type)) {
-            value = safely(() -> Boolean.TRUE.equals(e.getPropertyBoolean("checked")) ? "checked" : null, null);
-        } else if (SHOWS_VALUE.contains(type)) {
-            value = safely(() -> e.getProperty("value"), null);
-        }
+        // read with the facts in one round trip, or else one by one
+        ElementFacts.State state = f.state() != null ? f.state() : ComponentStates.read(e);
         String summary = UnifiedGrid.class.isAssignableFrom(type) ? safely(() -> grid(e), null)
                 : UnifiedMessageList.class.isAssignableFrom(type) ? safely(() -> messageList(e), null) : null;
-        String state = UnifiedSideNavItem.class.isAssignableFrom(type) ? safely(() -> sideNavItem(e), null)
+        String own = UnifiedSideNavItem.class.isAssignableFrom(type) ? safely(() -> sideNavItem(e), null)
                 : UnifiedAppLayout.class.isAssignableFrom(type) ? safely(() -> appLayout(e), null) : null;
-        return new Read(e, f, values, value, hidden, disabled, summary, null, state, position);
+        return new Read(e, f, values, state, summary, null, own, position);
     }
 
     /**
@@ -664,18 +735,17 @@ public final class FindableView {
                     : testId != null ? "no name; test id " + quote(testId)
                     : id != null ? "no name; id " + quote(id) : "no name");
         }
-        if (r.value() != null && !r.value().isEmpty()) {
-            sb.append(UnifiedCheckbox.class.isAssignableFrom(t.type()) ? " (checked)" : " = " + quote(r.value()));
+        String value = value(r);
+        if (value != null) {
+            sb.append(" = ").append(quote(value));
+        }
+        if (r.state().checked()) {
+            sb.append(" (checked)");
         }
         if (r.summary() != null) {
             sb.append(", ").append(r.summary());
         }
-        if (r.state() != null) {
-            state.add(r.state());
-        }
-        if (r.disabled()) {
-            state.add("disabled");
-        }
+        state.addAll(states(r));
         if (r.clickable() != null) {
             state.add(r.clickable());
         }
@@ -688,6 +758,45 @@ public final class FindableView {
             sb.append(" (").append(String.join("; ", state)).append(')');
         }
         return sb.toString();
+    }
+
+    /** What its field shows, {@code Alan}, {@code Finland}: never empty, and null when it shows nothing. */
+    private static String value(Read r) {
+        String value = r.state().value();
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    /**
+     * Its states but Reach, a clickable plain component's why and hidden, in the order they are printed:
+     * {@code current}, {@code selected tab “Profile”}, {@code opened}, {@code invalid: “Enter a valid email”},
+     * {@code required}, {@code read-only}, {@code disabled}.
+     */
+    private static List<String> states(Read r) {
+        List<String> states = new ArrayList<>();
+        ElementFacts.State s = r.state();
+        if (r.own() != null) {
+            states.add(r.own());
+        }
+        if (s.selectedTab() != null && !s.selectedTab().isEmpty()) {
+            states.add("selected tab " + quote(s.selectedTab()));
+        }
+        if (s.opened()) {
+            states.add("opened");
+        }
+        if (s.invalid()) {
+            String message = normalize(s.errorMessage());
+            states.add(message == null ? "invalid" : "invalid: " + quote(message));
+        }
+        if (s.required()) {
+            states.add("required");
+        }
+        if (s.readOnly()) {
+            states.add("read-only");
+        }
+        if (!s.enabled()) {
+            states.add("disabled");
+        }
+        return states;
     }
 
     /**
@@ -809,9 +918,14 @@ public final class FindableView {
 
     /** The kind and name: {@code dialog “Edit person”}. */
     private static String words(OfType t, Read r) {
-        String kind = t.annotation().kind().isBlank() ? StepTarget.kindOf(t.type()) : t.annotation().kind();
+        String kind = kind(t);
         String name = name(t, r);
         return name == null ? kind : kind + " " + quote(name);
+    }
+
+    /** The kind in User Step words: {@code text field}, or a custom Wrapper's own. */
+    private static String kind(OfType t) {
+        return t.annotation().kind().isBlank() ? StepTarget.kindOf(t.type()) : t.annotation().kind();
     }
 
     /** The name a reader knows the component by: the first naming value it has. */
@@ -828,21 +942,19 @@ public final class FindableView {
      * The components of a plain HTML type that say they are clickable: those with a role ({@code [role]}) a user
      * activates, then those with a {@code tabindex} ({@code [tabindex]}) of 0 or more and no such role.
      */
-    private static OfType clickable(TestRun run, Class<?> type, UnifiedComponent annotation, UnifiedElement scope,
-            boolean inTemplate) {
-        String tag = Wrappers.tagOf(annotation.value(), annotation.tag());
+    private static OfType clickable(TestRun run, Listed l, List<UnifiedElement> withRole,
+            List<UnifiedElement> withTabIndex, UnifiedElement scope, boolean inTemplate) {
+        Class<?> type = l.type();
         List<UnifiedElement> found = new ArrayList<>();
         List<String> why = new ArrayList<>();
-        for (UnifiedElement e : run.session().find(new QuerySpec(annotation.value(), tag,
-                List.of(new Filter(Filter.Kind.ATTRIBUTE, "role", null, true)), scope, inTemplate))) {
+        for (UnifiedElement e : withRole) {
             String role = role(e);
             if (isClickable(role)) {
                 found.add(e);
                 why.add("role " + role);
             }
         }
-        for (UnifiedElement e : run.session().find(new QuerySpec(annotation.value(), tag,
-                List.of(new Filter(Filter.Kind.ATTRIBUTE, "tabindex", null, true)), scope, inTemplate))) {
+        for (UnifiedElement e : withTabIndex) {
             if (!isClickable(role(e)) && tabIndex(e) >= 0) {
                 found.add(e);
                 why.add("focusable");
@@ -862,7 +974,7 @@ public final class FindableView {
             }
             reads.add(read(quick, type, namers, found.get(i), facts.get(i), -1).clickable(why.get(i)));
         }
-        return reads.isEmpty() ? null : new OfType(type, annotation, tag, List.of(), namers, reads, true, -1);
+        return reads.isEmpty() ? null : new OfType(type, l.annotation(), l.tag(), List.of(), namers, reads, true, -1);
     }
 
     private static boolean isClickable(String role) {

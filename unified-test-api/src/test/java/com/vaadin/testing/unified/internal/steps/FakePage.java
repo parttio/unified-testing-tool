@@ -33,6 +33,8 @@ final class FakePage {
 
     final List<Map<String, String>> components = new CopyOnWriteArrayList<>();
     final List<String> actions = new CopyOnWriteArrayList<>();
+    /** Each lookup the adapter was asked for: {@code find}, or {@code findEach} for several types at once. */
+    final List<String> finds = new CopyOnWriteArrayList<>();
     /** What a lookup of a tag throws instead of finding: {@code findErrors.put("a", new UnsupportedOperationException(..))}. */
     final Map<String, RuntimeException> findErrors = new java.util.concurrent.ConcurrentHashMap<>();
     /** What the application does when a component is clicked, e.g. log an error. */
@@ -67,7 +69,14 @@ final class FakePage {
     FakePage(TestingTool tool, com.vaadin.testing.unified.ViewportSize viewport) {
         AdapterSession session = (AdapterSession) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] { AdapterSession.class }, counted((proxy, method, args) -> switch (method.getName()) {
-                    case "find" -> find((QuerySpec) args[0]);
+                    case "find" -> {
+                        finds.add("find");
+                        yield find((QuerySpec) args[0]);
+                    }
+                    case "findEach" -> {
+                        finds.add("findEach");
+                        yield ((List<?>) args[0]).stream().map(q -> find((QuerySpec) q)).toList();
+                    }
                     case "facts" -> facts((List<?>) args[0]);
                     case "isAt" -> true;
                     case "currentPath" -> path;
@@ -192,8 +201,17 @@ final class FakePage {
             });
             return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                     e.getAttribute("in"), e.getAttribute("inId"), Boolean.parseBoolean(e.getAttribute("internalPart")),
-                    data, e.getAttribute("id"));
+                    data, e.getAttribute("id")).with(node(e.getAttribute("node")), null);
         }).toList();
+    }
+
+    /** A component's Flow state node from its {@code "node"} property, {@code "1:7"}; none without one. */
+    private static ElementFacts.Node node(String node) {
+        if (node == null) {
+            return null;
+        }
+        String[] parts = node.split(":");
+        return new ElementFacts.Node(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
     }
 
     /** Each element handed out, with the component it stands for. */
@@ -237,6 +255,10 @@ final class FakePage {
                     case "getProperty", "getAttribute" -> component.get((String) args[0]);
                     case "getPropertyBoolean" -> Boolean.valueOf(component.get((String) args[0]));
                     case "tryUnwrap" -> args[0] == MenuBarAccess.class ? Optional.of(menuBar(component))
+                            : args[0] == com.vaadin.testing.unified.spi.SelectionAccess.class
+                                    && component.containsKey("selectedItems") ? Optional.of(selection(component))
+                            : args[0] == TabSheetAccess.class && component.containsKey("tabs")
+                                    ? Optional.of(tabs(component))
                             : args[0] == MessageListAccess.class ? Optional.of(messageList(component))
                             : args[0] == GridAccess.class && isGrid(component) ? Optional.of(grid(component))
                             : Optional.empty();
@@ -380,6 +402,36 @@ final class FakePage {
             @Override
             public UnifiedElement content() {
                 return null;
+            }
+        };
+    }
+
+    /** A selection field whose selected items' labels are its {@code "selectedItems"}: {@code "Urgent,Home"}. */
+    private static com.vaadin.testing.unified.spi.SelectionAccess selection(Map<String, String> component) {
+        return new com.vaadin.testing.unified.spi.SelectionAccess() {
+            @Override
+            public List<String> selectedItems() {
+                String selected = component.getOrDefault("selectedItems", "");
+                return selected.isEmpty() ? List.of() : List.of(selected.split(","));
+            }
+
+            @Override
+            public List<String> items() {
+                return selectedItems();
+            }
+
+            @Override
+            public void select(String label) {
+                component.put("selectedItems", label);
+            }
+
+            @Override
+            public void deselect(String label) {
+            }
+
+            @Override
+            public void clear() {
+                component.put("selectedItems", "");
             }
         };
     }

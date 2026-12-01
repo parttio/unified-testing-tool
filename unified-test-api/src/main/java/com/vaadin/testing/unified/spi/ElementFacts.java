@@ -3,8 +3,10 @@ package com.vaadin.testing.unified.spi;
 import com.vaadin.testing.unified.UnifiedElement;
 
 /**
- * What a component shows a user, read for a failure message only: the values the naming filters match on, its own
- * id, and the nearest ancestor with a test id or an id, which tells several matches apart. Any part can be null.
+ * What a component shows a user, read for failure messages and the Findable View: the values the naming filters
+ * match on, its own id, the nearest ancestor with a test id or an id, which tells several matches apart, and, when
+ * the adapter reads them in the same round trip, the Flow state node it is bound to and its {@link State}. Any part
+ * can be null.
  *
  * @param label the {@code label} property ({@link Filter.Kind#LABEL})
  * @param text the text, as {@link UnifiedElement#getText()} ({@link Filter.Kind#TEXT})
@@ -22,13 +24,63 @@ import com.vaadin.testing.unified.UnifiedElement;
  *        components apart when nothing else does (#547); empty when the adapter doesn't read them
  * @param id the element's own {@code id}, as a browser reads it ({@link Filter.Kind#ID}): on Browserless also the id
  *        an {@code @Id} binding gave it in its Template (#609); null when it has none or the adapter doesn't read it
+ * @param node the Flow state node the element is bound to, or its nearest bound host's when it has none of its own
+ *        (an unbound part of a Template, a notification's card): what tells the same component apart in two
+ *        Findable Views (ADR 0027); null when there is none or the adapter doesn't read it
+ * @param state what the component shows of its state, read with the rest; null when the adapter doesn't read it,
+ *        and the core then reads it through the Unified Element
  */
 public record ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
         String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
-        String id) {
+        String id, Node node, State state) {
 
     public ElementFacts {
         data = data == null ? java.util.Map.of() : java.util.Map.copyOf(data);
+    }
+
+    /**
+     * A Flow state node: the UI's id, which a new UI restarts the node ids of, and the node's id in it, which stays
+     * the same while the component lives, detached and attached again or not (#796).
+     */
+    public record Node(int ui, int id) {
+        @Override
+        public String toString() {
+            return ui + ":" + id;
+        }
+    }
+
+    /**
+     * What a component shows a user of its state, as the Findable View prints it (spec 12, "Findable View"). A
+     * part the component doesn't have is null or false.
+     *
+     * @param visible whether a user sees it, as {@link UnifiedElement#isVisible()}
+     * @param enabled whether it is enabled, as {@link UnifiedElement#isEnabled()}
+     * @param value what its field shows: a text or date field's {@code value}, or the labels of a selection field's
+     *        selected items (combo box, multi-select combo box, radio button group, select, list box), joined with
+     *        {@code ", "}; null when it shows none. Never a password field's.
+     * @param checked a checkbox's {@code checked}
+     * @param invalid whether the field says its value is invalid
+     * @param errorMessage the error message it shows then
+     * @param readOnly a field's {@code readonly}
+     * @param required a field's {@code required}: its required indicator
+     * @param opened whether a details, an accordion panel or a combo box's dropdown is open
+     * @param selectedTab the Item Name of the selected tab of a tabs or a tab sheet
+     */
+    public record State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
+            String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab) {}
+
+    /** Facts without the state node and the state. */
+    public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
+            String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
+            String id) {
+        this(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data, id,
+                null, null);
+    }
+
+    /** These facts with the state node and the state read with them. */
+    public ElementFacts with(Node node, State state) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state);
     }
 
     /** Facts without the element's own id. */
