@@ -159,6 +159,8 @@ button “Cancel”      page.find(UnifiedButton.class).withText("Cancel")
 
 In a browser, the header names the Viewport, and a line says when a user can't get to its component as it shows: `(clipped)` when a box with hidden overflow cuts it off, `(behind the AppLayout drawer)` or `(behind button “Menu”)` when something covers it, `(hidden in the AppLayout drawer)` or `(hidden in the MenuBar overflow)` when Vaadin tucked it away. A component a user scrolls to says nothing. A container's `describe()` doesn't say this, only the page's. An action on a component something covers or clips fails with that in `Found`, the same on Playwright and Selenium: `Expected a reachable button with text “Save”`, `Found behind the AppLayout drawer`.
 
+Each line says the state a user sees, as `describe()` prints it: a value, `(disabled)`, and a field that failed validation with its message, `(invalid: “Enter a valid email address”)` *(unreleased)*, which often says why the step after it failed ([Finding components](finding-components.md#what-is-there-to-find)).
+
 A kind of component whose lookup threw is not left out: the view ends with `Not listed: link (UnsupportedOperationException: …)`.
 
 When `Did you mean` has nothing to say, look for the component here. The same view is `page.describe()` in a test ([Finding components](finding-components.md#what-is-there-to-find)).

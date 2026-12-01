@@ -94,11 +94,11 @@ The `ProfileViewTest` Replay above, from a terminal:
 
 ```
 $ java …/UnifiedConsole.java describe
-{"view": ["Findable view of “/profile” on browserless: 7 components", "text field “Name” = “Alice”             page.find(UnifiedTextField.class).withLabel(\"Name\")", "text field “Email”                      page.find(UnifiedTextField.class).withLabel(\"Email\")", "text field (no name; placeholder “Nickname”)  page.find(UnifiedTextField.class).withPlaceholder(\"Nickname\")", "button “Save”                           page.find(UnifiedButton.class).withText(\"Save\")", …]}
+{"view": ["Findable view of “/profile” on browserless: 7 components", "text field “Name” = “Alice”             page.find(UnifiedTextField.class).withLabel(\"Name\")", "text field “Email” (required)           page.find(UnifiedTextField.class).withLabel(\"Email\")", "text field (no name; placeholder “Nickname”)  page.find(UnifiedTextField.class).withPlaceholder(\"Nickname\")", "button “Save”                           page.find(UnifiedButton.class).withText(\"Save\")", …]}
 $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("E-mail")'
 {"matches": 0, "didYouMean": ["page.find(UnifiedTextField.class).withLabel(\"Email\")", "page.find(UnifiedTextField.class).withLabel(\"Name\")"]}
 $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("Email")'
-{"matches": 1, "found": ["text field “Email”  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}
+{"matches": 1, "found": ["text field “Email” (required)  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}
 $ java …/UnifiedConsole.java step
 {"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none"}
 $ java …/UnifiedConsole.java end
