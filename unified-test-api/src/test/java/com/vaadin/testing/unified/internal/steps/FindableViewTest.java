@@ -167,6 +167,20 @@ public class FindableViewTest {
     }
 
     @Test
+    void aSummaryReadWithTheFactsIsPrintedWithoutAskingTheGridOrTheMessageList() {
+        fake.summariesInFacts = true;
+        fake.add("vaadin-grid", "headers", "Name,,Email", "rows", "Alan|1|alan@x;Ada|2|ada@x")
+                .add("vaadin-message-list", "messages", "Assistant:Hi!|You:Soup");
+
+        assertEquals(List.of("grid, 2 rows: Name, Email  page.find(UnifiedGrid.class)",
+                "message list, 2 messages   page.find(UnifiedMessageList.class)"),
+                lines(page.describe()));
+        assertEquals(List.of(List.of("2 rows: Name, Email"), List.of("2 messages")),
+                FindableView.batched(fake.page.run()).stream().map(FindableView.ViewComponent::states).toList());
+        assertEquals(List.of(), fake.summaryReads);
+    }
+
+    @Test
     void aComponentsOwnPartIsLeftOutButAFieldTheApplicationAddsIsListed() {
         fake.add("vaadin-message-input")
                 .add("vaadin-text-area", "label", "Message", "internalPart", "true")

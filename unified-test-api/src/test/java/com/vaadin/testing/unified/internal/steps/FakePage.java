@@ -60,6 +60,13 @@ final class FakePage {
     volatile String subjectReach;
     /** What a click throws, e.g. a browser's "intercepts pointer events"; null for none. */
     volatile RuntimeException clickError;
+    /**
+     * Whether the facts carry the state with a grid's row count and column headers and a message list's message
+     * count, as a browser's facts script reads them; when false, they carry no state.
+     */
+    volatile boolean summariesInFacts;
+    /** Each call to a grid's or a message list's access: {@code rowCount}, {@code columnHeaders}, {@code messages}. */
+    final List<String> summaryReads = new CopyOnWriteArrayList<>();
 
     FakePage() {
         this(TestingTool.BROWSERLESS, null);
@@ -201,8 +208,26 @@ final class FakePage {
             });
             return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                     e.getAttribute("in"), e.getAttribute("inId"), Boolean.parseBoolean(e.getAttribute("internalPart")),
-                    data, e.getAttribute("id")).with(node(e.getAttribute("node")), null);
+                    data, e.getAttribute("id")).with(node(e.getAttribute("node")), summariesInFacts ? state(e) : null);
         }).toList();
+    }
+
+    /** The state read one by one, with the summary {@link #summariesInFacts} carries, read without the access. */
+    private ElementFacts.State state(UnifiedElement e) {
+        ElementFacts.State s = com.vaadin.testing.unified.internal.ComponentStates.read(e);
+        Map<String, String> c = componentOf.getOrDefault(e, Map.of());
+        Integer count = null;
+        List<String> headers = null;
+        if (isGrid(c)) {
+            String rows = c.getOrDefault("rows", "");
+            count = rows.isEmpty() ? 0 : rows.split(";").length;
+            headers = List.of(c.getOrDefault("headers", "").split(","));
+        } else if (c.containsKey("messages")) {
+            String messages = c.get("messages");
+            count = messages.isEmpty() ? 0 : messages.split("\\|").length;
+        }
+        return new ElementFacts.State(s.visible(), s.enabled(), s.value(), s.checked(), s.invalid(), s.errorMessage(),
+                s.readOnly(), s.required(), s.opened(), s.selectedTab(), count, headers);
     }
 
     /** A component's Flow state node from its {@code "node"} property, {@code "1:7"}; none without one. */
@@ -440,8 +465,9 @@ final class FakePage {
      * A message list's messages from its {@code "messages"} property, read again on every call so that a test can
      * add a reply later: {@code "Assistant:Hi!|You:Soup"}.
      */
-    private static MessageListAccess messageList(Map<String, String> component) {
+    private MessageListAccess messageList(Map<String, String> component) {
         return () -> {
+            summaryReads.add("messages");
             String messages = component.getOrDefault("messages", "");
             return messages.isEmpty() ? List.of() : java.util.Arrays.stream(messages.split("\\|"))
                     .map(m -> new UnifiedMessageList.Message(m.substring(0, m.indexOf(':')),
@@ -465,8 +491,14 @@ final class FakePage {
                 : java.util.Arrays.stream(rows.split(";")).map(r -> r.split("\\|", -1)).toList();
         return (GridAccess) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { GridAccess.class },
                 counted((proxy, method, args) -> switch (method.getName()) {
-                    case "rowCount" -> cells.size();
-                    case "columnHeaders" -> headers;
+                    case "rowCount" -> {
+                        summaryReads.add("rowCount");
+                        yield cells.size();
+                    }
+                    case "columnHeaders" -> {
+                        summaryReads.add("columnHeaders");
+                        yield headers;
+                    }
                     case "cellText" -> cells.get((Integer) args[0])[(Integer) args[1]];
                     case "columnTexts" -> cells.stream().map(r -> r[(Integer) args[0]]).toList();
                     case "isSelected" -> List.of(component.getOrDefault("selected", "").split(","))
