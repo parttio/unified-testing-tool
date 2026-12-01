@@ -128,6 +128,18 @@ _Avoid_: Check on an unchanged component, unchanged check, idle check
 A value the test marks as secret, which its reports show as `••••` wherever it occurs, except in the scenario name the author wrote. A sign-in password is not one: the reports never write it, but don't search other texts for it.
 _Avoid_: Sensitive data, credential, redacted value
 
+**Behaviour Spec**:
+The document a team reviews and signs off as the expected behaviour of its application's UI: Spec Scenarios in the user's words, from which Unified UI Tests are generated and against which they are checked.
+_Avoid_: Test plan, feature file, specification, requirements
+
+**Spec Scenario**:
+One scenario of a Behaviour Spec, with a stable id, the role that performs it, where it starts and the User Steps it expects; it becomes one Unified UI Test.
+_Avoid_: Flow, user flow, journey, use case, test case
+
+**Spec Drift**:
+A difference between the User Steps a generated Unified UI Test performed and the ones its Spec Scenario expects.
+_Avoid_: Mismatch, deviation, divergence
+
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
 _Avoid_: Baseline, golden run, reference run
