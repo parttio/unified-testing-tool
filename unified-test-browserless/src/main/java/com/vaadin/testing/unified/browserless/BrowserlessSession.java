@@ -160,29 +160,54 @@ final class BrowserlessSession implements AdapterSession {
      */
     @Override
     public List<UnifiedElement> find(QuerySpec spec) {
+        return findEach(List.of(spec)).get(0);
+    }
+
+    /**
+     * Queries in the same scope in one walk of the component tree, which buckets each component into the queries it
+     * matches (ADR 0027): the Findable View asks for every Wrapper type at once. Queries in different scopes are
+     * found one by one.
+     */
+    @Override
+    public List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
+        if (specs.isEmpty()) {
+            return List.of();
+        }
+        if (specs.stream().map(s -> java.util.Arrays.asList(s.parent(), s.inTemplate())).distinct().count() > 1) {
+            return specs.stream().map(this::find).toList();
+        }
         target = null; // a new lookup: a new step, or one that has not acted yet
-        BrowserlessElement parent = (BrowserlessElement) spec.parent();
+        QuerySpec first = specs.get(0);
+        BrowserlessElement parent = (BrowserlessElement) first.parent();
         List<Component> roots = parent == null ? List.of(window().getUI())
-                : spec.inTemplate() ? templateRoots(parent.component()) : parent.scopeRoots();
-        boolean rootsIncluded = spec.inTemplate() || parent != null && parent.rootsIncluded();
+                : first.inTemplate() ? templateRoots(parent.component()) : parent.scopeRoots();
+        boolean rootsIncluded = first.inTemplate() || parent != null && parent.rootsIncluded();
         // as Browserless Test does before a lookup: run the UI's pending access() tasks (one round trip)
         com.vaadin.browserless.internal.TestingLifecycleHook hook =
                 com.vaadin.browserless.internal.TestingLifecycleHookKt.getTestingLifecycleHook();
         hook.awaitBeforeLookup();
-        java.util.Set<Component> found = new java.util.LinkedHashSet<>();
+        List<java.util.Set<Component>> found = new ArrayList<>();
+        specs.forEach(s -> found.add(new java.util.LinkedHashSet<>()));
         java.util.Set<com.vaadin.flow.component.grid.Grid<?>> grids = new java.util.LinkedHashSet<>();
         // one walk per root finds the matches and the Grids under it (#401)
         for (Component root : roots) {
-            found.addAll(findIn(root, spec, rootsIncluded, grids));
+            addAll(found, findIn(root, specs, rootsIncluded, grids));
         }
         // a Grid's cell components are not in the component tree: add those the grid rendered for the client,
         // as a browser has them in the page, and those of Grids inside them
         java.util.Set<com.vaadin.flow.component.grid.Grid<?>> seen = new java.util.HashSet<>(grids);
         for (com.vaadin.flow.component.grid.Grid<?> grid : grids) {
-            addRenderedCells(grid, spec, found, seen);
+            addRenderedCells(grid, specs, found, seen);
         }
         hook.awaitAfterLookup();
-        return found.stream().map(c -> (UnifiedElement) BrowserlessElement.found(this, c)).toList();
+        return found.stream().map(f -> f.stream().map(c -> (UnifiedElement) BrowserlessElement.found(this, c))
+                .toList()).toList();
+    }
+
+    private static void addAll(List<java.util.Set<Component>> into, List<List<Component>> found) {
+        for (int i = 0; i < into.size(); i++) {
+            into.get(i).addAll(found.get(i));
+        }
     }
 
     /** The {@code LitTemplate}s in the scope, with Browserless Test's walk, which doesn't enter them. */
@@ -284,8 +309,56 @@ final class BrowserlessSession implements AdapterSession {
                     own.testId(), own.accessibleName(), testId, testId == null ? id : null,
                     e instanceof BrowserlessElement b4
                             && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
-                    data, ownId);
+                    data, ownId).with(e instanceof BrowserlessElement b5 ? node(b5.component()) : null, state(e));
         }).toList();
+    }
+
+    /**
+     * The Flow state node of the component, or of its nearest ancestor with one: a ConfirmDialog's own button has
+     * its dialog's (#796). Null when it isn't attached to a UI.
+     */
+    static com.vaadin.testing.unified.spi.ElementFacts.Node node(Component component) {
+        Component c = component instanceof BrowserlessConfirmDialogButtons.BuiltInButton builtIn ? builtIn.dialog()
+                : component;
+        for (; c != null; c = c.getParent().orElse(null)) {
+            int id = c.getElement().getNode().getId();
+            java.util.Optional<UI> ui = c.getUI();
+            if (id >= 0 && ui.isPresent()) {
+                return new com.vaadin.testing.unified.spi.ElementFacts.Node(ui.get().getUIId(), id);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The component's state, read in the JVM: as the core reads it through the element, but the selected item of a
+     * Select or a ListBox, which has no selection access, by its item label generator, as a browser shows it.
+     */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static com.vaadin.testing.unified.spi.ElementFacts.State state(UnifiedElement e) {
+        com.vaadin.testing.unified.spi.ElementFacts.State state = com.vaadin.testing.unified.internal.ComponentStates
+                .read(e);
+        if (!(e instanceof BrowserlessElement b)) {
+            return state;
+        }
+        String value = switch (b.component()) {
+            case com.vaadin.flow.component.select.Select<?> select -> labels(select.getValue(),
+                    (com.vaadin.flow.component.ItemLabelGenerator) select.getItemLabelGenerator());
+            case com.vaadin.flow.component.listbox.ListBoxBase<?, ?, ?> box -> labels(box.getValue(),
+                    (com.vaadin.flow.component.ItemLabelGenerator) box.getItemLabelGenerator());
+            default -> state.value();
+        };
+        return new com.vaadin.testing.unified.spi.ElementFacts.State(state.visible(), state.enabled(), value,
+                state.checked(), state.invalid(), state.errorMessage(), state.readOnly(), state.required(),
+                state.opened(), state.selectedTab());
+    }
+
+    /** The labels of the selected items, joined with {@code ", "}; null when none is selected. */
+    private static String labels(Object value, com.vaadin.flow.component.ItemLabelGenerator<Object> labels) {
+        java.util.Collection<?> items = value == null ? List.of()
+                : value instanceof java.util.Collection<?> c ? c : List.of(value);
+        List<String> shown = items.stream().map(i -> labels != null ? labels.apply(i) : String.valueOf(i)).toList();
+        return shown.isEmpty() ? null : String.join(", ", shown);
     }
 
     /**
@@ -301,27 +374,41 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /**
-     * Matching components under {@code root}, and {@code root} itself when {@code includeRoot}, in one walk that
-     * also adds to {@code grids} the Grids it passes: {@code root} if it is one, and the visible ones under it, as
-     * Browserless Test's own query finds them.
+     * Each query's matching components under {@code root}, and {@code root} itself when {@code includeRoot}, in one
+     * walk that also adds to {@code grids} the Grids it passes: {@code root} if it is one, and the visible ones
+     * under it, as Browserless Test's own query finds them.
      */
-    private List<Component> findIn(Component root, QuerySpec spec, boolean includeRoot,
+    private List<List<Component>> findIn(Component root, List<QuerySpec> specs, boolean includeRoot,
             java.util.Set<com.vaadin.flow.component.grid.Grid<?>> grids) {
-        BrowserlessComponents.Support support = BrowserlessComponents.of(spec.componentType());
-        List<Component> found = new ArrayList<>();
+        List<BrowserlessComponents.Support> supports = specs.stream()
+                .map(spec -> BrowserlessComponents.of(spec.componentType())).toList();
+        List<List<Component>> found = new ArrayList<>();
         // an open ConfirmDialog's own buttons, which are not in the component tree, follow its content (#761)
-        List<Component> builtIn = new ArrayList<>();
-        boolean buttons = spec.componentType().isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
+        List<List<Component>> builtIn = new ArrayList<>();
+        boolean[] buttons = new boolean[specs.size()];
+        for (int i = 0; i < specs.size(); i++) {
+            found.add(new ArrayList<>());
+            builtIn.add(new ArrayList<>());
+            buttons[i] = specs.get(i).componentType()
+                    .isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
+        }
         for (Component c : com.vaadin.browserless.internal.LocatorKt._walkAll(root)) {
-            if ((c != root || includeRoot) && spec.componentType().isInstance(c) && hasQueriedTag(c, spec)
-                    && support.include(c)
-                    && spec.filters().stream().allMatch(f -> matches(c, f))) {
-                found.add(c);
-            }
-            if (buttons && c instanceof com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog) {
-                for (Component b : confirmDialogButtons.of(dialog)) {
-                    if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f))) {
-                        builtIn.add(b);
+            List<Component> dialogButtons = null;
+            for (int i = 0; i < specs.size(); i++) {
+                QuerySpec spec = specs.get(i);
+                if ((c != root || includeRoot) && spec.componentType().isInstance(c) && hasQueriedTag(c, spec)
+                        && supports.get(i).include(c)
+                        && spec.filters().stream().allMatch(f -> matches(c, f))) {
+                    found.get(i).add(c);
+                }
+                if (buttons[i] && c instanceof com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog) {
+                    if (dialogButtons == null) {
+                        dialogButtons = confirmDialogButtons.of(dialog);
+                    }
+                    for (Component b : dialogButtons) {
+                        if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f))) {
+                            builtIn.get(i).add(b);
+                        }
                     }
                 }
             }
@@ -330,7 +417,9 @@ final class BrowserlessSession implements AdapterSession {
                 grids.add(grid);
             }
         }
-        found.addAll(builtIn);
+        for (int i = 0; i < specs.size(); i++) {
+            found.get(i).addAll(builtIn.get(i));
+        }
         return found;
     }
 
@@ -382,8 +471,8 @@ final class BrowserlessSession implements AdapterSession {
      * has, in its component columns (what a browser has in the page), then those of Grids inside them.
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    private void addRenderedCells(com.vaadin.flow.component.grid.Grid<?> grid, QuerySpec spec,
-            java.util.Set<Component> found, java.util.Set<com.vaadin.flow.component.grid.Grid<?>> seen) {
+    private void addRenderedCells(com.vaadin.flow.component.grid.Grid<?> grid, List<QuerySpec> specs,
+            List<java.util.Set<Component>> found, java.util.Set<com.vaadin.flow.component.grid.Grid<?>> seen) {
         List<com.vaadin.flow.component.grid.Grid.Column<?>> columns = (List) grid.getColumns().stream()
                 .filter(c -> c.isVisible() && c.getRenderer() instanceof com.vaadin.flow.data.renderer.ComponentRenderer)
                 .toList();
@@ -405,10 +494,10 @@ final class BrowserlessSession implements AdapterSession {
                 Component cell = com.vaadin.browserless.internal.RenderedComponentSupport.getRenderedComponent(column, key);
                 if (cell != null) {
                     java.util.Set<com.vaadin.flow.component.grid.Grid<?>> inner = new java.util.LinkedHashSet<>();
-                    found.addAll(findIn(cell, spec, true, inner));
+                    addAll(found, findIn(cell, specs, true, inner));
                     for (com.vaadin.flow.component.grid.Grid<?> nested : inner) {
                         if (seen.add(nested)) {
-                            addRenderedCells(nested, spec, found, seen);
+                            addRenderedCells(nested, specs, found, seen);
                         }
                     }
                 }
