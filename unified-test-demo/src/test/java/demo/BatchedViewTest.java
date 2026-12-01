@@ -79,7 +79,7 @@ class BatchedViewTest {
         // a browser draws only some rows' Edit buttons, Browserless has every row's: neither is listed, nor the
         // other grids' Done and Remove buttons; the filter field in a header row is
         assertEquals(List.of("text field", "button “Show archive date”", "grid", "grid", "grid", "grid", "grid",
-                "grid", "grid", "grid"),
+                "grid", "grid", "grid", "grid"),
                 batched(page).stream().map(c -> c.name() == null ? c.kind() : c.kind() + " “" + c.name() + "”")
                         .toList());
         assertSameAsDescribe(page, "UsersView");
