@@ -140,6 +140,10 @@ _Avoid_: Flow, user flow, journey, use case, test case
 A difference between the User Steps a generated Unified UI Test performed and the ones its Spec Scenario expects.
 _Avoid_: Mismatch, deviation, divergence
 
+**Spec Coverage**:
+How each Spec Scenario of a Behaviour Spec stands against the Unified UI Tests linked to it: covered, covered but drifting, failing, proposed or not covered.
+_Avoid_: Coverage, test coverage, line coverage, UI coverage
+
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
 _Avoid_: Baseline, golden run, reference run
