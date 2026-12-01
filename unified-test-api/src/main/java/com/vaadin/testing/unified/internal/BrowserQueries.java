@@ -577,7 +577,7 @@ public final class BrowserQueries {
               const visible = e.isConnected && (OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
               const enabled = !(e.disabled === true || e.hasAttribute('disabled'));
               const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
-              const joined = labels => { const l = labels.filter(x => x != null && x !== '').sort(); return l.length ? l.join(', ') : null; };
+              const joined = labels => { const l = labels.filter(x => x != null && x !== ''); return l.length ? l.join(', ') : null; };
               let value = null;
               if (VALUE.includes(tag)) {
                 value = e.value == null ? null : String(e.value);
@@ -596,7 +596,7 @@ public final class BrowserQueries {
                 const items = e.items || [...e.querySelectorAll(':scope > vaadin-item')];
                 const selected = Array.isArray(e.selectedValues) ? e.selectedValues
                     : e.selected != null && e.selected >= 0 ? [e.selected] : [];
-                value = joined(selected.map(i => items[i] ? itemName(items[i]) : null));
+                value = joined(selected.map(i => items[i] ? itemName(items[i]) : null).sort());
               }
               let selectedTab = null;
               if (tag === 'vaadin-tabs' || tag === 'vaadin-tabsheet') {

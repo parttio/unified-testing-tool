@@ -36,6 +36,7 @@ public interface UnifiedMultiSelectComboBox extends UnifiedField, CommonFilters<
     default void clear() { SelectionSupport.clear(this); }
 
     // getters (immediate)
+    /** Labels of the selected items in the order the user picked them, as the chips show them. */
     default List<String> getSelectedItems() { return SelectionSupport.access(this).selectedItems(); }
 
     /** Labels of the items to pick from; in a browser, the drop-down's first page (50 by default). */

@@ -46,6 +46,21 @@ class OrderTest {
     }
     // --8<-- [end:selectsByVisibleLabel]
 
+    /** The selection in the order the user picked it, as the chips show it, on every Testing Tool (#839). */
+    @Test
+    @DisplayName("The toppings read in the order the user picked them, not the menu's")
+    void readsSelectionInPickedOrder(UnifiedPage page) {
+        page.navigate(OrderView.class);
+        UnifiedMultiSelectComboBox toppings = page.find(UnifiedMultiSelectComboBox.class).withLabel("Toppings");
+
+        toppings.selectItems("Olives", "Ham");
+        toppings.selectItems("Cheese");
+        assertEquals(List.of("Olives", "Ham", "Cheese"), toppings.getSelectedItems());
+
+        toppings.deselectItems("Ham");
+        assertEquals(List.of("Olives", "Cheese"), toppings.getSelectedItems());
+    }
+
     /** One group on the page: found without a filter, on every Testing Tool (#133). */
     @Test
     @DisplayName("The only size choice on the page starts at Medium")

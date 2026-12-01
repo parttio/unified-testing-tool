@@ -176,7 +176,7 @@ button “Archive” (disabled)             page.find(UnifiedButton.class).withT
 button “Change email”                   page.find(UnifiedButton.class).withText("Change email")
 ```
 
-Each line says what a user sees of its component's state: a field's value (`= “Alan Turing”`), `(checked)`, `(disabled)` and `(hidden)`; the selected items of a combo box, multi-select combo box or radio button group (`= “Cheese, Olives”`, sorted), a field that failed validation with its error message, `(invalid: “Enter a valid email address”)`, `(required)`, `(read-only)`, a tab sheet's `(selected tab “Security”)`, and `(opened)` for a details or a combo box's dropdown *(unreleased)*:
+Each line says what a user sees of its component's state: a field's value (`= “Alan Turing”`), `(checked)`, `(disabled)` and `(hidden)`; the selected items of a combo box, multi-select combo box or radio button group (`= “Olives, Cheese”`, in the order picked), a field that failed validation with its error message, `(invalid: “Enter a valid email address”)`, `(required)`, `(read-only)`, a tab sheet's `(selected tab “Security”)`, and `(opened)` for a details or a combo box's dropdown *(unreleased)*:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/FindableViewTest.java:selectionStates"

@@ -9,7 +9,10 @@ import java.util.List;
  */
 public interface SelectionAccess {
 
-    /** Labels of the selected items: none or one for single selection, in display order for multi. */
+    /**
+     * Labels of the selected items: none or one for single selection; for multi, in the order the chips show
+     * them, the order a user picked them in (#839), not the items' order.
+     */
     List<String> selectedItems();
 
     /** Labels of the items the user can pick from. */

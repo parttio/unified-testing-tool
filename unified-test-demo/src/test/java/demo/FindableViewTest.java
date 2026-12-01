@@ -195,7 +195,7 @@ class FindableViewTest {
                 "combo box “Country” = “Germany”",
                 "combo box “Coupon” = “SPRING”",
                 "combo box “Airport”",
-                "multi-select combo box “Toppings” = “Cheese, Olives”",
+                "multi-select combo box “Toppings” = “Olives, Cheese”",
                 "radio button group “Size” = “Medium”",
                 "button “Order”"),
                 descriptions(page.describe()));
