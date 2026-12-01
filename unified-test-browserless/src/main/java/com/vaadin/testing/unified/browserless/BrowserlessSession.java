@@ -309,8 +309,29 @@ final class BrowserlessSession implements AdapterSession {
                     own.testId(), own.accessibleName(), testId, testId == null ? id : null,
                     e instanceof BrowserlessElement b4
                             && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
-                    data, ownId).with(e instanceof BrowserlessElement b5 ? node(b5.component()) : null, state(e));
+                    data, ownId).with(e instanceof BrowserlessElement b5 ? node(b5.component()) : null, state(e))
+                    .withGridCells(e instanceof BrowserlessElement b6 ? gridCells(b6.component()) : 0);
         }).toList();
+    }
+
+    /**
+     * How many grid rows' cells the component is in, itself included (#850): each component on its way up that a
+     * Grid rendered for a row, in a component column or as the row's details. Flow keeps those in a container element
+     * of their own, a virtual child of the column's or the grid's element; a header's or a footer's component is a
+     * virtual child of the column itself.
+     */
+    static int gridCells(Component component) {
+        int cells = 0;
+        for (Component c = component; c != null; c = c.getParent().orElse(null)) {
+            com.vaadin.flow.dom.Element container = c.getElement().getParent();
+            com.vaadin.flow.dom.Element owner = container == null ? null : container.getParent();
+            if (owner != null && container.isVirtualChild() && container.getComponent().isEmpty()
+                    && owner.getComponent().filter(o -> o instanceof com.vaadin.flow.component.grid.Grid.Column<?>
+                            || o instanceof com.vaadin.flow.component.grid.Grid<?>).isPresent()) {
+                cells++;
+            }
+        }
+        return cells;
     }
 
     /**

@@ -72,6 +72,20 @@ class BatchedViewTest {
     }
 
     @Test
+    @DisplayName("Components inside grid cells are left out, so each Testing Tool lists the same components (#850)")
+    void leavesOutComponentsInGridCells(UnifiedPage page) {
+        page.navigate(UsersView.class);
+
+        // a browser draws only some rows' Edit buttons, Browserless has every row's: neither is listed, nor the
+        // other grids' Done and Remove buttons; the filter field in a header row is
+        assertEquals(List.of("text field", "button “Show archive date”", "grid", "grid", "grid", "grid", "grid",
+                "grid", "grid", "grid"),
+                batched(page).stream().map(c -> c.name() == null ? c.kind() : c.kind() + " “" + c.name() + "”")
+                        .toList());
+        assertSameAsDescribe(page, "UsersView");
+    }
+
+    @Test
     @DisplayName("A component keeps its key when its state changes")
     void aComponentKeepsItsKey(UnifiedPage page) {
         page.navigate(EmailSignUpView.class);

@@ -29,10 +29,23 @@ import com.vaadin.testing.unified.UnifiedElement;
  *        Findable Views (ADR 0027); null when there is none or the adapter doesn't read it
  * @param state what the component shows of its state, read with the rest; null when the adapter doesn't read it,
  *        and the core then reads it through the Unified Element
+ * @param gridCells how many grid rows' cells the element is in, itself included: 0 outside them, 1 in a cell or the
+ *        details of a grid's row, 2 in a grid inside such a cell; never a header's or a footer's cells. In a browser,
+ *        a {@code <vaadin-grid-cell-content>} slotted into a body or details cell; on Browserless, a component a
+ *        Grid rendered for a row. The Findable View leaves out what is in more of them than its scope (#850); 0 when
+ *        the adapter doesn't read it
  */
 public record ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
         String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
-        String id, Node node, State state) {
+        String id, Node node, State state, int gridCells) {
+
+    /** Facts without the grid cells the element is in. */
+    public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
+            String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
+            String id, Node node, State state) {
+        this(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data, id,
+                node, state, 0);
+    }
 
     public ElementFacts {
         data = data == null ? java.util.Map.of() : java.util.Map.copyOf(data);
@@ -99,7 +112,13 @@ public record ElementFacts(String label, String text, String placeholder, String
     /** These facts with the state node and the state read with them. */
     public ElementFacts with(Node node, State state) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state);
+                internalPart, data, id, node, state, gridCells);
+    }
+
+    /** These facts with the number of grid rows' cells the element is in. */
+    public ElementFacts withGridCells(int gridCells) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state, gridCells);
     }
 
     /** Facts without the element's own id. */

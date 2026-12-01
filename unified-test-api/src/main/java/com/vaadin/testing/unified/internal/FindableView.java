@@ -92,7 +92,8 @@ import java.util.Set;
  * matches are read at once, as for Near Misses ({@link com.vaadin.testing.unified.spi.AdapterSession#facts}). A
  * lookup is printed when its filter's value is that of exactly one match, compared as the exact filters compare. A
  * match that is an internal part of another component ({@link ElementFacts#internalPart()}), such as the text area inside a
- * message input in a browser, is left out, so the view lists the same components on every Testing Tool. A component
+ * message input in a browser, is left out, so the view lists the same components on every Testing Tool; so is one
+ * in a grid row's cell, which the grid's line sums up, unless the scope is that cell (#850). A component
  * no filter of its own tells apart is printed with the container that does, and that lookup is run before it is
  * printed. Reads only: nothing is recorded as a User Step, a read that fails leaves its part out, and the test's
  * secrets are masked, as in the reports.
@@ -257,7 +258,7 @@ public final class FindableView {
         return run.steps().unrecorded(() -> {
             List<ViewComponent> view = new ArrayList<>();
             for (OfType t : listTypes(run, null, false, new ArrayList<>(), new HashSet<>())) {
-                for (Read r : t.reads()) {
+                for (Read r : listed(t, 0)) {
                     List<String> states = new ArrayList<>();
                     if (r.summary() != null) {
                         states.add(r.summary());
@@ -483,10 +484,11 @@ public final class FindableView {
             List<String> notListed = new ArrayList<>();
             Set<String> listed = new HashSet<>();
             List<OfType> all = listTypes(run, scope, inTemplate, notListed, listed);
+            int cells = gridCells(run, scope, all);
             List<Container> containers = new ArrayList<>();
             Map<Read, String> lookups = new IdentityHashMap<>();
             for (OfType t : all) {
-                for (Read r : t.reads()) {
+                for (Read r : listed(t, cells)) {
                     String lookup = t.partial() ? checkedLookup(run, t, r, scope, inTemplate, prefix)
                             : uniqueLookup(t, r, prefix);
                     if (lookup != null) {
@@ -501,7 +503,7 @@ public final class FindableView {
                     : Map.of();
             List<Line> lines = new ArrayList<>();
             for (OfType t : all) {
-                for (Read r : t.reads()) {
+                for (Read r : listed(t, cells)) {
                     String lookup = lookups.get(r);
                     lines.add(new Line(description(t, r, reach.get(r)), lookup != null ? lookup
                             : apart(run, t, r, scope, inTemplate, prefix, containers), r.element()));
@@ -513,6 +515,27 @@ public final class FindableView {
     }
 
     /** {@code link (UnsupportedOperationException: Browserless …)}: the kind and its error's first line. */
+    /**
+     * The components of a type the view lists: not those in more grid rows' cells than its scope, which the grid's
+     * line sums up (#850). A browser has only the rows it draws in the page, Browserless every row the grid has sent,
+     * so they can't be listed alike. They still count when a lookup is checked for being unique, as they are found.
+     */
+    private static List<Read> listed(OfType t, int cells) {
+        return t.reads().stream().filter(r -> r.facts().gridCells() <= cells).toList();
+    }
+
+    /**
+     * How many grid rows' cells the scope is in, the page none: a cell's or a row's details' view lists what is in
+     * it. Read only when something found is in a cell.
+     */
+    private static int gridCells(TestRun run, UnifiedElement scope, List<OfType> all) {
+        if (scope == null || all.stream().flatMap(t -> t.reads().stream()).noneMatch(r -> r.facts().gridCells() > 0)) {
+            return 0;
+        }
+        List<ElementFacts> facts = LookupFailures.facts(run, List.of(scope));
+        return facts.get(0) == null ? 0 : facts.get(0).gridCells();
+    }
+
     private static String notListed(Class<?> type, Throwable error) {
         return StepTarget.kindOf(type) + " (" + com.vaadin.testing.unified.internal.failures.FailureParts.oneLine(error)
                 + ")";
@@ -917,7 +940,7 @@ public final class FindableView {
             Map<Read, LayoutMeasurement.Reach> reaches = rawReach(measured, LayoutMeasurement.matches(json));
             List<com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent> components = new ArrayList<>();
             for (OfType t : all) {
-                for (Read r : t.reads()) {
+                for (Read r : listed(t, 0)) {
                     LayoutMeasurement.Reach reach = reaches.get(r);
                     String raw = reach != null ? reach.reach() : r.hidden() ? "hidden" : "visible";
                     components.add(new com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent(
