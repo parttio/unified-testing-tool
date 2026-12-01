@@ -68,12 +68,45 @@ final class SeleniumGridAccess implements GridAccess {
     @Override
     public List<String> columnHeaders() {
         return dataColumns().stream()
-                .map(c -> headerCells(c).stream()
-                        .map(cell -> BrowserQueries.normalize(cell.getText()))
-                        .filter(text -> !text.isEmpty())
-                        .findFirst().orElse(""))
+                .map(c -> header(headerCells(c).stream().map(GridTHTDElement::getText).toList()))
                 .toList();
     }
+
+    /**
+     * A column's header from its header cells' texts, its own first, each as {@code GridTHTDElement.getText()}
+     * reads it: the first with text, normalized.
+     */
+    static String header(List<String> texts) {
+        // getText() is empty for a text trim() empties, then normalized
+        return texts.stream().map(t -> t.trim().isEmpty() ? "" : BrowserQueries.normalize(t))
+                .filter(text -> !text.isEmpty()).findFirst().orElse("");
+    }
+
+    /**
+     * The grid summary function of the facts script ({@link BrowserQueries#stateScript}): {@link #rowCount()} and
+     * the header cell texts {@link #columnHeaders()} picks from, in the same script as the rest of the facts (#840).
+     * The row count is TestBench's {@code getRowCount()}, {@code _flatSize}, without waiting for the grid to load:
+     * the view reads what is loaded (ADR 0027). The columns are {@code getVisibleColumns()} but the selection
+     * column; each one's header cells are its own {@code _headerCell} and its groups', up to the grid, each read as
+     * {@code GridTHTDElement.getText()} does: the {@code textContent} of the nodes assigned to the cell's slot.
+     */
+    static final String SUMMARY = """
+            g => {
+              if (typeof g._flatSize !== 'number') return null;
+              const headers = g._getColumns().filter(c => !c.hidden).sort((a, b) => a._order - b._order)
+                  .filter(c => c.localName !== '%s')
+                  .map(column => {
+                    const texts = [];
+                    for (let c = column; c && c.localName !== 'vaadin-grid'; c = c.parentElement) {
+                      const cell = c._headerCell;
+                      if (cell) {
+                        texts.push([...cell.firstElementChild.assignedNodes()].map(n => n.textContent).join(''));
+                      }
+                    }
+                    return texts;
+                  });
+              return [g._flatSize, headers];
+            }""".formatted(SELECTION_COLUMN);
 
     @Override
     public int columnIndexOfId(String id) {

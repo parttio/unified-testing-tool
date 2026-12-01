@@ -58,7 +58,48 @@ final class PlaywrightGridAccess implements GridAccess {
     @Override
     public List<String> columnHeaders() {
         List<String> all = grid.getColumnCaptions();
-        return domColumns().stream().map(i -> all.get(i).strip()).toList();
+        return domColumns().stream().map(i -> header(List.of(all.get(i)))).toList();
+    }
+
+    /**
+     * The grid summary function of the facts script ({@link
+     * com.vaadin.testing.unified.internal.BrowserQueries#stateScript}): {@link #rowCount()} and the caption
+     * {@link #columnHeaders()} reads for each column, in the same script as the rest of the facts (#840). The row
+     * count is Dramafinder's {@code getTotalRowCount()}, {@code _flatSize}, without waiting for the grid to load:
+     * the view reads what is loaded (ADR 0027). Each caption is {@code getColumnCaptions()}'s: of the visible
+     * columns in display order but the selection column, the column's own header cell, then its groups', in a
+     * shown header row, the first whose content's {@code innerText} has text; none when all are blank. Null when a
+     * header cell's content isn't rendered, which Dramafinder scrolls into view: {@link #columnHeaders()} reads it.
+     */
+    static final String SUMMARY = """
+            g => {
+              if (typeof g._flatSize !== 'number' || !g.shadowRoot) return null;
+              const rows = [...g.shadowRoot.querySelectorAll('thead tr')];
+              const headers = [];
+              for (const column of g._getColumns().filter(c => !c.hidden).sort((a, b) => a._order - b._order)) {
+                if (column.localName.endsWith('selection-column')) continue;
+                let caption = [];
+                for (let c = column; c && (c === column || c.localName.startsWith('vaadin-grid-column'));
+                    c = c.parentElement) {
+                  const cell = c._headerCell;
+                  if (!cell || !rows.includes(cell.parentElement) || cell.parentElement.hidden) continue;
+                  const slot = cell.querySelector('slot');
+                  const content = slot && g.querySelector(
+                      ':scope > vaadin-grid-cell-content[slot="' + CSS.escape(slot.name) + '"]');
+                  if (!content) return null;
+                  if (content.innerText.trim()) {
+                    caption = [content.innerText];
+                    break;
+                  }
+                }
+                headers.push(caption);
+              }
+              return [g._flatSize, headers];
+            }""";
+
+    /** A column's header from {@link #SUMMARY}'s candidates, as {@link #columnHeaders()} reads it: stripped. */
+    static String header(List<String> candidates) {
+        return candidates.isEmpty() ? "" : candidates.get(0).strip();
     }
 
     @Override

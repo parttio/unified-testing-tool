@@ -583,8 +583,13 @@ public final class FindableView {
         }
         // read with the facts in one round trip, or else one by one
         ElementFacts.State state = f.state() != null ? f.state() : ComponentStates.read(e);
-        String summary = UnifiedGrid.class.isAssignableFrom(type) ? safely(() -> grid(e), null)
-                : UnifiedMessageList.class.isAssignableFrom(type) ? safely(() -> messageList(e), null) : null;
+        // a browser reads the summary with the state; else the Testing Tool's access does
+        String summary = UnifiedGrid.class.isAssignableFrom(type)
+                ? state.count() != null && state.columnHeaders() != null
+                        ? grid(state.count(), state.columnHeaders()) : safely(() -> grid(e), null)
+                : UnifiedMessageList.class.isAssignableFrom(type)
+                        ? state.count() != null ? messages(state.count()) : safely(() -> messageList(e), null)
+                : null;
         String own = UnifiedSideNavItem.class.isAssignableFrom(type) ? safely(() -> sideNavItem(e), null)
                 : UnifiedAppLayout.class.isAssignableFrom(type) ? safely(() -> appLayout(e), null) : null;
         return new Read(e, f, values, state, summary, null, own, position);
@@ -634,8 +639,11 @@ public final class FindableView {
         if (access.isEmpty()) {
             return null;
         }
-        int messages = access.get().messages().size();
-        return messages + (messages == 1 ? " message" : " messages");
+        return messages(access.get().messages().size());
+    }
+
+    private static String messages(int count) {
+        return count + (count == 1 ? " message" : " messages");
     }
 
     /** {@code 12 rows: Name, Email}, from the Testing Tool's grid access. */
@@ -644,9 +652,12 @@ public final class FindableView {
         if (access.isEmpty()) {
             return null;
         }
-        int rows = access.get().rowCount();
-        List<String> headers = access.get().columnHeaders().stream().filter(h -> h != null && !h.isBlank())
-                .toList();
+        return grid(access.get().rowCount(), access.get().columnHeaders());
+    }
+
+    /** {@code 12 rows: Name, Email}: the row count, and the column headers that have text. */
+    private static String grid(int rows, List<String> columnHeaders) {
+        List<String> headers = columnHeaders.stream().filter(h -> h != null && !h.isBlank()).toList();
         String text = rows + (rows == 1 ? " row" : " rows");
         if (!headers.isEmpty()) {
             text += ": " + String.join(", ", headers.subList(0, Math.min(MAX_HEADERS, headers.size())))

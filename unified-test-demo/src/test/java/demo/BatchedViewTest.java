@@ -58,6 +58,19 @@ class BatchedViewTest {
     }
 
     @Test
+    @DisplayName("Each grid is summed up by its rows and column headers the same on every Testing Tool, as describe()")
+    void sumsUpEachGrid(UnifiedPage page) {
+        page.navigate(UsersView.class);
+
+        // lazy with a filter row, multi-select with a column without a header, empty, grouped headers, a hidden
+        // column, a renderer column without a header
+        assertEquals(List.of("120 rows: Name, Email, Role, Actions", "3 rows: Role", "0 rows: Name",
+                "2 rows: Action, Task", "3 rows: Name, Role, Email", "2 rows: Name", "2 rows: Name", "2 rows: Order"),
+                batched(page).stream().filter(c -> c.kind().equals("grid")).map(c -> c.states().get(0)).toList());
+        assertSameAsDescribe(page, "UsersView");
+    }
+
+    @Test
     @DisplayName("A component keeps its key when its state changes")
     void aComponentKeepsItsKey(UnifiedPage page) {
         page.navigate(EmailSignUpView.class);

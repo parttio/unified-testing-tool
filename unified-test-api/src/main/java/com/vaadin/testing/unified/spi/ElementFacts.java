@@ -65,9 +65,28 @@ public record ElementFacts(String label, String text, String placeholder, String
      * @param required a field's {@code required}: its required indicator
      * @param opened whether a details, an accordion panel or a combo box's dropdown is open
      * @param selectedTab the Item Name of the selected tab of a tabs or a tab sheet
+     * @param count a grid's total row count or a message list's message count, as its
+     *        {@link GridAccess#rowCount()} or {@link MessageListAccess#messages()} counts them, without waiting for
+     *        the grid to load; null when the adapter doesn't read it, and the core then asks the access
+     * @param columnHeaders a grid's column headers, as its {@link GridAccess#columnHeaders()} reads them; null when
+     *        the adapter doesn't read them, and the core then asks the access
      */
     public record State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
-            String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab) {}
+            String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
+            Integer count, java.util.List<String> columnHeaders) {
+
+        public State {
+            columnHeaders = columnHeaders == null ? null
+                    : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(columnHeaders));
+        }
+
+        /** A state without a grid's or a message list's summary. */
+        public State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
+                String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab) {
+            this(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened, selectedTab,
+                    null, null);
+        }
+    }
 
     /** Facts without the state node and the state. */
     public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
