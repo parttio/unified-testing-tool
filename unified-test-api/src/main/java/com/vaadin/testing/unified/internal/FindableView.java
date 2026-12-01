@@ -87,10 +87,11 @@ import java.util.Set;
  * button (no name; test id “close”)     page.find(UnifiedButton.class).withTestId("close")
  * </pre>
  *
- * For each Wrapper type, {@code find(Type.class)} runs once in the scope, and the naming values of its matches are
- * read at once, as for Near Misses ({@link com.vaadin.testing.unified.spi.AdapterSession#facts}). A lookup is
- * printed when its filter's value is that of exactly one match, compared as the exact filters compare. A match that
- * is an internal part of another component ({@link ElementFacts#internalPart()}), such as the text area inside a
+ * Every Wrapper type's {@code find(Type.class)} in the scope is asked of the Testing Tool at once
+ * ({@link com.vaadin.testing.unified.spi.AdapterSession#findEach}), and the naming values and state of each type's
+ * matches are read at once, as for Near Misses ({@link com.vaadin.testing.unified.spi.AdapterSession#facts}). A
+ * lookup is printed when its filter's value is that of exactly one match, compared as the exact filters compare. A
+ * match that is an internal part of another component ({@link ElementFacts#internalPart()}), such as the text area inside a
  * message input in a browser, is left out, so the view lists the same components on every Testing Tool. A component
  * no filter of its own tells apart is printed with the container that does, and that lookup is run before it is
  * printed. Reads only: nothing is recorded as a User Step, a read that fails leaves its part out, and the test's
@@ -449,7 +450,7 @@ public final class FindableView {
             try {
                 List<List<UnifiedElement>> own = found != null ? found.subList(at, at + l.specs().size())
                         : l.specs().stream().map(run.session()::find).toList();
-                OfType t = l.clickable() ? clickable(run, l, own.get(0), own.get(1), scope, inTemplate)
+                OfType t = l.clickable() ? clickable(run, l, own.get(0), own.get(1), inTemplate)
                         : ofType(run, l, own.get(0), inTemplate);
                 if (t != null) {
                     all.add(t);
@@ -943,7 +944,7 @@ public final class FindableView {
      * activates, then those with a {@code tabindex} ({@code [tabindex]}) of 0 or more and no such role.
      */
     private static OfType clickable(TestRun run, Listed l, List<UnifiedElement> withRole,
-            List<UnifiedElement> withTabIndex, UnifiedElement scope, boolean inTemplate) {
+            List<UnifiedElement> withTabIndex, boolean inTemplate) {
         Class<?> type = l.type();
         List<UnifiedElement> found = new ArrayList<>();
         List<String> why = new ArrayList<>();
