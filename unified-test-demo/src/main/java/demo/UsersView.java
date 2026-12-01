@@ -138,7 +138,44 @@ public class UsersView extends VerticalLayout {
         cards.setItems(List.of(new User("Ada", "ada@example.com", ""), new User("Bob", "bob@example.com", "")));
         cards.setAllRowsVisible(true);
 
-        add(users, roles, archived, archivedOn, tasks, staff, accounts, editable, cards);
+        // headers and cells with hidden text, read as a user sees them (#842): text hidden in the browser (the
+        // hidden attribute, display: none) is in the DOM, text of a component made invisible on the server is not
+        Grid<User> team = new Grid<>();
+        team.setTestId("team");
+        team.addComponentColumn(u -> withHidden(u.name(), invisible("(away)")))
+                .setHeader(withHidden("Name", hiddenAttribute("(sorted)")));
+        team.addComponentColumn(u -> withHidden(u.role(), displayNone("(you)")))
+                .setHeader(withHidden("Role", invisible("(filtered)")));
+        team.setItems(List.of(new User("Ada", "", "Admin"), new User("Bob", "", "Editor")));
+        team.setAllRowsVisible(true);
+
+        add(users, roles, archived, archivedOn, tasks, staff, accounts, editable, cards, team);
+    }
+
+    /** The text a user sees, then a hint the user doesn't. */
+    private static Span withHidden(String text, Span hint) {
+        return new Span(new Span(text), hint);
+    }
+
+    /** Hidden on the server: Flow sends the browser none of its text. */
+    private static Span invisible(String text) {
+        Span hint = new Span(text);
+        hint.setVisible(false);
+        return hint;
+    }
+
+    /** Hidden in the browser by the {@code hidden} attribute, its text in the DOM. */
+    private static Span hiddenAttribute(String text) {
+        Span hint = new Span(text);
+        hint.getElement().setAttribute("hidden", true);
+        return hint;
+    }
+
+    /** Hidden in the browser by CSS, its text in the DOM. */
+    private static Span displayNone(String text) {
+        Span hint = new Span(text);
+        hint.getStyle().setDisplay(com.vaadin.flow.dom.Style.Display.NONE);
+        return hint;
     }
 
     private java.util.stream.Stream<User> filtered() {

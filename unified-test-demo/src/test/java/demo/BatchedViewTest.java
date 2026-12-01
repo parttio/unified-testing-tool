@@ -63,9 +63,10 @@ class BatchedViewTest {
         page.navigate(UsersView.class);
 
         // lazy with a filter row, multi-select with a column without a header, empty, grouped headers, a hidden
-        // column, a renderer column without a header
+        // column, a renderer column without a header, headers with hidden text (#842)
         assertEquals(List.of("120 rows: Name, Email, Role, Actions", "3 rows: Role", "0 rows: Name",
-                "2 rows: Action, Task", "3 rows: Name, Role, Email", "2 rows: Name", "2 rows: Name", "2 rows: Order"),
+                "2 rows: Action, Task", "3 rows: Name, Role, Email", "2 rows: Name", "2 rows: Name", "2 rows: Order",
+                "2 rows: Name, Role"),
                 batched(page).stream().filter(c -> c.kind().equals("grid")).map(c -> c.states().get(0)).toList());
         assertSameAsDescribe(page, "UsersView");
     }

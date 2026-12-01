@@ -87,6 +87,19 @@ class GridTest {
     }
 
     @Test
+    @DisplayName("Headers and cells read as a user sees them, without their hidden text (#842)")
+    void readsHeadersAndCellsWithoutHiddenText(UnifiedPage page) {
+        UnifiedGrid team = grid(page, "team");
+
+        assertEquals(List.of("Name", "Role"), team.getColumnHeaders());
+        assertEquals(1, team.column("Role").getIndex());
+        assertEquals("Ada", team.row(0).getCellText("Name"));
+        assertEquals("Admin", team.row(0).getCellText("Role"));
+        assertThat(team.column("Role")).hasCellTexts("Admin", "Editor");
+        assertEquals(1, team.row().withCellText("Name", "Bob").getIndex());
+    }
+
+    @Test
     @DisplayName("A cell is read by the index of its column")
     void readsACellByColumnIndex(UnifiedPage page) {
         UnifiedGrid users = grid(page, "users");
