@@ -237,6 +237,19 @@ final class PlaywrightSession implements AdapterSession {
     }
 
     /**
+     * Lookups of the whole page: one script first asks the page which of them can match at all
+     * ({@link BrowserQueries#PRESENT}), and only those are run (ADR 0027). Others, one by one.
+     */
+    @Override
+    public List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
+        if (!BrowserQueries.canAskPresence(specs)) {
+            return specs.stream().map(this::find).toList();
+        }
+        Object present = page.evaluate(BrowserQueries.PRESENT, BrowserQueries.presenceSelectors(specs));
+        return BrowserQueries.findPresent(specs, present, this::find);
+    }
+
+    /**
      * The {@code candidates} that pass the filters CSS can't express, checked in the page with the Unified API's
      * matching, and that {@code support} includes.
      */

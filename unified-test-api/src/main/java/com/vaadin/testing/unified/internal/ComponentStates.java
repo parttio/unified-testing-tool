@@ -46,7 +46,7 @@ public final class ComponentStates {
             value = safely(() -> e.getProperty("value"), null);
         } else if (SELECTION.contains(tag)) {
             value = safely(() -> e.tryUnwrap(SelectionAccess.class).map(SelectionAccess::selectedItems)
-                    .filter(l -> !l.isEmpty()).map(l -> String.join(", ", l)).orElse(null), null);
+                    .filter(l -> !l.isEmpty()).map(ComponentStates::joined).orElse(null), null);
         }
         String selectedTab = TABS.contains(tag) ? safely(() -> e.tryUnwrap(TabSheetAccess.class)
                 .map(TabSheetAccess::selectedTab).orElse(null), null) : null;
@@ -56,6 +56,15 @@ public final class ComponentStates {
                 field ? safely(() -> e.getProperty("errorMessage"), null) : null,
                 field && flag(e, "readonly"), field && flag(e, "required"),
                 OPENS.contains(tag) && flag(e, "opened"), selectedTab);
+    }
+
+    /**
+     * Selected items' labels in one value, {@code Cheese, Olives}: sorted, since the Testing Tools report a
+     * multi-selection in different orders (a browser in the order a user picked them, Browserless in the items').
+     */
+    public static String joined(java.util.Collection<String> labels) {
+        java.util.List<String> shown = labels.stream().filter(l -> l != null && !l.isEmpty()).sorted().toList();
+        return shown.isEmpty() ? null : String.join(", ", shown);
     }
 
     private static boolean flag(UnifiedElement e, String property) {

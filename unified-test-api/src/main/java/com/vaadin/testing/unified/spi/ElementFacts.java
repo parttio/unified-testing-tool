@@ -56,8 +56,8 @@ public record ElementFacts(String label, String text, String placeholder, String
      * @param visible whether a user sees it, as {@link UnifiedElement#isVisible()}
      * @param enabled whether it is enabled, as {@link UnifiedElement#isEnabled()}
      * @param value what its field shows: a text or date field's {@code value}, or the labels of a selection field's
-     *        selected items (combo box, multi-select combo box, radio button group, select, list box), joined with
-     *        {@code ", "}; null when it shows none. Never a password field's.
+     *        selected items (combo box, multi-select combo box, radio button group, select, list box), sorted and
+     *        joined with {@code ", "}; null when it shows none. Never a password field's.
      * @param checked a checkbox's {@code checked}
      * @param invalid whether the field says its value is invalid
      * @param errorMessage the error message it shows then
