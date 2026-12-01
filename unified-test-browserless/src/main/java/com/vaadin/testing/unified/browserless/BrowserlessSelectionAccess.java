@@ -66,18 +66,37 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
         session.act(component, () -> {
             switch (tester()) {
                 case ComboBoxTester t -> t.selectItem(label);
-                case MultiSelectComboBoxTester t -> {
-                    // the tester's selectItem replaces the selection; a user's click adds to it
-                    List<String> labels = new java.util.ArrayList<>(selectedItems());
-                    labels.add(label);
-                    t.selectItem(labels.toArray(String[]::new));
-                }
+                case MultiSelectComboBoxTester<?, ?> t -> new PickingTester<>((MultiSelectComboBox<Object>) component)
+                        .pick(label);
                 case RadioButtonGroupTester t -> t.selectItem(label);
                 default -> throw new UnsupportedOperationException(component.getClass().getName());
             }
             BrowserlessCustomFields.changed(component);
             session.window().roundTrip();
         });
+    }
+
+    /**
+     * Adds an item to a multi-select combo box's selection as a user's click does: from the client, after the
+     * items already selected, so the value keeps the order the user picked them in, as the chips show it in a
+     * browser (#839). The tester's {@code selectItem} replaces the selection with its labels' items in the items'
+     * order: picking Olives, then Cheese reads back Cheese, Olives.
+     */
+    private static final class PickingTester<T> extends MultiSelectComboBoxTester<MultiSelectComboBox<T>, T> {
+
+        PickingTester(MultiSelectComboBox<T> component) {
+            super(component);
+        }
+
+        void pick(String label) {
+            ensureComponentIsUsable();
+            ItemLabelGenerator<T> labels = getComponent().getItemLabelGenerator();
+            T item = getSuggestionItems().stream().filter(i -> label.equals(labels.apply(i))).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("No item with the label " + label));
+            java.util.Set<T> picked = new java.util.LinkedHashSet<>(getComponent().getValue());
+            picked.add(item);
+            setValueAsUser(picked);
+        }
     }
 
     /**

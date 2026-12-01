@@ -374,12 +374,16 @@ final class BrowserlessSession implements AdapterSession {
                 state.opened(), state.selectedTab());
     }
 
-    /** The labels of the selected items, as {@link com.vaadin.testing.unified.internal.ComponentStates#joined}. */
+    /**
+     * The labels of the selected items, as {@link com.vaadin.testing.unified.internal.ComponentStates#joined}:
+     * sorted, since a multi-select list box keeps its value in a {@code HashSet}, a browser in the order picked.
+     */
     private static String labels(Object value, com.vaadin.flow.component.ItemLabelGenerator<Object> labels) {
         java.util.Collection<?> items = value == null ? List.of()
                 : value instanceof java.util.Collection<?> c ? c : List.of(value);
         return com.vaadin.testing.unified.internal.ComponentStates.joined(items.stream()
-                .map(i -> labels != null ? labels.apply(i) : String.valueOf(i)).toList());
+                .map(i -> labels != null ? labels.apply(i) : String.valueOf(i)).filter(java.util.Objects::nonNull)
+                .sorted().toList());
     }
 
     /**

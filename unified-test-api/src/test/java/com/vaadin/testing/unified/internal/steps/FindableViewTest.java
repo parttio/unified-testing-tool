@@ -456,7 +456,7 @@ public class FindableViewTest {
         assertEquals(List.of(
                 "combo box “Country” = “Finland” (opened)  page.find(UnifiedComboBox.class).withLabel(\"Country\")",
                 "combo box “City”                        page.find(UnifiedComboBox.class).withLabel(\"City\")",
-                "multi-select combo box “Tags” = “Home, Urgent”  page.find(UnifiedMultiSelectComboBox.class).withLabel(\"Tags\")",
+                "multi-select combo box “Tags” = “Urgent, Home”  page.find(UnifiedMultiSelectComboBox.class).withLabel(\"Tags\")",
                 "radio button group “Size” = “Large”     page.find(UnifiedRadioButtonGroup.class).withLabel(\"Size\")"),
                 lines(page.describe()));
     }

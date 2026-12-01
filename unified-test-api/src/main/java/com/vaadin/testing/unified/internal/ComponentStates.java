@@ -59,11 +59,12 @@ public final class ComponentStates {
     }
 
     /**
-     * Selected items' labels in one value, {@code Cheese, Olives}: sorted, since the Testing Tools report a
-     * multi-selection in different orders (a browser in the order a user picked them, Browserless in the items').
+     * Selected items' labels in one value, in their order: {@code Olives, Cheese} for a multi-select combo box,
+     * in the order a user picked them, as its chips show them on every Testing Tool (#839). A list box's are
+     * sorted first, since a browser and Browserless report its selection in different orders.
      */
     public static String joined(java.util.Collection<String> labels) {
-        java.util.List<String> shown = labels.stream().filter(l -> l != null && !l.isEmpty()).sorted().toList();
+        java.util.List<String> shown = labels.stream().filter(l -> l != null && !l.isEmpty()).toList();
         return shown.isEmpty() ? null : String.join(", ", shown);
     }
 

@@ -92,6 +92,8 @@ Items are named by the **label the user sees** (the item label generator's resul
 | read | `getSelectedItem()`, `getItems()` | `getSelectedItems()`, `getItems()` |
 | assert | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 
+`getSelectedItems()` lists a multi-select combo box's items in the order the user picked them, as its chips show them, on every Testing Tool: picking `Olives`, then `Cheese` reads `[Olives, Cheese]` *(unreleased)*. `hasSelectedItems(..)` takes them in any order.
+
 Selecting an item that doesn't exist fails with the list of items there are, e.g. `… [Finland, Germany, France]`.
 
 ## Custom fields
