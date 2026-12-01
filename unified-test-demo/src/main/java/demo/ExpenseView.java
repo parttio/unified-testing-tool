@@ -1,5 +1,7 @@
 package demo;
 
+import com.vaadin.flow.component.accordion.Accordion;
+import com.vaadin.flow.component.accordion.AccordionPanel;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
@@ -24,7 +26,7 @@ import com.vaadin.flow.server.streams.UploadHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** An expense form with the fields, menus, tabs, details and upload a typical Flow app has. */
+/** An expense form with the fields, menus, tabs, details, accordion and upload a typical Flow app has. */
 @AnonymousAllowed
 @Route("expense")
 public class ExpenseView extends VerticalLayout {
@@ -52,6 +54,13 @@ public class ExpenseView extends VerticalLayout {
 
         TextField costCenter = new TextField("Cost center");
         Details advanced = new Details("Advanced", costCenter);
+
+        // an accordion's panels, which a user sees as an accordion, not as details (#838); the first one is open
+        Accordion trip = new Accordion();
+        trip.add("Travel", new TextField("Destination"));
+        trip.add("Lodging", new TextField("Hotel"));
+        trip.addOpenedChangeListener(e -> status.setText("Open panel: "
+                + e.getOpenedPanel().map(AccordionPanel::getSummaryText).orElse("none")));
 
         MenuBar menu = new MenuBar();
         MenuItem file = menu.addItem("File");
@@ -83,7 +92,7 @@ public class ExpenseView extends VerticalLayout {
         Button save = new Button("Save", e -> Notification.show("Saved: " + notes.getValue() + " / "
                 + nights.getValue() + " nights / " + amount.getValue() + " / " + departure.getValue() + " / "
                 + returnDate.getValue() + " / " + costCenter.getValue()));
-        add(menu, filter, status, notes, nights, amount, departure, arrival, returnDate, advanced, receipt, attachment,
+        add(menu, filter, status, notes, nights, amount, departure, arrival, returnDate, advanced, trip, receipt, attachment,
                 attachments, summary, help, save);
     }
 }

@@ -1,5 +1,6 @@
 package demo;
 
+import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vaadin.testing.unified.RequiresBrowser;
@@ -9,6 +10,7 @@ import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
 import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
 import com.vaadin.testing.unified.component.UnifiedTabSheet;
+import com.vaadin.testing.unified.component.UnifiedDetails;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
@@ -208,6 +210,23 @@ class FindableViewTest {
 
         assertEquals("tab sheet (selected tab “Security”)", descriptions(page.describe()).stream()
                 .filter(l -> l.startsWith("tab sheet")).findFirst().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("An accordion's panels are listed as accordion panels, apart from the details, on every Testing Tool"
+            + " (#838)")
+    void listsAccordionPanelsApartFromDetails(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+
+        // the accordion opens its first panel, which Browserless reads from the accordion as a browser shows it
+        assertEquals(List.of(
+                "details “Advanced”  page.find(UnifiedDetails.class).withSummaryText(\"Advanced\")",
+                "accordion panel “Travel” (opened)  page.find(UnifiedAccordionPanel.class).withSummaryText(\"Travel\")",
+                "accordion panel “Lodging”  page.find(UnifiedAccordionPanel.class).withSummaryText(\"Lodging\")"),
+                lines(page.describe()).stream().map(l -> l.replaceAll(" {2,}", "  "))
+                        .filter(l -> l.startsWith("details") || l.startsWith("accordion panel")).toList());
+        // a details lookup finds the details, not the panels
+        assertThat(page.find(UnifiedDetails.class)).hasCount(1);
     }
 
     /** Each line's description, without its lookup. */

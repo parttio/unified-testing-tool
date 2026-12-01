@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedBigDecimalField;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedDatePicker;
@@ -155,6 +156,26 @@ class ExpenseTest {
         assertThat(page.find(UnifiedNotification.class)).hasTextContaining("/ CC-7");
     }
     // --8<-- [end:opensDetails]
+
+    @Test
+    @DisplayName("The user opens the Lodging panel of the accordion, which closes the Travel panel, and types a hotel")
+    void opensAnAccordionPanel(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        UnifiedAccordionPanel travel = page.find(UnifiedAccordionPanel.class).withSummaryText("Travel");
+        UnifiedAccordionPanel lodging = page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging");
+        assertThat(travel).isOpen();
+
+        lodging.open();
+        lodging.content().find(UnifiedTextField.class).withLabel("Hotel").setValue("Grand");
+
+        assertThat(lodging).isOpen();
+        assertThat(travel).isClosed();
+        assertStatus(page, "Open panel: Lodging");
+
+        lodging.close();
+        assertThat(lodging).isClosed();
+        assertStatus(page, "Open panel: none");
+    }
 
     // --8<-- [start:clicksNestedMenuItems]
     @Test

@@ -234,6 +234,11 @@ nested item in a collapsed one as `(hidden)`.
 
 A tab holding a `RouterLink` is named by the link's text.
 
+An accordion's panel is a `UnifiedAccordionPanel`, not a `UnifiedDetails`, though Flow's `AccordionPanel` extends
+`Details`: a user sees an accordion, and a browser finds a panel by its own tag. `open()` clicks its summary, so the
+accordion closes the panel that was open. The [Findable View](finding-components.md) lists each panel as
+`accordion panel “Lodging”`, with `(opened)` for the open one.
+
 A `Tabs` used as a navigation menu, with a `RouterLink` or an `Anchor` in each tab, navigates: `selectTab` follows
 the tab's link, as a user's click on the tab does and as [`UnifiedLink.click()`](#links) does, then waits for the new
 page:

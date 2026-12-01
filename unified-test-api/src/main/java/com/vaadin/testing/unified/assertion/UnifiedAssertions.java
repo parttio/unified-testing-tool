@@ -77,6 +77,7 @@ public final class UnifiedAssertions {
     public static DateTimePickerAssert assertThat(com.vaadin.testing.unified.component.UnifiedDateTimePicker field) { return new DateTimePickerAssert(field); }
     public static TabsAssert assertThat(com.vaadin.testing.unified.component.UnifiedTabs tabs) { return new TabsAssert(tabs); }
     public static DetailsAssert assertThat(com.vaadin.testing.unified.component.UnifiedDetails details) { return new DetailsAssert(details); }
+    public static AccordionPanelAssert assertThat(com.vaadin.testing.unified.component.UnifiedAccordionPanel panel) { return new AccordionPanelAssert(panel); }
     public static AppLayoutAssert assertThat(com.vaadin.testing.unified.component.UnifiedAppLayout layout) { return new AppLayoutAssert(layout); }
     public static MenuBarAssert assertThat(com.vaadin.testing.unified.component.UnifiedMenuBar menuBar) { return new MenuBarAssert(menuBar); }
     public static SideNavAssert assertThat(com.vaadin.testing.unified.component.UnifiedSideNav sideNav) { return new SideNavAssert(sideNav); }
@@ -954,6 +955,19 @@ public final class UnifiedAssertions {
 
         public DetailsAssert hasSummaryText(String expected) {
             return check("to have summary text", expected, details::getSummaryText, v -> reads(v, expected));
+        }
+    }
+
+    public static final class AccordionPanelAssert extends WrapperAssert<AccordionPanelAssert> {
+        private final com.vaadin.testing.unified.component.UnifiedAccordionPanel panel;
+
+        AccordionPanelAssert(com.vaadin.testing.unified.component.UnifiedAccordionPanel panel) { super(panel); this.panel = panel; }
+
+        public AccordionPanelAssert isOpen() { return check("to be open", null, panel::isOpen, Boolean.TRUE::equals); }
+        public AccordionPanelAssert isClosed() { return check("to be closed", null, panel::isOpen, Boolean.FALSE::equals); }
+
+        public AccordionPanelAssert hasSummaryText(String expected) {
+            return check("to have summary text", expected, panel::getSummaryText, v -> reads(v, expected));
         }
     }
 

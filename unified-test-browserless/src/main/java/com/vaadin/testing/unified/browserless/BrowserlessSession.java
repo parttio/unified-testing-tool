@@ -447,13 +447,15 @@ final class BrowserlessSession implements AdapterSession {
     /**
      * A tag the component class doesn't declare narrows the class, as it does in a browser: {@code UnifiedLink} is
      * {@code @UnifiedComponent(value = Component.class, tag = "a")}, so a RouterLink, an Anchor or any other
-     * {@code <a>}. A class with a {@code @Tag} of its own is found by class alone, as before. A tag list matches any
-     * of its tags: {@code UnifiedLogin} is a {@code LoginOverlay} or a {@code LoginForm}. A {@code Text} component
-     * is a text node, with no tag, so it never matches a tag (#603).
+     * {@code <a>}. A class's own {@code @Tag} narrows it too: a subclass with another tag is not found as it, since a
+     * browser finds it by its own tag; an {@code AccordionPanel} extends {@code Details} but is not a
+     * {@code UnifiedDetails}, a {@code DrawerToggle} extends {@code Button} but is not a {@code UnifiedButton} (#838).
+     * A tag list matches any of its tags: {@code UnifiedLogin} is a {@code LoginOverlay} or a {@code LoginForm}. A
+     * {@code Text} component is a text node, with no tag, so it never matches a tag (#603).
      */
     private static boolean hasQueriedTag(Component c, QuerySpec spec) {
         String tag = spec.tag();
-        if (tag == null || "*".equals(tag) || spec.componentType().isAnnotationPresent(com.vaadin.flow.component.Tag.class)) {
+        if (tag == null || "*".equals(tag)) {
             return true;
         }
         return !c.getElement().isTextNode() && com.vaadin.testing.unified.internal.BrowserQueries.tags(tag).stream()

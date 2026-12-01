@@ -347,6 +347,8 @@ final class PlaywrightComponents {
                 PlaywrightCoreSetAccess.TabsAccess::new));
         register(com.vaadin.flow.component.details.Details.class, access(com.vaadin.testing.unified.spi.DetailsAccess.class,
                 PlaywrightCoreSetAccess.DetailsAccessImpl::new));
+        register(com.vaadin.flow.component.accordion.AccordionPanel.class, access(
+                com.vaadin.testing.unified.spi.DetailsAccess.class, PlaywrightCoreSetAccess.AccordionPanelAccessImpl::new));
         register(com.vaadin.flow.component.applayout.AppLayout.class, access(com.vaadin.testing.unified.spi.AppLayoutAccess.class,
                 PlaywrightAppLayout.Access::new));
         register(com.vaadin.flow.component.menubar.MenuBar.class, access(com.vaadin.testing.unified.spi.MenuBarAccess.class,

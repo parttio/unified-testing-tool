@@ -251,6 +251,22 @@ final class BrowserlessComponents {
         register(com.vaadin.flow.component.details.Details.class, access(com.vaadin.testing.unified.spi.DetailsAccess.class,
                 (session, c) -> new BrowserlessCoreSetAccess.DetailsAccessImpl(session,
                         (com.vaadin.flow.component.details.Details) c)));
+        // an accordion's panel: open as its accordion says, as a browser shows it (#838)
+        register(com.vaadin.flow.component.accordion.AccordionPanel.class, new Support() {
+            @Override
+            public Optional<Boolean> booleanProperty(Component component, String name) {
+                return "opened".equals(name) ? Optional.of(BrowserlessCoreSetAccess.AccordionPanelAccessImpl.isOpen(
+                        (com.vaadin.flow.component.accordion.AccordionPanel) component)) : Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> unwrap(Class<?> type, Component component, BrowserlessSession session) {
+                return type == com.vaadin.testing.unified.spi.DetailsAccess.class
+                        ? Optional.of(new BrowserlessCoreSetAccess.AccordionPanelAccessImpl(session,
+                                (com.vaadin.flow.component.accordion.AccordionPanel) component))
+                        : Optional.empty();
+            }
+        });
         register(com.vaadin.flow.component.applayout.AppLayout.class, access(com.vaadin.testing.unified.spi.AppLayoutAccess.class,
                 (session, c) -> new BrowserlessAppLayout.Access(session, (com.vaadin.flow.component.applayout.AppLayout) c)));
         register(com.vaadin.flow.component.menubar.MenuBar.class, access(com.vaadin.testing.unified.spi.MenuBarAccess.class,

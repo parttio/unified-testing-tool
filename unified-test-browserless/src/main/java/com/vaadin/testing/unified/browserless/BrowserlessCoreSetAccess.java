@@ -2,6 +2,11 @@ package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentUtil;
+import com.vaadin.flow.component.accordion.Accordion;
+import com.vaadin.flow.component.accordion.AccordionPanel;
+import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.internal.nodefeature.ElementPropertyMap;
+import com.vaadin.flow.internal.nodefeature.PropertyChangeDeniedException;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialogTester;
 import com.vaadin.flow.component.details.Details;
@@ -43,7 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Access to LoginOverlay and LoginForm, ConfirmDialog, Tabs, Details, MenuBar, Upload, DateTimePicker, MessageInput and MessageList on Browserless, through
+ * Access to LoginOverlay and LoginForm, ConfirmDialog, Tabs, Details, AccordionPanel, MenuBar, Upload, DateTimePicker, MessageInput and MessageList on Browserless, through
  * their testers.
  */
 final class BrowserlessCoreSetAccess {
@@ -246,6 +251,74 @@ final class BrowserlessCoreSetAccess {
         public UnifiedElement content() {
             List<Component> content = details.getContent().toList();
             return new BrowserlessElement(session, details, content);
+        }
+    }
+
+    /**
+     * A panel of an accordion, open when it is the accordion's opened panel, as a browser shows it: the accordion
+     * keeps the index (its first panel by default), and only a browser copies it into the panels' own
+     * {@code opened}, which Browserless has no browser to do (#838). Toggled as a click on its summary is: the
+     * accordion's index, then the panels' {@code opened}, as the browser sends them.
+     */
+    record AccordionPanelAccessImpl(BrowserlessSession session, AccordionPanel panel) implements DetailsAccess {
+        /** The accordion holding the panel; none for a panel on its own, which opens as a Details. */
+        static Optional<Accordion> accordionOf(AccordionPanel panel) {
+            return panel.getParent().filter(Accordion.class::isInstance).map(Accordion.class::cast);
+        }
+
+        static boolean isOpen(AccordionPanel panel) {
+            return accordionOf(panel).map(a -> a.getOpenedPanel().filter(panel::equals).isPresent())
+                    .orElseGet(panel::isOpened);
+        }
+
+        @Override
+        public String summaryText() {
+            return panel.getSummaryText();
+        }
+
+        @Override
+        public boolean isOpen() {
+            return isOpen(panel);
+        }
+
+        @Override
+        public void toggle() {
+            session.act(panel, () -> {
+                Optional<Accordion> accordion = accordionOf(panel);
+                if (accordion.isEmpty()) {
+                    ((DetailsTester<?>) session.window().test(panel)).toggleDetails();
+                } else {
+                    ((DetailsTester<?>) session.window().test(panel)).ensureComponentIsUsable();
+                    boolean open = !isOpen(panel);
+                    Element host = accordion.get().getElement();
+                    fromClient(host, "opened", open ? Double.valueOf(host.indexOfChild(panel.getElement())) : null);
+                    accordion.get().getChildren().filter(AccordionPanel.class::isInstance)
+                            .map(AccordionPanel.class::cast)
+                            .filter(p -> p.isOpened() != (open && p == panel))
+                            .forEach(p -> fromClient(p.getElement(), "opened", open && p == panel));
+                }
+                session.window().roundTrip();
+            });
+        }
+
+        /** A property as the browser sends it; set on the server when the element doesn't take it from a browser. */
+        private static void fromClient(Element element, String property, java.io.Serializable value) {
+            try {
+                element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(property, value).run();
+            } catch (PropertyChangeDeniedException e) {
+                if (value instanceof Boolean b) {
+                    element.setProperty(property, b);
+                } else if (value instanceof Double d) {
+                    element.setProperty(property, d);
+                } else {
+                    element.removeProperty(property);
+                }
+            }
+        }
+
+        @Override
+        public UnifiedElement content() {
+            return new BrowserlessElement(session, panel, panel.getContent().toList());
         }
     }
 
