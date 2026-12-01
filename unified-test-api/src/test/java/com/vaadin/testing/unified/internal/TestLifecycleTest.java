@@ -229,12 +229,93 @@ class TestLifecycleTest {
         assertFalse(browserless.decide(method(BrowserClass.class, "anything"), ExtendsBrowserClass.class).runs());
     }
 
+    // ---------------------------------------------------------------- View Diffs (ADR 0027)
+
+    /** How many views the test took: each is one call for every Wrapper type at once. */
+    private long views() {
+        return session.calls.stream().filter(c -> c.startsWith("findEach")).count();
+    }
+
+    @Test
+    void viewDiffsAreOnByDefaultWithAViewBeforeEachActionAndOneWhenTheTestMethodReturns() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), steps, SAVES);
+
+        test.page().navigate("profile");
+        test.page().navigate("people");
+        assertEquals(2, views());
+        test.testReturned();
+        assertEquals(3, views());
+        test.close(null, SAVES);
+
+        assertEquals(3, views());
+        assertTrue(steps.entries().stream().allMatch(e -> ((StepRecorder.Step) e).viewDiff() != null));
+    }
+
+    @Test
+    void aTestThatPassesWithoutBeingToldItReturnedEndsItsLastViewDiffWhenItCloses() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), steps, SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        assertEquals(2, views());
+        assertNotNull(((StepRecorder.Step) steps.entries().get(0)).viewDiff());
+    }
+
+    @Test
+    void aFailedTestTakesNoViewAfterTheFailure() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), steps, SAVES);
+
+        test.page().navigate("profile");
+        assertEquals(1, views());
+        test.close(new AssertionError("expected"), SAVES);
+
+        // the failure's own Findable View, for failure.view.txt, is the only one after it
+        assertEquals(2, views());
+        assertEquals(null, ((StepRecorder.Step) steps.entries().get(0)).viewDiff());
+    }
+
+    @Test
+    void viewDiffsOffTakeNoViewAtAll() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(Settings.VIEW_DIFFS, "off"))
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), steps, SAVES);
+
+        test.page().navigate("profile");
+        test.testReturned();
+        test.close(null, SAVES);
+
+        assertEquals(0, views());
+        assertEquals(null, ((StepRecorder.Step) steps.entries().get(0)).viewDiff());
+    }
+
+    @Test
+    void aReplayTakesTheViewsOfItsScenarioWhateverTheSettingSays() throws Exception {
+        failedRun("browserless", null, "1");
+        TestLifecycle lifecycle = lifecycle("browserless", Map.of(Settings.REPLAY_STEP, "9",
+                Settings.REPLAY_HEADLESS, "true", Settings.VIEW_DIFFS, "off"));
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle.open(new PlainContext(Plain.class, null), steps, SAVES);
+
+        test.page().navigate("profile");
+        test.close(null, SAVES);
+
+        assertNotNull(((StepRecorder.Step) steps.entries().get(0)).viewDiff());
+    }
+
     // ---------------------------------------------------------------- open and close
 
     @Test
     void opensATestAndClosesItWithoutEvidenceWhenItPasses() throws Exception {
         PlainContext context = new PlainContext(Plain.class, method(Plain.class, "anyTool"));
-        TestLifecycle.OpenTest test = lifecycle("playwright").open(context, new StepRecorder());
+        TestLifecycle.OpenTest test = lifecycle("playwright", Map.of(Settings.VIEW_DIFFS, "off"))
+                .open(context, new StepRecorder());
 
         assertSame(context, opened.get(0));
         UnifiedPage page = test.page();

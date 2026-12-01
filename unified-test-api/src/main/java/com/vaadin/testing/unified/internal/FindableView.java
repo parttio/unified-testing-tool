@@ -243,10 +243,18 @@ public final class FindableView {
      *
      * @param key the Flow state node it is bound to (ADR 0027), or null without one: such a component is matched
      *        by its kind and name instead
+     * @param container the key of the nearest component of the view it is inside, such as the dialog a field is in;
+     *        null when it is in none, or the adapter doesn't read the nodes around it
      */
-    public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states) {
+    public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
+            ElementFacts.Node container) {
         public ViewComponent {
             states = List.copyOf(states);
+        }
+
+        /** A component inside no other of the view. */
+        public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states) {
+            this(key, kind, name, value, states, null);
         }
     }
 
@@ -259,6 +267,7 @@ public final class FindableView {
     public static List<ViewComponent> batched(TestRun run) {
         return run.steps().unrecorded(() -> {
             List<ViewComponent> view = new ArrayList<>();
+            List<List<ElementFacts.Node>> ancestors = new ArrayList<>();
             for (OfType t : listTypes(run, null, false, new ArrayList<>(), new HashSet<>())) {
                 for (Read r : listed(t, 0)) {
                     List<String> states = new ArrayList<>();
@@ -268,7 +277,9 @@ public final class FindableView {
                     if (r.state().checked()) {
                         states.add("checked");
                     }
-                    states.addAll(states(r));
+                    // each of its own states apart: a side nav item's "current; collapsed" is two
+                    states(r).forEach(state -> states.addAll(state.equals(r.own()) ? List.of(state.split("; "))
+                            : List.of(state)));
                     if (r.hidden()) {
                         states.add("hidden");
                     }
@@ -279,10 +290,28 @@ public final class FindableView {
                             name == null ? null : run.steps().mask(name),
                             value == null ? null : run.steps().mask(value),
                             states.stream().map(run.steps()::mask).toList()));
+                    ancestors.add(r.facts().ancestors());
                 }
             }
-            return view;
+            return containers(view, ancestors);
         });
+    }
+
+    /**
+     * The view, each component with its container: the nearest of the Flow state nodes around it that is another
+     * component of the view.
+     */
+    private static List<ViewComponent> containers(List<ViewComponent> view, List<List<ElementFacts.Node>> ancestors) {
+        Set<ElementFacts.Node> keys = new HashSet<>();
+        view.stream().map(ViewComponent::key).filter(java.util.Objects::nonNull).forEach(keys::add);
+        List<ViewComponent> withContainers = new ArrayList<>();
+        for (int i = 0; i < view.size(); i++) {
+            ViewComponent c = view.get(i);
+            ElementFacts.Node container = ancestors.get(i).stream().filter(n -> !n.equals(c.key()) && keys.contains(n))
+                    .findFirst().orElse(null);
+            withContainers.add(new ViewComponent(c.key(), c.kind(), c.name(), c.value(), c.states(), container));
+        }
+        return withContainers;
     }
 
     /** Whether two elements, found by different lookups, are the same component. */

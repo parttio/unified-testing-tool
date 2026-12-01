@@ -72,6 +72,7 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
             ExtensionContext context) throws Throwable {
         skipIfAsked(invocation, context);
         invocation.proceed();
+        returned(context);
     }
 
     @Override
@@ -79,6 +80,15 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
             ReflectiveInvocationContext<Method> invocationContext, ExtensionContext context) throws Throwable {
         skipIfAsked(invocation, context);
         invocation.proceed();
+        returned(context);
+    }
+
+    /** The test method returned, before any {@code @AfterEach}: the last action's View Diff ends (ADR 0027). */
+    private static void returned(ExtensionContext context) {
+        TestLifecycle.OpenTest test = context.getStore(NAMESPACE).get(OPEN_TEST, TestLifecycle.OpenTest.class);
+        if (test != null) {
+            test.testReturned();
+        }
     }
 
     private static void skipIfAsked(Invocation<Void> invocation, ExtensionContext context) {

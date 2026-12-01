@@ -310,8 +310,27 @@ final class BrowserlessSession implements AdapterSession {
                     e instanceof BrowserlessElement b4
                             && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
                     data, ownId).with(e instanceof BrowserlessElement b5 ? node(b5.component()) : null, state(e))
-                    .withGridCells(e instanceof BrowserlessElement b6 ? gridCells(b6.component()) : 0);
+                    .withGridCells(e instanceof BrowserlessElement b6 ? gridCells(b6.component()) : 0)
+                    .withAncestors(e instanceof BrowserlessElement b7 ? ancestors(b7.component()) : null);
         }).toList();
+    }
+
+    /**
+     * The Flow state nodes of the components around this one, nearest first, without the UI's (ADR 0027): a
+     * ConfirmDialog's own button is inside its dialog.
+     */
+    static java.util.List<com.vaadin.testing.unified.spi.ElementFacts.Node> ancestors(Component component) {
+        java.util.List<com.vaadin.testing.unified.spi.ElementFacts.Node> nodes = new java.util.ArrayList<>();
+        Component c = component instanceof BrowserlessConfirmDialogButtons.BuiltInButton builtIn ? builtIn.dialog()
+                : component.getParent().orElse(null);
+        for (; c != null && !(c instanceof UI); c = c.getParent().orElse(null)) {
+            int id = c.getElement().getNode().getId();
+            java.util.Optional<UI> ui = c.getUI();
+            if (id >= 0 && ui.isPresent()) {
+                nodes.add(new com.vaadin.testing.unified.spi.ElementFacts.Node(ui.get().getUIId(), id));
+            }
+        }
+        return nodes;
     }
 
     /**
