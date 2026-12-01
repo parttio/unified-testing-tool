@@ -338,9 +338,12 @@ final class PlaywrightSession implements AdapterSession {
         }
     }
 
+    /** The facts script, with a grid's summary read as {@link PlaywrightGridAccess} reads it (#840). */
+    private static final String FACTS = BrowserQueries.factsScript(PlaywrightGridAccess.SUMMARY);
+
     /**
      * One round trip per query's candidates: elements found together are read by their index in one
-     * {@code evaluateAll}; any other element is read on its own.
+     * {@code evaluateAll}; any other element is read on its own. A grid's summary is read with its facts.
      */
     @Override
     public List<com.vaadin.testing.unified.spi.ElementFacts> facts(List<UnifiedElement> elements) {
@@ -350,7 +353,7 @@ final class PlaywrightSession implements AdapterSession {
             if (elements.get(i) instanceof PlaywrightElement e && e.candidates() != null) {
                 groups.computeIfAbsent(e.candidates(), k -> new ArrayList<>()).add(i);
             } else if (elements.get(i) instanceof PlaywrightElement e) {
-                facts[i] = BrowserQueries.facts(e.locator().evaluate(BrowserQueries.FACTS));
+                facts[i] = BrowserQueries.facts(e.locator().evaluate(FACTS), PlaywrightGridAccess::header);
             } else {
                 facts[i] = com.vaadin.testing.unified.spi.ElementFacts.read(elements.get(i));
             }
@@ -358,10 +361,10 @@ final class PlaywrightSession implements AdapterSession {
         groups.forEach((candidates, positions) -> {
             List<Integer> indices = positions.stream().map(p -> ((PlaywrightElement) elements.get(p)).index()).toList();
             List<?> read = (List<?>) candidates.evaluateAll(
-                    "(els, idx) => idx.map(i => els[i] ? (" + BrowserQueries.FACTS + ")(els[i]) : null)", indices);
+                    "(els, idx) => idx.map(i => els[i] ? (" + FACTS + ")(els[i]) : null)", indices);
             for (int j = 0; j < positions.size(); j++) {
                 Object one = j < read.size() ? read.get(j) : null;
-                facts[positions.get(j)] = one == null ? null : BrowserQueries.facts(one);
+                facts[positions.get(j)] = one == null ? null : BrowserQueries.facts(one, PlaywrightGridAccess::header);
             }
         });
         return java.util.Arrays.asList(facts);
