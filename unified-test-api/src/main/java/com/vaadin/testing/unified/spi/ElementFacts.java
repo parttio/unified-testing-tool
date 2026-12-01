@@ -34,10 +34,22 @@ import com.vaadin.testing.unified.UnifiedElement;
  *        a {@code <vaadin-grid-cell-content>} slotted into a body or details cell; on Browserless, a component a
  *        Grid rendered for a row. The Findable View leaves out what is in more of them than its scope (#850); 0 when
  *        the adapter doesn't read it
+ * @param ancestors the Flow state nodes of the bound elements around the element, nearest first, crossing shadow
+ *        roots to their hosts, without the UI's own: what tells that a field is inside a dialog, so that a View Diff
+ *        counts it on the dialog's line when both appear (ADR 0027). A notification's card is inside its
+ *        notification. Empty when the adapter doesn't read them
  */
 public record ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
         String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
-        String id, Node node, State state, int gridCells) {
+        String id, Node node, State state, int gridCells, java.util.List<Node> ancestors) {
+
+    /** Facts without the Flow state nodes around the element. */
+    public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
+            String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
+            String id, Node node, State state, int gridCells) {
+        this(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data, id,
+                node, state, gridCells, null);
+    }
 
     /** Facts without the grid cells the element is in. */
     public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
@@ -49,6 +61,7 @@ public record ElementFacts(String label, String text, String placeholder, String
 
     public ElementFacts {
         data = data == null ? java.util.Map.of() : java.util.Map.copyOf(data);
+        ancestors = ancestors == null ? java.util.List.of() : java.util.List.copyOf(ancestors);
     }
 
     /**
@@ -112,13 +125,19 @@ public record ElementFacts(String label, String text, String placeholder, String
     /** These facts with the state node and the state read with them. */
     public ElementFacts with(Node node, State state) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state, gridCells);
+                internalPart, data, id, node, state, gridCells, ancestors);
     }
 
     /** These facts with the number of grid rows' cells the element is in. */
     public ElementFacts withGridCells(int gridCells) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state, gridCells);
+                internalPart, data, id, node, state, gridCells, ancestors);
+    }
+
+    /** These facts with the Flow state nodes around the element, nearest first. */
+    public ElementFacts withAncestors(java.util.List<Node> ancestors) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state, gridCells, ancestors);
     }
 
     /** Facts without the element's own id. */

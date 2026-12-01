@@ -118,6 +118,16 @@ class SettingsTest {
     }
 
     @Test
+    void viewDiffsAreOnByDefaultAndOffWhenAsked() {
+        assertEquals(true, settings(Map.of()).viewDiffs());
+        assertEquals(false, settings(Map.of(Settings.VIEW_DIFFS, " Off ")).viewDiffs());
+        assertEquals(true, settings(Map.of(Settings.VIEW_DIFFS, "on")).viewDiffs());
+        assertEquals(Settings.VIEW_DIFFS + ": expected on or off, got false", assertThrows(
+                IllegalArgumentException.class, () -> settings(Map.of(Settings.VIEW_DIFFS, "false")).viewDiffs())
+                .getMessage());
+    }
+
+    @Test
     void aMistypedLayoutSettingSaysWhatIsExpected() {
         assertEquals(Settings.LAYOUT_CHECKS + ": expected on or off, got yes", assertThrows(IllegalArgumentException.class,
                 () -> settings(Map.of(Settings.LAYOUT_CHECKS, "yes")).layoutChecks()).getMessage());

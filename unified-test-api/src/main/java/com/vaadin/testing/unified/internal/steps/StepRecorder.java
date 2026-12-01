@@ -75,6 +75,7 @@ public final class StepRecorder {
         private volatile String view;
         private com.vaadin.testing.unified.spi.Highlight highlight;
         private Layout layout;
+        private volatile ViewDiff viewDiff;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
         private transient com.vaadin.testing.unified.UnifiedElement target;
 
@@ -108,6 +109,12 @@ public final class StepRecorder {
         public com.vaadin.testing.unified.spi.Highlight highlight() { return highlight; }
         /** What the automatic layout checks measured during the step; null when they didn't. */
         public Layout layout() { return layout; }
+        /**
+         * An action's View Diff (ADR 0027): what it changed, from the view just before it to the view just before
+         * the next action or when the test method returned. Null when it is no action, View Diffs are off, it
+         * failed, or no view followed it: the test failed before the next action, or a view couldn't be read.
+         */
+        public ViewDiff viewDiff() { return viewDiff; }
     }
 
     /** A step group: {@code page.step("Edit Alan Turing", () -> …)}, a User Task's heading. */
@@ -485,8 +492,10 @@ public final class StepRecorder {
             return body.run();
         }
         // a Replay can hold before a void Wrapper method only: a getter is known to be a User Step at its end
+        ViewDiff.View before = null;
         if (voidAction) {
             holdBefore(action, false, null);
+            before = viewBeforeAction(window);
         } else {
             aimed.remove();
         }
@@ -516,6 +525,9 @@ public final class StepRecorder {
             frame.remove();
             traceEnd(traced);
             view(added);
+            if (voidAction) {
+                actionEnded(window, failed == null ? added : null, before);
+            }
             if (failed != null) {
                 holdAfterFailure(failed.index(), failure);
             }
@@ -534,13 +546,13 @@ public final class StepRecorder {
         if (current != null) {
             current.followUps.add(phrase);
         } else {
-            step(phrase, window, () -> null);
+            step(phrase, window, false, () -> null);
         }
     }
 
     private void recordFollowUps(Frame f, String window) {
         for (Supplier<Phrase> phrase : f.followUps) {
-            step(phrase, window, () -> null);
+            step(phrase, window, false, () -> null);
         }
     }
 
@@ -695,7 +707,7 @@ public final class StepRecorder {
             current.acted = true;
             return sneaky(body);
         }
-        return step(phrase, window, body);
+        return step(phrase, window, true, body);
     }
 
     public void action(Supplier<Phrase> phrase, String window, Runnable body) {
@@ -710,11 +722,13 @@ public final class StepRecorder {
         if (frame.get() != null) {
             return body.get();
         }
-        return step(phrase, window, body::get);
+        return step(phrase, window, false, body::get);
     }
 
-    private <T> T step(Supplier<Phrase> phrase, String window, Body<T> body) {
+    /** A User Step of its own; an action's takes the view before it, for the View Diffs. */
+    private <T> T step(Supplier<Phrase> phrase, String window, boolean action, Body<T> body) {
         holdBefore(phrase, false, null);
+        ViewDiff.View before = action ? viewBeforeAction(window) : null;
         Frame f = new Frame();
         f.step = true;
         frame.set(f);
@@ -737,12 +751,112 @@ public final class StepRecorder {
             frame.remove();
             traceEnd(traced);
             view(added);
+            if (action) {
+                actionEnded(window, failed == null ? added : null, before);
+            }
             if (failed != null) {
                 holdAfterFailure(failed.index(), failure);
             }
         }
         recordFollowUps(f, window);
         return result;
+    }
+
+    // ---------------------------------------------------------------- View Diffs (ADR 0027)
+
+    /** Takes the view of a window's page for the View Diffs. */
+    public interface Viewer {
+        /**
+         * The view of the page in {@code window} (null for the test's first), whose session is {@code session}.
+         * Called on the test thread, outside any User Step and outside the recorder's lock; reads only.
+         */
+        ViewDiff.View take(String window, AdapterSession session);
+    }
+
+    /** The action of a window whose View Diff ends at the next view of that window, with the view before it. */
+    private record Pending(Step step, ViewDiff.View before) {}
+
+    private volatile Viewer viewer;
+    private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+
+    /**
+     * Turns View Diffs on (ADR 0027): a view just before each action User Step, and when the test method returns
+     * ({@link #testReturned}), each action's View Diff from the view before it to the next. Null turns them off: no
+     * view at all.
+     */
+    public void viewDiffs(Viewer viewer) {
+        this.viewer = viewer;
+    }
+
+    /** Whether View Diffs are on. */
+    public boolean viewDiffs() {
+        return viewer != null;
+    }
+
+    /**
+     * Just before an action User Step in {@code window}: the view, which ends the window's last action's View Diff
+     * and begins this one's. Null when View Diffs are off or the view can't be read.
+     */
+    private ViewDiff.View viewBeforeAction(String window) {
+        if (viewer == null || frame.get() != null) {
+            return null;
+        }
+        ViewDiff.View view = take(window);
+        end(window, view);
+        return view;
+    }
+
+    /** The view of the window's page; null when there is none or it can't be read. */
+    private ViewDiff.View take(String window) {
+        Viewer v = viewer;
+        AdapterSession session = sessions.get(window == null ? "" : window);
+        if (v == null || session == null) {
+            return null;
+        }
+        try {
+            return unrecorded(() -> v.take(window, session));
+        } catch (RuntimeException | LinkageError e) {
+            return null; // the View Diff is a help, never a reason to fail the test
+        }
+    }
+
+    /** Ends the window's last action's View Diff at {@code view}; without a view, that action gets none. */
+    private void end(String window, ViewDiff.View view) {
+        Pending last = pending.remove(window == null ? "" : window);
+        if (last != null && view != null) {
+            last.step().viewDiff = ViewDiff.between(last.before(), view, last.step().phrase());
+        }
+    }
+
+    /** An action ended: when it passed, its View Diff waits for the next view of its window. */
+    private void actionEnded(String window, Step passed, ViewDiff.View before) {
+        if (passed != null && before != null) {
+            pending.put(window == null ? "" : window, new Pending(passed, before));
+        } else {
+            pending.remove(window == null ? "" : window);
+        }
+    }
+
+    /**
+     * The test method returned: one view of each window whose last action waits for its View Diff. A failed test
+     * doesn't call this, so a failure takes no view.
+     */
+    public void testReturned() {
+        if (viewer == null) {
+            return;
+        }
+        for (String window : List.copyOf(pending.keySet())) {
+            end(window.isEmpty() ? null : window, take(window.isEmpty() ? null : window));
+        }
+    }
+
+    /**
+     * The view taken just before the window's last action that passed, while its View Diff waits for the next view;
+     * null when there is none: what a failure compares its own view with (#832).
+     */
+    public ViewDiff.View viewBeforeLastAction(String window) {
+        Pending last = pending.get(window == null ? "" : window);
+        return last == null ? null : last.before();
     }
 
     /** A call the recorder can't see into, e.g. {@code waitUntil(..)}: one gap, whatever runs inside. */

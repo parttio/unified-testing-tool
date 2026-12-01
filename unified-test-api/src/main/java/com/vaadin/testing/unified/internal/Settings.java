@@ -29,6 +29,7 @@ public final class Settings {
     public static final String LAYOUT_CHECKS = "vaadin.testing.layout-checks";
     public static final String LAYOUT_FINDINGS = "vaadin.testing.layout-findings";
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
+    public static final String VIEW_DIFFS = "vaadin.testing.view-diffs";
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
     public static final String REPLAY_INVOCATION = "vaadin.testing.replay.invocation";
     public static final String REPLAY_COMMIT = "vaadin.testing.replay.commit";
@@ -110,12 +111,25 @@ public final class Settings {
         return onOff(LAYOUT_CHECKS_SCREENSHOTS);
     }
 
+    /**
+     * {@code vaadin.testing.view-diffs}: {@code on} (the default) takes a view just before every action User Step
+     * and when the test method returns, for each action's View Diff, on every Testing Tool; {@code off} takes no
+     * view at all (ADR 0027). A Replay turns them on for its scenario.
+     */
+    public boolean viewDiffs() {
+        return onOff(VIEW_DIFFS, true);
+    }
+
     private boolean onOff(String key) {
+        return onOff(key, false);
+    }
+
+    private boolean onOff(String key, boolean byDefault) {
         return get(key).map(v -> switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "on" -> true;
             case "off" -> false;
             default -> throw new IllegalArgumentException(key + ": expected on or off, got " + v);
-        }).orElse(false);
+        }).orElse(byDefault);
     }
 
     /**

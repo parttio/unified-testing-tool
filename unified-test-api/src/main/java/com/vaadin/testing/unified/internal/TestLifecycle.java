@@ -348,6 +348,10 @@ public final class TestLifecycle {
                 : settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level)).orElse(null);
         TestRun run = new TestRun(tool, session, settings.timeout(), steps, null, false, viewport);
         UnifiedPage page = new UnifiedPageImpl(run);
+        // on by default; a Replay keeps them for its scenario whatever the setting says (ADR 0027)
+        if (settings.viewDiffs() || replay != null) {
+            steps.viewDiffs(com.vaadin.testing.unified.internal.steps.ViewDiff.viewer(run));
+        }
         if (replay != null) {
             steps.viewsInto(testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR), () -> FindableView.ofPage(run));
         }
@@ -415,6 +419,20 @@ public final class TestLifecycle {
             return page;
         }
 
+        private boolean returned;
+
+        /**
+         * The test method returned, before any teardown: the last action's View Diff ends here (ADR 0027). A Test
+         * Runner integration calls it when the method returns without throwing; {@link #close} calls it for a test
+         * that passed when the integration hasn't.
+         */
+        public void testReturned() {
+            if (!returned) {
+                returned = true;
+                steps.testReturned();
+            }
+        }
+
         /**
          * Ends the test: reports its User Steps, writes the failure evidence when {@code failure} is not null,
          * and closes its session. A failed test gets its User Steps and the evidence file names on the failure
@@ -426,6 +444,10 @@ public final class TestLifecycle {
          */
         public List<Path> close(Throwable failure, TestId test) {
             try {
+                // no view after a failure
+                if (failure == null) {
+                    testReturned();
+                }
                 if (replay != null) {
                     steps.holds(null);
                     replay.testEnded(status(failure));

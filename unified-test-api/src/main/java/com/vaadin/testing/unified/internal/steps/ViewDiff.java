@@ -1,0 +1,417 @@
+package com.vaadin.testing.unified.internal.steps;
+
+import com.vaadin.testing.unified.internal.FindableView;
+import com.vaadin.testing.unified.internal.FindableView.ViewComponent;
+import com.vaadin.testing.unified.internal.TestRun;
+import com.vaadin.testing.unified.spi.ElementFacts;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The View Diff of one action User Step (ADR 0027, spec 12 "View Diffs"): the View Changes between the view taken
+ * just before it and the view taken just before the next action, or when the test method returned. One line per
+ * component: {@code +} appeared, {@code -} vanished, {@code ~} changed, with all its changed states.
+ *
+ * <ul>
+ * <li>A component is the same in both views when it has the same key, its Flow state node: a new name is a
+ * {@code ~} line, and so is becoming hidden. Components without a key are matched when nothing about them changed,
+ * then by kind and name when that is unique in both views.</li>
+ * <li>A component that appears or vanishes with the container it is in is counted on the container's line:
+ * {@code + dialog “Edit person” (6 components)}.</li>
+ * <li>A new path is the only line: {@code ~ path “/people” → “/profile” (14 components)}, the new view not
+ * listed.</li>
+ * <li>Left out: a notification vanishing, whose timed close can't be told from the application's
+ * {@code close()}, and the change the action states itself, such as the value {@code fill … with “Alan”} typed,
+ * unless the application altered it. Reach is not in the views.</li>
+ * </ul>
+ *
+ * @param changes the View Changes, in the order of the view after the action, the vanished ones last; empty when the
+ *        action changed nothing a user sees
+ */
+public record ViewDiff(List<ViewChange> changes) {
+
+    public ViewDiff {
+        changes = List.copyOf(changes);
+    }
+
+    /** Whether the action changed nothing a user sees: its Assertion Status is Changed nothing (ADR 0027). */
+    public boolean changedNothing() {
+        return changes.isEmpty();
+    }
+
+    /**
+     * The page as one cheap view (ADR 0027): its path, and its components as {@link FindableView#batched} reads
+     * them.
+     *
+     * @param path the page's path, without the leading {@code /}; null when it can't be read
+     */
+    public record View(String path, List<ViewComponent> components) {
+        public View {
+            components = List.copyOf(components);
+        }
+
+        /** The view of the run's page now: one call for its path, and the batched view. Reads only. */
+        public static View of(TestRun run) {
+            String path;
+            try {
+                path = run.session().currentPath();
+            } catch (RuntimeException e) {
+                path = null;
+            }
+            return new View(path == null ? null : run.steps().mask(path), FindableView.batched(run));
+        }
+    }
+
+    /** The views of a test's windows: each the view of its own page, read as {@link View#of} reads it. */
+    public static StepRecorder.Viewer viewer(TestRun run) {
+        return (window, session) -> View.of(new TestRun(run.tool(), session, run.timeout(), run.steps(), window,
+                false, run.viewport()));
+    }
+
+    /** What happened to a component. */
+    public enum Change {
+        APPEARED("+"), VANISHED("-"), CHANGED("~");
+
+        private final String sign;
+
+        Change(String sign) {
+            this.sign = sign;
+        }
+
+        /** {@code +}, {@code -} or {@code ~}. */
+        public String sign() {
+            return sign;
+        }
+    }
+
+    /**
+     * One changed state of a component.
+     *
+     * @param state what changed: {@code name}, {@code value}, {@code path}, {@code rows}, {@code messages},
+     *        {@code selected tab}, or a state the Findable View prints, such as {@code disabled}, {@code hidden},
+     *        {@code invalid}
+     * @param from how it read before: {@code enabled}, a value {@code “Alan”}
+     * @param to how it reads after: {@code disabled}, {@code “Alan M.”}
+     */
+    public record StateChange(String state, String from, String to) {
+    }
+
+    /**
+     * One View Change.
+     *
+     * @param change appeared, vanished or changed
+     * @param key the component's Flow state node, which an assertion's Step Target is matched with (#830); null for
+     *        a new path, or a component without one
+     * @param kind the component's kind, {@code button}, or {@code path} for a new path
+     * @param name its name before the action (after, for one that appeared); null without one
+     * @param states the changed states of a changed component, the new path; empty for one that appeared or vanished
+     * @param contents the components that appeared or vanished in it, a container; for a new path, the new view's
+     *        components; 0 otherwise
+     * @param text the line: {@code ~ button “Save”: enabled → disabled}
+     */
+    public record ViewChange(Change change, ElementFacts.Node key, String kind, String name,
+            List<StateChange> states, int contents, String text) {
+        public ViewChange {
+            states = List.copyOf(states);
+        }
+    }
+
+    // ---------------------------------------------------------------- comparing
+
+    /**
+     * The View Diff of {@code action} from the view before it to the view before the next action.
+     *
+     * @param action the action's User Step in words, whose stated change is left out; null for none
+     */
+    public static ViewDiff between(View before, View after, Phrase action) {
+        if (before.path() != null && after.path() != null && !before.path().equals(after.path())) {
+            String from = "/" + before.path();
+            String to = "/" + after.path();
+            int count = after.components().size();
+            return new ViewDiff(List.of(new ViewChange(Change.CHANGED, null, "path", null,
+                    List.of(new StateChange("path", from, to)), count,
+                    "~ path " + quote(from) + " → " + quote(to) + " (" + components(count) + ")")));
+        }
+        Map<ViewComponent, ViewComponent> pairs = pair(before.components(), after.components());
+        Set<ViewComponent> paired = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        paired.addAll(pairs.values());
+        List<ViewComponent> appeared = after.components().stream().filter(c -> !pairs.containsKey(c)).toList();
+        List<ViewComponent> vanished = before.components().stream().filter(c -> !paired.contains(c)).toList();
+
+        List<ViewChange> changes = new ArrayList<>();
+        Map<ViewComponent, Integer> inAppeared = contents(appeared, after.components());
+        for (ViewComponent c : after.components()) {
+            ViewComponent was = pairs.get(c);
+            if (was != null) {
+                ViewChange changed = changed(was, c, action);
+                if (changed != null) {
+                    changes.add(changed);
+                }
+            } else if (inAppeared.containsKey(c)) {
+                changes.add(appearedOrVanished(Change.APPEARED, c, inAppeared.get(c)));
+            }
+        }
+        Map<ViewComponent, Integer> inVanished = contents(vanished, before.components());
+        for (ViewComponent c : before.components()) {
+            // a notification's timed close can't be told from the application's close(): never a View Change
+            if (inVanished.containsKey(c) && !c.kind().equals("notification")) {
+                changes.add(appearedOrVanished(Change.VANISHED, c, inVanished.get(c)));
+            }
+        }
+        return new ViewDiff(changes);
+    }
+
+    /**
+     * Each component of {@code after} with its component in {@code before}: the same key; without keys, the same
+     * line, then the same kind and name when only one component on each side has them.
+     */
+    private static Map<ViewComponent, ViewComponent> pair(List<ViewComponent> before, List<ViewComponent> after) {
+        Map<ViewComponent, ViewComponent> pairs = new IdentityHashMap<>();
+        Map<ElementFacts.Node, ViewComponent> byKey = new HashMap<>();
+        List<ViewComponent> keylessBefore = new ArrayList<>();
+        for (ViewComponent c : before) {
+            if (c.key() == null) {
+                keylessBefore.add(c);
+            } else {
+                byKey.putIfAbsent(c.key(), c);
+            }
+        }
+        List<ViewComponent> keylessAfter = new ArrayList<>();
+        for (ViewComponent c : after) {
+            ViewComponent was = c.key() == null ? null : byKey.remove(c.key());
+            if (was != null) {
+                pairs.put(c, was);
+            } else if (c.key() == null) {
+                keylessAfter.add(c);
+            }
+        }
+        // unchanged first, so that alike components that didn't change are no View Change
+        for (var it = keylessAfter.iterator(); it.hasNext();) {
+            ViewComponent c = it.next();
+            ViewComponent same = keylessBefore.stream().filter(b -> sameLine(b, c)).findFirst().orElse(null);
+            if (same != null) {
+                pairs.put(c, same);
+                keylessBefore.remove(same);
+                it.remove();
+            }
+        }
+        for (ViewComponent c : keylessAfter) {
+            List<ViewComponent> was = keylessBefore.stream().filter(b -> sameName(b, c)).toList();
+            if (was.size() == 1 && keylessAfter.stream().filter(a -> sameName(a, c)).count() == 1) {
+                pairs.put(c, was.get(0));
+                keylessBefore.remove(was.get(0));
+            }
+        }
+        return pairs;
+    }
+
+    private static boolean sameLine(ViewComponent a, ViewComponent b) {
+        return sameName(a, b) && Objects.equals(a.value(), b.value()) && a.states().equals(b.states());
+    }
+
+    private static boolean sameName(ViewComponent a, ViewComponent b) {
+        return a.kind().equals(b.kind()) && Objects.equals(a.name(), b.name());
+    }
+
+    /**
+     * The components of {@code changed} to list, each with how many others of them are inside it, which are not
+     * listed: one inside another that appeared (or vanished) with it is counted on the outermost one's line.
+     */
+    private static Map<ViewComponent, Integer> contents(List<ViewComponent> changed, List<ViewComponent> view) {
+        Map<ElementFacts.Node, ViewComponent> byKey = new HashMap<>();
+        view.stream().filter(c -> c.key() != null).forEach(c -> byKey.putIfAbsent(c.key(), c));
+        Set<ViewComponent> isChanged = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        isChanged.addAll(changed);
+        Map<ViewComponent, ViewComponent> outermost = new IdentityHashMap<>();
+        for (ViewComponent c : changed) {
+            Set<ElementFacts.Node> seen = new java.util.HashSet<>();
+            for (ViewComponent up = byKey.get(c.container()); up != null && seen.add(up.key());
+                    up = byKey.get(up.container())) {
+                if (isChanged.contains(up)) {
+                    outermost.put(c, up);
+                }
+            }
+        }
+        Map<ViewComponent, Integer> listed = new IdentityHashMap<>();
+        changed.stream().filter(c -> !outermost.containsKey(c)).forEach(c -> listed.put(c, 0));
+        outermost.values().forEach(o -> listed.merge(o, 1, Integer::sum));
+        return listed;
+    }
+
+    private static ViewChange appearedOrVanished(Change change, ViewComponent c, int contents) {
+        StringBuilder text = new StringBuilder(change.sign()).append(' ').append(words(c.kind(), c.name()));
+        List<String> parens = new ArrayList<>();
+        if (change == Change.APPEARED) {
+            if (c.value() != null) {
+                text.append(" = ").append(quote(c.value()));
+            }
+            for (String state : c.states()) {
+                if (summary(state) != null) {
+                    text.append(", ").append(state);
+                } else {
+                    parens.add(state);
+                }
+            }
+        }
+        if (contents > 0) {
+            parens.add(components(contents));
+        }
+        if (!parens.isEmpty()) {
+            text.append(" (").append(String.join("; ", parens)).append(')');
+        }
+        return new ViewChange(change, c.key(), c.kind(), c.name(), List.of(), contents, text.toString());
+    }
+
+    /** The changed line of a component, without the change {@code action} states itself; null when none is left. */
+    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action) {
+        List<StateChange> states = new ArrayList<>();
+        if (!Objects.equals(was.name(), is.name())) {
+            states.add(new StateChange("name", quoteOrNone(was.name()), quoteOrNone(is.name())));
+        }
+        Map<String, String> before = states(was);
+        Map<String, String> after = states(is);
+        List<String> order = new ArrayList<>(after.keySet());
+        before.keySet().stream().filter(k -> !after.containsKey(k)).forEach(order::add);
+        for (String state : order) {
+            String from = before.get(state);
+            String to = after.get(state);
+            if (!Objects.equals(from, to)) {
+                states.add(new StateChange(state, from == null ? absent(state) : from, to == null ? absent(state) : to));
+            }
+        }
+        if (!Objects.equals(was.value(), is.value())) {
+            states.add(new StateChange("value", quote(nonNull(was.value())), quote(nonNull(is.value()))));
+        }
+        states.removeIf(s -> stated(action, was, s));
+        if (states.isEmpty()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder("~ ").append(words(was.kind(), was.name()));
+        List<String> parts = new ArrayList<>();
+        for (StateChange s : states) {
+            if (s.state().equals("name")) {
+                text.append(" → ").append(s.to());
+            } else {
+                parts.add(part(s));
+            }
+        }
+        if (!parts.isEmpty()) {
+            text.append(": ").append(String.join("; ", parts));
+        }
+        return new ViewChange(Change.CHANGED, was.key(), was.kind(), was.name(), states, 0, text.toString());
+    }
+
+    /** {@code enabled → disabled}, {@code 12 → 13 rows}, {@code selected tab “Profile” → “Security”}. */
+    private static String part(StateChange s) {
+        if (s.state().equals("selected tab")) {
+            return "selected tab " + s.from() + " → " + s.to();
+        }
+        Matcher from = SUMMARY.matcher(s.from());
+        Matcher to = SUMMARY.matcher(s.to());
+        if (from.matches() && to.matches() && Objects.equals(from.group(3), to.group(3))) {
+            return from.group(1) + " → " + to.group(1) + " " + to.group(2);
+        }
+        return s.from() + " → " + s.to();
+    }
+
+    // ---------------------------------------------------------------- states
+
+    /** A grid's or a message list's summary: {@code 12 rows: Name, Email}, {@code 3 messages}. */
+    private static final Pattern SUMMARY = Pattern.compile("(\\d+) (rows?|messages?)(.*)");
+
+    /** How a state reads when the component doesn't have it, by the word the Findable View prints when it does. */
+    private static final Map<String, String> ABSENT = Map.ofEntries(Map.entry("disabled", "enabled"),
+            Map.entry("hidden", "visible"), Map.entry("checked", "unchecked"), Map.entry("opened", "closed"),
+            Map.entry("invalid", "valid"), Map.entry("read-only", "editable"),
+            Map.entry("required", "not required"), Map.entry("collapsed", "expanded"),
+            Map.entry("drawer closed", "drawer opened"), Map.entry("selected tab", "none"));
+
+    private static String absent(String state) {
+        return ABSENT.getOrDefault(state, "not " + state);
+    }
+
+    /**
+     * Its states by what they are about, each as it reads: {@code invalid} → {@code invalid (“Enter a valid
+     * email”)}, {@code rows} → {@code 12 rows: Name, Email}, {@code selected tab} → {@code “Profile”}.
+     */
+    private static Map<String, String> states(ViewComponent c) {
+        Map<String, String> states = new LinkedHashMap<>();
+        for (String state : c.states()) {
+            String summary = summary(state);
+            if (summary != null) {
+                states.put(summary, state);
+            } else if (state.startsWith("invalid: ")) {
+                states.put("invalid", "invalid (" + state.substring("invalid: ".length()) + ")");
+            } else if (state.startsWith("selected tab ")) {
+                states.put("selected tab", state.substring("selected tab ".length()));
+            } else {
+                states.put(state, state);
+            }
+        }
+        return states;
+    }
+
+    /** {@code rows} or {@code messages} for a summary, null for another state. */
+    private static String summary(String state) {
+        Matcher m = SUMMARY.matcher(state);
+        return !m.matches() ? null : m.group(2).startsWith("row") ? "rows" : "messages";
+    }
+
+    // ---------------------------------------------------------------- the change the action states
+
+    /**
+     * Whether the action states this change itself, as {@code fill text field “Name” with “Alan”} states the
+     * value “Alan”: an action on the component that sets this state to what it now reads.
+     */
+    private static boolean stated(Phrase action, ViewComponent c, StateChange s) {
+        if (action == null || action.target() == null || !action.target().kind().equals(c.kind())
+                || !Objects.equals(action.target().name(), c.name())) {
+            return false;
+        }
+        String verb = action.verb();
+        String template = action.template() == null ? "" : action.template();
+        String values = String.join(", ", action.values());
+        return switch (s.state()) {
+            case "value" -> (verb.equals("fill") || verb.equals("choose")
+                    || verb.equals("select") && !template.startsWith("select tab"))
+                    && s.to().equals(quote(Phrase.cut(values)))
+                    || verb.equals("clear") && s.to().equals(quote(""));
+            case "checked" -> verb.equals("check") && s.to().equals("checked")
+                    || verb.equals("uncheck") && s.to().equals("unchecked");
+            case "selected tab" -> template.startsWith("select tab") && s.to().equals(quote(values));
+            case "opened" -> (verb.equals("expand") || verb.equals("open")) && s.to().equals("opened")
+                    || (verb.equals("collapse") || verb.equals("close")) && s.to().equals("closed");
+            default -> false;
+        };
+    }
+
+    // ---------------------------------------------------------------- words
+
+    private static String words(String kind, String name) {
+        return name == null ? kind : kind + " " + quote(name);
+    }
+
+    private static String components(int count) {
+        return count + (count == 1 ? " component" : " components");
+    }
+
+    private static String quote(String value) {
+        return "“" + value + "”";
+    }
+
+    private static String quoteOrNone(String value) {
+        return value == null ? "no name" : quote(value);
+    }
+
+    private static String nonNull(String value) {
+        return value == null ? "" : value;
+    }
+}

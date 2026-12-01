@@ -492,6 +492,35 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Browser function {@code e => [[uiId, nodeId], …]}: the Flow state nodes of the bound elements around the
+     * element, nearest first, crossing shadow roots to their hosts, up to but without {@code <body>}, the UI's own
+     * ({@link com.vaadin.testing.unified.spi.ElementFacts#ancestors()}). A notification's card, which its notification
+     * renders under {@code <body>}, is inside its notification, as for {@link #NODE}. Empty without Flow's client.
+     */
+    public static final String ANCESTORS = """
+            e => {
+              const clients = Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients) || {})
+                  .filter(c => c && typeof c.getNodeId === 'function');
+              const key = n => {
+                for (const c of clients) {
+                  const id = c.getNodeId(n);
+                  if (id >= 0) return [typeof c.getUIId === 'function' ? c.getUIId() : -1, id];
+                }
+                return null;
+              };
+              const up = n => n.localName === 'vaadin-notification-card'
+                  ? [...document.querySelectorAll('vaadin-notification')].find(x => x._card === n) || null
+                  : n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+              const found = [];
+              if (clients.length === 0) return found;
+              for (let n = up(e); n && n !== document.body; n = up(n)) {
+                const k = key(n);
+                if (k) found.push(k);
+              }
+              return found;
+            }""";
+
+    /**
      * Browser function {@code e => cells}: how many grid rows' cells the element is in, itself included, crossing
      * shadow roots to their hosts ({@link com.vaadin.testing.unified.spi.ElementFacts#gridCells()}): each
      * {@code <vaadin-grid-cell-content>} slotted into a grid's body cell or details cell (a grid pro's and a crud's
@@ -636,18 +665,19 @@ public final class BrowserQueries {
     /**
      * Browser function
      * {@code e => [label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data,
-     * id, node, state, gridCells]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
+     * id, node, state, gridCells, ancestors]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
      * messages and the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
      * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state {@link #STATE}'s, which
-     * reads no grid summary ({@link #factsScript} reads one), and the grid cells {@link #GRID_CELLS}'.
+     * reads no grid summary ({@link #factsScript} reads one), the grid cells {@link #GRID_CELLS}' and the nodes
+     * around it {@link #ANCESTORS}'.
      */
     public static final String FACTS = factsScript(NO_GRID_SUMMARY);
 
     /** {@link #FACTS}, with the state read by {@link #stateScript}{@code (gridSummary)}. */
     public static String factsScript(String gridSummary) {
         return FACTS_TEMPLATE.formatted(TEXT, ACCESSIBLE_NAME, LABEL, INTERNAL_PART, NODE, stateScript(gridSummary),
-                GRID_CELLS);
+                GRID_CELLS, ANCESTORS);
     }
 
     private static final String FACTS_TEMPLATE = """
@@ -659,6 +689,7 @@ public final class BrowserQueries {
               const node = %s;
               const state = %s;
               const gridCells = %s;
+              const ancestors = %s;
               const str = v => v == null ? null : String(v);
               const up = n => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
               let a = up(e);
@@ -668,7 +699,7 @@ public final class BrowserQueries {
                   internalPart(e),
                   Object.fromEntries([...e.attributes].filter(x => x.name.startsWith('data-') && x.name !== 'data-testid')
                       .map(x => [x.name, x.value])),
-                  e.getAttribute('id'), node(e), state(e), gridCells(e)];
+                  e.getAttribute('id'), node(e), state(e), gridCells(e), ancestors(e)];
             }""";
 
     /** {@link #FACTS}' result as {@link com.vaadin.testing.unified.spi.ElementFacts}, without column headers. */
@@ -696,7 +727,9 @@ public final class BrowserQueries {
         return new com.vaadin.testing.unified.spi.ElementFacts(s[0], s[1], s[2], s[3], s[4], s[5], s[6],
                 Boolean.parseBoolean(s[7]), data, id).with(values.size() > 10 ? node(values.get(10)) : null,
                 values.size() > 11 ? state(values.get(11), header) : null)
-                .withGridCells(values.size() > 12 && values.get(12) instanceof Number n ? n.intValue() : 0);
+                .withGridCells(values.size() > 12 && values.get(12) instanceof Number n ? n.intValue() : 0)
+                .withAncestors(values.size() > 13 && values.get(13) instanceof List<?> nodes
+                        ? nodes.stream().map(BrowserQueries::node).filter(java.util.Objects::nonNull).toList() : null);
     }
 
     /** {@link #NODE}'s result, or null. */

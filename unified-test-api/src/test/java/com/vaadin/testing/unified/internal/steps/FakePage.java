@@ -208,8 +208,15 @@ final class FakePage {
             });
             return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                     e.getAttribute("in"), e.getAttribute("inId"), Boolean.parseBoolean(e.getAttribute("internalPart")),
-                    data, e.getAttribute("id")).with(node(e.getAttribute("node")), summariesInFacts ? state(e) : null);
+                    data, e.getAttribute("id")).with(node(e.getAttribute("node")), summariesInFacts ? state(e) : null)
+                    .withAncestors(ancestors(e.getAttribute("ancestors")));
         }).toList();
+    }
+
+    /** The Flow state nodes around a component from its {@code "ancestors"} property, {@code "1:3,1:2"}. */
+    private static List<ElementFacts.Node> ancestors(String ancestors) {
+        return ancestors == null ? List.of()
+                : java.util.Arrays.stream(ancestors.split(",")).map(FakePage::node).toList();
     }
 
     /** The state read one by one, with the summary {@link #summariesInFacts} carries, read without the access. */
