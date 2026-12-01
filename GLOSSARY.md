@@ -113,8 +113,16 @@ The comparison of the Findable View before and after one action User Step: the V
 _Avoid_: Step Change, effect, side effect, delta
 
 **View Change**:
-One component that appeared, vanished or changed state in a View Diff; one that no later check reads is an unchecked View Change.
+One component that appeared, vanished or changed state in a View Diff; one that no later assertion reads has no assertion.
 _Avoid_: Step Change, effect, side effect, delta
+
+**Assertion Status**:
+How many of an action User Step's View Changes some later assertion reads: Asserted, Partly asserted or Not asserted, or Changed nothing when the action made no View Change; reported, never failing a test.
+_Avoid_: Unchecked View Change, unverified action, coverage
+
+**Misplaced Assertion**:
+An assertion after a Not asserted action, on a component that action didn't change, so it passes whether or not the action worked.
+_Avoid_: Check on an unchanged component, unchanged check, idle check
 
 **Secret Value**:
 A value the test marks as secret, which its reports show as `••••` wherever it occurs, except in the scenario name the author wrote. A sign-in password is not one: the reports never write it, but don't search other texts for it.
