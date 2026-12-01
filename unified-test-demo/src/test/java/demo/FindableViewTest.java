@@ -2,6 +2,7 @@ package demo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
@@ -9,6 +10,7 @@ import com.vaadin.testing.unified.component.UnifiedEmailField;
 import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
 import com.vaadin.testing.unified.component.UnifiedTabSheet;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -123,6 +125,46 @@ class FindableViewTest {
                 "text field “Email”  not unique: 2 alike; one in dialog “Change email”:"
                         + " page.find(UnifiedDialog.class).withHeaderTitle(\"Change email\").find(UnifiedTextField.class)"
                         + ".withLabel(\"Email\")"), emails);
+    }
+
+    @Test
+    @DisplayName("A grid's cells are summed up in its line, but a cell describes its components (#850)")
+    void leavesOutComponentsInGridCellsButACellListsThem(UnifiedPage page) {
+        page.navigate(UsersView.class);
+
+        String view = page.describe();
+        assertEquals(List.of(), lines(view).stream().filter(l -> l.startsWith("button “Edit")
+                || l.startsWith("button “Done") || l.startsWith("button “Remove")).toList(), view);
+        assertEquals(List.of("grid, 120 rows: Name, Email, Role, Actions  page.find(UnifiedGrid.class)"
+                + ".withTestId(\"users\")"), lines(view).stream().filter(l -> l.contains("\"users\""))
+                        .map(l -> l.replaceAll(" {2,}", "  ")).toList());
+
+        UnifiedGrid users = page.find(UnifiedGrid.class).withTestId("users");
+        assertEquals(List.of("button “Edit”  find(UnifiedButton.class).withText(\"Edit\")"),
+                lines(users.row(0).cell("Actions").describe()).stream().map(l -> l.replaceAll(" {2,}", "  "))
+                        .toList());
+        // lookups still find a cell's components
+        assertEquals("Edit", users.row(0).cell("Actions").find(UnifiedButton.class).getText());
+
+        // a row's details are in a cell too
+        users.row(0).toggleDetails();
+        assertEquals(List.of(), descriptions(page.describe()).stream().filter(l -> l.contains("Reset password"))
+                .toList());
+    }
+
+    @Test
+    @RequiresBrowser // Browserless can't search inside row details
+    @DisplayName("A row's details describe their components, which the page leaves out (#850)")
+    void rowDetailsListTheirComponents(UnifiedPage page) {
+        page.navigate(UsersView.class);
+        UnifiedGrid users = page.find(UnifiedGrid.class).withTestId("users");
+        users.row(0).toggleDetails();
+
+        assertEquals(List.of("button “Reset password”  find(UnifiedButton.class).withText(\"Reset password\")"),
+                lines(users.row(0).details().describe()).stream().filter(l -> l.startsWith("button"))
+                        .map(l -> l.replaceAll(" {2,}", "  ")).toList());
+        assertEquals(List.of(), descriptions(page.describe()).stream().filter(l -> l.contains("Reset password"))
+                .toList());
     }
 
     @Test
