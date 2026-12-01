@@ -51,12 +51,15 @@ final class BrowserlessGridAccess implements GridAccess {
     /**
      * The column's header text: the first header row with text for it, bottom to top, so its own caption wins
      * over a group's joined cell above it (#338). Column.getHeaderText() reads only one row, which is empty once
-     * a second header row (e.g. with filters) is added.
+     * a second header row (e.g. with filters) is added. A header cell holding a component reads as the text a user
+     * sees in it (#842): HeaderCell.getText() is empty for it.
      */
     private String headerText(Grid.Column<?> column) {
         List<HeaderRow> rows = grid.getHeaderRows();
         for (int i = rows.size() - 1; i >= 0; i--) {
-            String text = rows.get(i).getCell(column).getText();
+            HeaderRow.HeaderCell cell = rows.get(i).getCell(column);
+            String text = cell.getComponent() != null ? ElementText.visible(cell.getComponent().getElement())
+                    : cell.getText();
             if (text != null && !text.isBlank()) {
                 return text;
             }
@@ -78,6 +81,10 @@ final class BrowserlessGridAccess implements GridAccess {
     @Override
     public String cellText(int row, int column) {
         checkTextReadable(column);
+        if (columns().get(column).getRenderer() instanceof ComponentRenderer<?, ?>) {
+            // GridTester reads the component's getTextRecursively(), hidden text too (#842)
+            return ElementText.visible(tester.getCellComponent(row, column).getElement());
+        }
         return tester.getCellText(row, column);
     }
 

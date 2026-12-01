@@ -1,0 +1,4 @@
+---
+section: Fixed
+---
+- **A grid's headers and cells read as a user sees them on every Testing Tool** ([#842](https://github.com/parttio/unified-testing-tool/issues/842)): text hidden in a header or a cell is left out of column lookups, `getColumnHeaders()`, cell reads and filters, `describe()` and the Findable View. Selenium read the hidden text too (TestBench's `textContent`) and now reads the cell content's `innerText`, as Playwright does. Browserless read the text of a component made invisible (`setVisible(false)`) or hidden by the `hidden` attribute or an inline `display: none`, and read a header set as a component (`setHeader(Component)`) as no text at all, so such a column could only be found by its index; it now reads both as a browser shows them. Text a style sheet hides is still read on Browserless ([7. Grid](../spec/07-grid.md#rules)).

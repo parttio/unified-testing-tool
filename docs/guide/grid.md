@@ -97,6 +97,8 @@ That markup only exists in a browser, so the test declares `@RequiresBrowser`. O
 
 Find a column by its header text; `columnWithId("owner")` (`Column.setId`) or `column(1)` for a column without header text.
 
+A header's and a cell's text is what a user sees: text hidden in them, such as a hint the application hides with `setVisible(false)`, the `hidden` attribute or `display: none`, is left out on every Testing Tool, in lookups, reads and `describe()`. On Browserless, text a style sheet hides is still read.
+
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:gridColumns"
 ```

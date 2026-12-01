@@ -68,18 +68,29 @@ final class SeleniumGridAccess implements GridAccess {
     @Override
     public List<String> columnHeaders() {
         return dataColumns().stream()
-                .map(c -> header(headerCells(c).stream().map(GridTHTDElement::getText).toList()))
+                .map(c -> header(headerCells(c).stream().map(this::text).toList()))
                 .toList();
     }
 
     /**
-     * A column's header from its header cells' texts, its own first, each as {@code GridTHTDElement.getText()}
-     * reads it: the first with text, normalized.
+     * A column's header from its header cells' texts, each as {@link #text} reads it, its own first: the first with
+     * text, normalized.
      */
     static String header(List<String> texts) {
-        // getText() is empty for a text trim() empties, then normalized
-        return texts.stream().map(t -> t.trim().isEmpty() ? "" : BrowserQueries.normalize(t))
-                .filter(text -> !text.isEmpty()).findFirst().orElse("");
+        return texts.stream().map(BrowserQueries::normalize).filter(text -> !text.isEmpty()).findFirst().orElse("");
+    }
+
+    /**
+     * The text a user sees in a cell, given the cell's slot: the {@code innerText} of the cell content assigned to
+     * it, which leaves hidden text out, as Dramafinder reads a cell on Playwright (#842); empty without content.
+     * TestBench's {@code GridTHTDElement.getText()} reads the {@code textContent}, hidden text too.
+     */
+    private static final String SLOT_TEXT =
+            "slot => { const c = slot.assignedElements()[0]; return c ? c.innerText : ''; }";
+
+    /** A body or header cell's text, as {@link #SLOT_TEXT} reads it: one script, as {@code getText()} was. */
+    private String text(GridTHTDElement cell) {
+        return String.valueOf(session.js("return (" + SLOT_TEXT + ")(arguments[0].firstElementChild);", cell));
     }
 
     /**
@@ -88,11 +99,12 @@ final class SeleniumGridAccess implements GridAccess {
      * The row count is TestBench's {@code getRowCount()}, {@code _flatSize}, without waiting for the grid to load:
      * the view reads what is loaded (ADR 0027). The columns are {@code getVisibleColumns()} but the selection
      * column; each one's header cells are its own {@code _headerCell} and its groups', up to the grid, each read as
-     * {@code GridTHTDElement.getText()} does: the {@code textContent} of the nodes assigned to the cell's slot.
+     * {@link #text} reads it ({@link #SLOT_TEXT}).
      */
     static final String SUMMARY = """
             g => {
               if (typeof g._flatSize !== 'number') return null;
+              const slotText = %s;
               const headers = g._getColumns().filter(c => !c.hidden).sort((a, b) => a._order - b._order)
                   .filter(c => c.localName !== '%s')
                   .map(column => {
@@ -100,13 +112,13 @@ final class SeleniumGridAccess implements GridAccess {
                     for (let c = column; c && c.localName !== 'vaadin-grid'; c = c.parentElement) {
                       const cell = c._headerCell;
                       if (cell) {
-                        texts.push([...cell.firstElementChild.assignedNodes()].map(n => n.textContent).join(''));
+                        texts.push(slotText(cell.firstElementChild));
                       }
                     }
                     return texts;
                   });
               return [g._flatSize, headers];
-            }""".formatted(SELECTION_COLUMN);
+            }""".formatted(SLOT_TEXT, SELECTION_COLUMN);
 
     @Override
     public int columnIndexOfId(String id) {
@@ -183,7 +195,7 @@ final class SeleniumGridAccess implements GridAccess {
 
     @Override
     public String cellText(int row, int column) {
-        return BrowserQueries.normalize(cellElement(row, column).getText());
+        return BrowserQueries.normalize(text(cellElement(row, column)));
     }
 
     /**
@@ -217,6 +229,7 @@ final class SeleniumGridAccess implements GridAccess {
     private static final String COLUMN_IN_PAGE = """
             const g = arguments[0], column = arguments[1], count = arguments[2], pageMs = arguments[3];
             const done = arguments[arguments.length - 1];
+            const slotText = %s;
             const tick = (ms) => new Promise(r => setTimeout(r, ms));
             const busy = () => {
               const flow = window.Vaadin && window.Vaadin.Flow;
@@ -230,8 +243,7 @@ final class SeleniumGridAccess implements GridAccess {
                   if (tr.hidden || tr.hasAttribute('loading') || i < 0 || i >= count || texts[i] !== null) continue;
                   const cell = [...tr.children].find(td => td._column === column);
                   const slot = cell && cell.firstElementChild;
-                  const nodes = slot && slot.assignedNodes ? slot.assignedNodes() : null;
-                  if (nodes) texts[i] = nodes.map(n => n.textContent).join('');
+                  if (slot && slot.assignedElements) texts[i] = slotText(slot);
                 }
               };
               let next = 0;
@@ -247,7 +259,7 @@ final class SeleniumGridAccess implements GridAccess {
                 while (next < count && texts[next] !== null) next++;
               }
               return texts;
-            })().then(done, () => done(null));""";
+            })().then(done, () => done(null));""".formatted(SLOT_TEXT);
 
     @SuppressWarnings("unchecked")
     private List<String> columnTextsPageByPage(GridColumnElement columnElement, int count) {
@@ -277,15 +289,15 @@ final class SeleniumGridAccess implements GridAccess {
     /** [flat row index, cell text] of every rendered, loaded body row, for one column (#159). */
     private static final String RENDERED_CELLS = """
             const g = arguments[0], column = arguments[1];
+            const slotText = %s;
             return [...g._getRenderedRows()]
               .filter(tr => !tr.hidden && !tr.hasAttribute('loading'))
               .map(tr => {
                 const cell = [...tr.children].find(td => td._column === column);
                 const slot = cell && cell.firstElementChild;
-                const nodes = slot && slot.assignedNodes ? slot.assignedNodes() : null;
-                return [tr.index, nodes ? nodes.map(n => n.textContent).join('') : null];
+                return [tr.index, slot && slot.assignedElements ? slotText(slot) : null];
               })
-              .filter(pair => pair[1] !== null);""";
+              .filter(pair => pair[1] !== null);""".formatted(SLOT_TEXT);
 
     // ---------------------------------------------------------------- selection, clicks
 

@@ -66,6 +66,20 @@ class ItemsViewTest {
     }
 
     @Test
+    @DisplayName("A grid with hidden text in its headers and cells lists them as a user sees them (#842)")
+    void describesAGridWithoutHiddenText(UnifiedPage page) {
+        page.navigate(UsersView.class);
+        UnifiedGrid team = page.find(UnifiedGrid.class).withTestId("team");
+
+        assertEquals(List.of(
+                "column “Name”  column(\"Name\")",
+                "column “Role”  column(\"Role\")",
+                "row 0: Ada | Admin  row().withCellText(\"Name\", \"Ada\")",
+                "row 1: Bob | Editor  row().withCellText(\"Name\", \"Bob\")"),
+                lines(team.describe()));
+    }
+
+    @Test
     @DisplayName("A chat lists its messages, with the lookup that finds each")
     void describesAMessageList(UnifiedPage page) {
         page.navigate(ChatView.class);
