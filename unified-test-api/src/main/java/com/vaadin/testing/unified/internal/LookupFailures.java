@@ -216,8 +216,15 @@ public final class LookupFailures {
         return source.filters().subList(source.selectorFilters(), source.filters().size());
     }
 
-    /** A candidate's Wrapper type (null for the failed lookup's own), and its element. */
-    private record Ref(Class<?> otherType, UnifiedElement element) {}
+    /**
+     * A candidate's Wrapper type (null for the failed lookup's own), its element, and the naming filter that finds
+     * it by the wanted name instead of the probed one (null when that is the probed one).
+     */
+    private record Ref(Class<?> otherType, UnifiedElement element, Filter.Kind otherFilter) {
+        Ref(Class<?> otherType, UnifiedElement element) {
+            this(otherType, element, null);
+        }
+    }
 
     private static FailureParts withNearMisses(FailureParts parts, LazyElement element) {
         if (element.source() instanceof ElementSource source) {
@@ -261,15 +268,21 @@ public final class LookupFailures {
         List<UnifiedElement> found = run.session().find(new QuerySpec(source.componentType(), source.tag(),
                 source.filters().subList(0, source.selectorFilters()), parent, inTemplate));
         found = found.subList(0, Math.min(found.size(), MAX_CANDIDATES));
-        List<String> values = values(source, probe, found);
+        List<ElementFacts> facts = probe.kind() != null ? facts(run, found) : null;
+        List<String> values = values(source, probe, found, facts);
         String kind = StepTarget.kindOf(source);
         List<Candidate<Ref>> same = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
             same.add(new Candidate<>(kind, values.get(i), false, new Ref(null, found.get(i))));
         }
-        List<Candidate<Ref>> other = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
-                || probe.kind() == Filter.Kind.ACCESSIBLE_NAME ? otherKinds(source, probe.wanted(), parent, inTemplate)
-                : List.of();
+        List<Candidate<Ref>> other = new ArrayList<>();
+        if (probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT) {
+            other.addAll(namedExactly(probe, kind, found, values, facts));
+        }
+        if (probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
+                || probe.kind() == Filter.Kind.ACCESSIBLE_NAME) {
+            other.addAll(otherKinds(source, probe.wanted(), parent, inTemplate));
+        }
         return new Misses(probe, NearMisses.rank(probe.wanted(), same, other));
     }
 
@@ -364,10 +377,29 @@ public final class LookupFailures {
         return parent.isPresent() ? parent : null;
     }
 
-    private static List<String> values(ElementSource source, Probe probe, List<UnifiedElement> elements) {
+    /**
+     * The components of the same kind whose accessible name is exactly the wanted text or label, while the probed
+     * value is not: an icon-only button with {@code aria-label="Delete account"} for {@code withText("Delete account")}
+     * (#846). Found by {@code withAccessibleName(..)} instead.
+     */
+    private static List<Candidate<Ref>> namedExactly(Probe probe, String kind, List<UnifiedElement> found,
+            List<String> values, List<ElementFacts> facts) {
+        List<Candidate<Ref>> named = new ArrayList<>();
+        for (int i = 0; i < found.size() && named.size() < NearMisses.OTHER_KIND; i++) {
+            ElementFacts f = facts.get(i);
+            String name = f == null ? null : Texts.asRead(f.accessibleName());
+            if (probe.wanted().equals(name) && !probe.wanted().equals(values.get(i))) {
+                named.add(new Candidate<>(kind, name, false,
+                        new Ref(null, found.get(i), Filter.Kind.ACCESSIBLE_NAME)));
+            }
+        }
+        return named;
+    }
+
+    private static List<String> values(ElementSource source, Probe probe, List<UnifiedElement> elements,
+            List<ElementFacts> facts) {
         List<String> values = new ArrayList<>();
         if (probe.kind() != null) {
-            List<ElementFacts> facts = facts(source.run(), elements);
             boolean text = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
                     || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
             // a text as the filter compares it, so the suggestion matches (#707)
@@ -481,11 +513,16 @@ public final class LookupFailures {
             return "find(" + type.getSimpleName() + ".class)." + (namingKind(type) == Filter.Kind.TEXT ? "withText"
                     : "withLabel") + "(" + javaString(best.value()) + ")";
         }
-        return lookup(source, probe, best.value());
+        return lookup(source, probe, best.payload().otherFilter(), best.value());
     }
 
     /** The lookup as code, from {@code find(..)} on, with {@code name} as the value of the probed filter. */
     static String lookup(ElementSource source, Probe probe, String name) {
+        return lookup(source, probe, null, name);
+    }
+
+    /** As {@link #lookup(ElementSource, Probe, String)}, the probed filter turned into {@code kind} when not null. */
+    private static String lookup(ElementSource source, Probe probe, Filter.Kind kind, String name) {
         StringBuilder sb = new StringBuilder(source.wrapperType() != null
                 ? "find(" + source.wrapperType().getSimpleName() + ".class)"
                 : "findComponent(" + source.componentType().getSimpleName() + ".class)");
@@ -493,7 +530,7 @@ public final class LookupFailures {
         for (int i = 0; i < user.size(); i++) {
             Filter f = user.get(i);
             sb.append('.').append(i == probe.filterIndex()
-                    ? new Filter(f.kind(), f.name(), name, f.exact()).toString().replace(
+                    ? new Filter(kind != null ? kind : f.kind(), f.name(), name, f.exact()).toString().replace(
                             "\"" + name + "\"", javaString(name))
                     : f.toString());
         }

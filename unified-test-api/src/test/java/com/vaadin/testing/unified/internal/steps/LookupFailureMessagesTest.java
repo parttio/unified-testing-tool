@@ -58,6 +58,18 @@ class LookupFailureMessagesTest {
     }
 
     @Test
+    void aLookupByTextSuggestsTheAccessibleNameThatMatchesExactly() {
+        fake.add("vaadin-button", "text", "Save").add("vaadin-button", "label", "Delete account");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> page.find(UnifiedButton.class).withText("Delete account").click());
+
+        assertTrue(e.getNearMisses().contains("button “Delete account”"), e.getMessage());
+        assertEquals(Optional.of("find(UnifiedButton.class).withAccessibleName(\"Delete account\")"),
+                e.getSuggestion());
+    }
+
+    @Test
     void severalMatchesAreListedWithoutASuggestion() {
         fake.add("vaadin-button", "text", "Save").add("vaadin-button", "text", "Save");
 
