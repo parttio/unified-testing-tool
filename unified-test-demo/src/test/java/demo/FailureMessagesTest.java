@@ -125,6 +125,13 @@ class FailureMessagesTest {
         }
 
         @Test
+        @DisplayName("An icon-only button looked up by its accessible name as text")
+        void accessibleNameAsText(UnifiedPage page) {
+            page.navigate(ProfileView.class);
+            page.find(UnifiedButton.class).withText("Delete account").click();
+        }
+
+        @Test
         @DisplayName("A pick the application turns down fails as a Unified failure")
         void rejectedPick(UnifiedPage page) {
             page.navigate(RejectingPickView.class);
@@ -149,7 +156,7 @@ class FailureMessagesTest {
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         LauncherFactory.create().execute(request, listener);
         TestExecutionSummary summary = listener.getSummary();
-        assertEquals(11, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
+        assertEquals(12, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
         failures = summary.getFailures().stream().collect(Collectors.toMap(
                 f -> f.getTestIdentifier().getDisplayName(),
                 f -> assertInstanceOf(UnifiedAssertionError.class, f.getException(), f.getException()::toString)));
@@ -210,6 +217,18 @@ class FailureMessagesTest {
 
         assertEquals("item “Large” selected in combo box “Size”", failure.getExpected(), failure.getMessage());
         assertEquals("none", failure.getFound(), failure.getMessage());
+    }
+
+    /** A lookup by text whose name is a component's exact accessible name suggests that filter (#846). */
+    @Test
+    void aLookupByTextSuggestsTheExactAccessibleName() {
+        UnifiedAssertionError failure = failures.get("An icon-only button looked up by its accessible name as text");
+
+        assertEquals("exactly one button with text “Delete account”", failure.getExpected(), failure.getMessage());
+        assertEquals("none", failure.getFound(), failure.getMessage());
+        assertTrue(failure.getNearMisses().contains("button “Delete account”"), failure.getMessage());
+        assertEquals(Optional.of("find(UnifiedButton.class).withAccessibleName(\"Delete account\")"),
+                failure.getSuggestion(), failure.getMessage());
     }
 
     @Test
