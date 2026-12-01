@@ -41,6 +41,17 @@ class ViewDiffTest {
     }
 
     @Test
+    void eachViewChangeHasItsComponentsKeyAndChangedStates() {
+        ViewDiff.ViewChange change = ViewDiff.between(view(c(node(9), "button", "Save", null)),
+                view(c(node(9), "button", "Saving…", null, "disabled")), null).changes().get(0);
+
+        assertEquals(new ViewDiff.ViewChange(ViewDiff.Change.CHANGED, node(9), "button", "Save",
+                List.of(new ViewDiff.StateChange("name", "“Save”", "“Saving…”"),
+                        new ViewDiff.StateChange("disabled", "enabled", "disabled")),
+                0, "~ button “Save” → “Saving…”: enabled → disabled"), change);
+    }
+
+    @Test
     void nothingChangedIsAnEmptyViewDiff() {
         ViewDiff.View view = view(c(node(9), "button", "Save", null), c(node(7), "text field", "Name", "Alan"));
 

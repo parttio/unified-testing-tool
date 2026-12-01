@@ -108,6 +108,8 @@ public record ViewDiff(List<ViewChange> changes) {
      * One View Change.
      *
      * @param change appeared, vanished or changed
+     * @param key the component's Flow state node, which an assertion's Step Target is matched with (#830); null for
+     *        a new path, or a component without one
      * @param kind the component's kind, {@code button}, or {@code path} for a new path
      * @param name its name before the action (after, for one that appeared); null without one
      * @param states the changed states of a changed component, the new path; empty for one that appeared or vanished
@@ -115,15 +117,12 @@ public record ViewDiff(List<ViewChange> changes) {
      *        components; 0 otherwise
      * @param text the line: {@code ~ button “Save”: enabled → disabled}
      */
-    public record ViewChange(Change change, String kind, String name, List<StateChange> states, int contents,
-            String text) {
+    public record ViewChange(Change change, ElementFacts.Node key, String kind, String name,
+            List<StateChange> states, int contents, String text) {
         public ViewChange {
             states = List.copyOf(states);
         }
     }
-
-    /** No View Change: the action changed nothing. */
-    public static final ViewDiff NOTHING = new ViewDiff(List.of());
 
     // ---------------------------------------------------------------- comparing
 
@@ -137,7 +136,7 @@ public record ViewDiff(List<ViewChange> changes) {
             String from = "/" + before.path();
             String to = "/" + after.path();
             int count = after.components().size();
-            return new ViewDiff(List.of(new ViewChange(Change.CHANGED, "path", null,
+            return new ViewDiff(List.of(new ViewChange(Change.CHANGED, null, "path", null,
                     List.of(new StateChange("path", from, to)), count,
                     "~ path " + quote(from) + " → " + quote(to) + " (" + components(count) + ")")));
         }
@@ -268,7 +267,7 @@ public record ViewDiff(List<ViewChange> changes) {
         if (!parens.isEmpty()) {
             text.append(" (").append(String.join("; ", parens)).append(')');
         }
-        return new ViewChange(change, c.kind(), c.name(), List.of(), contents, text.toString());
+        return new ViewChange(change, c.key(), c.kind(), c.name(), List.of(), contents, text.toString());
     }
 
     /** The changed line of a component, without the change {@code action} states itself; null when none is left. */
@@ -307,7 +306,7 @@ public record ViewDiff(List<ViewChange> changes) {
         if (!parts.isEmpty()) {
             text.append(": ").append(String.join("; ", parts));
         }
-        return new ViewChange(Change.CHANGED, was.kind(), was.name(), states, 0, text.toString());
+        return new ViewChange(Change.CHANGED, was.key(), was.kind(), was.name(), states, 0, text.toString());
     }
 
     /** {@code enabled → disabled}, {@code 12 → 13 rows}, {@code selected tab “Profile” → “Security”}. */
