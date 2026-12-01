@@ -463,12 +463,125 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Browser function {@code e => [uiId, nodeId]}: the Flow state node the element is bound to, through Flow's
+     * client ({@code getNodeId}, as {@link #INTERNAL_PART} asks it), or its nearest bound host's, crossing shadow
+     * roots: an unbound part of a Template has its Template's (#796). A notification's card, which its notification
+     * renders apart from itself, has its notification's. The UI id is the client's, -1 when it doesn't say; null
+     * without Flow's client or a bound host.
+     */
+    public static final String NODE = """
+            e => {
+              const clients = Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients) || {})
+                  .filter(c => c && typeof c.getNodeId === 'function');
+              const key = n => {
+                for (const c of clients) {
+                  const id = c.getNodeId(n);
+                  if (id >= 0) return [typeof c.getUIId === 'function' ? c.getUIId() : -1, id];
+                }
+                return null;
+              };
+              if (e.localName === 'vaadin-notification-card') {
+                e = [...document.querySelectorAll('vaadin-notification')].find(n => n._card === e) || e;
+              }
+              const up = n => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+              for (let n = e; n; n = up(n)) {
+                const found = key(n);
+                if (found) return found;
+              }
+              return null;
+            }""";
+
+    /**
+     * Browser function {@code e => [visible, enabled, value, checked, invalid, errorMessage, readOnly, required,
+     * opened, selectedTab]}: what {@link com.vaadin.testing.unified.spi.ElementFacts.State} holds, by the element's
+     * tag as {@link ComponentStates} reads it one by one. Visible is Playwright's rule (a box, {@code visibility:
+     * visible}, {@code display: contents} by its children), or an overlay host's {@code opened}; enabled is no
+     * {@code disabled}. A selection field's value is the labels of its selected items as a user sees them: a combo
+     * box's by its {@code itemLabelPath}, a radio button's label, a select's value button, a list box's items'
+     * Item Names ({@link #ITEM_NAME}); a selected tab is its Item Name.
+     */
+    public static final String STATE = """
+            e => {
+              const itemName = %s;
+              const tag = e.localName;
+              const VALUE = %s;
+              const SELECTION = %s;
+              const FIELD = %s;
+              const OPENS = %s;
+              const OVERLAY_HOSTS = ['vaadin-dialog', 'vaadin-confirm-dialog', 'vaadin-login-overlay', 'vaadin-notification'];
+              const norm = t => (t || '').replace(/\\s+/g, ' ').trim();
+              const textVisible = node => {
+                const range = document.createRange();
+                range.selectNode(node);
+                const r = range.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              };
+              const boxVisible = el => {
+                const style = getComputedStyle(el);
+                if (!style) return true;
+                if (style.display === 'contents') {
+                  for (let c = el.firstChild; c; c = c.nextSibling) {
+                    if (c.nodeType === 1 && boxVisible(c)) return true;
+                    if (c.nodeType === 3 && textVisible(c)) return true;
+                  }
+                  return false;
+                }
+                if (el.checkVisibility && !el.checkVisibility()) return false;
+                if (style.visibility !== 'visible') return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              };
+              const visible = e.isConnected && (OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
+              const enabled = !(e.disabled === true || e.hasAttribute('disabled'));
+              const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
+              const joined = labels => { const l = labels.filter(x => x != null && x !== '').sort(); return l.length ? l.join(', ') : null; };
+              let value = null;
+              if (VALUE.includes(tag)) {
+                value = e.value == null ? null : String(e.value);
+              } else if (tag === 'vaadin-combo-box') {
+                value = joined([label(e.selectedItem)]);
+              } else if (tag === 'vaadin-multi-select-combo-box') {
+                value = joined((e.selectedItems || []).map(label));
+              } else if (tag === 'vaadin-radio-group') {
+                const r = e.querySelector('vaadin-radio-button[checked]');
+                const l = r && r.querySelector(':scope > [slot="label"]');
+                value = r ? joined([norm(l ? l.textContent : r.label)]) : null;
+              } else if (tag === 'vaadin-select') {
+                const b = e.querySelector(':scope > vaadin-select-value-button') || e._valueButton;
+                value = e.value == null || e.value === '' || !b ? null : joined([norm(b.textContent)]);
+              } else if (tag === 'vaadin-list-box') {
+                const items = e.items || [...e.querySelectorAll(':scope > vaadin-item')];
+                const selected = Array.isArray(e.selectedValues) ? e.selectedValues
+                    : e.selected != null && e.selected >= 0 ? [e.selected] : [];
+                value = joined(selected.map(i => items[i] ? itemName(items[i]) : null));
+              }
+              let selectedTab = null;
+              if (tag === 'vaadin-tabs' || tag === 'vaadin-tabsheet') {
+                const bar = tag === 'vaadin-tabs' ? e : e.querySelector(':scope > vaadin-tabs');
+                const tabs = bar ? bar.items || [...bar.querySelectorAll(':scope > vaadin-tab')] : [];
+                const t = bar && bar.selected != null && bar.selected >= 0 ? tabs[bar.selected] : null;
+                selectedTab = t ? itemName(t) : null;
+              }
+              const field = FIELD.includes(tag);
+              const str = v => v == null ? null : String(v);
+              return [visible, enabled, value, tag === 'vaadin-checkbox' && e.checked === true,
+                  field && e.invalid === true, field ? str(e.errorMessage) : null, field && e.readonly === true,
+                  field && e.required === true, OPENS.includes(tag) && e.opened === true, selectedTab];
+            }""".formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.SELECTION),
+                    jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS));
+
+    private static String jsList(java.util.Set<String> values) {
+        return values.stream().sorted().map(v -> "'" + v + "'")
+                .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+    }
+
+    /**
      * Browser function
      * {@code e => [label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data,
-     * id]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure messages; the text is
-     * {@link #TEXT}'s, without a tooltip. The ancestor is the
+     * id, node, state]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure messages and
+     * the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
-     * an internal part is {@link #INTERNAL_PART}'s.
+     * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s and the state {@link #STATE}'s.
      */
     public static final String FACTS = """
             e => {
@@ -476,6 +589,8 @@ public final class BrowserQueries {
               const accessibleName = %s;
               const label = %s;
               const internalPart = %s;
+              const node = %s;
+              const state = %s;
               const str = v => v == null ? null : String(v);
               const up = n => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
               let a = up(e);
@@ -485,8 +600,8 @@ public final class BrowserQueries {
                   internalPart(e),
                   Object.fromEntries([...e.attributes].filter(x => x.name.startsWith('data-') && x.name !== 'data-testid')
                       .map(x => [x.name, x.value])),
-                  e.getAttribute('id')];
-            }""".formatted(TEXT, ACCESSIBLE_NAME, LABEL, INTERNAL_PART);
+                  e.getAttribute('id'), node(e), state(e)];
+            }""".formatted(TEXT, ACCESSIBLE_NAME, LABEL, INTERNAL_PART, NODE, STATE);
 
     /** {@link #FACTS}' result as {@link com.vaadin.testing.unified.spi.ElementFacts}. */
     public static com.vaadin.testing.unified.spi.ElementFacts facts(Object result) {
@@ -501,7 +616,92 @@ public final class BrowserQueries {
         }
         String id = values.size() > 9 && values.get(9) != null ? String.valueOf(values.get(9)) : null;
         return new com.vaadin.testing.unified.spi.ElementFacts(s[0], s[1], s[2], s[3], s[4], s[5], s[6],
-                Boolean.parseBoolean(s[7]), data, id);
+                Boolean.parseBoolean(s[7]), data, id).with(values.size() > 10 ? node(values.get(10)) : null,
+                values.size() > 11 ? state(values.get(11)) : null);
+    }
+
+    /** {@link #NODE}'s result, or null. */
+    static com.vaadin.testing.unified.spi.ElementFacts.Node node(Object result) {
+        return result instanceof List<?> l && l.size() == 2 && l.get(0) instanceof Number ui
+                && l.get(1) instanceof Number id ? new com.vaadin.testing.unified.spi.ElementFacts.Node(ui.intValue(),
+                        id.intValue()) : null;
+    }
+
+    /** {@link #STATE}'s result, or null. */
+    static com.vaadin.testing.unified.spi.ElementFacts.State state(Object result) {
+        if (!(result instanceof List<?> l) || l.size() != 10) {
+            return null;
+        }
+        java.util.function.IntPredicate flag = i -> Boolean.TRUE.equals(l.get(i));
+        java.util.function.IntFunction<String> text = i -> l.get(i) == null ? null : String.valueOf(l.get(i));
+        return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),
+                flag.test(3), flag.test(4), text.apply(5), flag.test(6), flag.test(7), flag.test(8), text.apply(9));
+    }
+
+    /**
+     * Browser function {@code selectors => booleans}: for each CSS selector, whether anything in the page can match
+     * it, in the document or in the shadow root of an application's own element (a Template), at any depth; never
+     * in the shadow roots of Vaadin's components and dev tools ({@link #APP_CONTENT}). One call tells which of
+     * many lookups to run at all (ADR 0027): it may say yes for a lookup that then finds nothing, never no for one
+     * that finds something. A selector the page can't parse says yes.
+     */
+    public static final String PRESENT = """
+            selectors => {
+              const roots = [document];
+              for (let i = 0; i < roots.length; i++) {
+                for (const el of roots[i].querySelectorAll('*')) {
+                  if (el.shadowRoot && !/^(vaadin-|copilot-)/.test(el.localName)) roots.push(el.shadowRoot);
+                }
+              }
+              return selectors.map(s => {
+                try {
+                  return roots.some(r => r.querySelector(s) !== null);
+                } catch (error) {
+                  return true;
+                }
+              });
+            }""";
+
+    /**
+     * Whether {@link #PRESENT} can tell which of these lookups to run: each searches the whole page, by a tag. The
+     * selectors to ask it are {@link #selector}s.
+     */
+    public static boolean canAskPresence(List<com.vaadin.testing.unified.spi.QuerySpec> specs) {
+        return !specs.isEmpty() && specs.stream().allMatch(s -> s.parent() == null && !s.inTemplate()
+                && s.tag() != null && !s.tag().isBlank() && !"*".equals(s.tag()));
+    }
+
+    /**
+     * Each lookup's matches, run only when {@code present}, {@link #PRESENT}'s result for their {@link #selector}s,
+     * says the page can have one; none for the others.
+     */
+    public static List<List<com.vaadin.testing.unified.UnifiedElement>> findPresent(
+            List<com.vaadin.testing.unified.spi.QuerySpec> specs, Object present,
+            java.util.function.Function<com.vaadin.testing.unified.spi.QuerySpec,
+                    List<com.vaadin.testing.unified.UnifiedElement>> find) {
+        List<?> flags = present instanceof List<?> l && l.size() == specs.size() ? l : null;
+        List<List<com.vaadin.testing.unified.UnifiedElement>> found = new ArrayList<>();
+        for (int i = 0; i < specs.size(); i++) {
+            found.add(flags != null && Boolean.FALSE.equals(flags.get(i)) ? List.of() : find.apply(specs.get(i)));
+        }
+        return found;
+    }
+
+    /**
+     * The selectors to ask {@link #PRESENT} about these lookups: {@link #selector}, with an attribute the lookup
+     * wants without a value as {@code [name]}, so that {@code div[role]} isn't asked as any {@code div}.
+     */
+    public static List<String> presenceSelectors(List<com.vaadin.testing.unified.spi.QuerySpec> specs) {
+        return specs.stream().map(s -> {
+            StringBuilder selector = new StringBuilder(selector(s.tag(), s.filters()));
+            for (Filter f : s.filters()) {
+                if (f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null && f.name() != null
+                        && ATTRIBUTE_NAME.matcher(f.name()).matches()) {
+                    selector.append('[').append(f.name()).append(']');
+                }
+            }
+            return selector.toString();
+        }).toList();
     }
 
     /**

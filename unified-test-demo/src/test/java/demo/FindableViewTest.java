@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedComboBox;
+import com.vaadin.testing.unified.component.UnifiedEmailField;
+import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
+import com.vaadin.testing.unified.component.UnifiedTabSheet;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.util.List;
@@ -24,7 +28,7 @@ class FindableViewTest {
 
         assertEquals(List.of(
                 "text field “Name”                       page.find(UnifiedTextField.class).withLabel(\"Name\")",
-                "text field “Email”                      page.find(UnifiedTextField.class).withLabel(\"Email\")",
+                "text field “Email” (required)           page.find(UnifiedTextField.class).withLabel(\"Email\")",
                 "text field (no name; placeholder “Nickname”)  page.find(UnifiedTextField.class).withPlaceholder(\"Nickname\")",
                 "button “Save”                           page.find(UnifiedButton.class).withText(\"Save\")",
                 "button “Delete account”                 page.find(UnifiedButton.class).withAccessibleName(\"Delete account\")",
@@ -115,10 +119,58 @@ class FindableViewTest {
         // the dialog's field is found through the dialog; the profile's own Email field is not in it (#658)
         List<String> emails = lines(page.describe()).stream().filter(l -> l.startsWith("text field “Email”"))
                 .map(l -> l.replaceAll(" {2,}", "  ")).toList();
-        assertEquals(List.of("text field “Email”  not unique: 2 alike",
+        assertEquals(List.of("text field “Email” (required)  not unique: 2 alike",
                 "text field “Email”  not unique: 2 alike; one in dialog “Change email”:"
                         + " page.find(UnifiedDialog.class).withHeaderTitle(\"Change email\").find(UnifiedTextField.class)"
                         + ".withLabel(\"Email\")"), emails);
+    }
+
+    @Test
+    @DisplayName("A field that failed validation says so with its error message, and a required field says it is")
+    void listsInvalidAndRequiredFields(UnifiedPage page) {
+        page.navigate(EmailSignUpView.class);
+        page.find(UnifiedEmailField.class).withLabel("Email").setValue("ada@");
+        page.find(UnifiedButton.class).withText("Sign up").click();
+
+        assertEquals(List.of(
+                "email field “Email” = “ada@” (invalid: “Enter a valid email address”; required)",
+                "password field “Password” (invalid: “The password is too short”)",
+                "button “Sign up”"),
+                descriptions(page.describe()));
+    }
+
+    // --8<-- [start:selectionStates]
+    @Test
+    @DisplayName("A selection field shows the labels of its selected items")
+    void listsSelectedItems(UnifiedPage page) {
+        page.navigate(OrderView.class);
+        page.find(UnifiedComboBox.class).withLabel("Country").selectItem("Germany");
+        page.find(UnifiedMultiSelectComboBox.class).withLabel("Toppings").selectItems("Olives", "Cheese");
+
+        assertEquals(List.of(
+                "combo box “Country” = “Germany”",
+                "combo box “Coupon” = “SPRING”",
+                "combo box “Airport”",
+                "multi-select combo box “Toppings” = “Cheese, Olives”",
+                "radio button group “Size” = “Medium”",
+                "button “Order”"),
+                descriptions(page.describe()));
+    }
+    // --8<-- [end:selectionStates]
+
+    @Test
+    @DisplayName("A tab sheet shows its selected tab")
+    void listsTheSelectedTab(UnifiedPage page) {
+        page.navigate(AccountView.class);
+        page.find(UnifiedTabSheet.class).selectTab("Security");
+
+        assertEquals("tab sheet (selected tab “Security”)", descriptions(page.describe()).stream()
+                .filter(l -> l.startsWith("tab sheet")).findFirst().orElseThrow());
+    }
+
+    /** Each line's description, without its lookup. */
+    private static List<String> descriptions(String view) {
+        return lines(view).stream().map(l -> l.split(" {2,}")[0].strip()).toList();
     }
 
     /** {@code browserless}, {@code playwright (chromium)}: the Testing Tool as the header names it. */

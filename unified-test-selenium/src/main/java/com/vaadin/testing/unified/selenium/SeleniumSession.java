@@ -186,6 +186,20 @@ final class SeleniumSession implements AdapterSession {
 
     // ---------------------------------------------------------------- finding
 
+    /**
+     * Lookups of the whole page: one script first asks the page which of them can match at all
+     * ({@link BrowserQueries#PRESENT}), and only those are run (ADR 0027). Others, one by one.
+     */
+    @Override
+    public List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
+        if (!BrowserQueries.canAskPresence(specs)) {
+            return specs.stream().map(this::find).toList();
+        }
+        Object present = js("return (" + BrowserQueries.PRESENT + ")(arguments[0]);",
+                BrowserQueries.presenceSelectors(specs));
+        return BrowserQueries.findPresent(specs, present, this::find);
+    }
+
     @Override
     public List<UnifiedElement> find(QuerySpec spec) {
         return findElements(spec);

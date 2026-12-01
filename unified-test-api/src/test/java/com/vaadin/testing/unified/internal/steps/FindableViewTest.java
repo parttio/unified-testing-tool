@@ -9,6 +9,8 @@ import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.internal.FindableView;
+import com.vaadin.testing.unified.spi.ElementFacts;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.query.TextFilter;
 import java.util.List;
@@ -412,6 +414,107 @@ public class FindableViewTest {
         page.find(UnifiedStarRating.class);
 
         assertEquals(List.of("star rating “Quality”  page.find(UnifiedStarRating.class).withText(\"Quality\")"), lines(page.describe()));
+    }
+
+    // ---------------------------------------------------------------- states a user sees change (ADR 0027)
+
+    @Test
+    void aFieldSaysWhenItIsInvalidWithItsErrorMessageRequiredOrReadOnly() {
+        fake.add("vaadin-text-field", "label", "Email", "value", "a@", "invalid", "true",
+                        "errorMessage", "Enter a valid email", "required", "true")
+                .add("vaadin-text-field", "label", "Phone", "invalid", "true")
+                .add("vaadin-text-field", "label", "Total", "value", "12", "readonly", "true");
+
+        assertEquals(List.of(
+                "text field “Email” = “a@” (invalid: “Enter a valid email”; required)  page.find(UnifiedTextField.class).withLabel(\"Email\")",
+                "text field “Phone” (invalid)            page.find(UnifiedTextField.class).withLabel(\"Phone\")",
+                "text field “Total” = “12” (read-only)   page.find(UnifiedTextField.class).withLabel(\"Total\")"),
+                lines(page.describe()));
+    }
+
+    @Test
+    void aSelectionFieldShowsTheLabelsOfItsSelectedItemsAndWhetherItIsOpened() {
+        fake.add("vaadin-combo-box", "label", "Country", "selectedItems", "Finland", "opened", "true")
+                .add("vaadin-multi-select-combo-box", "label", "Tags", "selectedItems", "Urgent,Home")
+                .add("vaadin-radio-group", "label", "Size", "selectedItems", "Large")
+                .add("vaadin-combo-box", "label", "City");
+
+        assertEquals(List.of(
+                "combo box “Country” = “Finland” (opened)  page.find(UnifiedComboBox.class).withLabel(\"Country\")",
+                "combo box “City”                        page.find(UnifiedComboBox.class).withLabel(\"City\")",
+                "multi-select combo box “Tags” = “Home, Urgent”  page.find(UnifiedMultiSelectComboBox.class).withLabel(\"Tags\")",
+                "radio button group “Size” = “Large”     page.find(UnifiedRadioButtonGroup.class).withLabel(\"Size\")"),
+                lines(page.describe()));
+    }
+
+    @Test
+    void tabsShowTheirSelectedTabAndADetailsWhetherItIsOpened() {
+        fake.add("vaadin-tabsheet", "tabs", "Orders,Users", "selected", "Users")
+                .add("vaadin-details", "opened", "true")
+                .add("vaadin-details");
+
+        assertEquals(List.of(
+                "tab sheet (selected tab “Users”)",
+                "details (opened)",
+                "details"),
+                lines(page.describe()).stream().map(l -> l.substring(0, l.indexOf("  ")).strip()).toList());
+    }
+
+    // ---------------------------------------------------------------- the batched view (ADR 0027)
+
+    @Test
+    void theBatchedViewHasEachComponentsKeyKindNameValueAndStatesButNoLookupOrReach() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.add("vaadin-text-field", "label", "Email", "value", "a@", "invalid", "true", "node", "1:7")
+                .add("vaadin-button", "text", "Save", "enabled", "false", "node", "1:9")
+                .add("vaadin-button", "text", "Menu", "visible", "false")
+                .add("div", "text", "Mon", "role", "tab", "node", "1:12");
+        browser.reaches.put("vaadin-button", List.of("clipped:div#box", "visible"));
+
+        assertEquals(List.of(
+                new FindableView.ViewComponent(new ElementFacts.Node(1, 7), "text field", "Email", "a@",
+                        List.of("invalid")),
+                new FindableView.ViewComponent(new ElementFacts.Node(1, 9), "button", "Save", null,
+                        List.of("disabled")),
+                new FindableView.ViewComponent(null, "button", "Menu", null, List.of("hidden")),
+                new FindableView.ViewComponent(new ElementFacts.Node(1, 12), "div (role tab)", "Mon", null,
+                        List.of())),
+                FindableView.batched(browser.page.run()));
+    }
+
+    @Test
+    void theBatchedViewListsTheSameComponentsAndStatesAsDescribe() {
+        fake.add("vaadin-combo-box", "label", "Country", "selectedItems", "Finland", "opened", "true")
+                .add("vaadin-text-field", "label", "Name", "value", "Alan", "required", "true")
+                .add("vaadin-checkbox", "label", "Active", "checked", "true")
+                .add("vaadin-grid", "rows", "3");
+
+        List<String> described = lines(page.describe()).stream().map(l -> l.substring(0, l.indexOf("  ")).strip())
+                .toList();
+
+        assertEquals(described, FindableView.batched(fake.page.run()).stream().map(FindableViewTest::line).toList());
+    }
+
+    /** A batched view's component as the Findable View's line describes it. */
+    private static String line(FindableView.ViewComponent c) {
+        List<String> states = new java.util.ArrayList<>(c.states());
+        String summary = !states.isEmpty() && states.get(0).matches("\\d+ rows?.*") ? states.remove(0) : null;
+        boolean checked = states.remove("checked");
+        return c.kind() + (c.name() == null ? "" : " “" + c.name() + "”")
+                + (c.value() == null ? "" : " = “" + c.value() + "”") + (checked ? " (checked)" : "")
+                + (summary == null ? "" : ", " + summary)
+                + (states.isEmpty() ? "" : " (" + String.join("; ", states) + ")");
+    }
+
+    @Test
+    void theViewFindsEveryTypeInOneCallToTheTestingTool() {
+        fake.add("vaadin-button", "text", "Save").add("vaadin-text-field", "label", "Name");
+
+        page.describe();
+        FindableView.batched(fake.page.run());
+
+        assertEquals(List.of(), fake.finds.stream().filter(f -> !f.equals("findEach")).toList());
+        assertEquals(2, fake.finds.size());
     }
 
     @Test

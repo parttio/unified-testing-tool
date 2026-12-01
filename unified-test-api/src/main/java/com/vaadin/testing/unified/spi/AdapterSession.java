@@ -19,6 +19,16 @@ public interface AdapterSession extends AutoCloseable {
     List<UnifiedElement> find(QuerySpec spec);
 
     /**
+     * Each query's matches, in the order given, as {@link #find} finds them: what the Findable View asks for every
+     * Wrapper type at once (ADR 0027). A Testing Tool should find them in fewer walks or round trips than one per
+     * query: Browserless in one walk of the component tree, a browser by first asking the page, in one script, which
+     * queries can have a match at all. The default runs {@link #find} for each.
+     */
+    default List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
+        return specs.stream().map(this::find).toList();
+    }
+
+    /**
      * The Templates in a scope right now, not entering them (spec 04, "Templates"), for failure messages and the
      * Findable View: elements with a shadow root of the application's own, not Vaadin's components or dev tools
      * ({@code vaadin-*}, {@code copilot-*}); on Browserless, the {@code LitTemplate}s. Those inside another

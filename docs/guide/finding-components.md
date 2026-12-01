@@ -168,12 +168,18 @@ System.out.println(page.describe());
 ```
 Findable view of “/profile” on browserless: 7 components
 text field “Name”                       page.find(UnifiedTextField.class).withLabel("Name")
-text field “Email”                      page.find(UnifiedTextField.class).withLabel("Email")
+text field “Email” (required)           page.find(UnifiedTextField.class).withLabel("Email")
 text field (no name; placeholder “Nickname”)  page.find(UnifiedTextField.class).withPlaceholder("Nickname")
 button “Save”                           page.find(UnifiedButton.class).withText("Save")
 button “Delete account”                 page.find(UnifiedButton.class).withAccessibleName("Delete account")
 button “Archive” (disabled)             page.find(UnifiedButton.class).withText("Archive")
 button “Change email”                   page.find(UnifiedButton.class).withText("Change email")
+```
+
+Each line says what a user sees of its component's state: a field's value (`= “Alan Turing”`), `(checked)`, `(disabled)` and `(hidden)`; the selected items of a combo box, multi-select combo box or radio button group (`= “Cheese, Olives”`, sorted), a field that failed validation with its error message, `(invalid: “Enter a valid email address”)`, `(required)`, `(read-only)`, a tab sheet's `(selected tab “Security”)`, and `(opened)` for a details or a combo box's dropdown *(unreleased)*:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/FindableViewTest.java:selectionStates"
 ```
 
 It reads the same on every Testing Tool. Two components with the same name get a lookup through the container that tells them apart (`page.find(UnifiedContainer.class).withTestId("billing").find(..)`), or else through a `data-*` attribute only that one has (`withText("Pin").withAttribute("data-pin-date", "2026-11-23")`), or the line says `not unique`. A `(no name)` line is a field or button that users of a screen reader can't name either. Plain HTML (`div`, `span`, `article`, …) is listed when it says it is clickable, with a `role` such as `button` or `tab`, or `tabindex="0"`: `span “Week of 2026-11-16” (role button)`. A `<span>` with only a click listener is not listed, though `page.find(UnifiedSpan.class).withText(..).click()` finds and clicks it; give it a role, which screen readers need too. `describe()` is not a User Step, and its format may change: don't assert on it. A failed test writes the page's view next to its evidence ([Reading reports and failures](reports-and-failures.md#the-findable-view)). Spec: [12. Readable tests, Findable View](../spec/12-readable-tests.md#findable-view).

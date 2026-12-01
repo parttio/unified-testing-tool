@@ -273,7 +273,8 @@ class TestLifecycleTest {
                 Files.readString(saves.resolve("user-steps.json")));
         assertEquals(List.of("setViewport[1280 × 720]", "consoleErrors", "writeFailureEvidence[" + saves + ", failure, null]",
                 "testEnded[" + evidenceDir.resolve("ProfileTest").resolve("saves") + ", true]", "close"),
-                session.calls.stream().filter(call -> !call.startsWith("find[") && !call.startsWith("findTemplates[")
+                session.calls.stream().filter(call -> !call.startsWith("find[") && !call.startsWith("findEach[")
+                        && !call.startsWith("findTemplates[")
                         && !call.startsWith("measureLayout[")
                         && !call.equals("currentPath")
                         && !call.equals("browserName")).toList()); // the Findable View's reads
