@@ -78,6 +78,7 @@ class ApiReferenceTest {
             entry("UnifiedTabSheet", "components.md#tabs-and-details"),
             entry("UnifiedTabs", "components.md#tabs-and-details"),
             entry("UnifiedDetails", "components.md#tabs-and-details"),
+            entry("UnifiedAccordionPanel", "components.md#tabs-and-details"),
             entry("UnifiedDialog", "components.md#dialogs-and-notifications"),
             entry("UnifiedConfirmDialog", "components.md#dialogs-and-notifications"),
             entry("UnifiedLogin", "components.md#login"),

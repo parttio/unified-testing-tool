@@ -16,6 +16,7 @@ import com.vaadin.flow.router.RouteParameters;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.archunit.UnifiedStyleRules;
+import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedDatePicker;
 import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
@@ -128,6 +129,11 @@ class GuideExamples {
         UnifiedDetails advanced = page.find(UnifiedDetails.class).withSummaryText("Advanced");
         advanced.open();
         advanced.content().find(UnifiedTextField.class).withLabel("Cost center").setValue("CC-7");
+
+        // an accordion's panel: opening it closes the open one
+        UnifiedAccordionPanel lodging = page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging");
+        lodging.open();
+        lodging.content().find(UnifiedTextField.class).withLabel("Hotel").setValue("Grand");
         // --8<-- [end:tabsAndDetails]
     }
 

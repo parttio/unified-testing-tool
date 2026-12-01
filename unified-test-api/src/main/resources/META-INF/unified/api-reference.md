@@ -26,6 +26,19 @@ Guide: [Navigation, users and windows](https://parttio.github.io/unified-testing
 
 ## Wrappers
 
+### `UnifiedAccordionPanel`
+
+Accordion panel, Flow's `AccordionPanel`. Guide: [Working with components, Tabs and Details](https://parttio.github.io/unified-testing-tool/guide/components/#tabs-and-details).
+
+- **Filters:** `withSummaryText(String)`
+- **Actions**, each with the User Step it reports:
+  - `close()`: close accordion panel “…”
+  - `open()`: open accordion panel “…”
+  - `toggle()`: toggle accordion panel “…”
+- **Reads:** `getSummaryText() → String`, `isOpen() → boolean`
+- **Also:** `content() → Scope`, `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
+- **Checks:** those of every Wrapper, and `hasSummaryText(String)`, `isClosed()`, `isOpen()`
+
 ### `UnifiedAppLayout`
 
 App layout, Flow's `AppLayout`. Guide: [Working with components, App layout](https://parttio.github.io/unified-testing-tool/guide/components/#app-layout).

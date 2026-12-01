@@ -66,6 +66,7 @@ The same on every Testing Tool:
 | Shadow DOM | not searched by a lookup: neither Vaadin's components and the dev tools nor the app's own Templates. A test enters a Template explicitly ([Templates](#templates)) |
 | Grid cell components | found page-wide for the rows the grid rendered, as a browser has them |
 | No tag | a lookup for a component without a tag (`findComponent(Component.class)`, a `Composite`) fails at once on every Testing Tool: a browser can't find it |
+| A subclass with its own tag | is not found as its superclass: Browserless checks the tag of the class it looks for, as a browser finds that tag. An `AccordionPanel` extends `Details` but is a `<vaadin-accordion-panel>`, so `find(UnifiedDetails.class)` doesn't find it on any Testing Tool; nor does `find(UnifiedButton.class)` find a `DrawerToggle` ([#838](https://github.com/parttio/unified-testing-tool/issues/838)) |
 | Classes that share a tag | Browserless finds a component by its class, a browser by its tag. When component classes share a tag, a browser lookup for one of them also checks the attribute that tells it apart, if the component renders one, so it finds what Browserless finds. A lookup for a supertype (`Component.class` with `tag = "a"`, as `UnifiedLink`) matches them all. Classes that render no such attribute match by tag in a browser: a lookup for one also finds the others ([Appendix: gaps](appendix-gaps.md#outside-the-testing-tools)) |
 
 The classes that share a tag, and what tells them apart:

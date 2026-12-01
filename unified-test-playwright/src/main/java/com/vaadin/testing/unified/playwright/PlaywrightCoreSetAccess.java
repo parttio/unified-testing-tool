@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.vaadin.addons.dramafinder.AutoWait;
+import org.vaadin.addons.dramafinder.element.AccordionPanelElement;
 import org.vaadin.addons.dramafinder.element.ConfirmDialogElement;
 import org.vaadin.addons.dramafinder.element.DateTimePickerElement;
 import org.vaadin.addons.dramafinder.element.DetailsElement;
@@ -200,6 +201,38 @@ final class PlaywrightCoreSetAccess {
         @Override
         public UnifiedElement content() {
             return new PlaywrightElement(session, details().getContentLocator(), null, PlaywrightComponents.DEFAULT);
+        }
+    }
+
+    /**
+     * Through Dramafinder's AccordionPanelElement: a click on its heading opens it, and the accordion closes its
+     * other panels (#838).
+     */
+    record AccordionPanelAccessImpl(PlaywrightSession session, Locator locator) implements DetailsAccess {
+        private AccordionPanelElement panel() {
+            return new AccordionPanelElement(locator);
+        }
+
+        @Override
+        public String summaryText() {
+            return BrowserQueries.normalize(panel().getSummaryText());
+        }
+
+        @Override
+        public boolean isOpen() {
+            return panel().isOpen();
+        }
+
+        @Override
+        public void toggle() {
+            panel().setOpen(!isOpen()); // a click on the heading; waits for the round-trip
+        }
+
+        /** Everything but the heading, open or closed. */
+        @Override
+        public UnifiedElement content() {
+            return new PlaywrightElement(session, locator.locator("css:light=:scope > :not([slot])"), null,
+                    PlaywrightComponents.DEFAULT);
         }
     }
 
