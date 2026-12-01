@@ -55,7 +55,7 @@ TestBench 5 and the Selenium adapter's TestBench (25.x) share the `com.vaadin.te
 
 - **F15. Scenarios are matched by test class and method,** then by display name (`unified-test-api/src/main/java/com/vaadin/testing/unified/internal/steps/BaseRun.java` L31–L37), so one test class run against two applications pairs up.
 - **F16. The comparison reports** scenarios that pass on one run and fail on the other, those whose User Steps part and at which step, those that ran on one side only, and whether both runs tested the same commit (`RunComparison.java` L10–L80; [reports-and-failures.md, Compared with another Testing Tool](../guide/reports-and-failures.md#compared-with-another-testing-tool)).
-- **F17. Runs are grouped by Testing Tool,** the `tool` of each `user-steps.json`, and compared with Browserless or the first by name (`unified-test-api/src/main/java/com/vaadin/testing/unified/report/CompareRuns.java` L102–L106, L132–L137; [ci-setup.md](../guide/ci-setup.md#comparing-the-testing-tools-runs)). Two Playwright runs, one per application, merge into one group.
+- **F17. Runs are grouped by Testing Tool,** the `tool` of each `user-steps.json`, and compared with Browserless or the first by name (`unified-test-api/src/main/java/com/vaadin/testing/unified/report/CompareRuns.java` L102–L106, L139; [ci-setup.md](../guide/ci-setup.md#comparing-the-testing-tools-runs)). Two Playwright runs, one per application, merge into one group.
 
 ### Vaadin's migration offering
 
