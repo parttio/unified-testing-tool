@@ -25,6 +25,19 @@ class BrowserQueriesTest {
     }
 
     @Test
+    void asksThePageForAnAttributeWantedWithoutAValueAndForWhatCssCanExpress() {
+        com.vaadin.testing.unified.spi.QuerySpec clickable = new com.vaadin.testing.unified.spi.QuerySpec(
+                com.vaadin.flow.component.Component.class, "div", List.of(f(Filter.Kind.ATTRIBUTE, "role", null, true)),
+                null);
+        com.vaadin.testing.unified.spi.QuerySpec login = new com.vaadin.testing.unified.spi.QuerySpec(
+                com.vaadin.flow.component.Component.class, "vaadin-login-overlay, vaadin-login-form",
+                List.of(f(Filter.Kind.LABEL, null, "Name", true)), null);
+
+        assertEquals(List.of("div[role]", ":is(vaadin-login-overlay,vaadin-login-form)"),
+                BrowserQueries.presenceSelectors(List.of(clickable, login)));
+    }
+
+    @Test
     void leavesTheRestToThePage() {
         List<Filter> filters = List.of(f(Filter.Kind.CLASS_NAME, null, "two words", true),
                 f(Filter.Kind.ATTRIBUTE, "on:click", "x", true), f(Filter.Kind.LABEL, null, "Name", false));

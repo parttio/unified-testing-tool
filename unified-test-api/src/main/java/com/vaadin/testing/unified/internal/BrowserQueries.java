@@ -687,9 +687,21 @@ public final class BrowserQueries {
         return found;
     }
 
-    /** The selectors to ask {@link #PRESENT} about these lookups. */
+    /**
+     * The selectors to ask {@link #PRESENT} about these lookups: {@link #selector}, with an attribute the lookup
+     * wants without a value as {@code [name]}, so that {@code div[role]} isn't asked as any {@code div}.
+     */
     public static List<String> presenceSelectors(List<com.vaadin.testing.unified.spi.QuerySpec> specs) {
-        return specs.stream().map(s -> selector(s.tag(), s.filters())).toList();
+        return specs.stream().map(s -> {
+            StringBuilder selector = new StringBuilder(selector(s.tag(), s.filters()));
+            for (Filter f : s.filters()) {
+                if (f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null && f.name() != null
+                        && ATTRIBUTE_NAME.matcher(f.name()).matches()) {
+                    selector.append('[').append(f.name()).append(']');
+                }
+            }
+            return selector.toString();
+        }).toList();
     }
 
     /**
