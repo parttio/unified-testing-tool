@@ -125,9 +125,10 @@ class BatchedViewTest {
     /** Runs a script through the Escape Hatch of either browser Testing Tool. */
     private static void script(UnifiedPage page, String body) {
         page.tryUnwrap(com.microsoft.playwright.Page.class)
-                .ifPresentOrElse(playwright -> playwright.evaluate("() => { " + body + " }"),
-                        () -> ((org.openqa.selenium.JavascriptExecutor) page.unwrap(org.openqa.selenium.WebDriver.class))
-                                .executeScript(body));
+                .<Object>map(playwright -> playwright.evaluate("() => { " + body + "; return true; }"))
+                .or(() -> page.tryUnwrap(org.openqa.selenium.WebDriver.class)
+                        .map(driver -> ((org.openqa.selenium.JavascriptExecutor) driver).executeScript(body + "; return true;")))
+                .orElseThrow();
     }
 
     private static FindableView.ViewComponent email(UnifiedPage page) {
