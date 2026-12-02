@@ -72,7 +72,7 @@ class AssertionStatusReportTest {
             "   + button “Undo”   No assertion",
             "2  see button “Save” disabled",
             "3  fill text field “Name” with “Ada”",
-            "4  click text field “Name”   ✘ Changed nothing",
+            "4  click text field “Name”   ✗ Changed nothing",
             "   (changed nothing)",
             "5  see text field “Name” with value “Ada”   ⚠ Misplaced assertion: click text field “Name” didn't change it");
 
@@ -136,7 +136,7 @@ class AssertionStatusReportTest {
                 + "<li>~ button “Save”: enabled → disabled</li>"
                 + "<li>+ button “Undo” <span class=\"no-assertion\">No assertion</span></li></ul></details>"), html);
         assertTrue(html.contains("<div class=\"changes none\">changed nothing · "
-                + "<span class=\"status changed-nothing\">✘ Changed nothing</span></div>"), html);
+                + "<span class=\"status changed-nothing\">✗ Changed nothing</span></div>"), html);
         assertTrue(html.contains("<div class=\"finding misplaced\">⚠ Misplaced assertion: click text field “Name” "
                 + "didn&#39;t change it</div>"), html);
         assertEquals(1, html.split("class=\"changes none\"", -1).length - 1,
@@ -155,5 +155,30 @@ class AssertionStatusReportTest {
 
         assertTrue(html.contains("<details class=\"changes\"><summary>1 change · "
                 + "<span class=\"status asserted\">✔ 1/1</span></summary>"), html);
+    }
+
+    @Test
+    void aPassingScenarioWithANotAssertedActionHasNoFailedMarkInItsText() {
+        fake.onClick = () -> fake.components.get(0).put("enabled", "false");
+        save().click();
+        name().setValue("Ada");
+        fake.steps.testReturned();
+
+        String text = report().text();
+        assertTrue(text.contains("click button “Save”   ✗ Not asserted (0/1)"), text);
+        assertFalse(text.contains("✘"), "✘ marks a failed step only: " + text);
+    }
+
+    @Test
+    void reportPutsTheStatusOnTheActionsOwnLineToo() {
+        scenario();
+
+        String html = new RunReport(new RunSummary("Browserless", List.of(readBack()), 0, null), s -> List.of())
+                .html();
+
+        assertTrue(html.contains("<span class=\"text\">click button “Save” "
+                + "<span class=\"status partly-asserted\">⚠ Partly asserted (1/2)</span></span>"), html);
+        assertTrue(html.contains("<span class=\"text\">click text field “Name” "
+                + "<span class=\"status changed-nothing\">✗ Changed nothing</span></span>"), html);
     }
 }

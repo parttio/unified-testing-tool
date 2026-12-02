@@ -90,16 +90,16 @@ public record AssertionStatus(Status status, int asserted, int changes, List<Vie
 
     /**
      * The status on its action's line, as {@code user-steps.txt}, {@code summary.md} and {@code report.html} show
-     * it: a quiet {@code ✔ 3/3}, an amber {@code ⚠ Partly asserted (1/3)}, a red {@code ✘ Not asserted (0/3)} or
-     * {@code ✘ Changed nothing}. Null for an action whose only change is the one it states itself, which has
+     * it: a quiet {@code ✔ 3/3}, an amber {@code ⚠ Partly asserted (1/3)}, a red {@code ✗ Not asserted (0/3)} or
+     * {@code ✗ Changed nothing}. Null for an action whose only change is the one it states itself, which has
      * nothing to show.
      */
     public static String mark(Status status, int asserted, int changes) {
         return switch (status) {
             case ASSERTED -> changes == 0 ? null : "✔ " + asserted + "/" + changes;
             case PARTLY_ASSERTED -> "⚠ " + status.words() + " (" + asserted + "/" + changes + ")";
-            case NOT_ASSERTED -> "✘ " + status.words() + " (" + asserted + "/" + changes + ")";
-            case CHANGED_NOTHING -> "✘ " + status.words();
+            case NOT_ASSERTED -> "✗ " + status.words() + " (" + asserted + "/" + changes + ")";
+            case CHANGED_NOTHING -> "✗ " + status.words();
         };
     }
 

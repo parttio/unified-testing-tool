@@ -494,8 +494,10 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 index(h, entry);
                 h.append("<span class=\"text\">");
                 window(h, window);
+                String status = statusSpan(entry);
                 h.append(esc(orEmpty(ScenarioResult.string(entry, "text"))))
                         .append(failed ? " <span class=\"mark\" aria-label=\"failed\">✘</span>" : "")
+                        .append(status.isEmpty() ? "" : " " + status)
                         .append("</span>");
                 meta(h, entry, dir, replay);
                 String error = ScenarioResult.string(entry, "error");
@@ -544,10 +546,18 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
 
     /** {@code  · ✔ 3/3}, an action's Assertion Status after its count of changes (#830); empty without one. */
     private static String assertionStatus(Map<String, Object> entry) {
+        String status = statusSpan(entry);
+        return status.isEmpty() ? "" : " · " + status;
+    }
+
+    /**
+     * An action's Assertion Status, {@code ✔ 3/3}, quiet, amber or red by its kind, on its line and after its count
+     * of changes (#830); empty without one.
+     */
+    private static String statusSpan(Map<String, Object> entry) {
         String key = ScenarioResult.assertionStatusKey(entry);
         String mark = ScenarioResult.assertionMark(entry);
-        return key == null || mark == null ? ""
-                : " · <span class=\"status " + esc(key) + "\">" + esc(mark) + "</span>";
+        return key == null || mark == null ? "" : "<span class=\"status " + esc(key) + "\">" + esc(mark) + "</span>";
     }
 
     /** A Misplaced Assertion's amber line under its step (#830). */
@@ -830,8 +840,8 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             details.changes ul{list-style:none;margin:2px 0;padding:0 0 0 14px;color:var(--text);\
             font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
             details.changes li{padding:0}details.changes li.more{color:var(--muted)}\
-            .changes .status.asserted{color:var(--muted)}.changes .status.partly-asserted,.changes .no-assertion{color:#9a6700}\
-            .changes .status.not-asserted,.changes .status.changed-nothing{color:#cf222e}\
+            .status.asserted{color:var(--muted)}.status.partly-asserted,.changes .no-assertion{color:#9a6700}\
+            .status.not-asserted,.status.changed-nothing{color:#cf222e}.step .text .status{font-size:12px}\
             .changes .no-assertion{font-family:system-ui,sans-serif}\
             .finding{margin:2px 0 2px 28px;font-size:12px;color:#9a6700;overflow-wrap:anywhere}\
             .badge.findings{background:#fff8e1;color:#9a6700}\

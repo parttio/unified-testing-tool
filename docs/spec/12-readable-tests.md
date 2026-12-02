@@ -526,14 +526,14 @@ When the test method returns, each action User Step with a View Diff gets its **
      + notification “Saved 3 × Alan”
      ~ button “Save”: enabled → disabled   No assertion
   5  see notification “Saved 3 × Alan” open
-  6  click text field “Name”   ✘ Changed nothing
+  6  click text field “Name”   ✗ Changed nothing
      (changed nothing)
   7  see text field “Name” with value “Alan”   ⚠ Misplaced assertion: click text field “Name” didn't change it
   ```
 
-  - `user-steps.txt` and `summary.md` (for the scenarios the pull request changed): the status after the action's line, `✔ 3/3`, `⚠ Partly asserted (1/3)`, `✘ Not asserted (0/3)` or `✘ Changed nothing`; `No assertion` after each listed View Change no assertion reads; `⚠ Misplaced assertion: …` after the assertion's line. The CI log of a passing test leaves them out with the View Changes.
+  - `user-steps.txt` and `summary.md` (for the scenarios the pull request changed): the status after the action's line, `✔ 3/3`, `⚠ Partly asserted (1/3)`, `✗ Not asserted (0/3)` or `✗ Changed nothing`, whose `✗` is not a failed step's `✘`: a scenario that passed has no `✘`; `No assertion` after each listed View Change no assertion reads; `⚠ Misplaced assertion: …` after the assertion's line. The CI log of a passing test leaves them out with the View Changes.
   - `user-steps.json`: the step's `assertionStatus`, each View Change's `noAssertion` and `misplacedAssertion` ([above](#user-stepsjson-schema-version-1)), and the scenario's `findings`.
-  - `report.html`: the status after the count of changes, `3 changes · ⚠ Partly asserted (1/3)`; the changes unfold by themselves when one has no assertion; a Misplaced Assertion is an amber line under its step.
+  - `report.html`: the status on the action's line and after the count of changes, `3 changes · ⚠ Partly asserted (1/3)`, quiet, amber or red; the changes unfold by themselves when one has no assertion; a Misplaced Assertion is an amber line under its step.
   - The Unified Console shows none: a step answer comes before the assertions after it, and the statuses are judged when the test method returns.
 
 ## Style rules

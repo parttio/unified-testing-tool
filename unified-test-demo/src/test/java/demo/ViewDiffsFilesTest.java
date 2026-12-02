@@ -76,7 +76,7 @@ class ViewDiffsFilesTest {
      * the value it typed.
      */
     private static final List<String> STEPS = List.of(
-            "   2  click row where Name is “Alan Turing” in grid   ✘ Not asserted (0/3)",
+            "   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/3)",
             "      ~ text field “Name”: “” → “Alan Turing”   No assertion",
             "      ~ text field “Email”: “” → “alan@example.com”   No assertion",
             "      ~ button “Save”: disabled → enabled   No assertion",
@@ -84,16 +84,16 @@ class ViewDiffsFilesTest {
             "   4  click button “Save”   ✔ 1/1",
             "      + notification “Saved Alan M. Turing”",
             "   5  see notification “Saved Alan M. Turing”",
-            "   6  click text field “Email”   ✘ Changed nothing",
+            "   6  click text field “Email”   ✗ Changed nothing",
             "      (changed nothing)",
             "   7  open Profile",
             "      ~ path “/people” → “/profile” (7 components)",
-            "   8  click button “Change email”   ✘ Not asserted (0/1)",
+            "   8  click button “Change email”   ✗ Not asserted (0/1)",
             "      + dialog “Change email” (3 components)   No assertion");
 
     /** A line without the Assertion Status's marks, which {@code user-steps.json} keeps as data. */
     private static String unmarked(String line) {
-        return line.replaceFirst(" {3}(?:[✔⚠✘] .*|No assertion)$", "");
+        return line.replaceFirst(" {3}(?:[✔⚠✗] .*|No assertion)$", "");
     }
 
     @Test

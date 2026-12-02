@@ -87,7 +87,7 @@ class ViewChangesReportTest {
         showTwelve();
 
         List<String> lines = steps(report("passed").text());
-        assertEquals("   1  click button “Save”   ✘ Not asserted (0/12)", lines.get(0));
+        assertEquals("   1  click button “Save”   ✗ Not asserted (0/12)", lines.get(0));
         assertEquals("      + button “Item 1”   No assertion", lines.get(1));
         assertEquals("      + button “Item 10”   No assertion", lines.get(10));
         assertEquals("      … 2 more", lines.get(11));
@@ -259,7 +259,7 @@ class ViewChangesReportTest {
 
         UserStepsReport report = report("passed");
         assertEquals(List.of(
-                "   1  click button “Save”   ✘ Changed nothing",
+                "   1  click button “Save”   ✗ Changed nothing",
                 "      (changed nothing)",
                 "   2  fill text field “Name” with “••••”",
                 "   3  fill text field “Name” with “Ada”"), steps(report.text()));
