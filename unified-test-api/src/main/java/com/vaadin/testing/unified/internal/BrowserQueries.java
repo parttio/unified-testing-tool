@@ -668,7 +668,12 @@ public final class BrowserQueries {
                 const r = el.getBoundingClientRect();
                 return r.width > 0 && r.height > 0;
               };
-              const visible = e.isConnected && (OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
+              // a notification's card, rendered apart from it, is shown while its notification is open: its box can
+              // measure as not shown while it animates in
+              const owner = tag === 'vaadin-notification-card'
+                  ? [...document.querySelectorAll('vaadin-notification')].find(n => n._card === e) : null;
+              const visible = e.isConnected && (owner ? owner.opened === true
+                  : OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
               const enabled = !(e.disabled === true || e.hasAttribute('disabled'));
               const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
               const joined = labels => { const l = labels.filter(x => x != null && x !== ''); return l.length ? l.join(', ') : null; };
