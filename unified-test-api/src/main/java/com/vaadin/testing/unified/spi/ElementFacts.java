@@ -96,14 +96,25 @@ public record ElementFacts(String label, String text, String placeholder, String
      *        the grid to load; null when the adapter doesn't read it, and the core then asks the access
      * @param columnHeaders a grid's column headers, as its {@link GridAccess#columnHeaders()} reads them; null when
      *        the adapter doesn't read them, and the core then asks the access
+     * @param rows a grid's loaded rows, for a View Diff (#828), read with its summary, the cells in the order of
+     *        its column headers; null when the adapter doesn't read them here, and the core then asks the access's
+     *        {@link GridAccess#loadedRows()}
      */
     public record State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
             String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
-            Integer count, java.util.List<String> columnHeaders) {
+            Integer count, java.util.List<String> columnHeaders, GridRows rows) {
 
         public State {
             columnHeaders = columnHeaders == null ? null
                     : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(columnHeaders));
+        }
+
+        /** A state without a grid's loaded rows. */
+        public State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
+                String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
+                Integer count, java.util.List<String> columnHeaders) {
+            this(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened, selectedTab,
+                    count, columnHeaders, null);
         }
 
         /** A state without a grid's or a message list's summary. */

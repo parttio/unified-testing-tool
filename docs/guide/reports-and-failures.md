@@ -293,10 +293,12 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
       ~ text field “Name”: “” → “Alan Turing”
       ~ text field “Email”: “” → “alan@example.com”
       ~ button “Save”: disabled → enabled
+      ~ grid: selected none → “Alan Turing”
    3  fill text field “Name” with “Alan M. Turing”
       (changed nothing)
    4  click button “Save”
       + notification “Saved Alan M. Turing”
+      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”
    5  see notification “Saved Alan M. Turing”
    6  click text field “Email”
       (changed nothing)
