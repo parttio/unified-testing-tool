@@ -511,8 +511,10 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 index(h, entry);
                 h.append("<span class=\"text\">");
                 window(h, window);
+                String status = statusSpan(entry);
                 h.append(esc(orEmpty(ScenarioResult.string(entry, "text"))))
                         .append(failed ? " <span class=\"mark\" aria-label=\"failed\">✘</span>" : "")
+                        .append(status.isEmpty() ? "" : " " + status)
                         .append("</span>");
                 meta(h, entry, dir, replay);
                 String error = ScenarioResult.string(entry, "error");
@@ -533,22 +535,54 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
      * nothing} for an action that changed nothing a user sees; nothing for a step without a View Diff.
      */
     private static void viewChanges(StringBuilder h, Map<String, Object> entry) {
-        List<String> lines = ScenarioResult.viewChanges(entry);
+        misplaced(h, entry);
+        List<Map.Entry<String, Boolean>> lines = ScenarioResult.viewChangeLines(entry);
         if (lines == null) {
             return;
         }
+        String status = assertionStatus(entry);
         if (lines.isEmpty()) {
-            h.append("<div class=\"changes none\">changed nothing</div>");
+            h.append("<div class=\"changes none\">changed nothing").append(status).append("</div>");
             return;
         }
         int count = ScenarioResult.viewChangeCount(entry);
-        h.append("<details class=\"changes\"><summary>").append(count).append(count == 1 ? " change" : " changes")
-                .append("</summary><ul>");
+        // open when a View Change has no assertion: what the reader should look at (#830)
+        boolean open = lines.stream().anyMatch(Map.Entry::getValue);
+        h.append("<details class=\"changes\"").append(open ? " open" : "").append("><summary>").append(count)
+                .append(count == 1 ? " change" : " changes").append(status).append("</summary><ul>");
         for (int i = 0; i < lines.size(); i++) {
             boolean more = i == ViewDiff.LISTED;
-            h.append(more ? "<li class=\"more\">" : "<li>").append(esc(lines.get(i))).append("</li>");
+            h.append(more ? "<li class=\"more\">" : "<li>").append(esc(lines.get(i).getKey()));
+            if (lines.get(i).getValue()) {
+                h.append(" <span class=\"no-assertion\">").append(AssertionStatus.NO_ASSERTION).append("</span>");
+            }
+            h.append("</li>");
         }
         h.append("</ul></details>");
+    }
+
+    /** {@code  · ✔ 3/3}, an action's Assertion Status after its count of changes (#830); empty without one. */
+    private static String assertionStatus(Map<String, Object> entry) {
+        String status = statusSpan(entry);
+        return status.isEmpty() ? "" : " · " + status;
+    }
+
+    /**
+     * An action's Assertion Status, {@code ✔ 3/3}, quiet, amber or red by its kind, on its line and after its count
+     * of changes (#830); empty without one.
+     */
+    private static String statusSpan(Map<String, Object> entry) {
+        String key = ScenarioResult.assertionStatusKey(entry);
+        String mark = ScenarioResult.assertionMark(entry);
+        return key == null || mark == null ? "" : "<span class=\"status " + esc(key) + "\">" + esc(mark) + "</span>";
+    }
+
+    /** A Misplaced Assertion's amber line under its step (#830). */
+    private static void misplaced(StringBuilder h, Map<String, Object> entry) {
+        if (entry.get("misplacedAssertion") instanceof Map<?, ?> m && m.get("text") instanceof String text) {
+            h.append("<div class=\"finding misplaced\">").append(UserStepsReport.LOG_MARK).append(' ')
+                    .append(esc(text)).append("</div>");
+        }
     }
 
     /** The amber lines of a measured step's Layout Findings, each linking its screenshot with its box (ADR 0011). */
@@ -823,6 +857,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             details.changes ul{list-style:none;margin:2px 0;padding:0 0 0 14px;color:var(--text);\
             font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
             details.changes li{padding:0}details.changes li.more{color:var(--muted)}\
+            .status.asserted{color:var(--muted)}.status.partly-asserted,.changes .no-assertion{color:#9a6700}\
+            .status.not-asserted,.status.changed-nothing{color:#cf222e}.step .text .status{font-size:12px}\
+            .changes .no-assertion{font-family:system-ui,sans-serif}\
             ul.changed-by{list-style:none;margin:2px 0;padding:0 0 0 14px;\
             font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
             ul.changed-by li.more{color:var(--muted)}\
