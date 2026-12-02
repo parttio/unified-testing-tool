@@ -119,6 +119,18 @@ class ViewDiffGridRowsTest {
                 diffs.get("click button “Show archive date”"), diffs.toString());
     }
 
+    @Test
+    @DisplayName("A row selected far down a lazy grid is compared with nothing: only loaded rows are")
+    void aRowOutsideTheLoadedRowsIsNoChange() {
+        page.navigate(demo.perf.LargeGridView.class);
+        page.find(UnifiedGrid.class).row().withCellText("Name", "Person 250").click();
+        assertThat(page.find(UnifiedTextField.class).withLabel("Name")).hasValue("Person 250");
+
+        Map<String, List<String>> diffs = viewDiffs();
+        List<String> lines = diffs.get("click row where Name is “Person 250” in grid");
+        assertEquals(List.of(), lines.stream().filter(l -> l.contains(" grid")).toList(), diffs.toString());
+    }
+
     /**
      * Each action's View Diff by the action's words. Opening another page first ends the last one's: an action's
      * View Diff is known at the next action.
