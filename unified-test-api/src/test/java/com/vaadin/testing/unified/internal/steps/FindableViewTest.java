@@ -590,6 +590,46 @@ public class FindableViewTest {
     }
 
     @Test
+    void inABrowserTheViewReadsThePathInTheSameCallAsTheFacts() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        browser.path = "people/42";
+        browser.add("vaadin-button", "text", "Save", "node", "1:9");
+
+        ViewDiff.View view = ViewDiff.View.of(browser.page.run());
+
+        assertEquals("people/42", view.path());
+        assertEquals(List.of("Save"), view.components().stream().map(FindableView.ViewComponent::name).toList());
+        assertEquals(List.of("viewFacts"), browser.finds);
+        assertEquals(0, browser.pathReads.get());
+    }
+
+    @Test
+    void inABrowserWhoseViewScriptFailsTheViewReadsThePathOnItsOwn() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        browser.viewFactsError = new IllegalStateException("the page navigated away");
+        browser.add("vaadin-button", "text", "Save", "node", "1:9");
+
+        ViewDiff.View view = ViewDiff.View.of(browser.page.run());
+
+        assertEquals("people", view.path());
+        assertEquals(List.of("Save"), view.components().stream().map(FindableView.ViewComponent::name).toList());
+        assertEquals(1, browser.pathReads.get());
+    }
+
+    @Test
+    void withoutABrowserTheViewReadsThePathOnItsOwn() {
+        fake.add("vaadin-button", "text", "Save");
+
+        ViewDiff.View view = ViewDiff.View.of(fake.page.run());
+
+        assertEquals("people", view.path());
+        assertEquals(1, fake.pathReads.get());
+        assertEquals(List.of("findEach"), fake.finds);
+    }
+
+    @Test
     void inABrowserATypeTheBatchedViewReadsThroughItsElementsIsFoundAgainOnlyWhenTheFactsFoundOne() {
         FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
         browser.summariesInFacts = true;

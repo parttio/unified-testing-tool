@@ -211,24 +211,27 @@ final class SeleniumSession implements AdapterSession {
     /**
      * The batched view in one round trip (#872): every lookup of the whole page runs in the script, as
      * {@link #viewLookup} says it, with its matches' facts read in the same script; any other lookup is found and
-     * read on its own.
+     * read on its own. The path is read from the {@code location.href} the same script returns, as
+     * {@link #currentPath} reads the current URL (#880): the same address, as the adapter never enters a frame.
      */
     @Override
-    public List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(List<QuerySpec> specs) {
+    public com.vaadin.testing.unified.spi.ViewFacts viewFacts(List<QuerySpec> specs) {
         List<BrowserQueries.ViewLookup> lookups = specs.stream().map(SeleniumSession::viewLookup).toList();
-        List<List<com.vaadin.testing.unified.spi.ElementFacts>> read = lookups.stream()
+        com.vaadin.testing.unified.spi.ViewFacts read = lookups.stream()
                 .allMatch(java.util.Objects::isNull) ? null
                 : BrowserQueries.viewFacts(js("return (" + VIEW_FACTS + ")(arguments[0]);",
-                        BrowserQueries.viewArg(lookups)), specs.size(), SeleniumGridAccess::header);
+                        BrowserQueries.viewArg(lookups)), specs.size(), SeleniumGridAccess::header,
+                        href -> pathOf(href, baseUrl));
         if (read == null) {
             return AdapterSession.super.viewFacts(specs);
         }
         List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
         for (int i = 0; i < specs.size(); i++) {
-            List<UnifiedElement> found = read.get(i) == null ? find(specs.get(i)) : null;
-            facts.add(found == null ? read.get(i) : found.isEmpty() ? List.of() : facts(found));
+            List<com.vaadin.testing.unified.spi.ElementFacts> own = read.facts().get(i);
+            List<UnifiedElement> found = own == null ? find(specs.get(i)) : null;
+            facts.add(found == null ? own : found.isEmpty() ? List.of() : facts(found));
         }
-        return facts;
+        return new com.vaadin.testing.unified.spi.ViewFacts(read.path(), facts);
     }
 
     /**
@@ -458,7 +461,16 @@ final class SeleniumSession implements AdapterSession {
 
     @Override
     public String currentPath() {
-        String path = URI.create(driver().getCurrentUrl()).getPath();
+        return pathOf(driver().getCurrentUrl(), baseUrl);
+    }
+
+    /**
+     * The path in the page's address {@code url} relative to the base URL, without leading or trailing slash or
+     * query string: what {@link #currentPath} reads from the current URL, and the batched view from the
+     * {@code location.href} its one script returns (#880). It throws for an address without a path.
+     */
+    static String pathOf(String url, String baseUrl) {
+        String path = URI.create(url).getPath();
         String basePath = URI.create(baseUrl).getPath();
         if (basePath != null && !basePath.isEmpty() && path.startsWith(basePath)) {
             path = path.substring(basePath.length());

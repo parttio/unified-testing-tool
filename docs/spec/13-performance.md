@@ -77,7 +77,7 @@ The round trips per user action of every Performance Pair, on every Testing Tool
 - **Two counts per user action:** each counter holds the round trips with View Diffs off. A `view…` counter next to it (`viewCalls`, `viewCommands`, `viewLookups`, `viewWalks`, `viewRoundTrips`) holds the view's share, on minus off. Both are committed and checked like any other count. A user action that the view adds nothing to has no `view…` line.
 - **The view's share** per scenario and counter is printed above the table: the Unified UI Test's round trips without View Diffs, the view's, and the view's share of their sum.
 - The Direct Tests have no View Diffs, so their counts stay as they are. The counts without View Diffs are the ones to compare with them.
-- **The view's count:** in a browser, two calls per action, the page's path and one script for every Wrapper type's lookups and facts ([#872](https://github.com/parttio/unified-testing-tool/issues/872)), more only on a page with a type the view reads through its elements ([View Diffs](12-readable-tests.md#view-diffs), "Cost"); on Browserless, one walk.
+- **The view's count:** in a browser, one call per action, one script for the page's path and every Wrapper type's lookups and facts ([#872](https://github.com/parttio/unified-testing-tool/issues/872), [#880](https://github.com/parttio/unified-testing-tool/issues/880)), more only on a page with a type the view reads through its elements ([View Diffs](12-readable-tests.md#view-diffs), "Cost"); on Browserless, one walk.
 
 The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's time per view next to the budget table. That time has no budget.
 

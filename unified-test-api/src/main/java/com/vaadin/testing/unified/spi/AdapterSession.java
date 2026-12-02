@@ -29,13 +29,22 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
-     * What the batched view of View Diffs reads (ADR 0027, #872): the {@link #facts} of each query's matches, in the
-     * order given, as {@link #findEach} finds them. It needs no elements, so a browser should run the lookups and
-     * read the facts of every match in one round trip. The default finds them with {@link #findEach}, then reads the
-     * facts of each query's matches with one {@link #facts} call, none for a query that finds nothing.
+     * What the batched view of View Diffs reads (ADR 0027, #872): the page's path as {@link #currentPath} gives it,
+     * null when it can't be read, and the {@link #facts} of each query's matches, in the order given, as
+     * {@link #findEach} finds them. It needs no elements, so a browser should read the path, run the lookups and
+     * read the facts of every match in one round trip (#880). The default reads the path with {@link #currentPath},
+     * finds the matches with {@link #findEach}, then reads the facts of each query's matches with one {@link #facts}
+     * call, none for a query that finds nothing.
      */
-    default List<List<ElementFacts>> viewFacts(List<QuerySpec> specs) {
-        return findEach(specs).stream().map(found -> found.isEmpty() ? List.<ElementFacts>of() : facts(found)).toList();
+    default ViewFacts viewFacts(List<QuerySpec> specs) {
+        String path;
+        try {
+            path = currentPath();
+        } catch (RuntimeException e) {
+            path = null;
+        }
+        return new ViewFacts(path, findEach(specs).stream()
+                .map(found -> found.isEmpty() ? List.<ElementFacts>of() : facts(found)).toList());
     }
 
     /**
