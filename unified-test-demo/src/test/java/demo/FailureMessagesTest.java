@@ -232,7 +232,7 @@ class FailureMessagesTest {
      * failure's own view, the same on every Testing Tool (ADR 0027, #832).
      */
     @Test
-    void anAssertionAfterASaveSaysWhatTheSaveChanged() {
+    void anAssertionAfterASaveSaysWhatTheSaveChanged() throws Exception {
         UnifiedAssertionError failure = failures.get("A save that turns the email down says what it changed");
         List<String> lines = failure.getMessage().lines().toList();
 
@@ -248,6 +248,21 @@ class FailureMessagesTest {
         assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(3, "click button “Save”", List.of(
                 "+ notification “Invalid email”", "~ text field “Email”: valid → invalid (“Enter a valid email”)"))),
                 failure.getChangedBy());
+
+        // the same View Changes in user-steps.json, and under the failure in user-steps.txt
+        Path evidence = dir.resolve("FailureMessagesTest$Failing").resolve("changedBySave");
+        JsonNode changedBy = new ObjectMapper().readTree(Files.readString(evidence.resolve("user-steps.json")))
+                .get("failure").get("changedBy");
+        assertEquals("3", changedBy.get("stepIndex").asString());
+        assertEquals("click button “Save”", changedBy.get("step").asString());
+        assertEquals(List.of("+ notification “Invalid email”",
+                "~ text field “Email”: valid → invalid (“Enter a valid email”)"),
+                changedBy.get("viewChanges").valueStream().map(c -> c.get("text").asString()).toList());
+        assertEquals("{\"state\":\"invalid\",\"from\":\"valid\",\"to\":\"invalid (“Enter a valid email”)\"}",
+                changedBy.get("viewChanges").get(1).get("states").get(0).toString());
+        assertTrue(Files.readString(evidence.resolve("user-steps.txt")).contains(
+                "     Changed by    click button “Save” (User Step 3):\n"
+                        + "                     + notification “Invalid email”\n"), evidence.toString());
     }
 
     @Test

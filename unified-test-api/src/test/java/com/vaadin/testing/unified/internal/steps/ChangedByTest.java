@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.internal.steps;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedAssertionError.ChangedBy;
@@ -90,6 +91,23 @@ class ChangedByTest {
     }
 
     @Test
+    void aSecretDeclaredAfterTheViewBeforeTheActionIsNoChangeAndNeverShows() {
+        opened();
+        fake.add("vaadin-text-field", "label", "Email", "node", "1:8", "value", "alan@example.com");
+        fake.onClick = () -> save().put("enabled", "false");
+        page.find(UnifiedButton.class).withText("Save").click();
+        // only the failure's view knows the value is a secret
+        page.secret("alan@example.com");
+
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled());
+
+        assertEquals(Optional.of(new ChangedBy(2, "click button “Save”",
+                List.of("~ button “Save”: enabled → disabled"))), failureView(failure));
+        assertTrue(failure.getMessage().lines().noneMatch(l -> l.contains("alan@")), failure.getMessage());
+    }
+
+    @Test
     void withoutAnActionBeforeTheFailureThereIsNoLine() {
         on();
         UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
@@ -134,5 +152,135 @@ class ChangedByTest {
                 () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
 
         assertEquals(Optional.empty(), failureView(failure));
+    }
+
+    // ---------------------------------------------------------------- where it shows
+
+    /** Save disables itself and shows Undo, then an assertion fails: Changed by has the two lines. */
+    private UnifiedAssertionError saveThenFail() {
+        opened();
+        fake.onClick = () -> {
+            save().put("enabled", "false");
+            fake.add("vaadin-button", "text", "Undo", "node", "1:11");
+        };
+        page.find(UnifiedButton.class).withText("Save").click();
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled());
+        failureView(failure);
+        fake.steps.finish();
+        return failure;
+    }
+
+    private UserStepsReport report(UnifiedAssertionError failure) {
+        return new UserStepsReport(ChangedByTest.class.getName(), "savesAPerson", "Saving a person", "browserless",
+                "failed", failure, fake.steps);
+    }
+
+    private ScenarioResult readBack(UnifiedAssertionError failure) {
+        return ScenarioResult.parse(report(failure).json(), "target/unified-evidence/ChangedByTest/savesAPerson/");
+    }
+
+    @Test
+    void userStepsJsonHasItInTheFailureWithTheViewChangesTheStepsHave() throws Exception {
+        UnifiedAssertionError failure = saveThenFail();
+
+        tools.jackson.databind.JsonNode json = new tools.jackson.databind.ObjectMapper().readTree(report(failure).json());
+
+        assertEquals("{\"stepIndex\":\"2\",\"stepNumber\":2,\"step\":\"click button “Save”\",\"viewChanges\":["
+                + "{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","
+                + "\"from\":\"enabled\",\"to\":\"disabled\"}],\"text\":\"~ button “Save”: enabled → disabled\"},"
+                + "{\"change\":\"+\",\"kind\":\"button\",\"name\":\"Undo\",\"states\":[],"
+                + "\"text\":\"+ button “Undo”\"}]}", json.get("failure").get("changedBy").toString());
+    }
+
+    @Test
+    void userStepsJsonHasNoneWithoutIt() throws Exception {
+        on();
+        page.find(UnifiedButton.class).withText("Save").click();
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
+        failureView(failure);
+        fake.steps.finish();
+
+        tools.jackson.databind.JsonNode json = new tools.jackson.databind.ObjectMapper().readTree(report(failure).json());
+
+        assertTrue(json.get("failure").has("expected"));
+        assertTrue(!json.get("failure").has("changedBy"), json.toString());
+    }
+
+    @Test
+    void userStepsTextHasItUnderTheFailure() {
+        UnifiedAssertionError failure = saveThenFail();
+
+        String text = report(failure).text();
+
+        assertTrue(text.contains("   ✘ UnifiedAssertionError: Expected button “Save” to be enabled, found false\n"
+                + "     Changed by    click button “Save” (User Step 2):\n"
+                + "                     ~ button “Save”: enabled → disabled\n"
+                + "                     + button “Undo”\n"), text);
+    }
+
+    @Test
+    void theReportHasItAfterFound() {
+        UnifiedAssertionError failure = saveThenFail();
+
+        String html = new RunReport(new RunSummary("Browserless", List.of(readBack(failure)), 0, null),
+                s -> List.of()).html();
+
+        assertTrue(html.contains("<dt>Changed by</dt><dd>click button “Save” (User Step 2):<ul class=\"changed-by\">"
+                + "<li>~ button “Save”: enabled → disabled</li><li>+ button “Undo”</li></ul></dd>"), html);
+        assertTrue(html.indexOf("<dt>Found</dt>") < html.indexOf("<dt>Changed by</dt>"), html);
+    }
+
+    @Test
+    void theSummaryHasItUnderTheError() {
+        UnifiedAssertionError failure = saveThenFail();
+
+        String md = new RunSummary("Browserless", List.of(readBack(failure)), 0, null).markdown();
+
+        assertTrue(md.contains("- Error: `UnifiedAssertionError: Expected button “Save” to be enabled, found false`\n"
+                + "- Changed by: `click button “Save”` (User Step 2):\n"
+                + "  - `~ button “Save”: enabled → disabled`\n"
+                + "  - `+ button “Undo”`\n"), md);
+    }
+
+    @Test
+    void anActionThatChangedNothingIsOneLineEverywhere() {
+        opened();
+        page.find(UnifiedButton.class).withText("Save").click();
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
+        failureView(failure);
+        fake.steps.finish();
+        ScenarioResult read = readBack(failure);
+
+        assertTrue(report(failure).text().contains("\n     Changed by    click button “Save” (User Step 2): nothing\n"));
+        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
+                .contains("<dt>Changed by</dt><dd>click button “Save” (User Step 2): nothing</dd>"));
+        assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
+                .contains("\n- Changed by: `click button “Save”` (User Step 2): nothing\n"));
+    }
+
+    @Test
+    void everywhereItShowsFiveLinesAndCountsTheRest() {
+        opened();
+        fake.onClick = () -> {
+            for (int i = 1; i <= 7; i++) {
+                fake.add("vaadin-button", "text", "Item " + i, "node", "1:" + (100 + i));
+            }
+        };
+        page.find(UnifiedButton.class).withText("Save").click();
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
+        failureView(failure);
+        fake.steps.finish();
+        ScenarioResult read = readBack(failure);
+
+        assertTrue(report(failure).text().contains("                     + button “Item 5”\n"
+                + "                     … 2 more in user-steps.json\n"));
+        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
+                .contains("<li>+ button “Item 5”</li><li class=\"more\">… 2 more in user-steps.json</li></ul>"));
+        assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
+                .contains("  - `+ button “Item 5”`\n  - … 2 more in user-steps.json\n"));
     }
 }

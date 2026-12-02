@@ -79,14 +79,28 @@ public final class FailureMessage {
             return;
         }
         List<String> lines = parts.changedByLines();
-        String header = parts.changedByStep() + " (User Step " + changedBy.stepNumber() + "):";
-        line(sb, "Changed by", lines.isEmpty() ? header + " nothing" : header);
+        List<String> shown = changedBy(parts.changedByStep(), changedBy.stepNumber(), lines, lines.size());
+        line(sb, "Changed by", shown.get(0));
         String indent = INDENT + " ".repeat(LABEL_WIDTH + 2);
-        lines.stream().limit(CHANGED_BY_LINES).forEach(l -> sb.append('\n').append(indent).append(oneLine(l)));
-        if (lines.size() > CHANGED_BY_LINES) {
-            sb.append('\n').append(indent).append("… ").append(lines.size() - CHANGED_BY_LINES)
-                    .append(" more in user-steps.json");
+        shown.stream().skip(1).forEach(l -> sb.append('\n').append(indent).append(oneLine(l)));
+    }
+
+    /**
+     * {@code Changed by} as every place that shows a failure shows it: the header, {@code click button “Save” (User
+     * Step 3):}, or {@code … (User Step 3): nothing}; then at most {@value #CHANGED_BY_LINES} View Change lines and
+     * {@code … 3 more in user-steps.json} for the rest.
+     *
+     * @param texts the View Changes' lines, in order; may be fewer than {@code total}
+     * @param total how many View Changes the action made
+     */
+    public static List<String> changedBy(String step, int stepNumber, List<String> texts, int total) {
+        List<String> shown = new ArrayList<>();
+        shown.add(step + " (User Step " + stepNumber + "):" + (total == 0 ? " nothing" : ""));
+        shown.addAll(texts.subList(0, Math.min(CHANGED_BY_LINES, texts.size())));
+        if (total > CHANGED_BY_LINES) {
+            shown.add("… " + (total - CHANGED_BY_LINES) + " more in user-steps.json");
         }
+        return shown;
     }
 
     /** The scenario when known; otherwise the summary, so that the first line always says something. */

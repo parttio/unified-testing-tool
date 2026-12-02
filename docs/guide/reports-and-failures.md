@@ -143,6 +143,8 @@ An assertion that times out lists the values it saw while it waited:
   Changed by    click text field “Email” (User Step 2): nothing
 ```
 
+The CI log and `user-steps.txt` show it under the failed step's `✘` line, `report.html` and the job summary with the failure, and `user-steps.json` keeps every View Change in `failure.changedBy`.
+
 There is no `Changed by` when `vaadin.testing.view-diffs` is `off`, or when the last action was the test's first, such as the `navigate` it starts with ([Configuration](configuration.md)). It reuses the view of the page the failure takes for `failure.view.txt`, so it costs nothing more.
 
 A component that is there but can't be used:

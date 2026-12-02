@@ -114,7 +114,6 @@ Run it again with `mvn test -Dtest=ProfileViewTest`. It fails after the timeout 
 
 - **Failed at** is the User Step that failed, in the words of the scenario, and its number.
 - **Expected** and **Found** say what the step looked for and what was there.
-- **Changed by** says what the action before it changed on the page: here nothing, as filling in the name changes only the value it typed *(unreleased)*.
 - **Nearby** lists the Near Misses: components of the same kind on the page, closest first. Here the label is *Email*.
 - **Did you mean** is the lookup that finds the closest Near Miss, ready to paste.
 - **Replay** runs this scenario again and holds it before the failed step, so you can look at the live page ([Replaying a failure](replay.md)).

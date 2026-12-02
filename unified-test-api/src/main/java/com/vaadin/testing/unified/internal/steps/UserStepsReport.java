@@ -90,6 +90,9 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
         if (failure != null && status.equals("failed")) {
             sb.append(INDENT).append(FAILED_MARK).append(' ').append(steps.mask(firstLine(failure))).append('\n');
+            if (failure instanceof UnifiedAssertionError unified) {
+                changedBy(sb, unified);
+            }
             if (failure instanceof UnifiedAssertionError unified && unified.getSuggestion().isPresent()) {
                 sb.append(INDENT).append("  Did you mean  ").append(steps.mask(unified.getSuggestion().get()))
                         .append('\n');
@@ -141,6 +144,22 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 }
             }
         }
+    }
+
+    /**
+     * A Unified failure's {@code Changed by} under its {@code ✘} line, in the failure message's wording (#832): the
+     * header, then the View Changes indented under it, as the message shows them.
+     */
+    private void changedBy(StringBuilder sb, UnifiedAssertionError failure) {
+        UnifiedAssertionError.ChangedBy changedBy = failure.getChangedBy().orElse(null);
+        if (changedBy == null) {
+            return;
+        }
+        List<String> shown = com.vaadin.testing.unified.internal.failures.FailureMessage.changedBy(
+                changedBy.step(), changedBy.stepNumber(), changedBy.viewChanges(), changedBy.viewChanges().size());
+        sb.append(INDENT).append("  Changed by    ").append(oneLine(steps.mask(shown.get(0)))).append('\n');
+        shown.stream().skip(1).forEach(line -> sb.append(INDENT).append(" ".repeat(18))
+                .append(oneLine(steps.mask(line))).append('\n'));
     }
 
     /**
@@ -313,6 +332,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 json.optional("suggestion", steps.mask(unified.getSuggestion().orElse(null)));
                 json.optional("lookup", unified.getSuggestion().isPresent() ? steps.mask(unified.parts().lookup()) : null);
                 json.optional("cause", steps.mask(unified.parts().cause()));
+                changedBy(json, unified.parts().changedBy());
             }
             json.optional("replay", steps.replayLine());
             json.close('}');
@@ -435,6 +455,22 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             }
             json.close(']');
         }
+        json.close('}');
+    }
+
+    /**
+     * A Unified failure's {@code Changed by} (#832): the action, by its index and number, in words, and its View
+     * Changes as the steps have theirs. None without it.
+     */
+    private void changedBy(Json json, com.vaadin.testing.unified.internal.failures.FailureParts.ChangedBy changedBy) {
+        if (changedBy == null) {
+            return;
+        }
+        json.key("changedBy").open('{');
+        json.field("stepIndex", changedBy.stepIndex());
+        json.field("stepNumber", changedBy.stepNumber());
+        json.field("step", steps.mask(changedBy.step()));
+        viewChanges(json, changedBy.viewDiff());
         json.close('}');
     }
 
