@@ -828,8 +828,21 @@ public final class StepRecorder {
         }
     }
 
+    /** The last action of the test that passed, in any window, with the view before it; null for none yet. */
+    private volatile LastAction lastAction;
+
+    /** @param first whether it was the first action in its window, whose view before it the test never saw */
+    private record LastAction(Step step, String window, ViewDiff.View before, boolean first) {}
+
+    /** The windows an action has ended in ("" for the first window). */
+    private final Set<String> acted = ConcurrentHashMap.newKeySet();
+
     /** An action ended: when it passed, its View Diff waits for the next view of its window. */
     private void actionEnded(String window, Step passed, ViewDiff.View before) {
+        boolean first = acted.add(window == null ? "" : window);
+        if (passed != null) {
+            lastAction = new LastAction(passed, window, before, first);
+        }
         if (passed != null && before != null) {
             pending.put(window == null ? "" : window, new Pending(passed, before));
         } else {
@@ -857,6 +870,31 @@ public final class StepRecorder {
     public ViewDiff.View viewBeforeLastAction(String window) {
         Pending last = pending.get(window == null ? "" : window);
         return last == null ? null : last.before();
+    }
+
+    /**
+     * {@code Changed by} (#832): gives the failure the View Diff of the last action that passed before it, from the
+     * view before that action to {@code failureView}, the view the failure takes of the test's first window for
+     * {@code failure.view.txt}. None when View Diffs are off, no action passed before the failure, there is no view
+     * before it, or it was in another window, whose page the failure's view is not of. None either when it was the
+     * window's first action, such as the test's first {@code navigate}: the view before it is of what the Testing
+     * Tool showed before the test opened a page, Browserless a root view, a browser a blank page.
+     */
+    public void changedBy(UnifiedAssertionError failure, ViewDiff.View failureView) {
+        LastAction last = lastAction;
+        if (viewer == null || failureView == null || last == null || last.before() == null || last.window() != null
+                || last.first() || last.step().number >= numberOf(failure)) {
+            return;
+        }
+        Step step = last.step();
+        failure.parts().changedBy(new FailureParts.ChangedBy(step.number, step.index(), step.phrase().render(),
+                ViewDiff.between(last.before(), failureView, step.phrase())));
+    }
+
+    /** The User Step number of the step that failed; past every step for a failure outside any. */
+    private static int numberOf(UnifiedAssertionError failure) {
+        Integer number = failure.parts().stepNumber();
+        return number == null ? Integer.MAX_VALUE : number;
     }
 
     /** A call the recorder can't see into, e.g. {@code waitUntil(..)}: one gap, whatever runs inside. */

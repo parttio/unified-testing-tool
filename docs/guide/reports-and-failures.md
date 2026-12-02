@@ -44,6 +44,7 @@ Changing a person's email updates the grid
 | `In step` | the `page.step(..)` names it was in, outermost first |
 | `Expected` | what the lookup or assertion wanted, in words |
 | `Found` | `none`; several matches (`2: …`, each with where it is); `1, but disabled` (or hidden, read-only, covered by an open dialog); or, for an assertion, the values it saw while waiting |
+| `Changed by` | what the last action before the failure changed on the page, its View Changes, or `nothing` *(unreleased)* |
 | `Nearby` | the Near Misses: components the lookup almost matched |
 | `Did you mean` | the lookup you probably meant, when one Near Miss is clearly best |
 | `Cause` | the error the step's last attempt threw, such as what this Testing Tool can't do: `UnsupportedOperationException: …` |
@@ -123,6 +124,27 @@ An assertion that times out lists the values it saw while it waited:
   Found         “Saving…”, then “Saved Alan Turing”
 ```
 
+### What the last action changed *(unreleased)*
+
+`Changed by` says what the last action before the failure changed, from just before that action to when the test failed. It often says why the step after it failed: here, the save turned the email down instead of saving it.
+
+```
+  Failed at     User Step 4 of 4: see notification “Saved alan@bletchley”
+  Expected      notification to have text “Saved alan@bletchley”
+  Found         “Invalid email”
+  Changed by    click button “Save” (User Step 3):
+                  + notification “Invalid email”
+                  ~ text field “Email”: valid → invalid (“Enter a valid email”)
+```
+
+`+` appeared, `-` vanished and `~` changed, one line per component, at most 5, then `… 3 more in user-steps.json`. A click that missed says so on one line:
+
+```
+  Changed by    click text field “Email” (User Step 2): nothing
+```
+
+There is no `Changed by` when `vaadin.testing.view-diffs` is `off`, or when the last action was the test's first, such as the `navigate` it starts with ([Configuration](configuration.md)). It reuses the view of the page the failure takes for `failure.view.txt`, so it costs nothing more.
+
 A component that is there but can't be used:
 
 ```
@@ -167,7 +189,7 @@ When `Did you mean` has nothing to say, look for the component here. The same vi
 
 ### In code
 
-The parts are getters on `UnifiedAssertionError`, for a test that checks a failure with `assertThrows`: `getSummary()`, `getScenario()`, `getFailedStep()`, `getStepChain()`, `getExpected()`, `getFound()`, `getNearMisses()`, `getSuggestion()`, `getWaited()`, `getTool()`, `getCodePath()`, `getEvidenceDir()`.
+The parts are getters on `UnifiedAssertionError`, for a test that checks a failure with `assertThrows`: `getSummary()`, `getScenario()`, `getFailedStep()`, `getStepChain()`, `getExpected()`, `getFound()`, `getNearMisses()`, `getSuggestion()`, `getWaited()`, `getTool()`, `getCodePath()`, `getEvidenceDir()`. `getChangedBy()` *(unreleased)* is filled when the test ends, with `failure.view.txt`, so a test that catches the failure gets it empty.
 
 ## The CI log
 

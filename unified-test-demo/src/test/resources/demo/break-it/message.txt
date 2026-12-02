@@ -2,6 +2,7 @@ The user saves a name and an email and sees a confirmation
   Failed at     User Step 3 of 3: fill text field “E-mail” with “alice@example.com”
   Expected      exactly one text field labelled “E-mail”
   Found         none
+  Changed by    fill text field “Name” with “Alice” (User Step 2): nothing
   Nearby        text field “Email”, text field “Name”
   Did you mean  find(UnifiedTextField.class).withLabel("Email")
   Waited        10 s (vaadin.testing.timeout)

@@ -15,6 +15,8 @@ import java.util.List;
  *   In step       Edit Alan Turing
  *   Expected      exactly one text field labelled “Email” in dialog “Edit person”
  *   Found         none
+ *   Changed by    click button “Edit” (User Step 4):
+ *                   + dialog “Edit person” (4 components)
  *   Nearby        text field “E-mail”, text field “Name”, combo box “Role”
  *   Did you mean  find(UnifiedTextField.class).withLabel("E-mail")
  *   Waited        10 s (vaadin.testing.timeout)
@@ -43,6 +45,7 @@ public final class FailureMessage {
         }
         line(sb, "Expected", parts.expected());
         line(sb, "Found", parts.found());
+        changedBy(sb, parts);
         if (!parts.nearMisses().isEmpty()) {
             line(sb, "Nearby", String.join(", ", parts.nearMisses()));
         }
@@ -61,6 +64,29 @@ public final class FailureMessage {
         line(sb, "Replay", parts.replay());
         com.vaadin.testing.unified.internal.console.ReplayLine.note(parts.replay()).ifPresent(note -> line(sb, "", note));
         return sb.toString();
+    }
+
+    /** At most this many View Change lines under {@code Changed by}; the rest are counted. */
+    static final int CHANGED_BY_LINES = 5;
+
+    /**
+     * {@code Changed by    click button “Save” (User Step 3):}, then its View Changes one per line, at most
+     * {@value #CHANGED_BY_LINES}; {@code … (User Step 3): nothing} when it changed nothing.
+     */
+    private static void changedBy(StringBuilder sb, FailureParts parts) {
+        FailureParts.ChangedBy changedBy = parts.changedBy();
+        if (changedBy == null) {
+            return;
+        }
+        List<String> lines = parts.changedByLines();
+        String header = parts.changedByStep() + " (User Step " + changedBy.stepNumber() + "):";
+        line(sb, "Changed by", lines.isEmpty() ? header + " nothing" : header);
+        String indent = INDENT + " ".repeat(LABEL_WIDTH + 2);
+        lines.stream().limit(CHANGED_BY_LINES).forEach(l -> sb.append('\n').append(indent).append(oneLine(l)));
+        if (lines.size() > CHANGED_BY_LINES) {
+            sb.append('\n').append(indent).append("… ").append(lines.size() - CHANGED_BY_LINES)
+                    .append(" more in user-steps.json");
+        }
     }
 
     /** The scenario when known; otherwise the summary, so that the first line always says something. */

@@ -14,6 +14,7 @@ import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
@@ -132,6 +133,23 @@ class FailureMessagesTest {
         }
 
         @Test
+        @DisplayName("A save that turns the email down says what it changed")
+        void changedBySave(UnifiedPage page) {
+            page.navigate(NewsletterView.class);
+            page.find(UnifiedTextField.class).withLabel("Email").setValue("alan@bletchley");
+            page.find(UnifiedButton.class).withText("Save").click();
+            assertThat(page.find(UnifiedNotification.class)).hasText("Saved alan@bletchley");
+        }
+
+        @Test
+        @DisplayName("A click that missed changed nothing")
+        void changedByNothing(UnifiedPage page) {
+            page.navigate(NewsletterView.class);
+            page.find(UnifiedTextField.class).withLabel("Email").element().click();
+            assertThat(page.find(UnifiedNotification.class)).exists();
+        }
+
+        @Test
         @DisplayName("A pick the application turns down fails as a Unified failure")
         void rejectedPick(UnifiedPage page) {
             page.navigate(RejectingPickView.class);
@@ -156,7 +174,7 @@ class FailureMessagesTest {
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         LauncherFactory.create().execute(request, listener);
         TestExecutionSummary summary = listener.getSummary();
-        assertEquals(12, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
+        assertEquals(14, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
         failures = summary.getFailures().stream().collect(Collectors.toMap(
                 f -> f.getTestIdentifier().getDisplayName(),
                 f -> assertInstanceOf(UnifiedAssertionError.class, f.getException(), f.getException()::toString)));
@@ -207,6 +225,37 @@ class FailureMessagesTest {
         assertTrue(Files.readString(evidence.resolve("user-steps.txt")).contains(
                 "   ✘ UnifiedAssertionError: Expected exactly one text field labelled “Email”, found none\n"
                         + "     Did you mean  find(UnifiedTextField.class).withLabel(\"E-mail\")\n"));
+    }
+
+    /**
+     * {@code Changed by}, right after {@code Found}: what the last action changed, from the view before it to the
+     * failure's own view, the same on every Testing Tool (ADR 0027, #832).
+     */
+    @Test
+    void anAssertionAfterASaveSaysWhatTheSaveChanged() {
+        UnifiedAssertionError failure = failures.get("A save that turns the email down says what it changed");
+        List<String> lines = failure.getMessage().lines().toList();
+
+        assertEquals(List.of(
+                "A save that turns the email down says what it changed",
+                "  Failed at     User Step 4 of 4: see notification “Saved alan@bletchley”",
+                "  Expected      notification to have text “Saved alan@bletchley”",
+                "  Found         “Invalid email”",
+                "  Changed by    click button “Save” (User Step 3):",
+                "                  + notification “Invalid email”",
+                "                  ~ text field “Email”: valid → invalid (“Enter a valid email”)",
+                "  Waited        2 s (vaadin.testing.timeout)"), lines.subList(0, 8), failure.getMessage());
+        assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(3, "click button “Save”", List.of(
+                "+ notification “Invalid email”", "~ text field “Email”: valid → invalid (“Enter a valid email”)"))),
+                failure.getChangedBy());
+    }
+
+    @Test
+    void anAssertionAfterAMissedClickSaysItChangedNothing() {
+        UnifiedAssertionError failure = failures.get("A click that missed changed nothing");
+
+        assertTrue(failure.getMessage().contains("\n  Found         0 matches\n"
+                + "  Changed by    click text field “Email” (User Step 2): nothing\n"), failure.getMessage());
     }
 
     /** The quick pick by filter (#403) finds nothing: every item is read for the Near Misses, as before. */

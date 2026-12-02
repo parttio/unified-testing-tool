@@ -17,6 +17,8 @@ import java.util.Optional;
  *   In step       Edit Alan Turing
  *   Expected      exactly one text field labelled “Email” in dialog “Edit person”
  *   Found         none
+ *   Changed by    click button “Edit” (User Step 4):
+ *                   + dialog “Edit person” (4 components)
  *   Nearby        text field “E-mail”, text field “Name”, combo box “Role”
  *   Did you mean  find(UnifiedTextField.class).withLabel("E-mail")
  *   Waited        10 s (vaadin.testing.timeout)
@@ -91,6 +93,31 @@ public final class UnifiedAssertionError extends AssertionError {
     /** {@code none}, {@code 2: …}, {@code 1, but disabled}, or the values an assertion saw while waiting. */
     public String getFound() {
         return parts.found();
+    }
+
+    /**
+     * What the last action before the failure changed, its View Diff (ADR 0027): from the view before it to the
+     * view the failure takes for {@code failure.view.txt}, once the test has ended. Empty before, when no action
+     * passed before the failure, or with {@code vaadin.testing.view-diffs=off}.
+     */
+    public Optional<ChangedBy> getChangedBy() {
+        FailureParts.ChangedBy changedBy = parts.changedBy();
+        return changedBy == null ? Optional.empty()
+                : Optional.of(new ChangedBy(changedBy.stepNumber(), parts.changedByStep(), parts.changedByLines()));
+    }
+
+    /**
+     * {@code Changed by}: the last action before a failure, and what it changed.
+     *
+     * @param stepNumber the action's User Step number, from 1
+     * @param step the action in words: {@code click button “Save”}
+     * @param viewChanges its View Changes, every one, as the message's lines: {@code + notification “Invalid
+     *        email”}; empty when it changed nothing
+     */
+    public record ChangedBy(int stepNumber, String step, List<String> viewChanges) {
+        public ChangedBy {
+            viewChanges = List.copyOf(viewChanges);
+        }
     }
 
     /** The Near Misses, closest first: {@code text field “E-mail”}, {@code combo box “Email”}. */
