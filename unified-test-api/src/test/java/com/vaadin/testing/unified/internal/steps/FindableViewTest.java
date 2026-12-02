@@ -493,7 +493,45 @@ public class FindableViewTest {
                 new FindableView.ViewComponent(null, "button", "Menu", null, List.of("hidden")),
                 new FindableView.ViewComponent(new ElementFacts.Node(1, 12), "div (role tab)", "Mon", null,
                         List.of())),
-                FindableView.batched(browser.page.run()));
+                FindableView.batched(browser.page.run()).stream().map(c -> new FindableView.ViewComponent(c.key(),
+                        c.kind(), c.name(), c.value(), c.states(), c.container())).toList());
+    }
+
+    @Test
+    void theBatchedViewsLookupsAreTheOnesDescribePrintsComputedOnlyWhenAsked() {
+        lookupsAreTheOnesDescribePrints(fake);
+    }
+
+    @Test
+    void inABrowserTheBatchedViewsLookupsFromTheOneCallAreTheOnesDescribePrints() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        lookupsAreTheOnesDescribePrints(browser);
+    }
+
+    /** The batched view's lookups (#831), on a Testing Tool: the ones describe() prints, and no lookup is run. */
+    private static void lookupsAreTheOnesDescribePrints(FakePage on) {
+        on.add("vaadin-text-field", "label", "Name", "value", "Alan")
+                .add("vaadin-text-field", "label", "Email")
+                .add("vaadin-button", "text", "Save")
+                .add("vaadin-button", "text", "Save")
+                .add("vaadin-grid", "rows", "3");
+        on.reaches.put("vaadin-button", List.of("visible", "visible"));
+        List<String> printed = lines(on.page.describe()).stream().map(l -> l.substring(l.indexOf("  ")).strip())
+                .toList();
+        int finds = on.finds.size();
+
+        List<FindableView.ViewComponent> view = FindableView.batched(on.page.run());
+        int batchedFinds = on.finds.size() - finds;
+        List<String> codes = view.stream().map(c -> c.lookup().code(java.util.function.UnaryOperator.identity()))
+                .toList();
+
+        assertEquals(List.of("page.find(UnifiedTextField.class).withLabel(\"Name\")",
+                "page.find(UnifiedTextField.class).withLabel(\"Email\")", "page.find(UnifiedGrid.class)"),
+                codes.stream().filter(java.util.Objects::nonNull).toList());
+        assertTrue(printed.containsAll(codes.stream().filter(java.util.Objects::nonNull).toList()), printed.toString());
+        assertEquals(2, codes.stream().filter(java.util.Objects::isNull).count(), "the two Save buttons: " + codes);
+        assertEquals(batchedFinds, on.finds.size() - finds, "no lookup is run to compute them");
     }
 
     @Test
@@ -542,7 +580,12 @@ public class FindableViewTest {
                 new FindableView.ViewComponent(new ElementFacts.Node(1, 7), "text field", "Email", "a@",
                         List.of("invalid")),
                 new FindableView.ViewComponent(new ElementFacts.Node(1, 9), "button", "Save", null,
-                        List.of("disabled"))), view);
+                        List.of("disabled"))), view.stream().map(c -> new FindableView.ViewComponent(c.key(),
+                                c.kind(), c.name(), c.value(), c.states(), c.container(), c.grid())).toList());
+        assertEquals(List.of("page.find(UnifiedTextField.class).withLabel(\"Email\")",
+                "page.find(UnifiedButton.class).withText(\"Save\")"),
+                view.stream().map(c -> c.lookup().code(java.util.function.UnaryOperator.identity())).toList(),
+                "the lookups describe() prints, from the facts of the one call (#831)");
         assertEquals(List.of("viewFacts"), browser.finds);
     }
 

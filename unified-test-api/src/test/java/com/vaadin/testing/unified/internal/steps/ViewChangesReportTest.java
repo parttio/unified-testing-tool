@@ -55,8 +55,19 @@ class ViewChangesReportTest {
                 null, fake.steps);
     }
 
+    /** The steps and their View Changes, without the assertions suggested for them (#831). */
     private List<String> steps(String text) {
-        return text.lines().skip(1).toList();
+        return text.lines().skip(1).filter(l -> !l.strip().startsWith("suggest: ")).toList();
+    }
+
+    /** The text without the lines of suggested assertions (#831), which SuggestedAssertionsTest covers. */
+    private static String withoutSuggestions(String text) {
+        return String.join("\n", text.lines().filter(l -> !l.strip().startsWith("suggest: ")).toList()) + "\n";
+    }
+
+    /** The page without the suggested assertions (#831), which SuggestedAssertionsTest covers. */
+    private static String withoutSuggestionsHtml(String html) {
+        return html.replaceAll("<div class=\"suggest\">.*?</div>", "");
     }
 
     @Test
@@ -102,7 +113,9 @@ class ViewChangesReportTest {
         assertEquals("[{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","
                 + "\"from\":\"enabled\",\"to\":\"disabled\"}],\"text\":\"~ button “Save”: enabled → disabled\"},"
                 + "{\"change\":\"+\",\"kind\":\"button\",\"name\":\"Undo\",\"states\":[],"
-                + "\"text\":\"+ button “Undo”\",\"noAssertion\":true}]", steps.get(0).get("viewChanges").toString());
+                + "\"text\":\"+ button “Undo”\",\"noAssertion\":true,"
+                + "\"suggestion\":\"assertThat(page.find(UnifiedButton.class).withText(\\\"Undo\\\")).exists()\"}]",
+                steps.get(0).get("viewChanges").toString());
         assertFalse(steps.get(1).has("viewChanges"), "an assertion has no View Diff");
         assertEquals("[]", steps.get(2).get("viewChanges").toString(), "nothing but the value it states");
         assertTrue(steps.get(2).get("statedChange").asBoolean());
@@ -154,7 +167,8 @@ class ViewChangesReportTest {
     void summaryListsThemUnderTheStepsOfAScenarioThePullRequestChanged() {
         saveThenFill();
 
-        String md = new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown();
+        String md = withoutSuggestions(
+                new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown());
 
         assertTrue(md.contains("```text\n"
                 + "1  click button “Save”   ⚠ Partly asserted (1/2)\n"
@@ -169,7 +183,8 @@ class ViewChangesReportTest {
     void summaryCapsThemAsTheTextDoes() {
         showTwelve();
 
-        String md = new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown();
+        String md = withoutSuggestions(
+                new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown());
 
         assertTrue(md.contains("   + button “Item 10”   No assertion\n   … 2 more\n```"), md);
     }
@@ -191,8 +206,8 @@ class ViewChangesReportTest {
     void reportFoldsThemBehindTheirCount() {
         saveThenFill();
 
-        String html = new RunReport(new RunSummary("Browserless", List.of(readBack("passed")), 0, null),
-                s -> List.of()).html();
+        String html = withoutSuggestionsHtml(new RunReport(new RunSummary("Browserless",
+                List.of(readBack("passed")), 0, null), s -> List.of()).html());
 
         assertTrue(html.contains("<summary>2 changes · <span class=\"status partly-asserted\">⚠ Partly asserted (1/2)"
                 + "</span></summary><ul><li>~ button “Save”: enabled → disabled</li><li>+ button “Undo” "
@@ -207,8 +222,8 @@ class ViewChangesReportTest {
     void reportListsTenAndCountsTheRestUnderTheFullCount() {
         showTwelve();
 
-        String html = new RunReport(new RunSummary("Browserless", List.of(readBack("passed")), 0, null),
-                s -> List.of()).html();
+        String html = withoutSuggestionsHtml(new RunReport(new RunSummary("Browserless",
+                List.of(readBack("passed")), 0, null), s -> List.of()).html());
 
         assertTrue(html.contains("<summary>12 changes · <span class=\"status not-asserted\">"), html);
         assertTrue(html.contains("<li>+ button “Item 10” <span class=\"no-assertion\">No assertion</span></li>"

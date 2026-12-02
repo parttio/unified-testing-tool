@@ -114,7 +114,7 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
             return new View(path == null ? null : mask.apply(path), components.stream()
                     .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
                             c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
-                            c.container(), masked(c.grid(), mask)))
+                            c.container(), masked(c.grid(), mask), c.lookup()))
                     .toList());
         }
 

@@ -281,11 +281,19 @@ public final class FindableView {
      *        null when it is in none, or the adapter doesn't read the nodes around it
      * @param grid a grid's loaded rows, for a View Diff to compare one by one (#828); null for anything else, or
      *        when its Testing Tool doesn't read them
+     * @param lookup what the Findable View's lookup of it is made of, computed only when a line needs one, such as a
+     *        suggested assertion (#831); null when it is not known
      */
     public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
-            ElementFacts.Node container, ViewGrid grid) {
+            ElementFacts.Node container, ViewGrid grid, Lookup lookup) {
         public ViewComponent {
             states = List.copyOf(states);
+        }
+
+        /** A component whose lookup is not known. */
+        public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
+                ElementFacts.Node container, ViewGrid grid) {
+            this(key, kind, name, value, states, container, grid, null);
         }
 
         /** A component that isn't a grid with its rows. */
@@ -297,6 +305,77 @@ public final class FindableView {
         /** A component inside no other of the view. */
         public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states) {
             this(key, kind, name, value, states, null, null);
+        }
+    }
+
+    /**
+     * What the Findable View's lookup of one component of the batched view is made of: its Wrapper type, and the
+     * values its filters would name it by, with those of the other components of its type that were found. The
+     * batched view keeps them, already read, and computes no lookup (ADR 0027); {@link #code} computes one when a line
+     * needs it, without a round trip.
+     *
+     * @param ofType the components of its type that were found
+     * @param index which of them it is
+     */
+    public record Lookup(Lookups ofType, int index) {
+
+        /** Its Wrapper type: {@code UnifiedTextField}. */
+        public Class<?> type() {
+            return ofType.type;
+        }
+
+        /**
+         * The page-level lookup the Findable View prints for it, {@code page.find(UnifiedTextField.class)
+         * .withLabel("Total")}: the best filter whose value only it has among the components of its type, or the bare
+         * lookup when it is the only one. A value {@code mask} changes is a Secret Value, never printed. Null when
+         * nothing of its own singles it out, or only the clickable ones of a plain HTML type were read.
+         */
+        public String code(java.util.function.UnaryOperator<String> mask) {
+            if (ofType.partial) {
+                return null;
+            }
+            String find = "page.find(" + type().getSimpleName() + ".class)";
+            for (Namer namer : ofType.namers) {
+                String value = ofType.values.get(index).get(namer);
+                if (value != null && value.equals(mask.apply(value)) && count(namer, value) == 1) {
+                    return find + "." + namer.code(value);
+                }
+            }
+            return ofType.values.size() == 1 ? find : null;
+        }
+
+        /**
+         * Its best filter, the first it has a value for, as {@code find(..)} inside a container would name it:
+         * {@code find(UnifiedTextField.class).withLabel("Name")}; null without one, or with a Secret Value.
+         */
+        public String inner(java.util.function.UnaryOperator<String> mask) {
+            for (Namer namer : ofType.namers) {
+                String value = ofType.values.get(index).get(namer);
+                if (value != null) {
+                    return value.equals(mask.apply(value))
+                            ? "find(" + type().getSimpleName() + ".class)." + namer.code(value) : null;
+                }
+            }
+            return null;
+        }
+
+        private long count(Namer namer, String value) {
+            return ofType.values.stream().filter(v -> value.equals(v.get(namer))).count();
+        }
+    }
+
+    /** The components of one Wrapper type the batched view found: each one's values for the type's filters. */
+    public static final class Lookups {
+        private final Class<?> type;
+        private final List<Namer> namers;
+        private final List<Map<Namer, String>> values;
+        private final boolean partial;
+
+        private Lookups(OfType t) {
+            this.type = t.type();
+            this.namers = t.namers();
+            this.values = t.reads().stream().map(Read::values).toList();
+            this.partial = t.partial();
         }
     }
 
@@ -333,7 +412,12 @@ public final class FindableView {
         List<ViewComponent> view = new ArrayList<>();
         List<List<ElementFacts.Node>> ancestors = new ArrayList<>();
         for (OfType t : all) {
-            for (Read r : listed(t, 0)) {
+            Lookups lookups = new Lookups(t);
+            for (int index = 0; index < t.reads().size(); index++) {
+                Read r = t.reads().get(index);
+                if (r.facts().gridCells() > 0) {
+                    continue; // not listed: in a grid's cells (#850), as listed(t, 0) leaves out
+                }
                 List<String> states = new ArrayList<>();
                 if (r.summary() != null) {
                     states.add(r.summary());
@@ -354,7 +438,8 @@ public final class FindableView {
                         name == null ? null : run.steps().mask(name),
                         value == null ? null : run.steps().mask(value),
                         states.stream().map(run.steps()::mask).toList(), null,
-                        UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null));
+                        UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null,
+                        new Lookup(lookups, index)));
                 ancestors.add(r.facts().ancestors());
             }
         }
@@ -403,7 +488,7 @@ public final class FindableView {
             ElementFacts.Node container = ancestors.get(i).stream().filter(n -> !n.equals(c.key()) && keys.contains(n))
                     .findFirst().orElse(null);
             withContainers.add(new ViewComponent(c.key(), c.kind(), c.name(), c.value(), c.states(), container,
-                    c.grid()));
+                    c.grid(), c.lookup()));
         }
         return withContainers;
     }
