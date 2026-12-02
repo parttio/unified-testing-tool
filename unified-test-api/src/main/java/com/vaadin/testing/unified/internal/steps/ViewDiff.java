@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
  * {@code + dialog “Edit person” (6 components)}.</li>
  * <li>A new path is the only line: {@code ~ path “/people” → “/profile” (14 components)}, the new view not
  * listed.</li>
+ * <li>A grid whose loaded rows both views read has a line for each row that appeared, vanished or changed, at
+ * most 5, and one grid line each for its columns, sort and selection ({@link GridRowsDiff}, #828).</li>
  * <li>Left out: a notification vanishing, whose timed close can't be told from the application's
  * {@code close()}, and the change the action states itself, such as the value {@code fill … with “Alan”} typed,
  * unless the application altered it. Reach is not in the views.</li>
@@ -167,7 +169,8 @@ public record ViewDiff(List<ViewChange> changes) {
      *
      * @param state what changed: {@code name}, {@code value}, {@code path}, {@code rows}, {@code messages},
      *        {@code selected tab}, or a state the Findable View prints, such as {@code disabled}, {@code hidden},
-     *        {@code invalid}
+     *        {@code invalid}; a grid's {@code columns}, {@code sort} or {@code selection}; a grid row's
+     *        {@code details}, or a cell by its column header, {@code Name}
      * @param from how it read before: {@code enabled}, a value {@code “Alan”}
      * @param to how it reads after: {@code disabled}, {@code “Alan M.”}
      */
@@ -179,9 +182,10 @@ public record ViewDiff(List<ViewChange> changes) {
      *
      * @param change appeared, vanished or changed
      * @param key the component's Flow state node, which an assertion's Step Target is matched with (#830); null for
-     *        a new path, or a component without one
-     * @param kind the component's kind, {@code button}, or {@code path} for a new path
-     * @param name its name before the action (after, for one that appeared); null without one
+     *        a new path, or a component without one; a grid row's is its grid's
+     * @param kind the component's kind, {@code button}, {@code path} for a new path, or {@code row} for a grid row
+     * @param name its name before the action (after, for one that appeared); null without one. A grid row's is
+     *        how User Steps name it after {@code row}: {@code where Name is “Alan Turing”}, {@code at index 2}
      * @param states the changed states of a changed component, the new path; empty for one that appeared or vanished
      * @param contents the components that appeared or vanished in it, a container; for a new path, the new view's
      *        components; 0 otherwise
