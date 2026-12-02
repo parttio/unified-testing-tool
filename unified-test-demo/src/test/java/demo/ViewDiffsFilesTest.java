@@ -12,6 +12,7 @@ import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -47,6 +48,7 @@ class ViewDiffsFilesTest {
             page.find(UnifiedButton.class).withText("Save").click();
             assertThat(page.find(UnifiedNotification.class)).hasText("Saved Alan M. Turing");
             page.find(UnifiedTextField.class).withLabel("Email").element().click();
+            assertThat(page.find(UnifiedNotification.class)).isOpen();
             page.navigate(ProfileView.class);
             page.find(UnifiedButton.class).withText("Change email").click();
         }
@@ -70,28 +72,17 @@ class ViewDiffsFilesTest {
     }
 
     /**
-     * The User Steps from the second on, with each action's View Changes and Assertion Status (#830) under it. The
-     * first navigation's differ: a browser starts on a blank page, without a path, so each component it shows is a
-     * line of its own, while Browserless starts on the root route, a path. The fill lists nothing: its only change is
-     * the value it typed.
+     * The User Steps from the second on, with each action's View Changes, Assertion Status (#830) and suggested
+     * assertions (#831) under it, as docs/guide/reports-and-failures.md includes them. The first navigation's differ
+     * (#871): a browser starts on a blank page, without a path, so each component it shows is a line of its own,
+     * while Browserless starts on the root route, a path. The fill lists nothing: its only change is the value it
+     * typed. The suggestions name the line of this file to paste them after.
      */
-    private static final List<String> STEPS = List.of(
-            "   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)",
-            "      ~ text field “Name”: “” → “Alan Turing”   No assertion",
-            "      ~ text field “Email”: “” → “alan@example.com”   No assertion",
-            "      ~ button “Save”: disabled → enabled   No assertion",
-            "      ~ grid: selected none → “Alan Turing”   No assertion",
-            "   3  fill text field “Name” with “Alan M. Turing”",
-            "   4  click button “Save”   ⚠ Partly asserted (1/2)",
-            "      + notification “Saved Alan M. Turing”",
-            "      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion",
-            "   5  see notification “Saved Alan M. Turing”",
-            "   6  click text field “Email”   ✗ Changed nothing",
-            "      (changed nothing)",
-            "   7  open Profile",
-            "      ~ path “/people” → “/profile” (7 components)",
-            "   8  click button “Change email”   ✗ Not asserted (0/1)",
-            "      + dialog “Change email” (3 components)   No assertion");
+    private static List<String> steps() throws Exception {
+        try (var in = ViewDiffsFilesTest.class.getResourceAsStream("view-diffs/user-steps.txt")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+    }
 
     /** A line without the Assertion Status's marks, which {@code user-steps.json} keeps as data. */
     private static String unmarked(String line) {
@@ -103,11 +94,12 @@ class ViewDiffsFilesTest {
         TestExecutionSummary summary = run(EditAndOpenADialog.class, dir);
         assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
         Path test = dir.resolve("ViewDiffsFilesTest$EditAndOpenADialog").resolve("editsAndOpensADialog");
-        // without the suggested assertions (#831), which ViewDiffSuggestionsTest pins
-        List<String> text = Files.readString(test.resolve("user-steps.txt")).lines().skip(1)
-                .filter(l -> !l.strip().startsWith("suggest: ")).toList();
-        assertEquals("   1  open People", text.get(0));
-        assertEquals(STEPS, text.subList(text.indexOf(STEPS.get(0)), text.size()), String.join("\n", text));
+        List<String> all = Files.readString(test.resolve("user-steps.txt")).lines().skip(1).toList();
+        assertEquals("   1  open People", all.get(0));
+        List<String> expected = steps();
+        assertEquals(expected, all.subList(all.indexOf(expected.get(0)), all.size()), String.join("\n", all));
+        // the JSON keeps the suggested assertions (#831) as data, which ViewDiffSuggestionsTest pins
+        List<String> text = all.stream().filter(l -> !l.strip().startsWith("suggest: ")).toList();
 
         List<String> fromJson = new ArrayList<>();
         for (JsonNode step : new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json")))
@@ -125,6 +117,8 @@ class ViewDiffsFilesTest {
         JsonNode steps = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps");
         assertEquals("Not asserted (0/4)", steps.get(1).get("assertionStatus").get("text").asString());
         assertEquals("Changed nothing", steps.get(5).get("assertionStatus").get("text").asString());
+        assertEquals("Misplaced assertion: click text field “Email” didn't change it",
+                steps.get(6).get("misplacedAssertion").get("text").asString());
         JsonNode save = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps")
                 .get(1).get("viewChanges").get(2);
         assertEquals("{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","

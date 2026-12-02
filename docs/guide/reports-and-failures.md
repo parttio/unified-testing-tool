@@ -129,12 +129,7 @@ An assertion that times out lists the values it saw while it waited:
 `Changed by` says what the last action before the failure changed, from just before that action to when the test failed. It often says why the step after it failed: here, the save turned the email down instead of saving it.
 
 ```
-  Failed at     User Step 4 of 4: see notification “Saved alan@bletchley”
-  Expected      notification to have text “Saved alan@bletchley”
-  Found         “Invalid email”
-  Changed by    click button “Save” (User Step 3):
-                  + notification “Invalid email”
-                  ~ text field “Email”: valid → invalid (“Enter a valid email”)
+--8<-- "unified-test-demo/src/test/resources/demo/view-diffs/changed-by.txt"
 ```
 
 `+` appeared, `-` vanished and `~` changed, one line per component, at most 5, then `… 3 more in user-steps.json`. A click that missed says so on one line:
@@ -286,31 +281,10 @@ The lines are also in `user-steps.json` (`logs`) and under each step in the HTML
 
 ### What each action changed
 
-Under each action, `user-steps.txt` lists its **View Diff**: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, the same on Browserless and Playwright:
+Under each action, `user-steps.txt` lists its **View Diff** *(unreleased)*: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, from its second step, the same on Browserless and Playwright:
 
 ```
-   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)
-      ~ text field “Name”: “” → “Alan Turing”   No assertion
-        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Name")).hasValue("Alan Turing")   after ViewDiffsFilesTest.java:45
-      ~ text field “Email”: “” → “alan@example.com”   No assertion
-        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("alan@example.com")   after ViewDiffsFilesTest.java:45
-      ~ button “Save”: disabled → enabled   No assertion
-        suggest: assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled()   after ViewDiffsFilesTest.java:45
-      ~ grid: selected none → “Alan Turing”   No assertion
-        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing")).isSelected()   after ViewDiffsFilesTest.java:45
-   3  fill text field “Name” with “Alan M. Turing”
-   4  click button “Save”   ⚠ Partly asserted (1/2)
-      + notification “Saved Alan M. Turing”
-      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
-        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan M. Turing")).hasCellText("Name", "Alan M. Turing")   after ViewDiffsFilesTest.java:47
-   5  see notification “Saved Alan M. Turing”
-   6  click text field “Email”   ✗ Changed nothing
-      (changed nothing)
-   7  open Profile
-      ~ path “/people” → “/profile” (7 components)
-   8  click button “Change email”   ✗ Not asserted (0/1)
-      + dialog “Change email” (3 components)   No assertion
-        suggest: assertThat(page.find(UnifiedDialog.class).withHeaderTitle("Change email")).isOpen()   after ViewDiffsFilesTest.java:51
+--8<-- "unified-test-demo/src/test/resources/demo/view-diffs/user-steps.txt"
 ```
 
 - **`+` appeared, `-` vanished, `~` changed**, one line per component with all its changed states. A dialog that appears is one line with the components in it counted, and a new path is one line.
@@ -327,11 +301,32 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
 "viewChanges": [
   { "change": "~", "kind": "button", "name": "Save",
     "states": [ { "state": "disabled", "from": "disabled", "to": "enabled" } ],
-    "text": "~ button “Save”: disabled → enabled" }
+    "text": "~ button “Save”: disabled → enabled",
+    "noAssertion": true,
+    "suggestion": "assertThat(page.find(UnifiedButton.class).withText(\"Save\")).isEnabled()" }
 ]
 ```
 
-A change with No assertion also has its `suggestion` there. The HTML report shows each action's status on its line, and folds its lines behind their count and status, `3 changes · ⚠ Partly asserted (1/3)`, unfolded when one has no assertion, each suggestion with a copy button, and says `changed nothing` where there are none. `summary.md` lists them only under the scenarios the pull request changed. A passing test's User Steps printed to the CI log (`vaadin.testing.user-steps.log=all`) leave them out. A [Replay](replay.md)'s `step` answers with the released action's lines as `changes`.
+Each action has its `assertionStatus` there, and the scenario its `findings`. The HTML report shows each action's status on its line, and folds its lines behind their count and status, `3 changes · ⚠ Partly asserted (1/3)`, unfolded when one has no assertion, each suggestion with a copy button, and says `changed nothing` where there are none. `summary.md` lists them only under the scenarios the pull request changed. A passing test's User Steps printed to the CI log (`vaadin.testing.user-steps.log=all`) leave them out. A [Replay](replay.md)'s `step` answers with the released action's lines as `changes`.
+
+**What to do with them.** A View Diff never fails a test; a red status is a question for whoever wrote it. For each action that is not `✔`:
+
+- **`✗ Not asserted` or `⚠ Partly asserted`:** decide which of its View Changes the scenario is about, and paste their `suggest:` lines after the line they name. Leave the rest: an action may change things the scenario doesn't care about, such as a Save button turning enabled.
+- **`✗ Changed nothing`:** the action did nothing a user sees. Most often the test clicks the wrong component, or one that needs a step before it; else the application ignored the action. Fix the test, or report the bug.
+- **`⚠ Misplaced assertion`:** the check passes whether or not the action before it worked. Move it before that action, or replace it with a check on what the action changed.
+
+Failing a build on a status is [#721](https://github.com/parttio/unified-testing-tool/issues/721)'s job, not yet built.
+
+**Cost.** One view of the page before every action and one when the test method returns: on Browserless a walk of the component tree, in a browser one script, so one round trip per action on Playwright and Selenium. On the demo's longest form, 30 fields, a view took about 26 ms on Playwright. The [Performance benchmark](performance-benchmark.md#view-diffs-cost) checks that a pull request doesn't make it cost more. `off` takes no views.
+
+**Limits:**
+
+- **A change that comes and goes between two actions** is not seen, such as a "Saving…" text: the views are taken just before each action, not while it runs. A late change, such as a push update, belongs to the action before it.
+- **A notification closing** is no change: its timed close can't be told from the application's `close()`. A notification opening is a View Change.
+- **Only loaded grid rows** are compared, so lazy grids differ between Testing Tools: Browserless keeps a lazy grid's first page whatever the test did ([#873](https://github.com/parttio/unified-testing-tool/issues/873)), a browser the rows around where it scrolled. A tree grid's child rows are not compared ([#874](https://github.com/parttio/unified-testing-tool/issues/874)), and a row replaced by another with the same cells at the same index reads as no change.
+- **Grid reads are coarse.** An assertion on a grid or on any of its rows reads all that grid's row and grid lines, so one row checked marks every changed row asserted.
+- **A test's first navigation differs by Testing Tool.** Browserless starts a test on the application's root route, so its first `open` is one path line; a browser starts on a blank page and lists each component of the new page ([#871](https://github.com/parttio/unified-testing-tool/issues/871)). The example above starts at step 2 for this reason.
+- **A page that polls** can differ too: a browser can list Vaadin's own client UI, such as a `span “Online”`, which Browserless never has ([#877](https://github.com/parttio/unified-testing-tool/issues/877)).
 
 ## The run summary
 

@@ -1,0 +1,24 @@
+   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)
+      ~ text field “Name”: “” → “Alan Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Name")).hasValue("Alan Turing")   after ViewDiffsFilesTest.java:46
+      ~ text field “Email”: “” → “alan@example.com”   No assertion
+        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("alan@example.com")   after ViewDiffsFilesTest.java:46
+      ~ button “Save”: disabled → enabled   No assertion
+        suggest: assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled()   after ViewDiffsFilesTest.java:46
+      ~ grid: selected none → “Alan Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing")).isSelected()   after ViewDiffsFilesTest.java:46
+   3  fill text field “Name” with “Alan M. Turing”
+   4  click button “Save”   ⚠ Partly asserted (1/2)
+      + notification “Saved Alan M. Turing”
+      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan M. Turing")).hasCellText("Name", "Alan M. Turing")   after ViewDiffsFilesTest.java:48
+   5  see notification “Saved Alan M. Turing”
+   6  click text field “Email”   ✗ Changed nothing
+      (changed nothing)
+   7  see notification open   ⚠ Misplaced assertion: click text field “Email” didn't change it
+        suggest: move it before step 6, or assert what click text field “Email” changed
+   8  open Profile
+      ~ path “/people” → “/profile” (7 components)
+   9  click button “Change email”   ✗ Not asserted (0/1)
+      + dialog “Change email” (3 components)   No assertion
+        suggest: assertThat(page.find(UnifiedDialog.class).withHeaderTitle("Change email")).isOpen()   after ViewDiffsFilesTest.java:53
