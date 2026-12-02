@@ -357,6 +357,7 @@ public final class TestLifecycle {
         }
         if (replay != null) {
             replay.page(page);
+            replay.viewChanges(steps::viewChangesSoFar);
         }
         return new OpenTest(context, session, steps, page, logs, skipReason, replay);
     }
@@ -668,7 +669,8 @@ public final class TestLifecycle {
         }
         Settings.UserStepsLog log = settings.userStepsLog();
         if (log == Settings.UserStepsLog.ALL || (log == Settings.UserStepsLog.FAILED && status.equals("failed"))) {
-            System.out.print(text);
+            // a passed test's View Changes stay in its files: the CI log is read for the failures (#801)
+            System.out.print(status.equals("failed") ? text : report.text(false));
             System.out.flush();
         }
         if (failure != null && status.equals("failed")) {
