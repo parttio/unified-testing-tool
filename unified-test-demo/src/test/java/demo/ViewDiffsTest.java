@@ -43,11 +43,14 @@ class ViewDiffsTest {
 
         Map<String, List<String>> diffs = viewDiffs(page);
         assertEquals(List.of("~ text field “Name”: “” → “Alan Turing”",
-                "~ text field “Email”: “” → “alan@example.com”", "~ button “Save”: disabled → enabled"),
+                "~ text field “Email”: “” → “alan@example.com”", "~ button “Save”: disabled → enabled",
+                "~ grid: selected none → “Alan Turing”"),
                 diffs.get("click row where Name is “Alan Turing” in grid"), diffs.toString());
         assertEquals(List.of(), diffs.get("fill text field “Name” with “Alan M. Turing”"),
                 "the value the step typed is left out");
-        assertEquals(List.of("+ notification “Saved Alan M. Turing”"), diffs.get("click button “Save”"));
+        assertEquals(List.of("+ notification “Saved Alan M. Turing”",
+                "~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”"),
+                diffs.get("click button “Save”"));
         assertEquals(List.of(), diffs.get("click text field “Email”"), "a click that changes nothing");
         assertEquals(List.of("~ path “/people” → “/profile” (7 components)"), diffs.get("open Profile"));
         assertEquals(List.of("+ dialog “Change email” (3 components)"), diffs.get("click button “Change email”"));

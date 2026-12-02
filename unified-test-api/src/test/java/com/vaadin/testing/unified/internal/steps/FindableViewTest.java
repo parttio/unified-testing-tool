@@ -499,17 +499,30 @@ public class FindableViewTest {
 
     @Test
     void theBatchedViewsLookupsAreTheOnesDescribePrintsComputedOnlyWhenAsked() {
-        fake.add("vaadin-text-field", "label", "Name", "value", "Alan")
+        lookupsAreTheOnesDescribePrints(fake);
+    }
+
+    @Test
+    void inABrowserTheBatchedViewsLookupsFromTheOneCallAreTheOnesDescribePrints() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        lookupsAreTheOnesDescribePrints(browser);
+    }
+
+    /** The batched view's lookups (#831), on a Testing Tool: the ones describe() prints, and no lookup is run. */
+    private static void lookupsAreTheOnesDescribePrints(FakePage on) {
+        on.add("vaadin-text-field", "label", "Name", "value", "Alan")
                 .add("vaadin-text-field", "label", "Email")
                 .add("vaadin-button", "text", "Save")
                 .add("vaadin-button", "text", "Save")
                 .add("vaadin-grid", "rows", "3");
-        List<String> printed = lines(page.describe()).stream().map(l -> l.substring(l.indexOf("  ")).strip())
+        on.reaches.put("vaadin-button", List.of("visible", "visible"));
+        List<String> printed = lines(on.page.describe()).stream().map(l -> l.substring(l.indexOf("  ")).strip())
                 .toList();
-        int finds = fake.finds.size();
+        int finds = on.finds.size();
 
-        List<FindableView.ViewComponent> view = FindableView.batched(fake.page.run());
-        int batchedFinds = fake.finds.size() - finds;
+        List<FindableView.ViewComponent> view = FindableView.batched(on.page.run());
+        int batchedFinds = on.finds.size() - finds;
         List<String> codes = view.stream().map(c -> c.lookup().code(java.util.function.UnaryOperator.identity()))
                 .toList();
 
@@ -518,7 +531,7 @@ public class FindableViewTest {
                 codes.stream().filter(java.util.Objects::nonNull).toList());
         assertTrue(printed.containsAll(codes.stream().filter(java.util.Objects::nonNull).toList()), printed.toString());
         assertEquals(2, codes.stream().filter(java.util.Objects::isNull).count(), "the two Save buttons: " + codes);
-        assertEquals(batchedFinds, fake.finds.size() - finds, "no lookup is run to compute them");
+        assertEquals(batchedFinds, on.finds.size() - finds, "no lookup is run to compute them");
     }
 
     @Test
@@ -537,12 +550,80 @@ public class FindableViewTest {
     /** A batched view's component as the Findable View's line describes it. */
     private static String line(FindableView.ViewComponent c) {
         List<String> states = new java.util.ArrayList<>(c.states());
-        String summary = !states.isEmpty() && states.get(0).matches("\\d+ rows?.*") ? states.remove(0) : null;
+        String summary = !states.isEmpty() && states.get(0).matches("\\d+ (rows?|messages?).*") ? states.remove(0)
+                : null;
         boolean checked = states.remove("checked");
-        return c.kind() + (c.name() == null ? "" : " “" + c.name() + "”")
+        // a clickable plain component's why, which the line puts after its states, before hidden
+        String kind = c.kind();
+        if (kind.endsWith(")")) {
+            int why = kind.indexOf(" (");
+            states.add(states.contains("hidden") ? states.size() - 1 : states.size(),
+                    kind.substring(why + 2, kind.length() - 1));
+            kind = kind.substring(0, why);
+        }
+        return kind + (c.name() == null ? "" : " “" + c.name() + "”")
                 + (c.value() == null ? "" : " = “" + c.value() + "”") + (checked ? " (checked)" : "")
                 + (summary == null ? "" : ", " + summary)
                 + (states.isEmpty() ? "" : " (" + String.join("; ", states) + ")");
+    }
+
+    @Test
+    void inABrowserTheBatchedViewReadsEveryTypesFactsInOneCallAndFindsNoElement() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        browser.add("vaadin-text-field", "label", "Email", "value", "a@", "invalid", "true", "node", "1:7")
+                .add("vaadin-button", "text", "Save", "enabled", "false", "node", "1:9");
+
+        List<FindableView.ViewComponent> view = FindableView.batched(browser.page.run());
+
+        assertEquals(List.of(
+                new FindableView.ViewComponent(new ElementFacts.Node(1, 7), "text field", "Email", "a@",
+                        List.of("invalid")),
+                new FindableView.ViewComponent(new ElementFacts.Node(1, 9), "button", "Save", null,
+                        List.of("disabled"))), view.stream().map(c -> new FindableView.ViewComponent(c.key(),
+                                c.kind(), c.name(), c.value(), c.states(), c.container(), c.grid())).toList());
+        assertEquals(List.of("page.find(UnifiedTextField.class).withLabel(\"Email\")",
+                "page.find(UnifiedButton.class).withText(\"Save\")"),
+                view.stream().map(c -> c.lookup().code(java.util.function.UnaryOperator.identity())).toList(),
+                "the lookups describe() prints, from the facts of the one call (#831)");
+        assertEquals(List.of("viewFacts"), browser.finds);
+    }
+
+    @Test
+    void inABrowserATypeTheBatchedViewReadsThroughItsElementsIsFoundAgainOnlyWhenTheFactsFoundOne() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        // a dialog is named by its header title, read through the Wrapper; a div is listed by its role
+        browser.add("vaadin-dialog", "headerTitle", "Edit", "opened", "true", "node", "1:3")
+                .add("vaadin-button", "text", "Save", "node", "1:9")
+                .add("div", "text", "Mon", "role", "tab", "node", "1:12");
+
+        List<String> described = lines(browser.page.describe()).stream()
+                .map(l -> l.substring(0, l.indexOf("  ")).strip()).toList();
+        browser.finds.clear();
+        List<FindableView.ViewComponent> view = FindableView.batched(browser.page.run());
+
+        assertEquals(described, view.stream().map(FindableViewTest::line).toList());
+        // the dialog's lookup, and the div's by role and by tabindex
+        assertEquals(List.of("viewFacts", "find", "find", "find"), browser.finds);
+    }
+
+    @Test
+    void inABrowserTheBatchedViewListsTheSameComponentsAndStatesAsDescribe() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        browser.add("vaadin-combo-box", "label", "Country", "selectedItems", "Finland", "opened", "true")
+                .add("vaadin-text-field", "label", "Name", "value", "Alan", "required", "true")
+                .add("vaadin-checkbox", "label", "Active", "checked", "true")
+                .add("vaadin-message-list", "messages", "Hi|Hello");
+
+        List<String> described = lines(browser.page.describe()).stream()
+                .map(l -> l.substring(0, l.indexOf("  ")).strip()).toList();
+        browser.finds.clear();
+
+        assertEquals(described, FindableView.batched(browser.page.run()).stream().map(FindableViewTest::line)
+                .toList());
+        assertEquals(List.of("viewFacts"), browser.finds);
     }
 
     @Test

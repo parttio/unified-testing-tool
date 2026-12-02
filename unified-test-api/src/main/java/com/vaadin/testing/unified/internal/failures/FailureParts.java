@@ -33,6 +33,7 @@ public final class FailureParts {
     private volatile String evidenceDir;
     private volatile List<String> evidenceFiles = List.of();
     private volatile String replay;
+    private volatile ChangedBy changedBy;
     private volatile UnaryOperator<String> mask = UnaryOperator.identity();
 
     /** {@code Expected …} and {@code Found …}: what was wanted, and what there was instead (null to leave out). */
@@ -143,6 +144,24 @@ public final class FailureParts {
         this.replay = line;
     }
 
+    /**
+     * {@code Changed by}: the View Diff of the last action that passed before the failure, from the view before it
+     * to the view the failure takes for {@code failure.view.txt} (ADR 0027, #832).
+     *
+     * @param stepNumber its number among the test's User Steps, from 1
+     * @param stepIndex its index in the User Steps tree, {@code 2.1}
+     * @param step the action in words, {@code click button “Save”}
+     * @param viewDiff what it changed; empty when it changed nothing
+     */
+    public record ChangedBy(int stepNumber, String stepIndex, String step,
+            com.vaadin.testing.unified.internal.steps.ViewDiff viewDiff) {
+    }
+
+    /** {@code Changed by}; null for none: no action before the failure, or View Diffs off. */
+    public void changedBy(ChangedBy newChangedBy) {
+        this.changedBy = newChangedBy;
+    }
+
     /** Hides secret values ({@code page.secret(..)}, password fields) wherever the parts are shown. */
     public void mask(UnaryOperator<String> newMask) {
         this.mask = newMask == null ? UnaryOperator.identity() : newMask;
@@ -173,6 +192,15 @@ public final class FailureParts {
     public List<String> codePath() { return codePath; }
     public String evidenceDir() { return evidenceDir; }
     public List<String> evidenceFiles() { return evidenceFiles; }
+    /** {@code Changed by}, once the test has ended with a view of the failure; else null. Not masked. */
+    public ChangedBy changedBy() { return changedBy; }
+    /** {@code Changed by}'s action in words, masked; null without one. */
+    public String changedByStep() { return changedBy == null ? null : masked(changedBy.step()); }
+    /** {@code Changed by}'s View Change lines, all of them, masked; empty without one. */
+    public List<String> changedByLines() {
+        ChangedBy c = changedBy;
+        return c == null ? List.of() : c.viewDiff().changes().stream().map(v -> masked(v.text())).toList();
+    }
     /** The Replay line, once the test has ended; else null. */
     public String replay() { return replay; }
 

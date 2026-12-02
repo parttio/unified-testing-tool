@@ -568,8 +568,72 @@ public final class BrowserQueries {
      */
     public static String stateScript(String gridSummary) {
         return STATE_TEMPLATE.formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.SELECTION),
-                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary);
+                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary, GRID_ROWS);
     }
+
+    /**
+     * Browser function {@code g => [rows, sortOrder]}: a grid's loaded rows for a View Diff (ADR 0027, #828), read
+     * in the facts script after its summary, so they cost no round trip of their own. It never scrolls or loads.
+     * <ul>
+     * <li>The rows are the items vaadin-grid holds in its cache, what Flow has sent, each
+     * {@code [key, index, cells, selected, detailsOpen]} with Flow's data key ({@code item.key}); the rendered rows
+     * when the cache can't be reached. A tree grid's child rows are left out.</li>
+     * <li>The cells are those of the columns {@code columnHeaders()} lists: the visible ones in display order, the
+     * selection column left out. A column with a {@code path}, Flow's value column, is read from the item, as the
+     * cell shows it, whether the row is rendered or not; any other from the rendered row's cell content
+     * ({@code innerText}), and null in a row that isn't rendered.</li>
+     * <li>{@code sortOrder} is {@code [[column, "asc" | "desc"], ...]}, the first sorted by first: each sorter in
+     * a header cell of the column or a column group around it.</li>
+     * </ul>
+     */
+    static final String GRID_ROWS = """
+            g => {
+              const columns = g._getColumns().filter(c => !c.hidden).sort((a, b) => a._order - b._order)
+                  .filter(c => !c.localName.endsWith('selection-column'));
+              const content = cell => {
+                const slot = cell && cell.querySelector('slot');
+                return slot ? g.querySelector(':scope > vaadin-grid-cell-content[slot="' + CSS.escape(slot.name) + '"]')
+                    : null;
+              };
+              const rendered = new Map();
+              for (const tr of (g._getRenderedRows ? g._getRenderedRows() : [])) {
+                if (!tr.hidden && !tr.hasAttribute('loading') && tr._item) rendered.set(tr._item.key, tr);
+              }
+              const cellText = (item, column) => {
+                if (column.path) {
+                  const v = item[column.path];
+                  return v == null ? '' : String(v);
+                }
+                const tr = rendered.get(item.key);
+                const cell = tr && [...tr.children].find(td => td._column === column);
+                const c = cell && content(cell);
+                return c ? c.innerText : null;
+              };
+              const row = (item, index) => [String(item.key), index, columns.map(c => cellText(item, c)),
+                  !!(g._isSelected && g._isSelected(item)), !!(g._isDetailsOpened && g._isDetailsOpened(item))];
+              const rows = [];
+              const cache = g._dataProviderController && g._dataProviderController.rootCache;
+              if (cache && Array.isArray(cache.items)) {
+                cache.items.forEach((item, i) => { if (item && item.key != null) rows.push(row(item, i)); });
+              } else {
+                for (const tr of rendered.values()) rows.push(row(tr._item, tr.index));
+                rows.sort((a, b) => a[1] - b[1]);
+              }
+              const sorted = [];
+              columns.forEach((column, i) => {
+                for (let c = column; c && c.localName && c.localName.startsWith('vaadin-grid-column'); c = c.parentElement) {
+                  const sorter = content(c._headerCell) && content(c._headerCell).querySelector('vaadin-grid-sorter');
+                  if (sorter) {
+                    if (sorter.direction) sorted.push([i, sorter.direction, sorter]);
+                    break;
+                  }
+                }
+              });
+              const order = Array.isArray(g._sorters) ? g._sorters : [];
+              const rank = s => order.indexOf(s) < 0 ? order.length : order.indexOf(s);
+              sorted.sort((a, b) => rank(a[2]) - rank(b[2]));
+              return [rows, sorted.map(s => [s[0], s[1]])];
+            }""";
 
     private static final String STATE_TEMPLATE = """
             e => {
@@ -580,6 +644,7 @@ public final class BrowserQueries {
               const FIELD = %s;
               const OPENS = %s;
               const gridSummary = %s;
+              const gridRows = %s;
               const OVERLAY_HOSTS = ['vaadin-dialog', 'vaadin-confirm-dialog', 'vaadin-login-overlay', 'vaadin-notification'];
               const norm = t => (t || '').replace(/\\s+/g, ' ').trim();
               const textVisible = node => {
@@ -603,7 +668,12 @@ public final class BrowserQueries {
                 const r = el.getBoundingClientRect();
                 return r.width > 0 && r.height > 0;
               };
-              const visible = e.isConnected && (OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
+              // a notification's card, rendered apart from it, is shown while its notification is open: its box can
+              // measure as not shown while it animates in
+              const owner = tag === 'vaadin-notification-card'
+                  ? [...document.querySelectorAll('vaadin-notification')].find(n => n._card === e) : null;
+              const visible = e.isConnected && (owner ? owner.opened === true
+                  : OVERLAY_HOSTS.includes(tag) ? e.opened === true : boxVisible(e));
               const enabled = !(e.disabled === true || e.hasAttribute('disabled'));
               const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
               const joined = labels => { const l = labels.filter(x => x != null && x !== ''); return l.length ? l.join(', ') : null; };
@@ -638,6 +708,7 @@ public final class BrowserQueries {
               const str = v => v == null ? null : String(v);
               let count = null;
               let headers = null;
+              let rows = null;
               if (tag === 'vaadin-message-list') {
                 count = (e.items || []).length;
               } else if (typeof e._getColumns === 'function') {
@@ -649,12 +720,17 @@ public final class BrowserQueries {
                 }
                 if (grid && typeof grid[0] === 'number' && Array.isArray(grid[1])) {
                   [count, headers] = grid;
+                  try {
+                    rows = gridRows(e);
+                  } catch (error) {
+                    rows = null;
+                  }
                 }
               }
               return [visible, enabled, value, tag === 'vaadin-checkbox' && e.checked === true,
                   field && e.invalid === true, field ? str(e.errorMessage) : null, field && e.readonly === true,
                   field && e.required === true, OPENS.includes(tag) && e.opened === true, selectedTab,
-                  count, headers];
+                  count, headers, rows];
             }""";
 
     private static String jsList(java.util.Set<String> values) {
@@ -758,7 +834,33 @@ public final class BrowserQueries {
         }
         return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),
                 flag.test(3), flag.test(4), text.apply(5), flag.test(6), flag.test(7), flag.test(8), text.apply(9),
-                count, headers);
+                count, headers, headers == null || l.size() <= 12 ? null : gridRows(l.get(12)));
+    }
+
+    /** {@link #GRID_ROWS}' result, or null when it isn't one. */
+    static com.vaadin.testing.unified.spi.GridRows gridRows(Object result) {
+        if (!(result instanceof List<?> read) || read.size() < 2 || !(read.get(0) instanceof List<?> rows)
+                || !(read.get(1) instanceof List<?> sorted)) {
+            return null;
+        }
+        List<com.vaadin.testing.unified.spi.GridRows.Row> parsed = new ArrayList<>();
+        for (Object o : rows) {
+            if (o instanceof List<?> r && r.size() >= 5 && r.get(1) instanceof Number index
+                    && r.get(2) instanceof List<?> cells) {
+                parsed.add(new com.vaadin.testing.unified.spi.GridRows.Row(String.valueOf(r.get(0)), index.intValue(),
+                        cells.stream().map(c -> c == null ? null : String.valueOf(c)).toList(),
+                        Boolean.TRUE.equals(r.get(3)), Boolean.TRUE.equals(r.get(4))));
+            }
+        }
+        List<com.vaadin.testing.unified.spi.GridRows.Sort> order = new ArrayList<>();
+        for (Object o : sorted) {
+            if (o instanceof List<?> s && s.size() == 2 && s.get(0) instanceof Number column) {
+                order.add(new com.vaadin.testing.unified.spi.GridRows.Sort(column.intValue(),
+                        "asc".equals(s.get(1)) ? com.vaadin.flow.data.provider.SortDirection.ASCENDING
+                                : com.vaadin.flow.data.provider.SortDirection.DESCENDING));
+            }
+        }
+        return new com.vaadin.testing.unified.spi.GridRows(parsed, order);
     }
 
     /**
@@ -989,4 +1091,141 @@ public final class BrowserQueries {
               elements.forEach((e, i) => { if (inside(e) && isTemplate(e)) found.push(i); });
               return found;
             }""".formatted(IS_TEMPLATE);
+
+    // ---------------------------------------------------------------- the batched view in one script (#872)
+
+    /**
+     * Which of a lookup's candidates count as matches at all, as its Testing Tool's support says, decided in the page
+     * so that the batched view's script decides it as the lookup does ({@link ViewLookup}).
+     */
+    public enum Inclusion {
+        /** Every candidate. */
+        ALL,
+        /** An overlay host whose overlay is open: its {@code opened} property is {@code true}. */
+        OPENED,
+        /** A {@code <vaadin-login-form>}, or an overlay host whose overlay is open ({@code UnifiedLogin}'s). */
+        FORM_OR_OPENED
+    }
+
+    /**
+     * One lookup of the whole page as the batched view's script runs it ({@link #viewFactsScript}), built by the
+     * Testing Tool so that it finds what its own {@code find} finds, in the same order: the elements of the document
+     * matching {@code selector} ({@code pierce}: also in every open shadow root, as Playwright's CSS finds them, the
+     * document's first, then each shadow root's in the order of their hosts), without those inside a closed overlay
+     * host of {@code outsideClosedOverlays} (a selector, or empty), that {@code include} includes, and that pass
+     * {@link #MATCH} with {@code match} ({@link #match}; none to skip it), checked on their {@code content}
+     * property's element when there is one (Selenium's notification card).
+     */
+    public record ViewLookup(String selector, boolean pierce, String outsideClosedOverlays, Inclusion include,
+            Map<String, Object> match, String content) {
+
+        /** The lookup as the script takes it. */
+        public Map<String, Object> arg() {
+            Map<String, Object> arg = new LinkedHashMap<>();
+            arg.put("selector", selector);
+            arg.put("pierce", pierce);
+            arg.put("outsideClosedOverlays", outsideClosedOverlays == null ? "" : outsideClosedOverlays);
+            arg.put("include", include.name());
+            arg.put("match", match);
+            arg.put("content", content == null ? "" : content);
+            return arg;
+        }
+    }
+
+    /**
+     * The batched view's lookups as {@link #viewFactsScript}'s function takes them: {@code {lookups: [...]}}, null for
+     * a lookup the Testing Tool runs on its own.
+     */
+    public static Map<String, Object> viewArg(List<ViewLookup> lookups) {
+        List<Map<String, Object>> args = new ArrayList<>();
+        for (ViewLookup lookup : lookups) {
+            args.add(lookup == null ? null : lookup.arg());
+        }
+        Map<String, Object> arg = new LinkedHashMap<>();
+        arg.put("lookups", args);
+        return arg;
+    }
+
+    /**
+     * Browser function {@code {lookups} => [[facts, …] | null, …]}: the batched view of View Diffs in one round trip
+     * (ADR 0027, #872). For each {@link ViewLookup}, its matches' facts as {@link #factsScript}{@code (gridSummary)}
+     * reads them, the text and accessible name on the {@code content} element when there is one; null for a lookup
+     * given as null, or whose selector the page can't parse, which the Testing Tool then runs on its own. It returns
+     * facts only, no elements.
+     */
+    public static String viewFactsScript(String gridSummary) {
+        return VIEW_FACTS_TEMPLATE.formatted(factsScript(gridSummary), MATCH, IN_CLOSED_OVERLAY);
+    }
+
+    private static final String VIEW_FACTS_TEMPLATE = """
+            arg => {
+              const facts = %s;
+              const match = %s;
+              const inClosedOverlay = %s;
+              const query = (selector, pierce) => {
+                if (!pierce) return Array.from(document.querySelectorAll(selector));
+                let result = [];
+                const inRoot = root => {
+                  result = result.concat([...root.querySelectorAll(selector)]);
+                  if (root.shadowRoot) inRoot(root.shadowRoot);
+                  for (const el of root.querySelectorAll('*')) {
+                    if (el.shadowRoot) inRoot(el.shadowRoot);
+                  }
+                };
+                inRoot(document);
+                return result;
+              };
+              const included = (include, e) => include === 'OPENED' ? e.opened === true
+                  : include === 'FORM_OR_OPENED' ? e.localName === 'vaadin-login-form' || e.opened === true
+                  : true;
+              return arg.lookups.map(l => {
+                if (!l) return null;
+                let found;
+                try {
+                  found = query(l.selector, l.pierce);
+                } catch (error) {
+                  return null;
+                }
+                const content = e => l.content ? e[l.content] || null : e;
+                found = found.filter(e => !(l.outsideClosedOverlays && inClosedOverlay(e, l.outsideClosedOverlays))
+                    && included(l.include, e));
+                if (l.match) {
+                  found = found.filter(e => content(e) !== null && match([content(e)], l.match).length === 1);
+                }
+                return found.map(e => {
+                  const f = facts(e);
+                  const c = content(e);
+                  if (c && c !== e) {
+                    const s = facts(c);
+                    f[1] = s[1];
+                    f[4] = s[4];
+                  }
+                  return f;
+                });
+              });
+            }""";
+
+    /**
+     * {@link #viewFactsScript}'s result for {@code lookups} lookups: each lookup's facts, the grid headers picked by
+     * {@code header} as in {@link #facts(Object, java.util.function.Function)}, and null for one the script didn't
+     * run. Null when the result isn't one, so that the Testing Tool finds them all on its own.
+     */
+    public static List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(Object result, int lookups,
+            java.util.function.Function<List<String>, String> header) {
+        if (!(result instanceof List<?> each) || each.size() != lookups) {
+            return null;
+        }
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
+        for (Object one : each) {
+            if (one == null) {
+                facts.add(null);
+                continue;
+            }
+            if (!(one instanceof List<?> matches) || !matches.stream().allMatch(List.class::isInstance)) {
+                return null;
+            }
+            facts.add(matches.stream().map(m -> facts(m, header)).toList());
+        }
+        return facts;
+    }
 }

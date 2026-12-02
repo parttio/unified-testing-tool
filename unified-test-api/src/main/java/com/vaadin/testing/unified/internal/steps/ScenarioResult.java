@@ -321,6 +321,22 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 ? key : null;
     }
 
+    /**
+     * A failure's {@code Changed by} as the failure message shows it (#832): its header, then at most five View
+     * Change lines and {@code … 3 more in user-steps.json}. Null when the failure has none.
+     */
+    static List<String> changedBy(Map<String, Object> failure) {
+        if (failure == null || !(failure.get("changedBy") instanceof Map<?, ?> map)) {
+            return null;
+        }
+        Map<String, Object> changedBy = cast(map);
+        List<String> texts = entries(changedBy.get("viewChanges")).stream().map(c -> orEmpty(string(c, "text")))
+                .toList();
+        int number = changedBy.get("stepNumber") instanceof Number n ? n.intValue() : 0;
+        return com.vaadin.testing.unified.internal.failures.FailureMessage.changedBy(
+                orEmpty(string(changedBy, "step")), number, texts, viewChangeCount(changedBy));
+    }
+
     /** How many View Changes a User Step's View Diff has, as {@code user-steps.json} keeps and counts them. */
     static int viewChangeCount(Map<String, Object> entry) {
         int kept = entry.get("viewChanges") instanceof List<?> list ? list.size() : 0;

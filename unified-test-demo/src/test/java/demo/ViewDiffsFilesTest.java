@@ -76,13 +76,15 @@ class ViewDiffsFilesTest {
      * the value it typed.
      */
     private static final List<String> STEPS = List.of(
-            "   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/3)",
+            "   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)",
             "      ~ text field “Name”: “” → “Alan Turing”   No assertion",
             "      ~ text field “Email”: “” → “alan@example.com”   No assertion",
             "      ~ button “Save”: disabled → enabled   No assertion",
+            "      ~ grid: selected none → “Alan Turing”   No assertion",
             "   3  fill text field “Name” with “Alan M. Turing”",
-            "   4  click button “Save”   ✔ 1/1",
+            "   4  click button “Save”   ⚠ Partly asserted (1/2)",
             "      + notification “Saved Alan M. Turing”",
+            "      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion",
             "   5  see notification “Saved Alan M. Turing”",
             "   6  click text field “Email”   ✗ Changed nothing",
             "      (changed nothing)",
@@ -122,7 +124,7 @@ class ViewDiffsFilesTest {
         assertEquals(text.stream().map(ViewDiffsFilesTest::unmarked).toList(), fromJson,
                 "the JSON's texts are the text's lines");
         JsonNode steps = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps");
-        assertEquals("Not asserted (0/3)", steps.get(1).get("assertionStatus").get("text").asString());
+        assertEquals("Not asserted (0/4)", steps.get(1).get("assertionStatus").get("text").asString());
         assertEquals("Changed nothing", steps.get(5).get("assertionStatus").get("text").asString());
         JsonNode save = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps")
                 .get(1).get("viewChanges").get(2);

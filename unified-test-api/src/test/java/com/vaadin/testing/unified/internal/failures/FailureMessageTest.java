@@ -1,8 +1,10 @@
 package com.vaadin.testing.unified.internal.failures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.UnifiedAssertionError;
+import com.vaadin.testing.unified.internal.steps.ViewDiff;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -70,6 +72,78 @@ class FailureMessageTest {
 
         assertEquals("Expected password field to have value “••••”, found “hunter”",
                 new UnifiedAssertionError(parts, null).getSummary());
+    }
+
+    private static ViewDiff.ViewChange change(String text) {
+        return new ViewDiff.ViewChange(ViewDiff.Change.APPEARED, null, "notification", null, List.of(), 0, text);
+    }
+
+    private static FailureParts changedBy(String... lines) {
+        FailureParts parts = FailureParts.of("notification “Saved Alan M. Turing”", "no notification")
+                .nearMisses(List.of("notification “Invalid email”"));
+        parts.changedBy(new FailureParts.ChangedBy(3, "2.1", "click button “Save”",
+                new ViewDiff(java.util.Arrays.stream(lines).map(FailureMessageTest::change).toList())));
+        return parts;
+    }
+
+    @Test
+    void changedByListsTheLastActionsViewChangesRightAfterFound() {
+        UnifiedAssertionError error = new UnifiedAssertionError(changedBy("+ notification “Invalid email”",
+                "~ text field “Email”: valid → invalid (“Enter a valid email”)"), null);
+
+        assertEquals("""
+                Expected notification “Saved Alan M. Turing”, found no notification
+                  Expected      notification “Saved Alan M. Turing”
+                  Found         no notification
+                  Changed by    click button “Save” (User Step 3):
+                                  + notification “Invalid email”
+                                  ~ text field “Email”: valid → invalid (“Enter a valid email”)
+                  Nearby        notification “Invalid email”""", error.getMessage());
+        assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(3, "click button “Save”",
+                List.of("+ notification “Invalid email”",
+                        "~ text field “Email”: valid → invalid (“Enter a valid email”)"))),
+                error.getChangedBy());
+    }
+
+    @Test
+    void changedBySaysNothingOnOneLineWhenTheLastActionChangedNothing() {
+        UnifiedAssertionError error = new UnifiedAssertionError(changedBy(), null);
+
+        assertEquals("  Changed by    click button “Save” (User Step 3): nothing",
+                error.getMessage().lines().filter(l -> l.contains("Changed by")).findFirst().orElseThrow());
+        assertEquals(List.of(), error.getChangedBy().orElseThrow().viewChanges());
+    }
+
+    @Test
+    void changedByShowsFiveLinesAndCountsTheRest() {
+        UnifiedAssertionError error = new UnifiedAssertionError(
+                changedBy("+ a", "+ b", "+ c", "+ d", "+ e", "+ f", "+ g", "+ h"), null);
+
+        assertEquals("""
+                Expected notification “Saved Alan M. Turing”, found no notification
+                  Expected      notification “Saved Alan M. Turing”
+                  Found         no notification
+                  Changed by    click button “Save” (User Step 3):
+                                  + a
+                                  + b
+                                  + c
+                                  + d
+                                  + e
+                                  … 3 more in user-steps.json
+                  Nearby        notification “Invalid email”""", error.getMessage());
+        assertEquals(8, error.getChangedBy().orElseThrow().viewChanges().size(), "every line in code");
+    }
+
+    @Test
+    void changedByIsMaskedAndAbsentWithoutALastAction() {
+        FailureParts parts = changedBy("~ password field “PIN”: “1234” → “12345”");
+        parts.mask(text -> text.replace("12345", "••••"));
+        assertEquals(List.of("~ password field “PIN”: “1234” → “••••”"),
+                new UnifiedAssertionError(parts, null).getChangedBy().orElseThrow().viewChanges());
+
+        UnifiedAssertionError without = new UnifiedAssertionError(FailureParts.of("x", "y"), null);
+        assertEquals(Optional.empty(), without.getChangedBy());
+        assertTrue(without.getMessage().lines().noneMatch(l -> l.contains("Changed by")));
     }
 
     @Test

@@ -130,7 +130,7 @@ final class AssertionReads {
     /** Whether the scope, innermost first, {@code dialog “Edit person” in details “Billing”}, starts with it. */
     private static boolean inScope(String scope, ViewComponent c) {
         String words = c.name() == null ? c.kind() : c.kind() + " " + Phrase.quote(c.name());
-        return scope.equals(words) || scope.startsWith(words + " in ");
+        return scope.equals(words) || scope.startsWith(words + " in ") || scope.startsWith(words + " (");
     }
 
     /** The keys of the components the component is inside, nearest first. */

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedIntegerField;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTextField;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.Test;
 class AssertionStatusesTest {
 
     private StepRecorder steps;
+    /** What the test expects of its actions' statuses, checked once the test method returned. */
+    private List<String> expected;
 
     @Test
     @DisplayName("An asserted save, a partly asserted one, a click nothing asserts, a missed click and a misplaced assertion")
@@ -54,6 +57,46 @@ class AssertionStatusesTest {
 
         page.find(UnifiedTextField.class).withLabel("Name").element().click();
         assertThat(page.find(UnifiedTextField.class).withLabel("Name")).hasValue("Alan");
+
+        expected = List.of(
+                "fill integer field “Qty” with “2”: Not asserted (0/1)",
+                "    ~ text field “Total”: “10” → “20”  No assertion",
+                "fill integer field “Qty” with “3”: Asserted (1/1)",
+                "click button “Save”: Asserted (3/3)",
+                "click button “Reset”: Not asserted (0/3)",
+                "    ~ text field “Total”: “35” → “10”  No assertion",
+                "    ~ integer field “Qty”: “3” → “1”  No assertion",
+                "    ~ button “Save”: disabled → enabled  No assertion",
+                "click button “Save”: Partly asserted (1/3)",
+                "    ~ text field “Total”: “10” → “15”  No assertion",
+                "    ~ button “Save”: enabled → disabled  No assertion",
+                "click text field “Name”: Changed nothing",
+                "see text field “Name” with value “Alan”: Misplaced assertion after click text field “Name”");
+    }
+
+    @Test
+    @DisplayName("An assertion on a grid row reads the grid's and the row's View Changes")
+    void anAssertionOnAGridRowReadsTheRowsChange(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        UnifiedGrid grid = page.find(UnifiedGrid.class);
+
+        page.navigate(PeopleView.class);
+        grid.row().withCellText("Name", "Alan Turing").click();
+        assertThat(grid.row().withCellText("Name", "Alan Turing")).isSelected();
+        page.find(UnifiedTextField.class).withLabel("Name").setValue("Alan M. Turing");
+        page.find(UnifiedButton.class).withText("Save").click();
+        assertThat(grid.row().withCellText("Name", "Alan M. Turing")).exists();
+
+        expected = List.of(
+                "click row where Name is “Alan Turing” in grid: Partly asserted (1/4)",
+                "    ~ text field “Name”: “” → “Alan Turing”  No assertion",
+                "    ~ text field “Email”: “” → “alan@example.com”  No assertion",
+                "    ~ button “Save”: disabled → enabled  No assertion",
+                "fill text field “Name” with “Alan M. Turing”: Asserted",
+                "click button “Save”: Partly asserted (1/2)",
+                "    + notification “Saved Alan M. Turing”  No assertion");
     }
 
     /** The statuses are judged once the test method returned: they are read after it. */
@@ -75,20 +118,6 @@ class AssertionStatusesTest {
                         + step.misplacedAfter().phrase().render());
             }
         }
-        assertEquals(List.of(
-                "fill integer field “Qty” with “2”: Not asserted (0/1)",
-                "    ~ text field “Total”: “10” → “20”  No assertion",
-                "fill integer field “Qty” with “3”: Asserted (1/1)",
-                "click button “Save”: Asserted (3/3)",
-                "click button “Reset”: Not asserted (0/3)",
-                "    ~ text field “Total”: “35” → “10”  No assertion",
-                "    ~ integer field “Qty”: “3” → “1”  No assertion",
-                "    ~ button “Save”: disabled → enabled  No assertion",
-                "click button “Save”: Partly asserted (1/3)",
-                "    ~ text field “Total”: “10” → “15”  No assertion",
-                "    ~ button “Save”: enabled → disabled  No assertion",
-                "click text field “Name”: Changed nothing",
-                "see text field “Name” with value “Alan”: Misplaced assertion after click text field “Name”"),
-                statuses, String.join("\n", statuses));
+        assertEquals(expected, statuses, String.join("\n", statuses));
     }
 }

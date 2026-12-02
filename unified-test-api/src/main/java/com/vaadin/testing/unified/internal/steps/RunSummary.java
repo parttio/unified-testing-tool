@@ -336,6 +336,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             md.append("- Failed at: outside any User Step").append(codePathEnd(failure)).append('\n');
         }
         md.append("- Error: ").append(code(error(failure))).append('\n');
+        changedBy(md, ScenarioResult.changedBy(failure));
         nearMisses(md, s);
         md.append("- Evidence: ").append(code(s.evidencePath())).append('\n');
         String replay = ScenarioResult.string(failure, "replay");
@@ -348,6 +349,19 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
                 md.append("\n  Needs the `build.gradle` snippet that forwards `-D` to the tests: [Replaying a CI failure]("
                         + com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_SNIPPET_URL + ").\n");
             }
+        }
+    }
+
+    /** {@code Changed by}: the action in code, then its View Changes nested under it (#832). */
+    private static void changedBy(StringBuilder md, List<String> shown) {
+        if (shown == null) {
+            return;
+        }
+        String header = shown.get(0);
+        int at = header.lastIndexOf(" (User Step ");
+        md.append("- Changed by: ").append(code(header.substring(0, at))).append(header.substring(at)).append('\n');
+        for (String line : shown.subList(1, shown.size())) {
+            md.append("  - ").append(line.startsWith("… ") ? markdown(line) : code(line)).append('\n');
         }
     }
 

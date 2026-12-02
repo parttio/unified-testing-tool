@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.vaadin.testing.unified.internal.BrowserQueries;
 import java.util.Optional;
 import org.vaadin.addons.dramafinder.element.ButtonElement;
 import org.vaadin.addons.dramafinder.element.CheckboxElement;
@@ -52,9 +53,21 @@ final class PlaywrightComponents {
             return null;
         }
 
-        /** Whether a found element counts as a match at all (e.g. only open dialogs). */
+        /**
+         * Which found elements count as matches at all (e.g. only open dialogs): what {@link #include} checks, and
+         * the batched view's script checks in the page (#872).
+         */
+        default BrowserQueries.Inclusion inclusion() {
+            return BrowserQueries.Inclusion.ALL;
+        }
+
+        /** Whether a found element counts as a match at all, as {@link #inclusion()} says. */
         default boolean include(Locator locator) {
-            return true;
+            return switch (inclusion()) {
+                case ALL -> true;
+                case OPENED -> OverlayHost.opened(locator);
+                case FORM_OR_OPENED -> OverlayHost.isForm(locator) || OverlayHost.opened(locator);
+            };
         }
 
         /** Visible text, when it is not the element's own text. */
@@ -100,8 +113,8 @@ final class PlaywrightComponents {
      */
     static class OverlayHost implements Support {
         @Override
-        public boolean include(Locator locator) {
-            return opened(locator);
+        public BrowserQueries.Inclusion inclusion() {
+            return BrowserQueries.Inclusion.OPENED;
         }
 
         @Override
@@ -126,6 +139,12 @@ final class PlaywrightComponents {
          */
         static boolean opened(Locator locator) {
             return Boolean.TRUE.equals(locator.evaluateAll("els => els.length > 0 && els[0].opened === true"));
+        }
+
+        /** A login form, which is no overlay host; without waiting, as {@link #opened}: one that has gone is none. */
+        static boolean isForm(Locator locator) {
+            return Boolean.TRUE.equals(
+                    locator.evaluateAll("els => els.length > 0 && els[0].localName === 'vaadin-login-form'"));
         }
     }
 
@@ -216,8 +235,8 @@ final class PlaywrightComponents {
     static {
         register(com.vaadin.flow.component.login.AbstractLogin.class, new OverlayHost() {
             @Override
-            public boolean include(Locator locator) {
-                return isForm(locator) || opened(locator);
+            public BrowserQueries.Inclusion inclusion() {
+                return BrowserQueries.Inclusion.FORM_OR_OPENED;
             }
 
             /** The overlay: a form is no overlay host. */
@@ -241,12 +260,6 @@ final class PlaywrightComponents {
                 return type == com.vaadin.testing.unified.spi.LoginAccess.class
                         ? Optional.of(new PlaywrightCoreSetAccess.LoginAccessImpl(session, locator))
                         : Optional.empty();
-            }
-
-            private static boolean isForm(Locator locator) {
-                // without waiting, as opened(..): an element that has gone is no form
-                return Boolean.TRUE.equals(
-                        locator.evaluateAll("els => els.length > 0 && els[0].localName === 'vaadin-login-form'"));
             }
         });
     }
