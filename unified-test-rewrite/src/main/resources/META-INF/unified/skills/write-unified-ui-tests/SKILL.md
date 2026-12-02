@@ -239,6 +239,9 @@ to the failure, and often says why the check after it failed:
 ```
 
 `Changed by … nothing` means that action changed nothing a user sees: look for the cause there, not in the failed check.
+`Changed by … only what it typed` (`only what it checked`, `only the tab it selected`, …) means it changed only what its
+step says, such as the value it typed: nothing else on the page reacted, so if the check expected a reaction, look for a
+missing step after it, such as a save.
 `Evidence` is the test's directory and the files in it: `failure.png`, a screenshot (browser), or `failure.tree.txt`, the component tree (Browserless), and on every Testing Tool `failure.view.txt`: each component
 the page held at the failure, with the lookup that finds it.
 

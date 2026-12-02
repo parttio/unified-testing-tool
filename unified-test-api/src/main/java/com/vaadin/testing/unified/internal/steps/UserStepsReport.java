@@ -162,7 +162,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             return;
         }
         List<String> shown = com.vaadin.testing.unified.internal.failures.FailureMessage.changedBy(
-                changedBy.step(), changedBy.stepNumber(), changedBy.viewChanges(), changedBy.viewChanges().size());
+                changedBy.step(), changedBy.stepNumber(), changedBy.viewChanges(), changedBy.viewChanges().size(),
+                changedBy.onlyStated());
         sb.append(INDENT).append("  Changed by    ").append(oneLine(steps.mask(shown.get(0)))).append('\n');
         shown.stream().skip(1).forEach(line -> sb.append(INDENT).append(" ".repeat(18))
                 .append(oneLine(steps.mask(line))).append('\n'));
@@ -568,7 +569,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
 
     /**
      * A Unified failure's {@code Changed by} (#832): the action, by its index and number, in words, and its View
-     * Changes as the steps have theirs. None without it.
+     * Changes as the steps have theirs; {@code onlyStated} when its only change is the one it states itself (#888).
+     * None without it.
      */
     private void changedBy(Json json, com.vaadin.testing.unified.internal.failures.FailureParts.ChangedBy changedBy) {
         if (changedBy == null) {
@@ -579,6 +581,9 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         json.field("stepNumber", changedBy.stepNumber());
         json.field("step", steps.mask(changedBy.step()));
         viewChanges(json, changedBy.viewDiff(), null);
+        if (changedBy.onlyStated()) {
+            json.bool("onlyStated", true);
+        }
         json.close('}');
     }
 

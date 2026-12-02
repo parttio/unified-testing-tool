@@ -78,6 +78,20 @@ class ChangedByTest {
     }
 
     @Test
+    void aFillWhoseOnlyChangeIsTheValueItTypedChangedOnlyWhatItTyped() {
+        opened();
+        page.find(UnifiedTextField.class).withLabel("Name").setValue("Ada");
+
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
+
+        assertEquals(Optional.of(new ChangedBy(2, "fill text field “Name” with “Ada”", List.of(), true)),
+                failureView(failure));
+        assertEquals("  Changed by    fill text field “Name” with “Ada” (User Step 2): only what it typed",
+                changedByLine(failure));
+    }
+
+    @Test
     void aFailedActionNamesTheLastActionThatPassedBeforeIt() {
         opened();
         fake.onClick = () -> save().put("enabled", "false");
@@ -259,6 +273,43 @@ class ChangedByTest {
                 .contains("<dt>Changed by</dt><dd>click button “Save” (User Step 2): nothing</dd>"));
         assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
                 .contains("\n- Changed by: `click button “Save”` (User Step 2): nothing\n"));
+    }
+
+    /** The fill's typed value is its only change, then an assertion fails. */
+    private UnifiedAssertionError fillThenFail() {
+        opened();
+        page.find(UnifiedTextField.class).withLabel("Name").setValue("Ada");
+        UnifiedAssertionError failure = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled());
+        failureView(failure);
+        fake.steps.finish();
+        return failure;
+    }
+
+    @Test
+    void userStepsJsonMarksAnActionWhoseOnlyChangeIsTheOneItStates() throws Exception {
+        UnifiedAssertionError failure = fillThenFail();
+
+        tools.jackson.databind.JsonNode json = new tools.jackson.databind.ObjectMapper().readTree(report(failure).json());
+
+        assertEquals("{\"stepIndex\":\"2\",\"stepNumber\":2,\"step\":\"fill text field “Name” with “Ada”\","
+                + "\"viewChanges\":[],\"statedChange\":true,\"onlyStated\":true}",
+                json.get("failure").get("changedBy").toString());
+    }
+
+    @Test
+    void anActionWhoseOnlyChangeIsTheOneItStatesSaysSoEverywhere() {
+        UnifiedAssertionError failure = fillThenFail();
+        ScenarioResult read = readBack(failure);
+
+        assertTrue(report(failure).text().contains(
+                "\n     Changed by    fill text field “Name” with “Ada” (User Step 2): only what it typed\n"),
+                report(failure).text());
+        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
+                .contains("<dt>Changed by</dt><dd>fill text field “Name” with “Ada” (User Step 2): "
+                        + "only what it typed</dd>"));
+        assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
+                .contains("\n- Changed by: `fill text field “Name” with “Ada”` (User Step 2): only what it typed\n"));
     }
 
     @Test

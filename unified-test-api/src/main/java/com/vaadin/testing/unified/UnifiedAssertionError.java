@@ -103,7 +103,8 @@ public final class UnifiedAssertionError extends AssertionError {
     public Optional<ChangedBy> getChangedBy() {
         FailureParts.ChangedBy changedBy = parts.changedBy();
         return changedBy == null ? Optional.empty()
-                : Optional.of(new ChangedBy(changedBy.stepNumber(), parts.changedByStep(), parts.changedByLines()));
+                : Optional.of(new ChangedBy(changedBy.stepNumber(), parts.changedByStep(), parts.changedByLines(),
+                        changedBy.onlyStated()));
     }
 
     /**
@@ -112,11 +113,18 @@ public final class UnifiedAssertionError extends AssertionError {
      * @param stepNumber the action's User Step number, from 1
      * @param step the action in words: {@code click button “Save”}
      * @param viewChanges its View Changes, every one, as the message's lines: {@code + notification “Invalid
-     *        email”}; empty when it changed nothing
+     *        email”}; empty when it changed nothing, or only what it states itself
+     * @param onlyStated whether its only change is the one it states itself, such as the value {@code fill} typed,
+     *        which View Diffs leave out: the message says {@code only what it typed}, not {@code nothing}
      */
-    public record ChangedBy(int stepNumber, String step, List<String> viewChanges) {
+    public record ChangedBy(int stepNumber, String step, List<String> viewChanges, boolean onlyStated) {
         public ChangedBy {
             viewChanges = List.copyOf(viewChanges);
+        }
+
+        /** An action that changed these View Changes, or nothing at all. */
+        public ChangedBy(int stepNumber, String step, List<String> viewChanges) {
+            this(stepNumber, step, viewChanges, false);
         }
     }
 

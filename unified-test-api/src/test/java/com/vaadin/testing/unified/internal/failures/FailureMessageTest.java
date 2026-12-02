@@ -114,6 +114,68 @@ class FailureMessageTest {
         assertEquals(List.of(), error.getChangedBy().orElseThrow().viewChanges());
     }
 
+    /** The {@code Changed by} line after an action whose only change is the one it states itself. */
+    private static String onlyStated(String step) {
+        FailureParts parts = FailureParts.of("notification “Saved”", "no notification");
+        parts.changedBy(new FailureParts.ChangedBy(3, "3", step,
+                new ViewDiff(List.of(), List.of(change("~ the component the action states")))));
+        UnifiedAssertionError error = new UnifiedAssertionError(parts, null);
+        assertTrue(error.getChangedBy().orElseThrow().onlyStated());
+        assertEquals(List.of(), error.getChangedBy().orElseThrow().viewChanges());
+        return error.getMessage().lines().filter(l -> l.contains("Changed by")).findFirst().orElseThrow()
+                .substring("  Changed by    ".length());
+    }
+
+    @Test
+    void changedBySaysOnlyWhatTheActionStatesInTheWordsOfItsVerb() {
+        assertEquals("fill text field “Name” with “Ada” (User Step 3): only what it typed",
+                onlyStated("fill text field “Name” with “Ada”"));
+        assertEquals("clear text field “Name” (User Step 3): only what it cleared",
+                onlyStated("clear text field “Name”"));
+        assertEquals("choose “Paris” in combo box “City” (User Step 3): only what it chose",
+                onlyStated("choose “Paris” in combo box “City”"));
+        assertEquals("select “Ada”, “Alan” in multi-select combo box “People” (User Step 3): only what it selected",
+                onlyStated("select “Ada”, “Alan” in multi-select combo box “People”"));
+        assertEquals("check checkbox “Subscribe” (User Step 3): only what it checked",
+                onlyStated("check checkbox “Subscribe”"));
+        assertEquals("uncheck checkbox “Subscribe” (User Step 3): only what it unchecked",
+                onlyStated("uncheck checkbox “Subscribe”"));
+        assertEquals("select tab “Details” in tab sheet (User Step 3): only the tab it selected",
+                onlyStated("select tab “Details” in tab sheet"));
+        assertEquals("expand details “Shipping” (User Step 3): only what it expanded",
+                onlyStated("expand details “Shipping”"));
+        assertEquals("collapse details “Shipping” (User Step 3): only what it collapsed",
+                onlyStated("collapse details “Shipping”"));
+        assertEquals("open dialog “Edit person” (User Step 3): only what it opened",
+                onlyStated("open dialog “Edit person”"));
+        assertEquals("close dialog “Edit person” (User Step 3): only what it closed",
+                onlyStated("close dialog “Edit person”"));
+        assertEquals("toggle row “Ada” (User Step 3): only what it states",
+                onlyStated("toggle row “Ada”"));
+    }
+
+    @Test
+    void changedBySaysNothingOnlyForAnActionThatChangedNothingAtAll() {
+        FailureParts parts = FailureParts.of("notification “Saved”", "no notification");
+        parts.changedBy(new FailureParts.ChangedBy(3, "3", "fill text field “Name” with “Ada”", new ViewDiff(List.of())));
+        UnifiedAssertionError error = new UnifiedAssertionError(parts, null);
+
+        assertTrue(error.getMessage().contains("Changed by    fill text field “Name” with “Ada” (User Step 3): nothing"));
+        assertEquals(false, error.getChangedBy().orElseThrow().onlyStated());
+    }
+
+    @Test
+    void changedByListsTheViewChangesOfAnActionThatAlsoChangedWhatItStates() {
+        FailureParts parts = FailureParts.of("notification “Saved”", "no notification");
+        parts.changedBy(new FailureParts.ChangedBy(3, "3", "fill text field “Email” with “ada”",
+                new ViewDiff(List.of(change("+ notification “Invalid email”")), List.of(change("~ text field")))));
+        UnifiedAssertionError error = new UnifiedAssertionError(parts, null);
+
+        assertTrue(error.getMessage().contains("Changed by    fill text field “Email” with “ada” (User Step 3):\n"
+                + "                  + notification “Invalid email”"), error.getMessage());
+        assertEquals(false, error.getChangedBy().orElseThrow().onlyStated());
+    }
+
     @Test
     void changedByShowsFiveLinesAndCountsTheRest() {
         UnifiedAssertionError error = new UnifiedAssertionError(

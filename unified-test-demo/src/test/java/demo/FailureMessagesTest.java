@@ -151,6 +151,14 @@ class FailureMessagesTest {
         }
 
         @Test
+        @DisplayName("A fill whose only change is its value changed only what it typed")
+        void changedByOnlyWhatItTyped(UnifiedPage page) {
+            page.navigate(NewsletterView.class);
+            page.find(UnifiedTextField.class).withLabel("Email").setValue("alan@bletchley.uk");
+            assertThat(page.find(UnifiedNotification.class)).hasText("Saved alan@bletchley.uk");
+        }
+
+        @Test
         @DisplayName("A pick the application turns down fails as a Unified failure")
         void rejectedPick(UnifiedPage page) {
             page.navigate(RejectingPickView.class);
@@ -175,7 +183,7 @@ class FailureMessagesTest {
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         LauncherFactory.create().execute(request, listener);
         TestExecutionSummary summary = listener.getSummary();
-        assertEquals(14, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
+        assertEquals(15, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
         failures = summary.getFailures().stream().collect(Collectors.toMap(
                 f -> f.getTestIdentifier().getDisplayName(),
                 f -> assertInstanceOf(UnifiedAssertionError.class, f.getException(), f.getException()::toString)));
@@ -272,6 +280,25 @@ class FailureMessagesTest {
 
         assertTrue(failure.getMessage().contains("\n  Found         0 matches\n"
                 + "  Changed by    click text field “Email” (User Step 2): nothing\n"), failure.getMessage());
+    }
+
+    /** The fill's typed value is left out of View Diffs, yet the fill changed it: not {@code nothing} (#888). */
+    @Test
+    void anAssertionAfterAFillWhoseOnlyChangeIsItsValueSaysOnlyWhatItTyped() throws Exception {
+        UnifiedAssertionError failure = failures.get("A fill whose only change is its value changed only what it typed");
+
+        assertTrue(failure.getMessage().contains("\n  Changed by    fill text field “Email” with “alan@bletchley.uk” "
+                + "(User Step 2): only what it typed\n"), failure.getMessage());
+        assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(2,
+                "fill text field “Email” with “alan@bletchley.uk”", List.of(), true)), failure.getChangedBy());
+
+        Path evidence = dir.resolve("FailureMessagesTest$Failing").resolve("changedByOnlyWhatItTyped");
+        JsonNode changedBy = new ObjectMapper().readTree(Files.readString(evidence.resolve("user-steps.json")))
+                .get("failure").get("changedBy");
+        assertEquals("[]", changedBy.get("viewChanges").toString());
+        assertTrue(changedBy.get("onlyStated").asBoolean(), changedBy.toString());
+        assertTrue(Files.readString(evidence.resolve("user-steps.txt")).contains("     Changed by    fill text field "
+                + "“Email” with “alan@bletchley.uk” (User Step 2): only what it typed\n"), evidence.toString());
     }
 
     /** The quick pick by filter (#403) finds nothing: every item is read for the Near Misses, as before. */

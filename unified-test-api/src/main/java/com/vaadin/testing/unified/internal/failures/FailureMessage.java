@@ -71,7 +71,8 @@ public final class FailureMessage {
 
     /**
      * {@code Changed by    click button “Save” (User Step 3):}, then its View Changes one per line, at most
-     * {@value #CHANGED_BY_LINES}; {@code … (User Step 3): nothing} when it changed nothing.
+     * {@value #CHANGED_BY_LINES}; {@code … (User Step 3): nothing} when it changed nothing, {@code … (User Step 3):
+     * only what it typed} when it changed only what it states.
      */
     private static void changedBy(StringBuilder sb, FailureParts parts) {
         FailureParts.ChangedBy changedBy = parts.changedBy();
@@ -79,7 +80,8 @@ public final class FailureMessage {
             return;
         }
         List<String> lines = parts.changedByLines();
-        List<String> shown = changedBy(parts.changedByStep(), changedBy.stepNumber(), lines, lines.size());
+        List<String> shown = changedBy(parts.changedByStep(), changedBy.stepNumber(), lines, lines.size(),
+                changedBy.onlyStated());
         line(sb, "Changed by", shown.get(0));
         String indent = INDENT + " ".repeat(LABEL_WIDTH + 2);
         shown.stream().skip(1).forEach(l -> sb.append('\n').append(indent).append(oneLine(l)));
@@ -87,20 +89,51 @@ public final class FailureMessage {
 
     /**
      * {@code Changed by} as every place that shows a failure shows it: the header, {@code click button “Save” (User
-     * Step 3):}, or {@code … (User Step 3): nothing}; then at most {@value #CHANGED_BY_LINES} View Change lines and
+     * Step 3):}, {@code … (User Step 3): nothing}, or {@code … (User Step 3): only what it typed} after an action
+     * whose only change is the one it states itself (#888); then at most {@value #CHANGED_BY_LINES} View Change lines and
      * {@code … 3 more in user-steps.json} for the rest.
      *
      * @param texts the View Changes' lines, in order; may be fewer than {@code total}
      * @param total how many View Changes the action made
+     * @param onlyStated whether, without a View Change, the action changed what it states itself (#888)
      */
-    public static List<String> changedBy(String step, int stepNumber, List<String> texts, int total) {
+    public static List<String> changedBy(String step, int stepNumber, List<String> texts, int total,
+            boolean onlyStated) {
         List<String> shown = new ArrayList<>();
-        shown.add(step + " (User Step " + stepNumber + "):" + (total == 0 ? " nothing" : ""));
+        shown.add(step + " (User Step " + stepNumber + "):"
+                + (total > 0 ? "" : onlyStated ? " " + onlyStated(step) : " nothing"));
         shown.addAll(texts.subList(0, Math.min(CHANGED_BY_LINES, texts.size())));
         if (total > CHANGED_BY_LINES) {
             shown.add("… " + (total - CHANGED_BY_LINES) + " more in user-steps.json");
         }
         return shown;
+    }
+
+    /**
+     * What an action whose only change is the one it states itself changed, in the words of its verb (#888):
+     * {@code fill … with “Ada”} changed {@code only what it typed}, {@code select tab …} {@code only the tab it
+     * selected}; {@code only what it states} for a verb without words of its own. From the step's words, which
+     * {@code user-steps.json} keeps too.
+     */
+    static String onlyStated(String step) {
+        if (step.startsWith("select tab ")) {
+            return "only the tab it selected";
+        }
+        String verb = step.split(" ", 2)[0];
+        String done = switch (verb) {
+            case "fill" -> "typed";
+            case "clear" -> "cleared";
+            case "choose" -> "chose";
+            case "select" -> "selected";
+            case "check" -> "checked";
+            case "uncheck" -> "unchecked";
+            case "expand" -> "expanded";
+            case "collapse" -> "collapsed";
+            case "open" -> "opened";
+            case "close" -> "closed";
+            default -> "states";
+        };
+        return "only what it " + done;
     }
 
     /** The scenario when known; otherwise the summary, so that the first line always says something. */
