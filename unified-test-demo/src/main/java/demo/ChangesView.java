@@ -45,7 +45,9 @@ public class ChangesView extends VerticalLayout {
             email.setErrorMessage("Enter an email");
             email.setInvalid(true);
             start.setText("Restart");
-            Notification.show("Filled in");
+            // top end, clear of the buttons under the grid, which the default bottom start covers on a short
+            // window (Selenium)
+            Notification.show("Filled in", 5000, Notification.Position.TOP_END);
         });
 
         TabSheet tabs = new TabSheet();
