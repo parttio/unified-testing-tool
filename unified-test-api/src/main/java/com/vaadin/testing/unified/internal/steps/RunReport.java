@@ -407,6 +407,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         } else {
             row(h, "Error", RunSummary.error(failure), true);
         }
+        changedBy(h, ScenarioResult.changedBy(failure));
         List<String> nearMisses = failure.get("nearMisses") instanceof List<?> list
                 ? list.stream().filter(String.class::isInstance).map(String.class::cast).toList() : List.of();
         if (!nearMisses.isEmpty()) {
@@ -443,6 +444,22 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             }
             h.append("</div>\n");
         }
+    }
+
+    /** {@code Changed by}: the action, then its View Changes as a list, the last {@code … n more} muted (#832). */
+    private static void changedBy(StringBuilder h, List<String> shown) {
+        if (shown == null) {
+            return;
+        }
+        h.append("<dt>Changed by</dt><dd>").append(esc(shown.get(0)));
+        if (shown.size() > 1) {
+            h.append("<ul class=\"changed-by\">");
+            for (String line : shown.subList(1, shown.size())) {
+                h.append(line.startsWith("… ") ? "<li class=\"more\">" : "<li>").append(esc(line)).append("</li>");
+            }
+            h.append("</ul>");
+        }
+        h.append("</dd>\n");
     }
 
     private static void row(StringBuilder h, String label, String value, boolean code) {
@@ -843,6 +860,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .status.asserted{color:var(--muted)}.status.partly-asserted,.changes .no-assertion{color:#9a6700}\
             .status.not-asserted,.status.changed-nothing{color:#cf222e}.step .text .status{font-size:12px}\
             .changes .no-assertion{font-family:system-ui,sans-serif}\
+            ul.changed-by{list-style:none;margin:2px 0;padding:0 0 0 14px;\
+            font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
+            ul.changed-by li.more{color:var(--muted)}\
             .finding{margin:2px 0 2px 28px;font-size:12px;color:#9a6700;overflow-wrap:anywhere}\
             .badge.findings{background:#fff8e1;color:#9a6700}\
             .difference{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}\
