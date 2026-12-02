@@ -10,6 +10,7 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedCheckbox;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedIntegerField;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTabSheet;
@@ -49,6 +50,9 @@ class ViewDiffSuggestionsTest {
             page.find(UnifiedButton.class).withText("Next").click();
             page.find(UnifiedButton.class).withText("Receipt").click();
             page.find(UnifiedButton.class).withText("Close").click();
+            page.find(UnifiedButton.class).withText("Change rows").click();
+            page.find(UnifiedButton.class).withText("Select Ada").click();
+            page.find(UnifiedButton.class).withText("Sort").click();
             page.find(UnifiedTextField.class).withLabel("Nickname").element().click();
             assertThat(page.find(UnifiedButton.class).withText("Next")).isEnabled();
         }
@@ -79,6 +83,14 @@ class ViewDiffSuggestionsTest {
             page.find(UnifiedButton.class).withText("Receipt").click();
             page.find(UnifiedButton.class).withText("Close").click();
             assertThat(page.find(UnifiedDialog.class).withHeaderTitle("Receipt")).isClosed();
+            page.find(UnifiedButton.class).withText("Change rows").click();
+            assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Ada")).hasCellText("Email", "ada@lovelace.org");
+            assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Grace")).exists();
+            assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan")).doesNotExist();
+            page.find(UnifiedButton.class).withText("Select Ada").click();
+            assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Ada")).isSelected();
+            page.find(UnifiedButton.class).withText("Sort").click();
+            assertThat(page.find(UnifiedGrid.class).column("Name")).isSortedDescending();
         }
     }
 
@@ -121,7 +133,13 @@ class ViewDiffSuggestionsTest {
             "assertThat(page.find(UnifiedTabs.class)).hasSelectedTab(\"Invoices\")",
             "assertThat(page.find(UnifiedTabSheet.class)).hasSelectedTab(\"Invoices\")",
             "assertThat(page.find(UnifiedDialog.class).withHeaderTitle(\"Receipt\")).isClosed()",
-            "move it before step 6, or assert what click text field “Nickname” changed");
+            "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Ada\"))"
+                    + ".hasCellText(\"Email\", \"ada@lovelace.org\")",
+            "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Grace\")).exists()",
+            "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Alan\")).doesNotExist()",
+            "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Ada\")).isSelected()",
+            "assertThat(page.find(UnifiedGrid.class).column(\"Name\")).isSortedDescending()",
+            "move it before step 9, or assert what click text field “Nickname” changed");
 
     private static Path evidence(Path dir, String testClass) {
         return dir.resolve("ViewDiffSuggestionsTest$" + testClass).resolve("changesEverything");
@@ -143,8 +161,8 @@ class ViewDiffSuggestionsTest {
             assertTrue(source.get(Integer.parseInt(after.group(1)) - 1).strip().endsWith(".click();"),
                     "after the action's line: " + line);
         }
-        assertTrue(text.contains("   7  see button “Next” enabled   ⚠ Misplaced assertion: click text field “Nickname” "
-                + "didn't change it\n        suggest: move it before step 6, or assert what click text field "
+        assertTrue(text.contains("   10  see button “Next” enabled   ⚠ Misplaced assertion: click text field “Nickname” "
+                + "didn't change it\n        suggest: move it before step 9, or assert what click text field "
                 + "“Nickname” changed\n"), text);
     }
 

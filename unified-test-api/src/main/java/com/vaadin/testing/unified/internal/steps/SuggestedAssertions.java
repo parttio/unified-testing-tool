@@ -1,7 +1,9 @@
 package com.vaadin.testing.unified.internal.steps;
 
 import com.vaadin.testing.unified.assertion.UnifiedAssertions;
+import com.vaadin.testing.unified.internal.FindableView;
 import com.vaadin.testing.unified.internal.FindableView.ViewComponent;
+import com.vaadin.testing.unified.spi.GridRows;
 import com.vaadin.testing.unified.spi.ElementFacts.Node;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -45,6 +47,9 @@ final class SuggestedAssertions {
      */
     static String of(ViewDiff.ViewChange change, ViewDiff.View before, ViewDiff.View after,
             UnaryOperator<String> mask) {
+        if (change.kind().equals("row")) {
+            return row(change, before, after, mask);
+        }
         ViewDiff.View view = change.change() == ViewDiff.Change.VANISHED ? before : after;
         ViewComponent c = view == null ? null : component(change, view);
         if (c == null || c.lookup() == null) {
@@ -60,7 +65,108 @@ final class SuggestedAssertions {
             case VANISHED -> List.of(dialog(asserts) ? "isClosed()" : "doesNotExist()");
             case CHANGED -> changed(asserts, change, c, mask);
         };
-        return calls.isEmpty() ? null : "assertThat(" + lookup + ")." + String.join(".", calls);
+        List<String> statements = new ArrayList<>();
+        if (!calls.isEmpty()) {
+            statements.add("assertThat(" + lookup + ")." + String.join(".", calls));
+        }
+        if (change.change() == ViewDiff.Change.CHANGED && c.grid() != null) {
+            statements.addAll(grid(change, c.grid(), lookup, mask));
+        }
+        return statements.isEmpty() ? null : String.join("; ", statements);
+    }
+
+    // ---------------------------------------------------------------- grids (#828)
+
+    /** At most this many selected rows get an {@code isSelected()} each; more, their count. */
+    private static final int SELECTED = 3;
+
+    /**
+     * A grid line's assertions on its rows and columns: {@code isSelected()} on each selected row, or that no row
+     * is selected; the sort direction of each sorted column.
+     */
+    private static List<String> grid(ViewDiff.ViewChange change, FindableView.ViewGrid grid, String lookup,
+            UnaryOperator<String> mask) {
+        List<String> statements = new ArrayList<>();
+        for (ViewDiff.StateChange state : change.states()) {
+            if (state.state().equals("selection")) {
+                List<GridRows.Row> selected = grid.rows().rows().stream().filter(GridRows.Row::selected).toList();
+                if (selected.isEmpty()) {
+                    statements.add("assertThat(" + lookup + ".row().selected()).doesNotExist()");
+                } else if (selected.size() > SELECTED) {
+                    statements.add("assertThat(" + lookup + ".row().selected()).hasCount(" + selected.size() + ")");
+                } else {
+                    for (GridRows.Row row : selected) {
+                        String rowLookup = GridRowsDiff.rowLookup(grid, row, mask);
+                        if (rowLookup != null) {
+                            statements.add("assertThat(" + lookup + rowLookup + ").isSelected()");
+                        }
+                    }
+                }
+            } else if (state.state().equals("sort")) {
+                for (GridRows.Sort sort : grid.rows().sortOrder()) {
+                    if (sort.direction() == null || sort.column() < 0 || sort.column() >= grid.headers().size()) {
+                        continue;
+                    }
+                    String header = grid.headers().get(sort.column());
+                    String column = header == null || header.isBlank() ? String.valueOf(sort.column())
+                            : secret(header, mask) ? null : javaString(header);
+                    if (column != null) {
+                        statements.add("assertThat(" + lookup + ".column(" + column + "))."
+                                + (sort.direction() == com.vaadin.flow.data.provider.SortDirection.ASCENDING
+                                        ? "isSortedAscending()" : "isSortedDescending()"));
+                    }
+                }
+            }
+        }
+        return statements;
+    }
+
+    /**
+     * A row line's assertion, on the row by what names it after the action (before it, for one that vanished):
+     * {@code exists()}, {@code doesNotExist()}, or {@code hasCellText(..)} for each changed cell and
+     * {@code hasDetailsOpen()} / {@code hasDetailsClosed()}.
+     */
+    private static String row(ViewDiff.ViewChange change, ViewDiff.View before, ViewDiff.View after,
+            UnaryOperator<String> mask) {
+        ViewComponent gridBefore = before == null ? null : component(change, before);
+        ViewComponent gridAfter = after == null ? null : component(change, after);
+        boolean vanished = change.change() == ViewDiff.Change.VANISHED;
+        ViewComponent grid = vanished ? gridBefore : gridAfter;
+        if (grid == null || grid.grid() == null || grid.lookup() == null) {
+            return null;
+        }
+        String lookup = lookup(grid, vanished ? before : after, mask, new HashSet<>());
+        GridRows.Row row;
+        if (change.change() == ViewDiff.Change.CHANGED) {
+            GridRows.Row was = gridBefore == null || gridBefore.grid() == null ? null
+                    : GridRowsDiff.named(gridBefore.grid(), change.name());
+            row = was == null ? null : grid.grid().rows().rows().stream().filter(r -> r.key().equals(was.key()))
+                    .findFirst().orElseGet(() -> grid.grid().rows().rows().stream()
+                            .filter(r -> r.index() == was.index()).findFirst().orElse(null));
+        } else {
+            row = GridRowsDiff.named(grid.grid(), change.name());
+        }
+        String rowLookup = row == null ? null : GridRowsDiff.rowLookup(grid.grid(), row, mask);
+        if (lookup == null || rowLookup == null) {
+            return null;
+        }
+        List<String> calls = new ArrayList<>();
+        switch (change.change()) {
+            case APPEARED -> calls.add("exists()");
+            case VANISHED -> calls.add("doesNotExist()");
+            case CHANGED -> {
+                for (ViewDiff.StateChange state : change.states()) {
+                    if (state.state().equals("details")) {
+                        calls.add(state.to().equals("open") ? "hasDetailsOpen()" : "hasDetailsClosed()");
+                    } else if (!state.state().startsWith("column at index ") && quoted(state.to()) != null
+                            && !secret(quoted(state.to()), mask) && !secret(state.state(), mask)) {
+                        calls.add("hasCellText(" + javaString(state.state()) + ", " + javaString(quoted(state.to()))
+                                + ")");
+                    }
+                }
+            }
+        }
+        return calls.isEmpty() ? null : "assertThat(" + lookup + rowLookup + ")." + String.join(".", calls);
     }
 
     /** The component the change is of: by its key, else by its kind and name. */

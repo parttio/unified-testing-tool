@@ -103,7 +103,6 @@ class ViewDiffsFilesTest {
         TestExecutionSummary summary = run(EditAndOpenADialog.class, dir);
         assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
         Path test = dir.resolve("ViewDiffsFilesTest$EditAndOpenADialog").resolve("editsAndOpensADialog");
-
         // without the suggested assertions (#831), which ViewDiffSuggestionsTest pins
         List<String> text = Files.readString(test.resolve("user-steps.txt")).lines().skip(1)
                 .filter(l -> !l.strip().startsWith("suggest: ")).toList();

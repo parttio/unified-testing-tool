@@ -297,10 +297,12 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
       ~ button “Save”: disabled → enabled   No assertion
         suggest: assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled()   after ViewDiffsFilesTest.java:45
       ~ grid: selected none → “Alan Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing")).isSelected()   after ViewDiffsFilesTest.java:45
    3  fill text field “Name” with “Alan M. Turing”
    4  click button “Save”   ⚠ Partly asserted (1/2)
       + notification “Saved Alan M. Turing”
       ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan M. Turing")).hasCellText("Name", "Alan M. Turing")   after ViewDiffsFilesTest.java:47
    5  see notification “Saved Alan M. Turing”
    6  click text field “Email”   ✗ Changed nothing
       (changed nothing)

@@ -564,7 +564,14 @@ Each View Change with No assertion gets the assertion to paste for it, and each 
 | `~` selected tab | `hasSelectedTab("Invoices")` |
 | `~` a grid's row count, a message list's message count | `hasRowCount(13)`, `hasMessageCount(4)` |
 | `~` a rename alone | `exists()` on the new name's lookup |
+| `~ row …` (a grid's row, [#828](https://github.com/parttio/unified-testing-tool/issues/828)) | `hasCellText("Email", "ada@lovelace.org")` for each changed cell, `hasDetailsOpen()` / `hasDetailsClosed()`, on the row named as after the action: `page.find(UnifiedGrid.class).row().withCellText("Name", "Ada")`, or `row(2)` |
+| `+ row …`, `- row …` | `exists()`, `doesNotExist()` on the row |
+| `~ grid: selected …` | `isSelected()` on each selected row, up to 3; `row().selected()` with `hasCount(n)` for more, `doesNotExist()` for none |
+| `~ grid: … sorted by …` | `assertThat(page.find(UnifiedGrid.class).column("Name")).isSortedDescending()` for each sorted column |
+| `~ grid: 120 → 11 rows (+10, -49, ~0)` (more row lines than the cap) | `hasRowCount(11)` |
 
+- **A grid's columns** that changed get no suggestion: the grid's line names only the headers with text. Assertions on several rows or columns are one line, separated by `; `.
+- **An action whose only change is the one it states itself**, such as the value `fill` typed, is Asserted with nothing to suggest.
 - **One call per changed state**, chained on one line: `assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled().hasValue(..)`. A state the component's assertion has no method for, such as `read-only`, gets no call, and a line none of whose states has one gets no suggestion. A navigation is exempt from the Assertion Status, so a new path has none.
 - **The lookup** is the page-level one the [Findable View](#findable-view) prints for the component, in the view after the action (before it, for one that vanished): the best filter whose value only it has among the components of its type, or the bare `page.find(UnifiedGrid.class)` when it is the only one. One that nothing of its own singles out is looked up through its nearest container that has a lookup, when no other component of its type there has its best filter's value: `page.find(UnifiedDialog.class).withHeaderTitle("Edit line").find(UnifiedTextField.class).withLabel("Total")`. Otherwise, and for a clickable plain HTML component, it gets no suggestion.
 - **The value as it was seen**, clocks and counters included: the author decides whether to pin it. A Secret Value is never suggested: a value or a filter value the test declared secret gets no call, and no lookup by it.

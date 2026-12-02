@@ -366,4 +366,117 @@ class SuggestedAssertionsTest {
         assertTrue(html.contains("<div class=\"finding misplaced suggest\">suggest: move it before step 2, or assert "
                 + "what click text field “Name” changed</div>"), html);
     }
+
+    // ---------------------------------------------------------------- a fill that changed only what it states
+
+    @Test
+    void aFillWhoseOnlyChangeIsTheValueItTypedGetsNoSuggestion() {
+        fake.add("vaadin-text-field", "label", "Name", "value", "Alan", "node", "1:7");
+
+        page.find(UnifiedTextField.class).withLabel("Name").setValue("Ada");
+
+        assertEquals(List.of(), suggestions());
+        assertEquals("Asserted", ((StepRecorder.Step) fake.steps.entries().get(0)).assertionStatus().text());
+    }
+
+    // ---------------------------------------------------------------- grid rows (#828)
+
+    private Map<String, String> grid() {
+        return fake.components.stream().filter(c -> c.containsKey("keys")).findFirst().orElseThrow();
+    }
+
+    /** A grid of Ada and Alan, keyed 1 and 2, whose rows the View Diff compares one by one. */
+    private void people() {
+        fake.add("vaadin-grid", "headers", "Name,Email", "rows", "Ada|ada@x;Alan|alan@x", "keys", "1;2",
+                "node", "1:40");
+    }
+
+    @Test
+    void aChangedCellSuggestsHasCellTextOnTheRowByItsLabelAfterTheChange() {
+        people();
+        fake.onClick = () -> grid().put("rows", "Ada|ada@x;Alan|alan@y");
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Alan\"))"
+                + ".hasCellText(\"Email\", \"alan@y\")"), suggestions());
+    }
+
+    @Test
+    void aRowRenamedByTheCellThatNamesItIsLookedUpByItsNewText() {
+        people();
+        fake.onClick = () -> grid().put("rows", "Ada|ada@x;Alan M.|alan@x");
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Alan M.\"))"
+                + ".hasCellText(\"Name\", \"Alan M.\")"), suggestions());
+    }
+
+    @Test
+    void aRowThatAppearedSuggestsExistsAndOneThatVanishedDoesNotExist() {
+        people();
+        fake.onClick = () -> {
+            grid().put("rows", "Alan|alan@x;Grace|grace@x");
+            grid().put("keys", "2;3");
+        };
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Grace\")).exists()",
+                "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Ada\")).doesNotExist()"),
+                suggestions());
+    }
+
+    @Test
+    void aRowWhoseDetailsOpenedSuggestsHasDetailsOpen() {
+        people();
+        fake.onClick = () -> grid().put("details", "0");
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Ada\"))"
+                + ".hasDetailsOpen()"), suggestions());
+    }
+
+    @Test
+    void aNewSelectionSuggestsIsSelectedOnEachSelectedRowAndNoneThatNoRowIsSelected() {
+        people();
+        fake.onClick = () -> grid().put("selected", "1");
+        clickSave();
+        fake.onClick = () -> grid().put("selected", "");
+        clickSave();
+
+        assertEquals(List.of(
+                "assertThat(page.find(UnifiedGrid.class).row().withCellText(\"Name\", \"Alan\")).isSelected()",
+                "assertThat(page.find(UnifiedGrid.class).row().selected()).doesNotExist()"), suggestions());
+    }
+
+    @Test
+    void aNewSortSuggestsTheColumnsSortDirection() {
+        people();
+        fake.onClick = () -> {
+            grid().put("rows", "Alan|alan@x;Ada|ada@x");
+            grid().put("keys", "2;1");
+            grid().put("sort", "0:DESCENDING");
+        };
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class).column(\"Name\")).isSortedDescending()"),
+                suggestions());
+    }
+
+    @Test
+    void moreRowLinesThanTheCapSuggestTheRowCount() {
+        people();
+        fake.onClick = () -> {
+            grid().put("rows", "Ada|ada@x;Alan|alan@x;A|a;B|b;C|c;D|d;E|e;F|f");
+            grid().put("keys", "1;2;3;4;5;6;7;8");
+        };
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedGrid.class)).hasRowCount(8)"), suggestions());
+    }
 }
