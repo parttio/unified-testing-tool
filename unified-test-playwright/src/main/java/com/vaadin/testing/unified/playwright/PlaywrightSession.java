@@ -378,16 +378,35 @@ final class PlaywrightSession implements AdapterSession {
 
     private List<UnifiedElement> findWithDramafinder(PlaywrightComponents.Support support, Locator scope,
             List<Filter> filters) {
-        Class<? extends VaadinElement> type = support.dramafinderElement();
+        List<Filter> inPage = filters.stream().filter(PlaywrightSession::checkedInPage).toList();
+        Object query = dramafinderQuery(page, scope, support.dramafinderElement(),
+                filters.stream().filter(f -> !checkedInPage(f)).toList());
+        Locator candidates = (Locator) invoke(query, "getLocator", new Class<?>[0]);
+        List<UnifiedElement> result = new ArrayList<>();
+        // the in-page check returns the matching candidates' indices, leaving out the content of closed overlay
+        // hosts (#706): element i is the query's get(i), with no count of its own (#402)
+        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
+                BrowserQueries.match(inPage, PlaywrightComponents.overlayHostTags()))) {
+            int index = ((Number) i).intValue();
+            VaadinElement e = (VaadinElement) invoke(query, "get", new Class<?>[] { int.class }, index);
+            if (support.include(e.getLocator())) {
+                result.add(new PlaywrightElement(this, e.getLocator(), e, support, candidates, index));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Dramafinder's query for the {@code type} components in {@code scope} (the page when null), with
+     * {@code filters} as Dramafinder's own filters: the query {@link #find} runs, and whose CSS selector
+     * {@link #viewLookup} runs in the page.
+     */
+    private static Object dramafinderQuery(Page page, Locator scope, Class<? extends VaadinElement> type,
+            List<Filter> filters) {
         Object query = scope == null
                 ? invokeStatic("find", new Class<?>[] { Page.class, Class.class }, page, type)
                 : invokeStatic("find", new Class<?>[] { Locator.class, Class.class }, scope, type);
-        List<Filter> inPage = new ArrayList<>();
         for (Filter f : filters) {
-            if (checkedInPage(f)) {
-                inPage.add(f);
-                continue;
-            }
             String method = switch (f.kind()) {
                 case LABEL -> "withLabel";
                 case ACCESSIBLE_NAME -> "withAccessibleName";
@@ -407,19 +426,7 @@ final class PlaywrightSession implements AdapterSession {
                         f.value());
             }
         }
-        Locator candidates = (Locator) invoke(query, "getLocator", new Class<?>[0]);
-        List<UnifiedElement> result = new ArrayList<>();
-        // the in-page check returns the matching candidates' indices, leaving out the content of closed overlay
-        // hosts (#706): element i is the query's get(i), with no count of its own (#402)
-        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
-                BrowserQueries.match(inPage, PlaywrightComponents.overlayHostTags()))) {
-            int index = ((Number) i).intValue();
-            VaadinElement e = (VaadinElement) invoke(query, "get", new Class<?>[] { int.class }, index);
-            if (support.include(e.getLocator())) {
-                result.add(new PlaywrightElement(this, e.getLocator(), e, support, candidates, index));
-            }
-        }
-        return result;
+        return query;
     }
 
     /**
@@ -440,14 +447,15 @@ final class PlaywrightSession implements AdapterSession {
     /**
      * The batched view in one round trip (#872): every lookup {@link #viewLookup} can say in the page runs there,
      * with its matches' facts read in the same script; any other lookup is found and read on its own. The path is
-     * read from the {@code location.href} the same script returns, as {@link #currentPath} reads it (#880).
+     * read from the {@code location.href} the same script returns, by Dramafinder's
+     * {@link RouteNavigation#relativePath}, as {@link #currentPath} reads it (#880).
      */
     @Override
     public com.vaadin.testing.unified.spi.ViewFacts viewFacts(List<QuerySpec> specs) {
-        List<BrowserQueries.ViewLookup> lookups = specs.stream().map(PlaywrightSession::viewLookup).toList();
+        List<BrowserQueries.ViewLookup> lookups = specs.stream().map(spec -> viewLookup(spec, page)).toList();
         com.vaadin.testing.unified.spi.ViewFacts read = lookups.stream().allMatch(Objects::isNull)
                 ? null : BrowserQueries.viewFacts(page.evaluate(VIEW_FACTS, BrowserQueries.viewArg(lookups)),
-                        specs.size(), PlaywrightGridAccess::header, href -> pathOf(href, baseUrl));
+                        specs.size(), PlaywrightGridAccess::header, href -> RouteNavigation.relativePath(href, baseUrl));
         if (read == null) {
             return AdapterSession.super.viewFacts(specs);
         }
@@ -462,14 +470,16 @@ final class PlaywrightSession implements AdapterSession {
 
     /**
      * A lookup of the whole page as the batched view's script runs it, finding what {@link #find} finds, in its
-     * order: a Dramafinder type by its element's selector ({@code vaadin-dialog[opened]}, a notification's open
-     * cards) and the filters Dramafinder's query writes in CSS; a plain tag by Dramafinder's tag query; several tags
-     * with CSS that enters shadow roots, as Playwright's does. Both in the light DOM, as Dramafinder's queries search
-     * ({@code css:light}). The rest of the filters as {@link BrowserQueries#MATCH} checks them, and the support's
-     * {@link PlaywrightComponents.Support#inclusion()}. Null for a lookup in a scope or a Template, of any tag, or with
-     * a filter Dramafinder matches its own way, which {@link #find} runs.
+     * order: a Dramafinder type by the CSS selector of the query {@link #find} runs, as Dramafinder's
+     * {@code ElementQuery.cssSelector()} gives it ({@code vaadin-dialog[opened]}, a notification's open cards, the
+     * filters Dramafinder writes in CSS), with a test id, which Dramafinder matches with Playwright's
+     * {@code getByTestId}, as {@code data-testid}; a plain tag by Dramafinder's tag query; several tags with CSS
+     * that enters shadow roots, as Playwright's does. The rest of the filters as {@link BrowserQueries#MATCH} checks
+     * them, and the support's {@link PlaywrightComponents.Support#inclusion()}. Null for a lookup in a scope or a
+     * Template, of any tag, or with a filter Dramafinder matches its own way (its query has no CSS selector then),
+     * which {@link #find} runs. Reads nothing from the browser: {@code page} only roots Dramafinder's query.
      */
-    static BrowserQueries.ViewLookup viewLookup(QuerySpec spec) {
+    static BrowserQueries.ViewLookup viewLookup(QuerySpec spec, Page page) {
         if (spec.parent() != null || spec.inTemplate() || spec.tag() == null || spec.tag().isBlank()
                 || "*".equals(spec.tag())) {
             return null;
@@ -477,25 +487,34 @@ final class PlaywrightSession implements AdapterSession {
         PlaywrightComponents.Support support = PlaywrightComponents.of(spec.componentType());
         java.util.Set<String> overlayHosts = PlaywrightComponents.overlayHostTags();
         if (support.dramafinderElement() != null) {
-            org.vaadin.addons.dramafinder.element.PlaywrightElement element = support.dramafinderElement()
-                    .getAnnotation(org.vaadin.addons.dramafinder.element.PlaywrightElement.class);
-            if (element == null) {
-                return null;
-            }
-            StringBuilder css = new StringBuilder();
             List<Filter> inPage = new ArrayList<>();
+            List<Filter> dramafinders = new ArrayList<>();
+            StringBuilder testIds = new StringBuilder();
             for (Filter f : spec.filters()) {
                 if (checkedInPage(f)) {
                     inPage.add(f);
-                } else if (BrowserQueries.selectorPart(f) != null && f.kind() != Filter.Kind.TEXT
-                        && f.kind() != Filter.Kind.PLACEHOLDER) {
-                    css.append(BrowserQueries.selectorPart(f));
+                } else if (f.kind() == Filter.Kind.TEST_ID) {
+                    String part = BrowserQueries.selectorPart(f);
+                    if (part == null) {
+                        return null; // Dramafinder's withTestIdContaining
+                    }
+                    testIds.append(part);
                 } else {
-                    return null; // Dramafinder's withText and the like
+                    dramafinders.add(f);
                 }
             }
-            String selector = css.isEmpty() ? element.value() : ":is(" + element.value() + ")" + css;
-            return new BrowserQueries.ViewLookup(selector, false, "", support.inclusion(),
+            java.util.Optional<org.vaadin.addons.dramafinder.element.query.CssQuery> css;
+            try {
+                css = ((org.vaadin.addons.dramafinder.element.query.ElementQuery<?, ?>) dramafinderQuery(page, null,
+                        support.dramafinderElement(), dramafinders)).cssSelector();
+            } catch (IllegalArgumentException | UnsupportedOperationException e) {
+                return null; // find says why
+            }
+            if (css.isEmpty()) {
+                return null;
+            }
+            String selector = testIds.isEmpty() ? css.get().css() : ":is(" + css.get().css() + ")" + testIds;
+            return new BrowserQueries.ViewLookup(selector, !css.get().lightDom(), "", support.inclusion(),
                     BrowserQueries.match(inPage, overlayHosts), null);
         }
         if (BrowserQueries.isTagList(spec.tag())) {
@@ -616,39 +635,6 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public String currentPath() {
         return RouteNavigation.currentPath(page, baseUrl);
-    }
-
-    /**
-     * The path in the page's address {@code href}, read exactly as Dramafinder's
-     * {@link RouteNavigation#currentPath} reads it from {@code location.href}: for a {@code location.href} that a
-     * script returned with other reads, which Dramafinder can't take (#880). Without leading or trailing slash or
-     * query string, percent escapes decoded; null outside the base URL (another scheme, host or port, or a path
-     * above the context path).
-     */
-    static String pathOf(String href, String baseUrl) {
-        java.net.URI current = java.net.URI.create(href);
-        java.net.URI base = java.net.URI.create(baseUrl);
-        if (!Objects.equals(current.getScheme(), base.getScheme())
-                || !Objects.equals(current.getRawAuthority(), base.getRawAuthority())) {
-            return null;
-        }
-        String root = withoutLeadingSlash(withoutTrailingSlash(base.getPath() == null ? "" : base.getPath()));
-        String path = withoutLeadingSlash(current.getPath() == null ? "" : current.getPath());
-        if (!root.isEmpty()) {
-            if (!path.equals(root) && !path.startsWith(root + "/")) {
-                return null;
-            }
-            path = path.substring(root.length());
-        }
-        return withoutTrailingSlash(withoutLeadingSlash(path));
-    }
-
-    private static String withoutTrailingSlash(String path) {
-        return path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
-    }
-
-    private static String withoutLeadingSlash(String path) {
-        return path.startsWith("/") ? path.substring(1) : path;
     }
 
     @Override

@@ -78,7 +78,7 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         combo.getInputLocator().fill(label);
         combo.waitAfterAction();
         if (combo.getItemLabels().contains(label)) {
-            combo.selectItem(label);
+            selectInComboBox(combo, label);
             waitUnlessDramafinderDid();
             return true;
         }
@@ -86,6 +86,19 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         combo.close();
         AutoWait.waitForVaadinIdle(session.page());
         return false;
+    }
+
+    /**
+     * Dramafinder's {@code selectItem}, whose own check of the selection is left to the core's: the core reads the
+     * selection back and reports a value the server rejected in the Unified API's words, as on the other Testing
+     * Tools. Dramafinder reads it once the server has answered, so a rejected value costs no wait.
+     */
+    private static void selectInComboBox(ComboBoxElement combo, String label) {
+        try {
+            combo.selectItem(label);
+        } catch (AssertionError rejected) {
+            // the core's check reports it
+        }
     }
 
     /** Dramafinder's actions wait for Flow themselves, unless its Auto-Wait is turned off. */
@@ -108,7 +121,7 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
     @Override
     public void select(String label) {
         switch (kind) {
-            case COMBO_BOX -> new ComboBoxElement(locator).selectItem(label);
+            case COMBO_BOX -> selectInComboBox(new ComboBoxElement(locator), label);
             case MULTI_SELECT_COMBO_BOX -> {
                 MultiSelectComboBoxElement multi = new MultiSelectComboBoxElement(locator);
                 multi.selectItem(label);
