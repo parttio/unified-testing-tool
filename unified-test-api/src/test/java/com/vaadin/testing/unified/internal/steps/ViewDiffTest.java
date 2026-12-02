@@ -159,6 +159,17 @@ class ViewDiffTest {
     }
 
     @Test
+    void aNotificationClosingWhileItStaysInThePageIsNoViewChangeEither() {
+        // its timed close leaves it in the page, not opened, for its closing animation: the same as vanishing
+        ViewComponent open = c(node(40), "notification", "Saved", null);
+        ViewComponent closing = c(node(40), "notification", "Saved", null, "hidden");
+
+        assertEquals(List.of(), lines(view(open), view(closing)));
+        assertEquals(List.of("~ notification “Saved”: hidden → visible"), lines(view(closing), view(open)),
+                "a notification opened again is a View Change");
+    }
+
+    @Test
     void theValueAFillStatesIsLeftOutUnlessTheApplicationAlteredIt() {
         StepTarget amount = StepTarget.of("decimal field").withName("Amount");
         StepTarget name = StepTarget.of("text field").withName("Name");
