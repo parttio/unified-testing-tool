@@ -624,13 +624,18 @@ public final class TestLifecycle {
             return (path.startsWith(dir) ? dir.relativize(path) : path.getFileName()).toString().replace('\\', '/');
         }
 
-        /** The Findable View of the test's first window, {@code failure.view.txt}; none if it can't be read. */
+        /**
+         * The Findable View of the test's first window, {@code failure.view.txt}; none if it can't be read. A Unified
+         * failure's {@code Changed by} compares the batched view read with it, with no read of its own (#832).
+         */
         private Optional<Path> findableView(Path directory, Throwable failure) {
             try {
                 TestRun run = ((UnifiedPageImpl) page).run();
                 // the items of the grid or message list a failed row or message step was about, after it (#590)
                 String items = ItemsView.ofFailedStep(run, steps, failure);
-                return Optional.of(FindableView.write(run, directory, FAILURE_EVIDENCE, items));
+                return Optional.of(FindableView.write(run, directory, FAILURE_EVIDENCE, items,
+                        failure instanceof UnifiedAssertionError unified && steps.viewDiffs()
+                                ? view -> steps.changedBy(unified, view) : null));
             } catch (Exception | LinkageError e) {
                 return Optional.empty();
             }
