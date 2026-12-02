@@ -70,26 +70,31 @@ class ViewDiffsFilesTest {
     }
 
     /**
-     * The User Steps from the second on, with each action's View Changes under it. The first navigation's differ:
-     * a browser starts on a blank page, without a path, so each component it shows is a line of its own, while
-     * Browserless starts on the root route, a path.
+     * The User Steps from the second on, with each action's View Changes and Assertion Status (#830) under it. The
+     * first navigation's differ: a browser starts on a blank page, without a path, so each component it shows is a
+     * line of its own, while Browserless starts on the root route, a path. The fill lists nothing: its only change is
+     * the value it typed.
      */
     private static final List<String> STEPS = List.of(
-            "   2  click row where Name is “Alan Turing” in grid",
-            "      ~ text field “Name”: “” → “Alan Turing”",
-            "      ~ text field “Email”: “” → “alan@example.com”",
-            "      ~ button “Save”: disabled → enabled",
+            "   2  click row where Name is “Alan Turing” in grid   ✘ Not asserted (0/3)",
+            "      ~ text field “Name”: “” → “Alan Turing”   No assertion",
+            "      ~ text field “Email”: “” → “alan@example.com”   No assertion",
+            "      ~ button “Save”: disabled → enabled   No assertion",
             "   3  fill text field “Name” with “Alan M. Turing”",
-            "      (changed nothing)",
-            "   4  click button “Save”",
+            "   4  click button “Save”   ✔ 1/1",
             "      + notification “Saved Alan M. Turing”",
             "   5  see notification “Saved Alan M. Turing”",
-            "   6  click text field “Email”",
+            "   6  click text field “Email”   ✘ Changed nothing",
             "      (changed nothing)",
             "   7  open Profile",
             "      ~ path “/people” → “/profile” (7 components)",
-            "   8  click button “Change email”",
-            "      + dialog “Change email” (3 components)");
+            "   8  click button “Change email”   ✘ Not asserted (0/1)",
+            "      + dialog “Change email” (3 components)   No assertion");
+
+    /** A line without the Assertion Status's marks, which {@code user-steps.json} keeps as data. */
+    private static String unmarked(String line) {
+        return line.replaceFirst(" {3}(?:[✔⚠✘] .*|No assertion)$", "");
+    }
 
     @Test
     void theTextListsEachActionsViewChangesAndTheJsonKeepsTheSameLines(@TempDir Path dir) throws Exception {
@@ -106,17 +111,22 @@ class ViewDiffsFilesTest {
                 .get("steps")) {
             fromJson.add("   " + step.get("index").asString() + "  " + step.get("text").asString());
             if (step.has("viewChanges")) {
-                if (step.get("viewChanges").isEmpty()) {
+                if (step.get("viewChanges").isEmpty() && !step.has("statedChange")) {
                     fromJson.add("      (changed nothing)");
                 }
                 step.get("viewChanges").forEach(c -> fromJson.add("      " + c.get("text").asString()));
             }
         }
-        assertEquals(text, fromJson, "the JSON's texts are the text's lines");
+        assertEquals(text.stream().map(ViewDiffsFilesTest::unmarked).toList(), fromJson,
+                "the JSON's texts are the text's lines");
+        JsonNode steps = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps");
+        assertEquals("Not asserted (0/3)", steps.get(1).get("assertionStatus").get("text").asString());
+        assertEquals("Changed nothing", steps.get(5).get("assertionStatus").get("text").asString());
         JsonNode save = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("steps")
                 .get(1).get("viewChanges").get(2);
         assertEquals("{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","
-                + "\"from\":\"disabled\",\"to\":\"enabled\"}],\"text\":\"~ button “Save”: disabled → enabled\"}",
+                + "\"from\":\"disabled\",\"to\":\"enabled\"}],\"text\":\"~ button “Save”: disabled → enabled\","
+                + "\"noAssertion\":true}",
                 save.toString());
     }
 }

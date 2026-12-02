@@ -235,16 +235,67 @@ public record ScenarioResult(String testClass, String testMethod, String display
 
     /**
      * The lines listed for a User Step's View Changes, as {@code user-steps.txt} lists them under it (ADR 0027):
-     * at most {@value ViewDiff#LISTED}, then {@code … 7 more}; empty when it changed nothing. Null for an entry
-     * without a View Diff: no action, a failed one, or View Diffs off.
+     * at most {@value ViewDiff#LISTED}, then {@code … 7 more}, each that no assertion reads followed by
+     * {@code No assertion} (#830); empty when it changed nothing. Null for an entry without a View Diff: no action, a
+     * failed one, or View Diffs off; and for an action whose only change is the one it states itself.
      */
     static List<String> viewChanges(Map<String, Object> entry) {
-        if (!(entry.get("viewChanges") instanceof List<?>)) {
+        if (!listsViewChanges(entry)) {
             return null;
         }
-        List<String> texts = entries(entry.get("viewChanges")).stream().map(c -> orEmpty(string(c, "text"))).toList();
-        int leftOut = entry.get("viewChangesLeftOut") instanceof Number n ? n.intValue() : 0;
-        return ViewDiff.listed(texts, texts.size() + leftOut);
+        List<Map<String, Object>> changes = entries(entry.get("viewChanges"));
+        return UserStepsReport.listed(changes.stream().map(c -> orEmpty(string(c, "text"))).toList(),
+                changes.stream().map(c -> Boolean.TRUE.equals(c.get("noAssertion"))).toList(),
+                viewChangeCount(entry));
+    }
+
+    /**
+     * {@link #viewChanges}, unmarked, each with whether no assertion reads it: for {@code report.html}, which marks
+     * them itself. Null as there.
+     */
+    static List<Map.Entry<String, Boolean>> viewChangeLines(Map<String, Object> entry) {
+        if (!listsViewChanges(entry)) {
+            return null;
+        }
+        List<Map<String, Object>> changes = entries(entry.get("viewChanges"));
+        List<String> lines = ViewDiff.listed(changes.stream().map(c -> orEmpty(string(c, "text"))).toList(),
+                viewChangeCount(entry));
+        List<Map.Entry<String, Boolean>> marked = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            marked.add(Map.entry(lines.get(i),
+                    i < changes.size() && i < ViewDiff.LISTED && Boolean.TRUE.equals(changes.get(i).get("noAssertion"))));
+        }
+        return marked;
+    }
+
+    /** Whether the entry has View Changes to list, or none to say it changed nothing: not a stated change alone. */
+    private static boolean listsViewChanges(Map<String, Object> entry) {
+        return entry.get("viewChanges") instanceof List<?> list
+                && !(list.isEmpty() && Boolean.TRUE.equals(entry.get("statedChange")));
+    }
+
+    /**
+     * What a User Step's line says of its Assertion Status (#830): an action's {@code ⚠ Partly asserted (1/3)}, a
+     * Misplaced Assertion's {@code ⚠ Misplaced assertion: click button “Save” didn't change it}. Null for neither.
+     */
+    static String assertionMark(Map<String, Object> entry) {
+        if (entry.get("assertionStatus") instanceof Map<?, ?> status) {
+            AssertionStatus.Status s = AssertionStatus.Status.of(String.valueOf(status.get("status")));
+            if (s != null && status.get("asserted") instanceof Number asserted
+                    && status.get("changes") instanceof Number changes) {
+                return AssertionStatus.mark(s, asserted.intValue(), changes.intValue());
+            }
+        }
+        if (entry.get("misplacedAssertion") instanceof Map<?, ?> misplaced && misplaced.get("text") instanceof String t) {
+            return UserStepsReport.LOG_MARK + " " + t;
+        }
+        return null;
+    }
+
+    /** An action's status key, {@code partly-asserted}; null without one. */
+    static String assertionStatusKey(Map<String, Object> entry) {
+        return entry.get("assertionStatus") instanceof Map<?, ?> status && status.get("status") instanceof String key
+                ? key : null;
     }
 
     /** How many View Changes a User Step's View Diff has, as {@code user-steps.json} keeps and counts them. */
@@ -283,8 +334,9 @@ public record ScenarioResult(String testClass, String testMethod, String display
                         .append('\n');
                 stepsText(sb, entries(entry.get("steps")), depth + 1, viewChanges);
             } else {
-                sb.append(UserStepsReport.line("gap".equals(type) ? null : string(entry, "index"), window,
-                        orEmpty(string(entry, "text")), failed)).append('\n');
+                String line = UserStepsReport.line("gap".equals(type) ? null : string(entry, "index"), window,
+                        orEmpty(string(entry, "text")), failed);
+                sb.append(viewChanges ? UserStepsReport.withMark(line, assertionMark(entry)) : line).append('\n');
                 List<String> changes = viewChanges ? viewChanges(entry) : null;
                 if (changes != null) {
                     UserStepsReport.viewChanges(sb, changes, depth + 1);

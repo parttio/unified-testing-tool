@@ -983,8 +983,8 @@ public final class StepRecorder {
             }
             if (step.misplacedAfter != null) {
                 findings.add(new AssertionStatus.Finding(AssertionStatus.MISPLACED_ASSERTION, step,
-                        mask(step.phrase.render()) + ": Misplaced assertion: "
-                                + mask(step.misplacedAfter.phrase.render()) + " didn't change it"));
+                        mask(step.phrase.render()) + ": "
+                                + AssertionStatus.misplaced(mask(step.misplacedAfter.phrase.render()))));
             }
         });
         return findings;
@@ -1017,7 +1017,9 @@ public final class StepRecorder {
             ViewDiff.View now = waiting == null ? null : take(waiting.getKey().isEmpty() ? null : waiting.getKey());
             diff = now == null ? null : ViewDiff.between(waiting.getValue().before, now, step.phrase(), this::mask);
         }
-        return diff == null ? null : diff.listed().stream().map(this::mask).toList();
+        // an action whose only change is the one it states lists nothing: it changed something (#830)
+        return diff == null || diff.changes().isEmpty() && diff.stated() ? null
+                : diff.listed().stream().map(this::mask).toList();
     }
 
     private static Step stepAt(List<Entry> entries, String index) {

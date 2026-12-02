@@ -50,6 +50,21 @@ public record AssertionStatus(Status status, int asserted, int changes, List<Vie
         public String findingKind() {
             return findingKind;
         }
+
+        /** How {@code user-steps.json} names it: {@code asserted}, {@code partly-asserted}, ... */
+        public String key() {
+            return findingKind == null ? "asserted" : findingKind;
+        }
+
+        /** The status {@code user-steps.json} names so; null for another name. */
+        public static Status of(String key) {
+            for (Status status : values()) {
+                if (status.key().equals(key)) {
+                    return status;
+                }
+            }
+            return null;
+        }
     }
 
     /** The finding kind of a {@link StepRecorder.Step#misplacedAfter() Misplaced Assertion}. */
@@ -66,6 +81,34 @@ public record AssertionStatus(Status status, int asserted, int changes, List<Vie
     public String text() {
         return status == Status.CHANGED_NOTHING || changes == 0 ? status.words()
                 : status.words() + " (" + asserted + "/" + changes + ")";
+    }
+
+    /** The status on its action's line: {@link #mark(Status, int, int)}. */
+    public String mark() {
+        return mark(status, asserted, changes);
+    }
+
+    /**
+     * The status on its action's line, as {@code user-steps.txt}, {@code summary.md} and {@code report.html} show
+     * it: a quiet {@code ✔ 3/3}, an amber {@code ⚠ Partly asserted (1/3)}, a red {@code ✘ Not asserted (0/3)} or
+     * {@code ✘ Changed nothing}. Null for an action whose only change is the one it states itself, which has
+     * nothing to show.
+     */
+    public static String mark(Status status, int asserted, int changes) {
+        return switch (status) {
+            case ASSERTED -> changes == 0 ? null : "✔ " + asserted + "/" + changes;
+            case PARTLY_ASSERTED -> "⚠ " + status.words() + " (" + asserted + "/" + changes + ")";
+            case NOT_ASSERTED -> "✘ " + status.words() + " (" + asserted + "/" + changes + ")";
+            case CHANGED_NOTHING -> "✘ " + status.words();
+        };
+    }
+
+    /** What a View Change no assertion reads is marked with. */
+    public static final String NO_ASSERTION = "No assertion";
+
+    /** A Misplaced Assertion's words: {@code Misplaced assertion: click button “Save” didn't change it}. */
+    public static String misplaced(String action) {
+        return "Misplaced assertion: " + action + " didn't change it";
     }
 
     /**

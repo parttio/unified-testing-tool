@@ -121,10 +121,12 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         for (Entry entry : entries) {
             switch (entry) {
                 case Step step -> {
-                    sb.append(indent).append(line(step.index(), step.window(),
-                            steps.mask(step.phrase().render()), step.status() == Status.FAILED)).append('\n');
-                    if (viewChanges && step.viewDiff() != null) {
-                        viewChanges(sb, step.viewDiff().listed().stream().map(steps::mask).toList(), depth + 1);
+                    sb.append(indent).append(withMark(line(step.index(), step.window(),
+                            steps.mask(step.phrase().render()), step.status() == Status.FAILED), viewChanges ? mark(step) : null))
+                            .append('\n');
+                    List<String> listed = viewChanges ? listed(step) : null;
+                    if (listed != null) {
+                        viewChanges(sb, listed, depth + 1);
                     }
                     logs(sb, steps.logs(step), depth + 1);
                 }
@@ -151,6 +153,55 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         for (String change : listed.isEmpty() ? List.of(ViewDiff.CHANGED_NOTHING) : listed) {
             sb.append(indent(depth)).append(oneLine(change)).append('\n');
         }
+    }
+
+    /** The line with a mark after it, {@code ⚠ Partly asserted (1/3)}; the line alone without one. */
+    static String withMark(String line, String mark) {
+        return mark == null ? line : line + INDENT + mark;
+    }
+
+    /**
+     * What a step's line says of its Assertion Status (ADR 0027, #830): an action's status, or a Misplaced
+     * Assertion's {@code ⚠ Misplaced assertion: click button “Save” didn't change it}. Null for neither.
+     */
+    private String mark(Step step) {
+        if (step.assertionStatus() != null) {
+            return step.assertionStatus().mark();
+        }
+        return step.misplacedAfter() == null ? null
+                : LOG_MARK + " " + AssertionStatus.misplaced(steps.mask(step.misplacedAfter().phrase().render()));
+    }
+
+    /**
+     * The lines listed under an action: its View Changes as {@link ViewDiff#listed} lists them, each that no
+     * assertion reads marked {@code No assertion}. Null for a step without a View Diff, and for an action whose only
+     * change is the one it states itself, which lists nothing.
+     */
+    private List<String> listed(Step step) {
+        ViewDiff diff = step.viewDiff();
+        if (diff == null || diff.changes().isEmpty() && diff.stated()) {
+            return null;
+        }
+        AssertionStatus status = step.assertionStatus();
+        return listed(diff.changes().stream().map(c -> steps.mask(c.text())).toList(),
+                diff.changes().stream().map(c -> status != null && status.noAssertion(c)).toList(),
+                diff.changes().size());
+    }
+
+    /**
+     * The lines listed for an action's View Changes, as {@link ViewDiff#listed(List, int)} lists them, each listed
+     * one that no assertion reads followed by {@code No assertion}.
+     *
+     * @param noAssertion for each of {@code texts}, whether no assertion reads it
+     */
+    static List<String> listed(List<String> texts, List<Boolean> noAssertion, int total) {
+        List<String> lines = new java.util.ArrayList<>(ViewDiff.listed(texts, total));
+        for (int i = 0; i < Math.min(ViewDiff.LISTED, texts.size()); i++) {
+            if (Boolean.TRUE.equals(noAssertion.get(i))) {
+                lines.set(i, withMark(lines.get(i), AssertionStatus.NO_ASSERTION));
+            }
+        }
+        return lines;
     }
 
     /**
@@ -388,7 +439,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     json.optional("view", step.view());
                     highlight(json, step.highlight());
                     layout(json, step.layout());
-                    viewChanges(json, step.viewDiff());
+                    viewChanges(json, step.viewDiff(), step.assertionStatus());
+                    assertionStatus(json, step);
                     readsAfter(json, step);
                 }
                 case Group group -> {
@@ -456,7 +508,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
      * states, the components it counts, and its line, the Unified Console's {@code changes}. The first
      * {@value ViewDiff#KEPT}, then how many are left out. None for a step without a View Diff.
      */
-    private void viewChanges(Json json, ViewDiff diff) {
+    private void viewChanges(Json json, ViewDiff diff, AssertionStatus status) {
         if (diff == null) {
             return;
         }
@@ -480,11 +532,41 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 json.field("contents", change.contents());
             }
             json.field("text", steps.mask(change.text()));
+            if (status != null && status.noAssertion(change)) {
+                json.bool("noAssertion", true);
+            }
             json.close('}');
         }
         json.close(']');
         if (diff.changes().size() > kept.size()) {
             json.field("viewChangesLeftOut", diff.changes().size() - kept.size());
+        }
+        if (diff.stated()) {
+            json.bool("statedChange", true);
+        }
+    }
+
+    /**
+     * An action's Assertion Status ({@code status}, {@code asserted}, {@code changes}, {@code text}), or a
+     * Misplaced Assertion's action ({@code afterIndex}, {@code afterNumber}) and words (ADR 0027, #830).
+     */
+    private void assertionStatus(Json json, Step step) {
+        AssertionStatus status = step.assertionStatus();
+        if (status != null) {
+            json.key("assertionStatus").open('{');
+            json.field("status", status.status().key());
+            json.field("asserted", status.asserted());
+            json.field("changes", status.changes());
+            json.field("text", status.text());
+            json.close('}');
+        }
+        Step after = step.misplacedAfter();
+        if (after != null) {
+            json.key("misplacedAssertion").open('{');
+            json.field("afterIndex", after.index());
+            json.field("afterNumber", after.number());
+            json.field("text", AssertionStatus.misplaced(steps.mask(after.phrase().render())));
+            json.close('}');
         }
     }
 

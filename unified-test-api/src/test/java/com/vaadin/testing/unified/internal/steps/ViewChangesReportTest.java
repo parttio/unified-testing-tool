@@ -34,7 +34,10 @@ class ViewChangesReportTest {
         return fake.components.get(0);
     }
 
-    /** Save disables itself and shows Undo; the fill changes nothing but the value it states. */
+    /**
+     * Save disables itself and shows Undo, and only the disabling is asserted; the fill changes nothing but the value
+     * it states, which lists nothing (#830).
+     */
     private void saveThenFill() {
         fake.onClick = () -> {
             save().put("enabled", "false");
@@ -57,16 +60,15 @@ class ViewChangesReportTest {
     }
 
     @Test
-    void textListsAnActionsViewChangesUnderItAndSaysWhenItChangedNothing() {
+    void textListsAnActionsViewChangesUnderIt() {
         saveThenFill();
 
         assertEquals(List.of(
-                "   1  click button “Save”",
+                "   1  click button “Save”   ⚠ Partly asserted (1/2)",
                 "      ~ button “Save”: enabled → disabled",
-                "      + button “Undo”",
+                "      + button “Undo”   No assertion",
                 "   2  see button “Save” disabled",
-                "   3  fill text field “Name” with “Ada”",
-                "      (changed nothing)"), steps(report("passed").text()));
+                "   3  fill text field “Name” with “Ada”"), steps(report("passed").text()));
     }
 
     /** A click that shows twelve buttons, “Item 1” to “Item 12”. */
@@ -85,9 +87,9 @@ class ViewChangesReportTest {
         showTwelve();
 
         List<String> lines = steps(report("passed").text());
-        assertEquals("   1  click button “Save”", lines.get(0));
-        assertEquals("      + button “Item 1”", lines.get(1));
-        assertEquals("      + button “Item 10”", lines.get(10));
+        assertEquals("   1  click button “Save”   ✘ Not asserted (0/12)", lines.get(0));
+        assertEquals("      + button “Item 1”   No assertion", lines.get(1));
+        assertEquals("      + button “Item 10”   No assertion", lines.get(10));
         assertEquals("      … 2 more", lines.get(11));
         assertEquals(12, lines.size(), String.join("\n", lines));
     }
@@ -100,9 +102,10 @@ class ViewChangesReportTest {
         assertEquals("[{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","
                 + "\"from\":\"enabled\",\"to\":\"disabled\"}],\"text\":\"~ button “Save”: enabled → disabled\"},"
                 + "{\"change\":\"+\",\"kind\":\"button\",\"name\":\"Undo\",\"states\":[],"
-                + "\"text\":\"+ button “Undo”\"}]", steps.get(0).get("viewChanges").toString());
+                + "\"text\":\"+ button “Undo”\",\"noAssertion\":true}]", steps.get(0).get("viewChanges").toString());
         assertFalse(steps.get(1).has("viewChanges"), "an assertion has no View Diff");
-        assertEquals("[]", steps.get(2).get("viewChanges").toString(), "changed nothing");
+        assertEquals("[]", steps.get(2).get("viewChanges").toString(), "nothing but the value it states");
+        assertTrue(steps.get(2).get("statedChange").asBoolean());
     }
 
     @Test
@@ -154,12 +157,11 @@ class ViewChangesReportTest {
         String md = new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown();
 
         assertTrue(md.contains("```text\n"
-                + "1  click button “Save”\n"
+                + "1  click button “Save”   ⚠ Partly asserted (1/2)\n"
                 + "   ~ button “Save”: enabled → disabled\n"
-                + "   + button “Undo”\n"
+                + "   + button “Undo”   No assertion\n"
                 + "2  see button “Save” disabled\n"
                 + "3  fill text field “Name” with “Ada”\n"
-                + "   (changed nothing)\n"
                 + "```"), md);
     }
 
@@ -169,7 +171,7 @@ class ViewChangesReportTest {
 
         String md = new RunSummary("Browserless", List.of(readBack("passed")), 0, THIS_FILE_ADDED).markdown();
 
-        assertTrue(md.contains("   + button “Item 10”\n   … 2 more\n```"), md);
+        assertTrue(md.contains("   + button “Item 10”   No assertion\n   … 2 more\n```"), md);
     }
 
     @Test
@@ -192,9 +194,10 @@ class ViewChangesReportTest {
         String html = new RunReport(new RunSummary("Browserless", List.of(readBack("passed")), 0, null),
                 s -> List.of()).html();
 
-        assertTrue(html.contains("<details class=\"changes\"><summary>2 changes</summary><ul>"
-                + "<li>~ button “Save”: enabled → disabled</li><li>+ button “Undo”</li></ul></details>"), html);
-        assertTrue(html.contains("<div class=\"changes none\">changed nothing</div>"), html);
+        assertTrue(html.contains("<summary>2 changes · <span class=\"status partly-asserted\">⚠ Partly asserted (1/2)"
+                + "</span></summary><ul><li>~ button “Save”: enabled → disabled</li><li>+ button “Undo” "
+                + "<span class=\"no-assertion\">No assertion</span></li></ul></details>"), html);
+        assertFalse(html.contains("changes none"), "the fill lists nothing but the value it states: " + html);
         assertTrue(java.util.regex.Pattern.compile("see button “Save” disabled</span><span class=\"meta\">"
                 + "<span class=\"dur\">\\d+ ms</span><span class=\"site\">[^<]*</span></span></li>").matcher(html)
                 .find(), "the assertion has none: " + html);
@@ -207,8 +210,9 @@ class ViewChangesReportTest {
         String html = new RunReport(new RunSummary("Browserless", List.of(readBack("passed")), 0, null),
                 s -> List.of()).html();
 
-        assertTrue(html.contains("<summary>12 changes</summary>"), html);
-        assertTrue(html.contains("<li>+ button “Item 10”</li><li class=\"more\">… 2 more</li></ul>"), html);
+        assertTrue(html.contains("<summary>12 changes · <span class=\"status not-asserted\">"), html);
+        assertTrue(html.contains("<li>+ button “Item 10” <span class=\"no-assertion\">No assertion</span></li>"
+                + "<li class=\"more\">… 2 more</li></ul>"), html);
     }
 
     @Test
@@ -230,7 +234,7 @@ class ViewChangesReportTest {
 
         assertEquals(List.of("~ button “Save”: enabled → disabled", "+ button “Undo”"),
                 fake.steps.viewChangesSoFar("1"));
-        assertEquals(List.of(), fake.steps.viewChangesSoFar("3"), "changed nothing");
+        assertNull(fake.steps.viewChangesSoFar("3"), "the fill changed only the value it states: no lines (#830)");
         assertNull(fake.steps.viewChangesSoFar("4"), "no such step");
     }
 
@@ -255,12 +259,10 @@ class ViewChangesReportTest {
 
         UserStepsReport report = report("passed");
         assertEquals(List.of(
-                "   1  click button “Save”",
+                "   1  click button “Save”   ✘ Changed nothing",
                 "      (changed nothing)",
                 "   2  fill text field “Name” with “••••”",
-                "      (changed nothing)",
-                "   3  fill text field “Name” with “Ada”",
-                "      (changed nothing)"), steps(report.text()));
+                "   3  fill text field “Name” with “Ada”"), steps(report.text()));
         assertFalse(report.json().contains("alan@example.com"), report.json());
     }
 

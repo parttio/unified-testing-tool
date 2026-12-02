@@ -281,6 +281,9 @@ A reader checks `schemaVersion` first. Version 1 only adds fields in a compatibl
 | `highlight` | step, optional | with a screenshot: where it shows the step's Step Target, as fractions of the image (0 to 1, clipped to it), `{ "x": 0.12, "y": 0.4, "width": 0.2, "height": 0.05 }`; or why it shows none, `{ "missing": "gone" }` (no longer on the page, or not shown) or `{ "missing": "outside" }` (outside the picture). Measured when the screenshot is taken. Left out when the step singled out no component, and on Browserless |
 | `viewChanges` | step, optional | array | an action's [View Diff](#view-diffs), in order, the first 100: `{ "change": "~", "kind": "button", "name": "Save", "states": [{ "state": "disabled", "from": "disabled", "to": "enabled" }], "text": "~ button “Save”: disabled → enabled" }`. `change` is `+` (appeared), `-` (vanished) or `~` (changed); `kind` the component's kind, or `path` for a new path; `name` its name before the action (after, for one that appeared), left out without one; `states` its changed states, empty for one that appeared or vanished; `contents` (number, optional) the components counted on a container's line, or the new view's on a path's; `text` the `user-steps.txt` line and the Unified Console's `changes`. `[]` when the action changed nothing; left out for an assertion, a failed action, an action whose View Diff never ended, and with `vaadin.testing.view-diffs=off`. Masked like the rest |
 | `viewChangesLeftOut` | step, optional | number | how many View Changes beyond the first 100 were dropped |
+| `statedChange` | step, optional | boolean | `true` when the action changed what it states itself, such as the value `fill` typed, which `viewChanges` leaves out: an empty `viewChanges` then lists nothing, and is no `(changed nothing)` |
+| `assertionStatus` | step, optional | object | an action's [Assertion Status](#assertion-status): `status` (`asserted`, `partly-asserted`, `not-asserted` or `changed-nothing`), `asserted` and `changes` (numbers), `text` (`Partly asserted (1/3)`). Each View Change no assertion reads has `noAssertion: true` in `viewChanges` |
+| `misplacedAssertion` | step, optional | object | a Misplaced Assertion: `afterIndex` and `afterNumber`, the action that didn't change its component, and `text` (`Misplaced assertion: click button “Save” didn't change it`) |
 | `layout` | step, optional | object | what the layout checks measured during the step (`vaadin.testing.layout-checks`, or `checkLayout()`): `point` (number, from 1), `screenshot` (string, optional: `layout/003.png`), `findings` (array of `kind`: `scroll`, `clipped` or `overlap`; `text`: what it says; `box`: x, y, width, height in CSS pixels of the Viewport) ([ADR 0011](../adr/0011-responsive-testing-viewports-layout-findings-viewport-comparison.md)) |
 
 **Call site:** `{ "file": "EditPersonTest.java", "line": 24, "className": "demo.EditPersonTest", "method": "editPerson" }`. `file` is left out without debug information; `line` is `-1` when unknown; a lambda's method is the method that declares it.
@@ -489,7 +492,7 @@ click button “Change email”
 - **Secrets.** Both views are compared masked with the test's secrets as they are when the View Diff ends, so a value declared with `page.secret(..)` after the view before the action is no change, and a secret the action typed is the change it states ([#829](https://github.com/parttio/unified-testing-tool/issues/829)).
 - **Where it is kept.** On the action's User Step, in the run's model, with each View Change's kind, name, changed states (`state`, `from`, `to`) and line. The failure message shows it with [#832](https://github.com/parttio/unified-testing-tool/issues/832).
 - **Where it shows** ([#829](https://github.com/parttio/unified-testing-tool/issues/829)), the same lines everywhere:
-  - `user-steps.txt`: indented under the action, one level deeper than it, at most 10 lines, then `… 7 more`; `(changed nothing)` when it has none. An assertion, a failed action and an action whose View Diff never ended (the test failed before the next action) get no lines. The CI log of a passing test (`vaadin.testing.user-steps.log=all`) leaves them out; a failed test's has them.
+  - `user-steps.txt`: indented under the action, one level deeper than it, at most 10 lines, then `… 7 more`; `(changed nothing)` when it has none, and nothing when its only change is the one it states itself. An assertion, a failed action and an action whose View Diff never ended (the test failed before the next action) get no lines. The CI log of a passing test (`vaadin.testing.user-steps.log=all`) leaves them out; a failed test's has them.
   - `user-steps.json`: the step's `viewChanges`, every one up to 100, then `viewChangesLeftOut` ([below](#user-stepsjson-schema-version-1)). Each `text` is the `user-steps.txt` line word for word.
   - `report.html`: under the step, folded behind their count, `3 changes`, opening to the same capped lines; `changed nothing` when it has none.
   - `summary.md` and the GitHub job summary: under the User Steps of a scenario listed in "Changed in this PR" when its steps are shown in full (a new one, or a changed one without a Base Run diff), as `user-steps.txt` lists them. Nowhere else: a long run's passing scenarios would bury the changes the pull request made. The Base Run diff and the comparison with another Testing Tool compare the User Steps only.
@@ -514,7 +517,24 @@ When the test method returns, each action User Step with a View Diff gets its **
 - **No assertion.** Each View Change no assertion reads, listed with the status.
 - **Misplaced Assertion** (amber, `misplaced-assertion`): a check right after a Not asserted or Changed nothing action, before the next action, on a component whose line is the same in the views before and after that action, or that is absent from both. It passes whether or not the action worked. A page-level check, such as `hasPath` or `hasNoErrors`, is never one.
 - **Exempt.** A navigation (an `open` step, or a View Diff that is a new path), an action followed by a Backend Step before the next action, and a failed scenario get no status. Each window has its own actions and reads.
-- **Kept** on the step (`Step.assertionStatus()`, `Step.misplacedAfter()`) and as the scenario's findings in `user-steps.json` and `summary.json`. Red never fails a test; failing on a kind is Fail by a setting's job ([#721](https://github.com/parttio/unified-testing-tool/issues/721)). `user-steps.txt`, `report.html`, `summary.md` and the Unified Console show them with the View Diffs.
+- **Kept** on the step (`Step.assertionStatus()`, `Step.misplacedAfter()`) and as the scenario's findings in `user-steps.json` and `summary.json`. Red never fails a test; failing on a kind is Fail by a setting's job ([#721](https://github.com/parttio/unified-testing-tool/issues/721)).
+- **Where it shows**, wherever the View Diffs show:
+
+  ```
+  4  click button “Save”   ⚠ Partly asserted (1/3)
+     ~ text field “Total”: “30” → “35”   No assertion
+     + notification “Saved 3 × Alan”
+     ~ button “Save”: enabled → disabled   No assertion
+  5  see notification “Saved 3 × Alan” open
+  6  click text field “Name”   ✘ Changed nothing
+     (changed nothing)
+  7  see text field “Name” with value “Alan”   ⚠ Misplaced assertion: click text field “Name” didn't change it
+  ```
+
+  - `user-steps.txt` and `summary.md` (for the scenarios the pull request changed): the status after the action's line, `✔ 3/3`, `⚠ Partly asserted (1/3)`, `✘ Not asserted (0/3)` or `✘ Changed nothing`; `No assertion` after each listed View Change no assertion reads; `⚠ Misplaced assertion: …` after the assertion's line. The CI log of a passing test leaves them out with the View Changes.
+  - `user-steps.json`: the step's `assertionStatus`, each View Change's `noAssertion` and `misplacedAssertion` ([above](#user-stepsjson-schema-version-1)), and the scenario's `findings`.
+  - `report.html`: the status after the count of changes, `3 changes · ⚠ Partly asserted (1/3)`; the changes unfold by themselves when one has no assertion; a Misplaced Assertion is an amber line under its step.
+  - The Unified Console shows none: a step answer comes before the assertions after it, and the statuses are judged when the test method returns.
 
 ## Style rules
 
