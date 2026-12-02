@@ -282,8 +282,8 @@ A reader checks `schemaVersion` first. Version 1 only adds fields in a compatibl
 | `viewChanges` | step, optional | array | an action's [View Diff](#view-diffs), in order, the first 100: `{ "change": "~", "kind": "button", "name": "Save", "states": [{ "state": "disabled", "from": "disabled", "to": "enabled" }], "text": "~ button “Save”: disabled → enabled" }`. `change` is `+` (appeared), `-` (vanished) or `~` (changed); `kind` the component's kind, or `path` for a new path; `name` its name before the action (after, for one that appeared), left out without one; `states` its changed states, empty for one that appeared or vanished; `contents` (number, optional) the components counted on a container's line, or the new view's on a path's; `text` the `user-steps.txt` line and the Unified Console's `changes`. `[]` when the action changed nothing; left out for an assertion, a failed action, an action whose View Diff never ended, and with `vaadin.testing.view-diffs=off`. Masked like the rest |
 | `viewChangesLeftOut` | step, optional | number | how many View Changes beyond the first 100 were dropped |
 | `statedChange` | step, optional | boolean | `true` when the action changed what it states itself, such as the value `fill` typed, which `viewChanges` leaves out: an empty `viewChanges` then lists nothing, and is no `(changed nothing)` |
-| `assertionStatus` | step, optional | object | an action's [Assertion Status](#assertion-status): `status` (`asserted`, `partly-asserted`, `not-asserted` or `changed-nothing`), `asserted` and `changes` (numbers), `text` (`Partly asserted (1/3)`). Each View Change no assertion reads has `noAssertion: true` in `viewChanges` |
-| `misplacedAssertion` | step, optional | object | a Misplaced Assertion: `afterIndex` and `afterNumber`, the action that didn't change its component, and `text` (`Misplaced assertion: click button “Save” didn't change it`) |
+| `assertionStatus` | step, optional | object | an action's [Assertion Status](#assertion-status): `status` (`asserted`, `partly-asserted`, `not-asserted` or `changed-nothing`), `asserted` and `changes` (numbers), `text` (`Partly asserted (1/3)`). Each View Change no assertion reads has `noAssertion: true` in `viewChanges`, and `suggestion` (string, optional), its [suggested assertion](#suggested-assertions): `assertThat(page.find(UnifiedTextField.class).withLabel("Total")).hasValue("35")` |
+| `misplacedAssertion` | step, optional | object | a Misplaced Assertion: `afterIndex` and `afterNumber`, the action that didn't change its component, `text` (`Misplaced assertion: click button “Save” didn't change it`) and `suggestion` (`move it before step 4, or assert what click button “Save” changed`) |
 | `layout` | step, optional | object | what the layout checks measured during the step (`vaadin.testing.layout-checks`, or `checkLayout()`): `point` (number, from 1), `screenshot` (string, optional: `layout/003.png`), `findings` (array of `kind`: `scroll`, `clipped` or `overlap`; `text`: what it says; `box`: x, y, width, height in CSS pixels of the Viewport) ([ADR 0011](../adr/0011-responsive-testing-viewports-layout-findings-viewport-comparison.md)) |
 
 **Call site:** `{ "file": "EditPersonTest.java", "line": 24, "className": "demo.EditPersonTest", "method": "editPerson" }`. `file` is left out without debug information; `line` is `-1` when unknown; a lambda's method is the method that declares it.
@@ -535,6 +535,43 @@ When the test method returns, each action User Step with a View Diff gets its **
   - `user-steps.json`: the step's `assertionStatus`, each View Change's `noAssertion` and `misplacedAssertion` ([above](#user-stepsjson-schema-version-1)), and the scenario's `findings`.
   - `report.html`: the status on the action's line and after the count of changes, `3 changes · ⚠ Partly asserted (1/3)`, quiet, amber or red; the changes unfold by themselves when one has no assertion; a Misplaced Assertion is an amber line under its step.
   - The Unified Console shows none: a step answer comes before the assertions after it, and the statuses are judged when the test method returns.
+
+### Suggested assertions
+
+Each View Change with No assertion gets the assertion to paste for it, and each Misplaced Assertion a way out ([#831](https://github.com/parttio/unified-testing-tool/issues/831)). They are pasted by judgement: pasting every one would pin today's behaviour, bugs included. There is no rewrite recipe.
+
+| View Change | Suggested assertion |
+|---|---|
+| `+` a notification, a dialog, a confirm dialog or a login overlay | `isOpen()` |
+| `+` any other component, or a container with what is in it | `exists()` |
+| `-` a dialog | `isClosed()`, on its lookup before the action |
+| `-` any other component | `doesNotExist()`, on its lookup before the action |
+| `~` value | `hasValue(..)` with the value as it was seen, in the type the assertion takes: `hasValue("35")`, `hasValue(3)` for an integer field, `hasValue(java.time.LocalDate.parse("2024-05-01"))` for a date picker; `hasSelectedItem(..)` and `hasSelectedItems(..)` for a selection field; `isEmpty()`, `hasNoSelectedItem()` or `hasNoSelectedItems()` for none |
+| `~` enabled, visible, invalid, checked, opened | `isDisabled()` / `isEnabled()`, `isHidden()` / `isVisible()`, `isInvalid()` / `isValid()`, `isChecked()` / `isNotChecked()`, `isOpen()` / `isClosed()`; also `isRequired()`, `isCollapsed()` / `isExpanded()`, `isCurrent()` / `isNotCurrent()`, `isDrawerOpened()` / `isDrawerClosed()` |
+| `~` selected tab | `hasSelectedTab("Invoices")` |
+| `~` a grid's row count, a message list's message count | `hasRowCount(13)`, `hasMessageCount(4)` |
+| `~` a rename alone | `exists()` on the new name's lookup |
+
+- **One call per changed state**, chained on one line: `assertThat(page.find(UnifiedButton.class).withText("Save")).isDisabled().hasValue(..)`. A state the component's assertion has no method for, such as `read-only`, gets no call, and a line none of whose states has one gets no suggestion. A navigation is exempt from the Assertion Status, so a new path has none.
+- **The lookup** is the page-level one the [Findable View](#findable-view) prints for the component, in the view after the action (before it, for one that vanished): the best filter whose value only it has among the components of its type, or the bare `page.find(UnifiedGrid.class)` when it is the only one. One that nothing of its own singles out is looked up through its nearest container that has a lookup, when no other component of its type there has its best filter's value: `page.find(UnifiedDialog.class).withHeaderTitle("Edit line").find(UnifiedTextField.class).withLabel("Total")`. Otherwise, and for a clickable plain HTML component, it gets no suggestion.
+- **The value as it was seen**, clocks and counters included: the author decides whether to pin it. A Secret Value is never suggested: a value or a filter value the test declared secret gets no call, and no lookup by it.
+- **Cost.** The batched view keeps what each lookup is made of, the Wrapper type and its filters' values it already read, and computes no lookup. When the test method returns, the lookups are computed only for the View Changes with No assertion, from the views their View Diffs compared: no round trip.
+- **A Misplaced Assertion** suggests `move it before step 4, or assert what click button “Save” changed`.
+- **Where it shows:**
+
+  ```
+  4  click button “Save”   ⚠ Partly asserted (1/3)
+     ~ text field “Total”: “30” → “35”   No assertion
+       suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Total")).hasValue("35")   after OrderTest.java:42
+     + notification “Saved 3 × Alan”
+  ...
+  7  see text field “Name” with value “Alan”   ⚠ Misplaced assertion: click text field “Name” didn't change it
+       suggest: move it before step 6, or assert what click text field “Name” changed
+  ```
+
+  - `user-steps.txt` and `summary.md` (for the scenarios the pull request changed): an indented `suggest:` line under each listed View Change with No assertion that has one, not counted in the cap of 10, naming where to paste it: after the line of the action that made the change (its call site); under a Misplaced Assertion's line, its own. The CI log of a passing test leaves them out with the View Changes.
+  - `user-steps.json`: `suggestion` on the View Change and on `misplacedAssertion` ([above](#user-stepsjson-schema-version-1)), also for the View Changes beyond the first 10.
+  - `report.html`: the line under the View Change, with a copy button; the Misplaced Assertion's under its amber line.
 
 ## Style rules
 
