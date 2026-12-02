@@ -16,6 +16,7 @@ import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.textfield.testbench.NumberFieldElement;
 import com.vaadin.flow.component.textfield.testbench.TextFieldElement;
+import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.spi.SelectionAccess;
 import com.vaadin.testing.unified.spi.TabSheetAccess;
@@ -40,9 +41,21 @@ final class SeleniumComponents {
             return componentTag;
         }
 
-        /** Whether a found element counts as a match at all (e.g. only open dialogs). */
+        /**
+         * Which found elements count as matches at all (e.g. only open dialogs): what {@link #include} checks, and
+         * the batched view's script checks in the page (#872).
+         */
+        default BrowserQueries.Inclusion inclusion() {
+            return BrowserQueries.Inclusion.ALL;
+        }
+
+        /** Whether a found element counts as a match at all, as {@link #inclusion()} says. */
         default boolean include(WebElement element, SeleniumSession session) {
-            return true;
+            return switch (inclusion()) {
+                case ALL -> true;
+                case OPENED -> OverlayHost.opened(element, session);
+                case FORM_OR_OPENED -> OverlayHost.isForm(element) || OverlayHost.opened(element, session);
+            };
         }
 
         default Optional<String> text(WebElement element, SeleniumSession session) {
@@ -67,7 +80,17 @@ final class SeleniumComponents {
          * notification's card): text filters, the text and child queries go there.
          */
         default WebElement content(WebElement element, SeleniumSession session) {
-            return element;
+            String property = contentProperty();
+            return property == null ? element
+                    : SeleniumSession.stale(() -> session.testBench(element).getPropertyElement(property));
+        }
+
+        /**
+         * The property of the component's element that holds the element {@link #content} is ({@code _card}), which
+         * the batched view's script reads too (#872); null when it is the component's own element.
+         */
+        default String contentProperty() {
+            return null;
         }
 
         /** A component-specific access object for the core (e.g. GridAccess), reached through unwrap. */
@@ -92,8 +115,8 @@ final class SeleniumComponents {
      */
     static class OverlayHost implements Support {
         @Override
-        public boolean include(WebElement element, SeleniumSession session) {
-            return opened(element, session);
+        public BrowserQueries.Inclusion inclusion() {
+            return BrowserQueries.Inclusion.OPENED;
         }
 
         @Override
@@ -114,6 +137,11 @@ final class SeleniumComponents {
 
         static boolean opened(WebElement element, SeleniumSession session) {
             return Boolean.TRUE.equals(session.testBench(element).getPropertyBoolean("opened"));
+        }
+
+        /** A login form, which is no overlay host. */
+        static boolean isForm(WebElement element) {
+            return "vaadin-login-form".equalsIgnoreCase(SeleniumSession.stale(element::getTagName));
         }
     }
 
@@ -173,8 +201,8 @@ final class SeleniumComponents {
              * for the card to show its content, polling every 500 ms.
              */
             @Override
-            public WebElement content(WebElement element, SeleniumSession session) {
-                return card(element, session);
+            public String contentProperty() {
+                return "_card";
             }
 
             /**
@@ -187,10 +215,6 @@ final class SeleniumComponents {
                 return Optional.of((String) session.js("const card = arguments[0]._card;"
                         + " return card ? (" + com.vaadin.testing.unified.internal.BrowserQueries.TEXT + ")(card) : '';",
                         element));
-            }
-
-            private WebElement card(WebElement element, SeleniumSession session) {
-                return SeleniumSession.stale(() -> session.testBench(element).getPropertyElement("_card"));
             }
         });
         register(Dialog.class, new OverlayHost());
@@ -211,8 +235,8 @@ final class SeleniumComponents {
     static {
         register(com.vaadin.flow.component.login.AbstractLogin.class, new OverlayHost() {
             @Override
-            public boolean include(WebElement element, SeleniumSession session) {
-                return isForm(element) || opened(element, session);
+            public BrowserQueries.Inclusion inclusion() {
+                return BrowserQueries.Inclusion.FORM_OR_OPENED;
             }
 
             /** The overlay: a form is no overlay host. */
@@ -236,10 +260,6 @@ final class SeleniumComponents {
                 return type == com.vaadin.testing.unified.spi.LoginAccess.class
                         ? Optional.of(new SeleniumCoreSetAccess.LoginAccessImpl(session, element))
                         : Optional.empty();
-            }
-
-            private static boolean isForm(WebElement element) {
-                return "vaadin-login-form".equalsIgnoreCase(SeleniumSession.stale(element::getTagName));
             }
         });
     }
