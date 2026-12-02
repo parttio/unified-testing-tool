@@ -62,9 +62,18 @@ public record UserStepsReport(String testClass, String testMethod, String displa
      * </pre>
      *
      * A Unified failure with a suggestion gets its {@code Did you mean} line under the {@code ✘} line, in the
-     * failure message's wording; its Near Misses stay in the message and {@code user-steps.json}.
+     * failure message's wording; its Near Misses stay in the message and {@code user-steps.json}. An action's View
+     * Changes are listed under it (ADR 0027): at most {@value ViewDiff#LISTED}, or {@code (changed nothing)}.
      */
     public String text() {
+        return text(true);
+    }
+
+    /**
+     * {@link #text()}, with or without each action's View Changes: the CI log leaves them out for a test that
+     * passed (#801).
+     */
+    public String text(boolean viewChanges) {
         StringBuilder sb = new StringBuilder();
         sb.append(status.equals("failed") ? FAILED_MARK : status.equals("aborted") ? "–" : PASSED_MARK)
                 .append(' ').append(scenario()).append(INDENT).append(tool).append(" · ")
@@ -74,7 +83,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             sb.append(INDENT).append("(no User Steps)\n");
         }
         logs(sb, steps.logsBeforeFirstEntry(), 1);
-        text(sb, entries, 1);
+        text(sb, entries, 1, viewChanges);
         if (steps.logLinesLeftOut() > 0) {
             sb.append(INDENT).append(LOG_MARK).append(" … ").append(steps.logLinesLeftOut())
                     .append(" more log lines left out\n");
@@ -107,20 +116,23 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
     }
 
-    private void text(StringBuilder sb, List<Entry> entries, int depth) {
+    private void text(StringBuilder sb, List<Entry> entries, int depth, boolean viewChanges) {
         String indent = indent(depth);
         for (Entry entry : entries) {
             switch (entry) {
                 case Step step -> {
                     sb.append(indent).append(line(step.index(), step.window(),
                             steps.mask(step.phrase().render()), step.status() == Status.FAILED)).append('\n');
+                    if (viewChanges && step.viewDiff() != null) {
+                        viewChanges(sb, step.viewDiff().listed().stream().map(steps::mask).toList(), depth + 1);
+                    }
                     logs(sb, steps.logs(step), depth + 1);
                 }
                 case Group group -> {
                     sb.append(indent).append(line(group.index(), group.window(), steps.mask(group.text()), failedItself(group)))
                             .append('\n');
                     logs(sb, steps.logs(group), depth + 1);
-                    text(sb, group.children(), depth + 1);
+                    text(sb, group.children(), depth + 1, viewChanges);
                 }
                 case Gap gap -> {
                     sb.append(indent).append(line(null, gap.window(), gap.text(), gap.status() == Status.FAILED))
@@ -128,6 +140,16 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     logs(sb, steps.logs(gap), depth + 1);
                 }
             }
+        }
+    }
+
+    /**
+     * An action's View Changes under it, one line each, as {@link ViewDiff#listed} lists them; {@code (changed
+     * nothing)} when there are none. The run summary lists those it reads back from {@code user-steps.json} with it.
+     */
+    static void viewChanges(StringBuilder sb, List<String> listed, int depth) {
+        for (String change : listed.isEmpty() ? List.of(ViewDiff.CHANGED_NOTHING) : listed) {
+            sb.append(indent(depth)).append(oneLine(change)).append('\n');
         }
     }
 
@@ -366,6 +388,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     json.optional("view", step.view());
                     highlight(json, step.highlight());
                     layout(json, step.layout());
+                    viewChanges(json, step.viewDiff());
                     readsAfter(json, step);
                 }
                 case Group group -> {
@@ -426,6 +449,43 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.close(']');
         }
         json.close('}');
+    }
+
+    /**
+     * An action's View Changes (ADR 0027): each one's change ({@code +}, {@code -}, {@code ~}), kind, name, changed
+     * states, the components it counts, and its line, the Unified Console's {@code changes}. The first
+     * {@value ViewDiff#KEPT}, then how many are left out. None for a step without a View Diff.
+     */
+    private void viewChanges(Json json, ViewDiff diff) {
+        if (diff == null) {
+            return;
+        }
+        List<ViewDiff.ViewChange> kept = diff.changes().subList(0, Math.min(ViewDiff.KEPT, diff.changes().size()));
+        json.key("viewChanges").open('[');
+        for (ViewDiff.ViewChange change : kept) {
+            json.open('{');
+            json.field("change", change.change().sign());
+            json.field("kind", change.kind());
+            json.optional("name", steps.mask(change.name()));
+            json.key("states").open('[');
+            for (ViewDiff.StateChange state : change.states()) {
+                json.open('{');
+                json.field("state", state.state());
+                json.field("from", steps.mask(state.from()));
+                json.field("to", steps.mask(state.to()));
+                json.close('}');
+            }
+            json.close(']');
+            if (change.contents() > 0) {
+                json.field("contents", change.contents());
+            }
+            json.field("text", steps.mask(change.text()));
+            json.close('}');
+        }
+        json.close(']');
+        if (diff.changes().size() > kept.size()) {
+            json.field("viewChangesLeftOut", diff.changes().size() - kept.size());
+        }
     }
 
     /** Where a screenshot shows its Step Target: a box in fractions of the image, or why there is none. */

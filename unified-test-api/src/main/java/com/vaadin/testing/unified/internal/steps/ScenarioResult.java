@@ -214,14 +214,43 @@ public record ScenarioResult(String testClass, String testMethod, String display
         return Optional.empty();
     }
 
-    /** The entries as {@code user-steps.txt} lists them, without the header and the failure. */
+    /** The entries as {@code user-steps.txt} lists them, without the header, the failure and the View Changes. */
     public String stepsText() {
+        return stepsText(false);
+    }
+
+    /**
+     * The entries as {@code user-steps.txt} lists them, without the header and the failure.
+     *
+     * @param viewChanges whether to list each action's View Changes under it, as {@code user-steps.txt} does
+     */
+    public String stepsText(boolean viewChanges) {
         StringBuilder sb = new StringBuilder();
         if (steps.isEmpty()) {
             sb.append("(no User Steps)\n");
         }
-        stepsText(sb, steps, 0);
+        stepsText(sb, steps, 0, viewChanges);
         return sb.toString();
+    }
+
+    /**
+     * The lines listed for a User Step's View Changes, as {@code user-steps.txt} lists them under it (ADR 0027):
+     * at most {@value ViewDiff#LISTED}, then {@code … 7 more}; empty when it changed nothing. Null for an entry
+     * without a View Diff: no action, a failed one, or View Diffs off.
+     */
+    static List<String> viewChanges(Map<String, Object> entry) {
+        if (!(entry.get("viewChanges") instanceof List<?>)) {
+            return null;
+        }
+        List<String> texts = entries(entry.get("viewChanges")).stream().map(c -> orEmpty(string(c, "text"))).toList();
+        int leftOut = entry.get("viewChangesLeftOut") instanceof Number n ? n.intValue() : 0;
+        return ViewDiff.listed(texts, texts.size() + leftOut);
+    }
+
+    /** How many View Changes a User Step's View Diff has, as {@code user-steps.json} keeps and counts them. */
+    static int viewChangeCount(Map<String, Object> entry) {
+        int kept = entry.get("viewChanges") instanceof List<?> list ? list.size() : 0;
+        return kept + (entry.get("viewChangesLeftOut") instanceof Number n ? n.intValue() : 0);
     }
 
     /** Whether the entry holds entries of its own: a User Task's step group, or a Backend Step. */
@@ -241,7 +270,8 @@ public record ScenarioResult(String testClass, String testMethod, String display
         return entries.stream().anyMatch(e -> "failed".equals(string(e, "status")));
     }
 
-    private static void stepsText(StringBuilder sb, List<Map<String, Object>> entries, int depth) {
+    private static void stepsText(StringBuilder sb, List<Map<String, Object>> entries, int depth,
+            boolean viewChanges) {
         for (Map<String, Object> entry : entries) {
             String type = string(entry, "type");
             boolean failed = "failed".equals(string(entry, "status"));
@@ -251,10 +281,14 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 sb.append(UserStepsReport.line(string(entry, "index"), window, heading(entry),
                         "backend".equals(type) && failed && !anyFailed(entries(entry.get("steps")))))
                         .append('\n');
-                stepsText(sb, entries(entry.get("steps")), depth + 1);
+                stepsText(sb, entries(entry.get("steps")), depth + 1, viewChanges);
             } else {
                 sb.append(UserStepsReport.line("gap".equals(type) ? null : string(entry, "index"), window,
                         orEmpty(string(entry, "text")), failed)).append('\n');
+                List<String> changes = viewChanges ? viewChanges(entry) : null;
+                if (changes != null) {
+                    UserStepsReport.viewChanges(sb, changes, depth + 1);
+                }
             }
         }
     }

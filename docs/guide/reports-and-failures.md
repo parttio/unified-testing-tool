@@ -260,12 +260,52 @@ A click that makes the server throw often shows the user nothing, or a generic e
 
 The lines are also in `user-steps.json` (`logs`) and under each step in the HTML report.
 
+### What each action changed
+
+Under each action, `user-steps.txt` lists its **View Diff**: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, the same on Browserless and Playwright:
+
+```
+   2  click row where Name is “Alan Turing” in grid
+      ~ text field “Name”: “” → “Alan Turing”
+      ~ text field “Email”: “” → “alan@example.com”
+      ~ button “Save”: disabled → enabled
+   3  fill text field “Name” with “Alan M. Turing”
+      (changed nothing)
+   4  click button “Save”
+      + notification “Saved Alan M. Turing”
+   5  see notification “Saved Alan M. Turing”
+   6  click text field “Email”
+      (changed nothing)
+   7  open Profile
+      ~ path “/people” → “/profile” (7 components)
+   8  click button “Change email”
+      + dialog “Change email” (3 components)
+```
+
+- **`+` appeared, `-` vanished, `~` changed**, one line per component with all its changed states. A dialog that appears is one line with the components in it counted, and a new path is one line.
+- **`(changed nothing)`** under an action means the page looks the same after it: often a click that missed. The value a step types itself is left out, so `fill … with “Alan M. Turing”` says `(changed nothing)` unless the application changed something else, or shows the value differently from how it was typed.
+- **At most 10 lines** per action, then `… 7 more`; `user-steps.json` keeps them all, up to 100.
+- **A failed action** and the last action before a failure have none: no view is taken after a failure.
+- **`vaadin.testing.view-diffs=off`** takes no views, and the lines are gone ([Settings](configuration.md)).
+
+`user-steps.json` gives each action a `viewChanges` array, each line as data with its text word for word ([schema](../spec/12-readable-tests.md#user-stepsjson-schema-version-1)):
+
+```json
+"viewChanges": [
+  { "change": "~", "kind": "button", "name": "Save",
+    "states": [ { "state": "disabled", "from": "disabled", "to": "enabled" } ],
+    "text": "~ button “Save”: disabled → enabled" }
+]
+```
+
+The HTML report folds each action's lines behind their count, `3 changes`, and says `changed nothing` where there are none. `summary.md` lists them only under the scenarios the pull request changed. A passing test's User Steps printed to the CI log (`vaadin.testing.user-steps.log=all`) leave them out. A [Replay](replay.md)'s `step` answers with the released action's lines as `changes`.
+
 ## The run summary
 
 When the tests have run, the Unified API writes `<evidence dir>/summary.md`: the run's scenarios in the words of the reports, for the reviewer of a pull request. In order:
 
 1. a header with the Testing Tool and the counts;
-2. **Changed in this PR**: the scenarios that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every scenario that uses it. A new scenario shows its User Steps; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
+2. **Changed in this PR**: the scenarios that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every scenario that uses it. A new scenario shows its User Steps, each action's [View Changes](#what-each-action-changed) under it; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
 3. **Failed scenarios**: the failed User Step, the failure, the Near Misses and the evidence directory;
 4. **Compared with another Testing Tool**: the scenarios that end differently, or take different User Steps, on another Testing Tool, when the build gives it that run ([below](#compared-with-another-testing-tool));
 5. **Scenarios without a check**: the passing scenarios that end on User Steps nothing checks ([below](#scenarios-without-a-check)).
@@ -417,7 +457,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`: the s
 - **Failed scenarios:** where it failed, what was expected and found, the Near Misses and *Did you mean*, the code path, and the failure evidence: the browser's screenshot shown in the page, Browserless's component tree as a link. Then the scenario's User Steps, with the failed one marked.
 - **Passing scenarios:** hidden until you tick *Show passing* or search, so a long run doesn't bury what needs attention.
 
-Each User Step shows its number, its text, how long it took and the line that called it. Its ⧉ button copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't. User Tasks fold, and calls outside the Unified API show as dimmed gap lines. Each scenario links its `user-steps.txt` and `user-steps.json`.
+Each User Step shows its number, its text, how long it took and the line that called it; an action, its [View Changes](#what-each-action-changed) folded behind their count (`3 changes`), or `changed nothing`. Its ⧉ button copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't. User Tasks fold, and calls outside the Unified API show as dimmed gap lines. Each scenario links its `user-steps.txt` and `user-steps.json`.
 
 ## The run as data
 

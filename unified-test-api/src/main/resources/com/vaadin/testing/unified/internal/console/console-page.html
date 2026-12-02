@@ -135,7 +135,8 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
       var v = answer[k];
       dl.appendChild(el('dt', null, k));
       var dd = el('dd', k === 'result' ? String(v) : null);
-      if (Array.isArray(v)) { dd.appendChild(view(v, false)); } else { dd.textContent = String(v); }
+      if (k === 'changes' && Array.isArray(v) && v.length === 0) { dd.textContent = '(changed nothing)'; }
+      else if (Array.isArray(v)) { dd.appendChild(view(v, false)); } else { dd.textContent = String(v); }
       dl.appendChild(dd);
     });
     return dl;
