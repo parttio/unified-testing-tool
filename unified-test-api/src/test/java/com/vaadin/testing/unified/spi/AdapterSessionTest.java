@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.spi;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.testing.unified.UnifiedElement;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 class AdapterSessionTest {
 
     private final List<String> calls = new ArrayList<>();
+    /** What the session's {@code currentPath} gives, or throws when it is an exception. */
+    private Object path = "people";
 
     /** A session whose page has a button "Save" and a text field "Name": it answers findEach and facts. */
     private final AdapterSession session = (AdapterSession) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -32,17 +35,36 @@ class AdapterSessionTest {
                     yield elements.stream().map(e -> new ElementFacts(null, ((UnifiedElement) e).getText(), null,
                             null, null, null, null)).toList();
                 }
+                case "currentPath" -> {
+                    calls.add("currentPath");
+                    if (path instanceof RuntimeException e) {
+                        throw e;
+                    }
+                    yield path;
+                }
                 default -> method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : null;
             });
 
     @Test
-    void theViewsFactsAreEachQuerysMatchesFoundAtOnceAndReadWithOneFactsCallPerQueryThatFindsAny() {
-        List<List<ElementFacts>> facts = session.viewFacts(List.of(spec("vaadin-text-field"), spec("vaadin-dialog"),
+    void theViewsFactsAreThePathThenEachQuerysMatchesFoundAtOnceAndReadWithOneFactsCallPerQueryThatFindsAny() {
+        ViewFacts view = session.viewFacts(List.of(spec("vaadin-text-field"), spec("vaadin-dialog"),
                 spec("vaadin-button")));
 
+        assertEquals("people", view.path());
         assertEquals(List.of(List.of("Name", "Email"), List.of(), List.of("Save")),
-                facts.stream().map(f -> f.stream().map(ElementFacts::text).toList()).toList());
-        assertEquals(List.of("findEach 3", "facts 2", "facts 1"), calls);
+                view.facts().stream().map(f -> f.stream().map(ElementFacts::text).toList()).toList());
+        assertEquals(List.of("currentPath", "findEach 3", "facts 2", "facts 1"), calls);
+    }
+
+    @Test
+    void aPathThatCantBeReadIsNoneAndTheFactsAreStillRead() {
+        path = new IllegalStateException("no page");
+
+        ViewFacts view = session.viewFacts(List.of(spec("vaadin-button")));
+
+        assertNull(view.path());
+        assertEquals(List.of(List.of("Save")),
+                view.facts().stream().map(f -> f.stream().map(ElementFacts::text).toList()).toList());
     }
 
     private static QuerySpec spec(String tag) {

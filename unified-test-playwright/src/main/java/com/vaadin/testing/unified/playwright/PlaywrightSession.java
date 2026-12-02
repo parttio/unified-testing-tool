@@ -439,23 +439,25 @@ final class PlaywrightSession implements AdapterSession {
 
     /**
      * The batched view in one round trip (#872): every lookup {@link #viewLookup} can say in the page runs there,
-     * with its matches' facts read in the same script; any other lookup is found and read on its own.
+     * with its matches' facts read in the same script; any other lookup is found and read on its own. The path is
+     * read from the {@code location.href} the same script returns, as {@link #currentPath} reads it (#880).
      */
     @Override
-    public List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(List<QuerySpec> specs) {
+    public com.vaadin.testing.unified.spi.ViewFacts viewFacts(List<QuerySpec> specs) {
         List<BrowserQueries.ViewLookup> lookups = specs.stream().map(PlaywrightSession::viewLookup).toList();
-        List<List<com.vaadin.testing.unified.spi.ElementFacts>> read = lookups.stream().allMatch(Objects::isNull)
+        com.vaadin.testing.unified.spi.ViewFacts read = lookups.stream().allMatch(Objects::isNull)
                 ? null : BrowserQueries.viewFacts(page.evaluate(VIEW_FACTS, BrowserQueries.viewArg(lookups)),
-                        specs.size(), PlaywrightGridAccess::header);
+                        specs.size(), PlaywrightGridAccess::header, href -> pathOf(href, baseUrl));
         if (read == null) {
             return AdapterSession.super.viewFacts(specs);
         }
         List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
         for (int i = 0; i < specs.size(); i++) {
-            List<UnifiedElement> found = read.get(i) == null ? find(specs.get(i)) : null;
-            facts.add(found == null ? read.get(i) : found.isEmpty() ? List.of() : facts(found));
+            List<com.vaadin.testing.unified.spi.ElementFacts> own = read.facts().get(i);
+            List<UnifiedElement> found = own == null ? find(specs.get(i)) : null;
+            facts.add(found == null ? own : found.isEmpty() ? List.of() : facts(found));
         }
-        return facts;
+        return new com.vaadin.testing.unified.spi.ViewFacts(read.path(), facts);
     }
 
     /**
@@ -614,6 +616,39 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public String currentPath() {
         return RouteNavigation.currentPath(page, baseUrl);
+    }
+
+    /**
+     * The path in the page's address {@code href}, read exactly as Dramafinder's
+     * {@link RouteNavigation#currentPath} reads it from {@code location.href}: for a {@code location.href} that a
+     * script returned with other reads, which Dramafinder can't take (#880). Without leading or trailing slash or
+     * query string, percent escapes decoded; null outside the base URL (another scheme, host or port, or a path
+     * above the context path).
+     */
+    static String pathOf(String href, String baseUrl) {
+        java.net.URI current = java.net.URI.create(href);
+        java.net.URI base = java.net.URI.create(baseUrl);
+        if (!Objects.equals(current.getScheme(), base.getScheme())
+                || !Objects.equals(current.getRawAuthority(), base.getRawAuthority())) {
+            return null;
+        }
+        String root = withoutLeadingSlash(withoutTrailingSlash(base.getPath() == null ? "" : base.getPath()));
+        String path = withoutLeadingSlash(current.getPath() == null ? "" : current.getPath());
+        if (!root.isEmpty()) {
+            if (!path.equals(root) && !path.startsWith(root + "/")) {
+                return null;
+            }
+            path = path.substring(root.length());
+        }
+        return withoutTrailingSlash(withoutLeadingSlash(path));
+    }
+
+    private static String withoutTrailingSlash(String path) {
+        return path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+    }
+
+    private static String withoutLeadingSlash(String path) {
+        return path.startsWith("/") ? path.substring(1) : path;
     }
 
     @Override

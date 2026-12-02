@@ -114,13 +114,13 @@ A `view…` count above the committed one fails like any other, for example a ch
 
 | Page | Browserless | Playwright (`calls`) | Selenium (`commands`) |
 |---|---|---|---|
-| before the navigation (empty page) | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
-| small form (Profile) | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
-| long form, 30 fields | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
-| large grid, before the row click | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
-| combo box, before the pick | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
+| before the navigation (empty page) | 1 lookup, 1 walk, 1 round trip | 1 | 1 |
+| small form (Profile) | 1 lookup, 1 walk, 1 round trip | 1 | 1 |
+| long form, 30 fields | 1 lookup, 1 walk, 1 round trip | 1 | 1 |
+| large grid, before the row click | 1 lookup, 1 walk, 1 round trip | 1 | 1 |
+| combo box, before the pick | 1 lookup, 1 walk, 1 round trip | 1 | 1 |
 
-On a browser the view is two calls: one reads the page's path, and one script runs every Wrapper type's lookup and reads the facts of every match ([#872](https://github.com/parttio/unified-testing-tool/issues/872)). It costs more calls only on a page with a type the view reads through its elements, such as an open dialog, which is found again ([View Diffs](../spec/12-readable-tests.md#view-diffs), "Cost"). Before #872 it was one script asking which types are on the page, then two calls for each type found: 4 to 12 per view on these pages. On Browserless it is one walk of the component tree.
+On a browser the view is one call: one script reads the page's address, runs every Wrapper type's lookup and reads the facts of every match ([#872](https://github.com/parttio/unified-testing-tool/issues/872), [#880](https://github.com/parttio/unified-testing-tool/issues/880)). Until #880 the page's path was a second call. It costs more calls only on a page with a type the view reads through its elements, such as an open dialog, which is found again ([View Diffs](../spec/12-readable-tests.md#view-diffs), "Cost"). Before #872 it was a read of the path, one script asking which types are on the page, then two calls for each type found: 4 to 12 per view on these pages. On Browserless it is one walk of the component tree.
 
 **Time.** The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and prints a second table:
 

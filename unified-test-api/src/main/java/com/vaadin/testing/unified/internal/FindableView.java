@@ -404,7 +404,21 @@ public final class FindableView {
      * each type's components are read with its facts. Reads only, and the test's secrets are masked.
      */
     public static List<ViewComponent> batched(TestRun run) {
-        return run.steps().unrecorded(() -> batched(run, viewTypes(run)));
+        return run.steps().unrecorded(() -> batched(run, viewTypes(run).types()));
+    }
+
+    /**
+     * The page as View Diffs see it: its path and its {@link #batched} view. In a browser the path is read in the
+     * same call as the facts, so that the view costs one round trip (#880); elsewhere, and when that call fails, with
+     * {@link com.vaadin.testing.unified.spi.AdapterSession#currentPath}. A path that can't be read is null. Reads
+     * only, and the test's secrets are masked.
+     */
+    public static com.vaadin.testing.unified.internal.steps.ViewDiff.View view(TestRun run) {
+        return run.steps().unrecorded(() -> {
+            ViewTypes read = viewTypes(run);
+            return new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
+                    read.path() == null ? null : run.steps().mask(read.path()), batched(run, read.types()));
+        });
     }
 
     /** The batched view of the page from its components of every type, {@code all}, as the page's view lists them. */
@@ -650,20 +664,23 @@ public final class FindableView {
      * facts found any of it, are its lookups run again. Elsewhere, and when that call fails, {@link #listTypes}: one
      * call finds every type's elements, which Browserless reads in the JVM. A type whose lookup throws is left out.
      */
-    private static List<OfType> viewTypes(TestRun run) {
+    private static ViewTypes viewTypes(TestRun run) {
         if (!run.tool().hasRealBrowser()) {
-            return listTypes(run, null, false, new ArrayList<>(), new HashSet<>());
+            String path = currentPath(run);
+            return new ViewTypes(path, listTypes(run, null, false, new ArrayList<>(), new HashSet<>()));
         }
         List<Listed> toList = toList(run, null, false, new HashSet<>());
         List<QuerySpec> specs = toList.stream().flatMap(l -> l.specs().stream()).toList();
-        List<List<ElementFacts>> facts;
+        com.vaadin.testing.unified.spi.ViewFacts read;
         try {
-            facts = run.session().viewFacts(specs);
+            read = run.session().viewFacts(specs);
         } catch (RuntimeException | AssertionError e) {
-            facts = null;
+            read = null;
         }
+        List<List<ElementFacts>> facts = read == null ? null : read.facts();
         if (facts == null || facts.size() != specs.size() || facts.contains(null)) {
-            return listTypes(run, null, false, new ArrayList<>(), new HashSet<>());
+            String path = currentPath(run);
+            return new ViewTypes(path, listTypes(run, null, false, new ArrayList<>(), new HashSet<>()));
         }
         List<OfType> all = new ArrayList<>();
         int at = 0;
@@ -684,7 +701,19 @@ public final class FindableView {
                 // not listed, as in listTypes
             }
         }
-        return all;
+        return new ViewTypes(read.path(), all);
+    }
+
+    /** The batched view's types, and the page's path read with them; null when it can't be read. */
+    private record ViewTypes(String path, List<OfType> types) {}
+
+    /** The page's path as {@code currentPath} reads it; null when it can't be read. */
+    private static String currentPath(TestRun run) {
+        try {
+            return run.session().currentPath();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**

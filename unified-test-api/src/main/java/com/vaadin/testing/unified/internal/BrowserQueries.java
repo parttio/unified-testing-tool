@@ -1147,11 +1147,12 @@ public final class BrowserQueries {
     }
 
     /**
-     * Browser function {@code {lookups} => [[facts, …] | null, …]}: the batched view of View Diffs in one round trip
-     * (ADR 0027, #872). For each {@link ViewLookup}, its matches' facts as {@link #factsScript}{@code (gridSummary)}
-     * reads them, the text and accessible name on the {@code content} element when there is one; null for a lookup
-     * given as null, or whose selector the page can't parse, which the Testing Tool then runs on its own. It returns
-     * facts only, no elements.
+     * Browser function {@code {lookups} => {href, lookups: [[facts, …] | null, …]}}: the batched view of View Diffs
+     * in one round trip (ADR 0027, #872). The page's address, {@code location.href}, from which the Testing Tool reads
+     * the path as its {@code currentPath} does (#880); and for each {@link ViewLookup}, its matches' facts as
+     * {@link #factsScript}{@code (gridSummary)} reads them, the text and accessible name on the {@code content}
+     * element when there is one; null for a lookup given as null, or whose selector the page can't parse, which the
+     * Testing Tool then runs on its own. It returns facts only, no elements.
      */
     public static String viewFactsScript(String gridSummary) {
         return VIEW_FACTS_TEMPLATE.formatted(factsScript(gridSummary), MATCH, IN_CLOSED_OVERLAY);
@@ -1178,7 +1179,7 @@ public final class BrowserQueries {
               const included = (include, e) => include === 'OPENED' ? e.opened === true
                   : include === 'FORM_OR_OPENED' ? e.localName === 'vaadin-login-form' || e.opened === true
                   : true;
-              return arg.lookups.map(l => {
+              return {href: location.href, lookups: arg.lookups.map(l => {
                 if (!l) return null;
                 let found;
                 try {
@@ -1202,15 +1203,36 @@ public final class BrowserQueries {
                   }
                   return f;
                 });
-              });
+              })};
             }""";
 
     /**
-     * {@link #viewFactsScript}'s result for {@code lookups} lookups: each lookup's facts, the grid headers picked by
-     * {@code header} as in {@link #facts(Object, java.util.function.Function)}, and null for one the script didn't
-     * run. Null when the result isn't one, so that the Testing Tool finds them all on its own.
+     * {@link #viewFactsScript}'s result for {@code lookups} lookups: the page's path, which {@code path} reads from
+     * the page's address ({@code location.href}) the way the Testing Tool's {@code currentPath} reads it, null when
+     * it can't (#880); and each lookup's facts, the grid headers picked by {@code header} as in
+     * {@link #facts(Object, java.util.function.Function)}, and null for one the script didn't run. Null when the
+     * result isn't one, so that the Testing Tool finds them all on its own.
      */
-    public static List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(Object result, int lookups,
+    public static com.vaadin.testing.unified.spi.ViewFacts viewFacts(Object result, int lookups,
+            java.util.function.Function<List<String>, String> header,
+            java.util.function.Function<String, String> path) {
+        if (!(result instanceof Map<?, ?> view)) {
+            return null;
+        }
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = viewFacts(view.get("lookups"), lookups, header);
+        if (facts == null) {
+            return null;
+        }
+        String read;
+        try {
+            read = view.get("href") instanceof String href ? path.apply(href) : null;
+        } catch (RuntimeException e) {
+            read = null;
+        }
+        return new com.vaadin.testing.unified.spi.ViewFacts(read, facts);
+    }
+
+    private static List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(Object result, int lookups,
             java.util.function.Function<List<String>, String> header) {
         if (!(result instanceof List<?> each) || each.size() != lookups) {
             return null;

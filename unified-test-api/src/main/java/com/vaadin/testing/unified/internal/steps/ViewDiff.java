@@ -141,15 +141,12 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
             return out;
         }
 
-        /** The view of the run's page now: one call for its path, and the batched view. Reads only. */
+        /**
+         * The view of the run's page now, as {@link FindableView#view} reads it: in a browser, its path and its
+         * batched view in one call (#880). Reads only.
+         */
         public static View of(TestRun run) {
-            String path;
-            try {
-                path = run.session().currentPath();
-            } catch (RuntimeException e) {
-                path = null;
-            }
-            return new View(path == null ? null : run.steps().mask(path), FindableView.batched(run));
+            return FindableView.view(run);
         }
     }
 

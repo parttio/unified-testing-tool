@@ -44,6 +44,10 @@ final class FakePage {
     Runnable onClick = () -> { };
     /** The page's path, which a click may change ({@link #onClick}). */
     volatile String path = "people";
+    /** Each call to {@code currentPath}, which a browser's view reads with its facts instead (#880). */
+    final java.util.concurrent.atomic.AtomicInteger pathReads = new java.util.concurrent.atomic.AtomicInteger();
+    /** What the browser's one view script throws; null when it reads the view. */
+    volatile RuntimeException viewFactsError;
     /** The errors the fake browser's console holds until they are read. */
     final List<String> console = new CopyOnWriteArrayList<>();
     final StepRecorder steps = new StepRecorder();
@@ -88,13 +92,20 @@ final class FakePage {
                         yield ((List<?>) args[0]).stream().map(q -> find((QuerySpec) q)).toList();
                     }
                     case "viewFacts" -> {
-                        // a browser's one script: every lookup and its matches' facts, no elements
+                        // a browser's one script: the path, every lookup and its matches' facts, no elements
                         finds.add("viewFacts");
-                        yield ((List<?>) args[0]).stream().map(q -> facts(find((QuerySpec) q))).toList();
+                        if (viewFactsError != null) {
+                            throw viewFactsError;
+                        }
+                        yield new com.vaadin.testing.unified.spi.ViewFacts(path,
+                                ((List<?>) args[0]).stream().map(q -> facts(find((QuerySpec) q))).toList());
                     }
                     case "facts" -> facts((List<?>) args[0]);
                     case "isAt" -> true;
-                    case "currentPath" -> path;
+                    case "currentPath" -> {
+                        pathReads.incrementAndGet();
+                        yield path;
+                    }
                     case "title" -> "People";
                     case "unwrap", "queryParameter", "heardViewport" -> Optional.empty();
                     case "navigate" -> {

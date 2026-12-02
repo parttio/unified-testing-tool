@@ -60,9 +60,12 @@ class BrowserQueriesTest {
         List<Object> save = java.util.Arrays.asList(null, "Save", null, "save", "Save", null, null, false,
                 java.util.Map.of("data-row", "2"), null, List.of(1, 9), enabledButton, 0, List.of(List.of(1, 3)));
 
-        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = BrowserQueries.viewFacts(
-                java.util.Arrays.asList(List.of(save), null, List.of()), 3, null);
+        com.vaadin.testing.unified.spi.ViewFacts view = BrowserQueries.viewFacts(
+                view("http://localhost:8080/people?q=1", java.util.Arrays.asList(List.of(save), null, List.of())), 3,
+                null, href -> "path of " + href);
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = view.facts();
 
+        assertEquals("path of http://localhost:8080/people?q=1", view.path());
         assertEquals(3, facts.size());
         com.vaadin.testing.unified.spi.ElementFacts read = facts.get(0).get(0);
         assertEquals(List.of("Save", "save", "2", "1:9", "[1:3]", "true"), List.of(read.text(), read.testId(),
@@ -74,8 +77,29 @@ class BrowserQueriesTest {
 
     @Test
     void aViewScriptResultForOtherLookupsIsNone() {
-        assertEquals(null, BrowserQueries.viewFacts(List.of(List.of()), 2, null));
-        assertEquals(null, BrowserQueries.viewFacts("error", 1, null));
-        assertEquals(null, BrowserQueries.viewFacts(List.of("not facts"), 1, null));
+        assertEquals(null, BrowserQueries.viewFacts(view("http://h/", List.of(List.of())), 2, null, href -> ""));
+        assertEquals(null, BrowserQueries.viewFacts("error", 1, null, href -> ""));
+        assertEquals(null, BrowserQueries.viewFacts(List.of(List.of()), 1, null, href -> ""));
+        assertEquals(null, BrowserQueries.viewFacts(view("http://h/", List.of("not facts")), 1, null, href -> ""));
+    }
+
+    @Test
+    void aPathTheTestingToolCantReadFromTheViewScriptsAddressIsNone() {
+        com.vaadin.testing.unified.spi.ViewFacts view = BrowserQueries.viewFacts(
+                view("about:blank", List.of(List.of())), 1, null, href -> {
+                    throw new IllegalArgumentException("not the application's: " + href);
+                });
+
+        assertEquals(null, view.path());
+        assertEquals(List.of(List.of()), view.facts());
+        assertEquals(null, BrowserQueries.viewFacts(view(null, List.of(List.of())), 1, null, href -> href).path());
+    }
+
+    /** The view script's result: the page's address and each lookup's facts. */
+    private static java.util.Map<String, Object> view(String href, List<?> lookups) {
+        java.util.Map<String, Object> result = new java.util.HashMap<>();
+        result.put("href", href);
+        result.put("lookups", lookups);
+        return result;
     }
 }

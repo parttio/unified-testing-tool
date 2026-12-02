@@ -58,6 +58,18 @@ class BaseUrlTest {
         assertEquals("127.0.0.1:" + port, script(page, "return window.location.host"));
     }
 
+    @Test
+    @DisplayName("A View Diff's view reads the path on the test class's Base URL, as the path checks do")
+    void theViewReadsThePathOnTheClassesBaseUrl(UnifiedPage page) {
+        page.navigate("profile?tab=2");
+
+        com.vaadin.testing.unified.internal.TestRun run =
+                ((com.vaadin.testing.unified.internal.UnifiedPageImpl) page).run();
+        String viewPath = com.vaadin.testing.unified.internal.steps.ViewDiff.View.of(run).path();
+        assertEquals(run.session().currentPath(), viewPath);
+        assertEquals("profile", viewPath);
+    }
+
     /** Reads the page through the Escape Hatch of either browser Testing Tool (the class requires a browser). */
     private static String script(UnifiedPage page, String body) {
         return page.tryUnwrap(com.microsoft.playwright.Page.class)
