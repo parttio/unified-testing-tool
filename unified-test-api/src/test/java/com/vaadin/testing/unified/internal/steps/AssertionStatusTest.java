@@ -177,6 +177,56 @@ class AssertionStatusTest {
         assertEquals(List.of(), fake.steps.assertionFindings());
     }
 
+    /** What clicking Save does here: it fills in the Name, as clicking a row of a grid fills in its form. */
+    private void saveFillsInTheName() {
+        fake.onClick = () -> component("Name").put("value", "Alan Turing");
+    }
+
+    @Test
+    void aChangeTheNextActionStatesEndsTheReadingOfTheComponentsEarlierChange() {
+        saveFillsInTheName();
+
+        save().click();
+        fake.onClick = () -> { };
+        field("Name").setValue("Alan M. Turing");
+        assertThat(field("Name")).hasValue("Alan M. Turing");
+        fake.steps.testReturned();
+
+        assertEquals("Not asserted (0/1)", step(1).assertionStatus().text(),
+                "the assertion is about the value the fill typed, not what the click did to the Name");
+        assertEquals("Asserted", step(2).assertionStatus().text());
+        assertEquals(List.of("not-asserted click button “Save”: Not asserted (0/1)"),
+                fake.steps.assertionFindings().stream().map(f -> f.kind() + " " + f.text()).toList());
+    }
+
+    @Test
+    void aChangeTheNextActionStatesOnAnotherComponentLeavesTheReadingOpen() {
+        saveFillsInTheName();
+
+        save().click();
+        fake.onClick = () -> { };
+        field("Total").setValue("12");
+        assertThat(field("Name")).hasValue("Alan Turing");
+        fake.steps.testReturned();
+
+        assertEquals("Asserted (1/1)", step(1).assertionStatus().text());
+    }
+
+    @Test
+    void aChangeAnActionInAnotherWindowStatesLeavesTheReadingOpen() {
+        UnifiedPage other = page.openWindow();
+        saveFillsInTheName();
+
+        save().click();
+        fake.onClick = () -> { };
+        other.find(UnifiedTextField.class).withLabel("Name").setValue("Alan M. Turing");
+        assertThat(field("Name")).hasValue("Alan M. Turing");
+        fake.steps.testReturned();
+
+        assertEquals("Asserted (1/1)", step(2).assertionStatus().text(),
+                "the fill in window 2 is not in this window's timeline");
+    }
+
     @Test
     void aGetterReadOfTheChangedComponentReadsItsChange() {
         fake.onClick = () -> component("Total").put("value", "15");
