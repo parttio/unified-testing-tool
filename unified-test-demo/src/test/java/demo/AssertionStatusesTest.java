@@ -99,6 +99,29 @@ class AssertionStatusesTest {
                 "    + notification “Saved Alan M. Turing”  No assertion");
     }
 
+    @Test
+    @DisplayName("A fill ends the reading of the field's earlier change: an assertion of the typed value reads the fill")
+    void aChangeTheFillStatesEndsTheReadingOfTheFieldsEarlierChange(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        UnifiedTextField name = page.find(UnifiedTextField.class).withLabel("Name");
+
+        page.navigate(PeopleView.class);
+        page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing").click();
+        name.setValue("Alan M. Turing");
+        assertThat(name).hasValue("Alan M. Turing");
+
+        // the assertion is about the value the fill typed, not what the row click did to the Name (#884)
+        expected = List.of(
+                "click row where Name is “Alan Turing” in grid: Not asserted (0/4)",
+                "    ~ text field “Name”: “” → “Alan Turing”  No assertion",
+                "    ~ text field “Email”: “” → “alan@example.com”  No assertion",
+                "    ~ button “Save”: disabled → enabled  No assertion",
+                "    ~ grid: selected none → “Alan Turing”  No assertion",
+                "fill text field “Name” with “Alan M. Turing”: Asserted");
+    }
+
     /** The statuses are judged once the test method returned: they are read after it. */
     @AfterEach
     void eachActionHasTheStatusItsAssertionsGiveIt() {

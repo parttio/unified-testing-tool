@@ -19,7 +19,8 @@ import java.util.function.UnaryOperator;
  * <li>A read reads a View Change when its Step Target is that component (the same key), or a component inside it,
  * or, for a vanished component, when it finds nothing and its lookup is the component's last lookup, or its kind and
  * name are the component's.</li>
- * <li>It reads it until the component changes again: a later read reads the newer View Change.</li>
+ * <li>It reads it until the component changes again: a later read reads the newer View Change. A change a later
+ * action states itself, such as the value {@code fill} typed, is no View Change but ends the reading too (#884).</li>
  * <li>An action on a component reads its appearance.</li>
  * </ul>
  * A Step Target is resolved in a view by its kind and name, narrowed by its scope and position; a row, which is no
@@ -213,8 +214,9 @@ final class AssertionReads {
     }
 
     /**
-     * Whether a read from {@code from} on reads the change, until the component's next View Change: a read after
-     * the action, or a later action's own Step Target for a component that appeared.
+     * Whether a read from {@code from} on reads the change, until the component's next View Change or the next
+     * change an action states on it (#884): a read after the action, or a later action's own Step Target for a
+     * component that appeared.
      */
     private static boolean read(ViewDiff.ViewChange change, List<Object> timeline, int from,
             Map<Node, String> lastLookup) {
@@ -232,8 +234,9 @@ final class AssertionReads {
                 return true;
             }
             ViewDiff diff = later.step.viewDiff();
-            if (diff != null && diff.changes().stream().anyMatch(c -> same(c, change))) {
-                return false; // it changed again: a later read reads that change
+            if (diff != null && (diff.changes().stream().anyMatch(c -> same(c, change))
+                    || diff.statedChanges().stream().anyMatch(c -> same(c, change)))) {
+                return false; // it changed again, if only as the action states: a later read reads that change
             }
         }
         return false;

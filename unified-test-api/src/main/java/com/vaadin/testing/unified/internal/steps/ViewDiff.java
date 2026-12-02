@@ -37,18 +37,25 @@ import java.util.regex.Pattern;
  *
  * @param changes the View Changes, in the order of the view after the action, the vanished ones last; empty when the
  *        action changed nothing a user sees but what it states itself
- * @param stated whether the action changed what it states itself, such as the value {@code fill} typed, which is
- *        left out of {@code changes} (#830)
+ * @param statedChanges what the action changed that it states itself, such as the value {@code fill} typed: left
+ *        out of {@code changes} and never shown (#830), but the component changed, which ends the reading of its
+ *        earlier View Changes (#884)
  */
-public record ViewDiff(List<ViewChange> changes, boolean stated) {
+public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges) {
 
     public ViewDiff {
         changes = List.copyOf(changes);
+        statedChanges = List.copyOf(statedChanges);
     }
 
     /** A View Diff whose action changed nothing it states itself. */
     public ViewDiff(List<ViewChange> changes) {
-        this(changes, false);
+        this(changes, List.of());
+    }
+
+    /** Whether the action changed what it states itself, such as the value {@code fill} typed (#830). */
+    public boolean stated() {
+        return !statedChanges.isEmpty();
     }
 
     /**
@@ -57,7 +64,7 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
      * typed changed something.
      */
     public boolean changedNothing() {
-        return changes.isEmpty() && !stated;
+        return changes.isEmpty() && !stated();
     }
 
     // ---------------------------------------------------------------- shown (#829)
@@ -242,7 +249,7 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
         List<ViewComponent> vanished = before.components().stream().filter(c -> !paired.contains(c)).toList();
 
         List<ViewChange> changes = new ArrayList<>();
-        boolean[] stated = { false };
+        List<ViewChange> stated = new ArrayList<>();
         Map<ViewComponent, Integer> inAppeared = contents(appeared, after.components());
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
@@ -259,7 +266,7 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
                 changes.add(appearedOrVanished(Change.VANISHED, c, inVanished.get(c)));
             }
         }
-        return new ViewDiff(changes, stated[0]);
+        return new ViewDiff(changes, stated);
     }
 
     /**
@@ -364,12 +371,12 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
     }
 
     /**
-     * The changed line of a component, without the change {@code action} states itself, which sets {@code stated}
-     * (#830); none when nothing is left. A grid whose rows both views read has its row and grid lines after it, and
+     * The changed line of a component, without the change {@code action} states itself, which is added to
+     * {@code stated} (#830, #884); none when nothing is left. A grid whose rows both views read has its row and grid lines after it, and
      * its own line tells its row count only when they don't (#828).
      */
     private static List<ViewChange> changed(ViewComponent was, ViewComponent is, Phrase action,
-            java.util.function.UnaryOperator<String> mask, boolean[] stated) {
+            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated) {
         GridRowsDiff.Result rows = was.grid() != null && is.grid() != null ? GridRowsDiff.between(was, is) : null;
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
@@ -398,8 +405,10 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
         if (was.kind().equals("notification")) {
             states.removeIf(s -> s.state().equals("hidden") && s.to().equals("hidden"));
         }
-        if (states.removeIf(s -> stated(action, was, s, mask))) {
-            stated[0] = true;
+        List<StateChange> statedStates = states.stream().filter(s -> stated(action, was, s, mask)).toList();
+        if (!statedStates.isEmpty()) {
+            states.removeAll(statedStates);
+            stated.add(changedLine(was, statedStates));
         }
         if (rows != null && rows.count() != null) {
             states.add(rows.count());
