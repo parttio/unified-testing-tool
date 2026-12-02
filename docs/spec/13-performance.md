@@ -25,7 +25,7 @@ The demo's golden migration pairs are not Performance Pairs. They are fixtures f
 2. Each Direct Test is written the way a skilled user of its tool would write it, with the waits that tool needs. It is not stripped down.
 3. The Unified UI Test uses no Escape Hatch and has no Migration Markers.
 4. The browser starts and stops the same way on both sides. Only the test body is timed. On a browser, the body starts in a new browser context with nothing of the application loaded yet: the first page load in a context is the slowest, so it belongs inside the body on both sides. Dramafinder's `SpringPlaywrightIT` loads the application before each test, so its Direct Test opens a new page after that setup ([#444](https://github.com/parttio/unified-testing-tool/issues/444)).
-5. Settings stay at their defaults.
+5. Settings stay at their defaults. View Diffs stay on: the extra run with them off only measures the view's share ([below](#view-diffs-counted-on-and-off)).
 
 ## What is measured
 
@@ -69,14 +69,25 @@ The round trips per user action of every Performance Pair, on every Testing Tool
 - A count goes up only by an explicit edit of the file, with the reason in the pull request.
 - A count that varied between the runs that wrote it is written as a range, `min-max`, and checked against its max only.
 
+### View Diffs: counted on and off
+
+[View Diffs](12-readable-tests.md#view-diffs) are on by default, so the Unified UI Test takes one view of the page before every action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). A pull request that makes that view more expensive must fail, without hiding in the action's own count ([#833](https://github.com/parttio/unified-testing-tool/issues/833)).
+
+- **Two runs:** the round-trip check runs the Performance Pairs with `vaadin.testing.view-diffs=on`, then the Unified UI Test again with `off`.
+- **Two counts per user action:** each counter holds the round trips with View Diffs off. A `view…` counter next to it (`viewCalls`, `viewCommands`, `viewLookups`, `viewWalks`, `viewRoundTrips`) holds the view's share, on minus off. Both are committed and checked like any other count. A user action that the view adds nothing to has no `view…` line.
+- **The view's share** per scenario and counter is printed above the table: the Unified UI Test's round trips without View Diffs, the view's, and the view's share of their sum.
+- The Direct Tests have no View Diffs, so their counts stay as they are. The counts without View Diffs are the ones to compare with them.
+
+The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's time per view next to the budget table. That time has no budget.
+
 ## Where and when it runs
 
 Two checks, and one informational comparison, with different costs and different reliability ([#305](https://github.com/parttio/unified-testing-tool/issues/305)):
 
 | Check | When | Where | Fails |
 |---|---|---|---|
-| **Round trips** | every pull request and push to `main` that touches the API, an adapter module, the Performance Pairs, their counts or the scripts | workflow `round-trips.yml`, one job per Testing Tool, about 1 to 4 minutes each | the pull request, when a count differs from the committed one |
-| **Time** | by hand; on a pull request labelled `benchmark`; Mondays on `main` | workflow `benchmark.yml`, one job per Testing Tool in parallel, at most 30 minutes; a job that hits the limit fails as unfinished, with no verdict | its own check, which is never required |
+| **Round trips** | every pull request and push to `main` that touches the API, an adapter module, the Performance Pairs, their counts or the scripts | workflow `round-trips.yml`, one job per Testing Tool, about 1 to 6 minutes each: the Performance Pairs with View Diffs on, then the Unified UI Test with them off | the pull request, when a count differs from the committed one |
+| **Time** | by hand; on a pull request labelled `benchmark`; Mondays on `main` | workflow `benchmark.yml`, one job per Testing Tool in parallel, at most 45 minutes; a job that hits the limit fails as unfinished, with no verdict | its own check, which is never required |
 | **Tool comparison** (informational, [#497](https://github.com/parttio/unified-testing-tool/issues/497)) | with the time check | workflow `benchmark.yml`, job *Compare Playwright and Selenium*: both tools in one JVM, on the runner's Chrome, at most 60 minutes | never: no budget, only the ratio Selenium ÷ Playwright and its interval |
 
 - **Results:** both put their table in the job summary. The time benchmark also uploads every timed body as a CSV artifact. There is no PR comment and no trend store: the weekly `main` runs are the record.

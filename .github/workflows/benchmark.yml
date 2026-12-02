@@ -3,7 +3,8 @@ name: Benchmark
 # The time benchmark of the Performance Pairs (#342, part of the performance plan #294): each scenario's Unified UI
 # Test against its Direct Test, on each Testing Tool, in ABBA rounds; the median ratio against the budget (10 % or
 # 2 ms per user action, whichever is larger). Never a required check: time on shared runners is noisy, so it runs
-# on request and once a week. See scripts/bench-unified.sh --time.
+# on request and once a week. See scripts/bench-unified.sh --time. Each round also runs the Unified UI Test with View
+# Diffs off, for the view's time per view (#833), without a budget.
 #
 # The job "Compare Playwright and Selenium" times the same Performance Pairs on both tools in one JVM, on the
 # runner's Google Chrome, to compare the tools with each other (#497): scripts/bench-unified.sh --compare.
@@ -32,8 +33,9 @@ jobs:
     name: Benchmark (${{ matrix.tool }})
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'benchmark')
     runs-on: ubuntu-latest
-    # an unfinished run gives no verdict: it fails as unfinished rather than cutting rounds
-    timeout-minutes: 30
+    # an unfinished run gives no verdict: it fails as unfinished rather than cutting rounds. Three test runs per
+    # round since #833 (the Unified UI Test with View Diffs on and off, and the Direct Test)
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
