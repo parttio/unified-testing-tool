@@ -27,7 +27,11 @@
 # Committed counts: unified-test-demo/perf/round-trips/<tool>.txt, one line per user action (test source line) and
 # counter. The check fails when a count is above the committed one (a change added round trips), and when it is
 # below (lower the committed count in the same PR with --update-counts). A count goes up only by an explicit edit of
-# the file, with the reason in the PR. Selenium needs the TestBench licence (VAADIN_OFFLINE_KEY or a local key).
+# the file, with the reason in the PR. View Diffs (ADR 0027, #833): --counts and --update-counts run the Unified UI
+# Test once more with vaadin.testing.view-diffs=off; each counter is then the count with View Diffs off, and a
+# view… counter next to it (calls -> viewCalls) the share of the view they take before every action, checked the
+# same way. --time times the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's
+# time per view, without a budget. Selenium needs the TestBench licence (VAADIN_OFFLINE_KEY or a local key).
 # Playwright downloads its browser, or uses -- -Dvaadin.testing.playwright.executable=PATH.
 #
 # Exit code 0 when the counts match (or no scenario fails the time budget), 1 when they don't, 2 when the tests
@@ -118,6 +122,9 @@ tests=()
 if [ -n "$scenario" ]; then
     tests=("-Dtest=*PerfTest#$scenario" -Dsurefire.failIfNoSpecifiedTests=false)
 fi
+# View Diffs (ADR 0027, #833): the Unified UI Test runs once more with them off, so that each action's count splits
+# into its own round trips and the view's (the view… counters)
+unified_only=("-Dtest=UnifiedPerfTest${scenario:+#$scenario}" -Dsurefire.failIfNoSpecifiedTests=false)
 if [ "$tool" = playwright ]; then
     # Playwright's channel log, which the counter reads; it must be set before Playwright loads
     export DEBUG=pw:channel
@@ -125,15 +132,28 @@ fi
 
 out="$root/unified-test-demo/target/round-trip-counts"
 rm -rf "$out"
-measured=()
-for i in $(seq 1 "$runs"); do
-    echo "Counting round trips on $tool, run $i of $runs"
+mkdir -p "$out"
+# count VIEW_DIFFS DIR TEST_ARGS...: the Performance Pairs' round trips with View Diffs on or off, into DIR/<tool>.txt
+count() {
+    local view_diffs=$1 dir=$2
+    shift 2
+    # the test filter after the extra Maven arguments, so that it wins over theirs
     if ! mvn -B -ntp -pl unified-test-demo verify -Pperformance -Dvaadin.testing.tool="$tool" \
-            -Dvaadin.testing.perf.round-trips="$out/run-$i" ${tests[@]+"${tests[@]}"} ${maven_args[@]+"${maven_args[@]}"} > "$out.log" 2>&1; then
+            -Dvaadin.testing.view-diffs="$view_diffs" -Dvaadin.testing.perf.round-trips="$dir" \
+            ${maven_args[@]+"${maven_args[@]}"} "$@" >> "$out.log" 2>&1; then
         grep -E "Tests run:|FAIL|ERROR" "$out.log" | tail -30
-        echo "The Performance Pairs failed on $tool: see $out.log" >&2
+        echo "The Performance Pairs failed on $tool with View Diffs $view_diffs: see $out.log" >&2
         exit 2
     fi
+}
+: > "$out.log"
+measured=()
+for i in $(seq 1 "$runs"); do
+    echo "Counting round trips on $tool, run $i of $runs, with View Diffs on, then off"
+    count on "$out/run-$i/on" ${tests[@]+"${tests[@]}"}
+    count off "$out/run-$i/off" "${unified_only[@]}"
+    python3 scripts/round_trip_counts.py split --on "$out/run-$i/on/$tool.txt" --off "$out/run-$i/off/$tool.txt" \
+        --out "$out/run-$i/$tool.txt"
     measured+=("$out/run-$i/$tool.txt")
 done
 
