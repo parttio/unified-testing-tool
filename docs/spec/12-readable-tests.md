@@ -330,7 +330,7 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `unchecked` | string, optional | for a passing scenario without a check: `all` when it has no check, `end` when User Steps follow its last check |
 | `uncheckedSteps` | array of strings, optional | with `unchecked`: the texts of the User Steps nothing checks, in order |
 | `escapeHatch` | boolean, optional | with `unchecked`: `true` for an Escape Hatch scenario, which the summary counts apart instead of listing; `false` otherwise |
-| `findings` | array, optional | the scenario's `findings` as in its `user-steps.json`: its [Assertion Statuses](#assertion-status)' |
+| `findings` | array, optional | the scenario's `findings` as in its `user-steps.json`: what its [Assertion Statuses](#assertion-status) found (`kind`, `stepIndex`, `stepNumber`, `text`), reported, never failed on |
 | `failedStep` | string, optional | for a failure in a User Step: the step's text |
 | `failure` | object, optional | for a failed scenario: the `failure` object of its `user-steps.json`, unchanged |
 | `evidence` | array of strings, optional | for a failed scenario: its failure evidence (`EditPersonTest/editsAPerson/failure.png`), and the Playwright trace this run kept for it |
@@ -442,6 +442,7 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `origin.commit` | string or null | the commit the run tested, 7 digits; `null` when not known |
   | `origin.ci` | boolean | whether the run was CI's |
   | `verdict` | string or null | one of the verdicts above |
+
 ## Findable View
 
 What a Unified UI Test can find in a page or a container, one line per component: its kind, name and state in User Step words, and the lookup that singles it out ([ADR 0009](../adr/0009-findable-view-in-lookups-not-aria-yaml.md)).
@@ -510,6 +511,9 @@ click button “Change email”
   - `report.html`: under the step, folded behind their count, `3 changes`, opening to the same capped lines; `changed nothing` when it has none.
   - `summary.md` and the GitHub job summary: under the User Steps of a scenario listed in "Changed in this PR" when its steps are shown in full (a new one, or a changed one without a Base Run diff), as `user-steps.txt` lists them. Nowhere else: a long run's passing scenarios would bury the changes the pull request made. The Base Run diff and the comparison with another Testing Tool compare the User Steps only.
   - The Unified Console: a `step` answer's `changes`, the same capped texts ([Replay](14-replay.md#commands)).
+- **Known differences between Testing Tools**, besides lazy grids' loaded rows:
+  - A test's first navigation: Browserless starts on the application's root route, so its first `open` is one path line, `~ path “/” → “/people” (4 components)`; a browser starts on a blank page, with no path, and lists each component of the new page as a `+` line ([#871](https://github.com/parttio/unified-testing-tool/issues/871)).
+  - A page that polls: a browser can list Vaadin's own client UI, such as `+ span “Online”`, when the test has looked up that plain HTML type; Browserless never has it ([#877](https://github.com/parttio/unified-testing-tool/issues/877)).
 - **Setting.** `vaadin.testing.view-diffs`: `on` (the default, on every Testing Tool) or `off`, which takes no view at all. A Replay turns it on for its scenario.
 - **Cost.** One view per action: on Browserless one walk of the component tree and a read of each type's components in the JVM; in a browser one script, which reads the page's address, runs every Wrapper type's lookup in the page and reads the facts of every match (`AdapterSession.viewFacts`, [#872](https://github.com/parttio/unified-testing-tool/issues/872)): one call per action on Playwright and Selenium ([Performance](13-performance.md)). The view's path is read from that address as the Testing Tool's current path reads it, so it is the path the path checks see, after a client-side navigation and with a query string too ([#880](https://github.com/parttio/unified-testing-tool/issues/880)). The script finds what each Testing Tool's own lookup finds, in its order. A type the view reads through its elements is found again, only when the script found one: a plain element listed as clickable (by its role and tabindex), a type named by a Wrapper getter (a dialog's header title, a details' summary, a side nav's or a side nav item's label, a login's title), a side nav item and an app layout (their own state), and a grid whose facts lack its summary or rows. `describe()` keeps its lookups, whose lines need the elements. A grid's loaded rows are read in the view's script, so they add no call: on the demo's page of 9 grids and 66 loaded rows they add about 4 ms on Playwright and 5 ms on Browserless, which reads the text of a component column through the component; on a page of one grid under 1 ms.
 
@@ -624,7 +628,8 @@ The skill covers:
 - reading the view class (and its translation keys) before writing a lookup;
 - `@DisplayName`, comments and User Tasks;
 - proving the test on every Testing Tool it allows (Browserless then Playwright, or only a browser for a browser-only suite, under Surefire or Failsafe), plus `UnifiedStyleTest` and `user-steps.txt` in the run's evidence directory;
-- reading a failure, and replaying it through the Unified Console when its evidence isn't enough ([14. Replay](14-replay.md));
+- reading the [View Diffs](#view-diffs) in `user-steps.txt` after a test passes: for each action that is not `✔`, pasting the [suggested assertions](#suggested-assertions) of the View Changes the scenario is about and no others, fixing or reporting a Changed nothing, and moving or replacing a Misplaced Assertion; the statuses never fail a test ([#834](https://github.com/parttio/unified-testing-tool/issues/834));
+- reading a failure, its `Changed by` included, and replaying it through the Unified Console when its evidence isn't enough ([14. Replay](14-replay.md));
 - reviewing a test: the scenario against its User Steps, the code against the canonical forms, the runs, and what a change made to pass took away;
 - when the Escape Hatch is acceptable.
 

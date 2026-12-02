@@ -29,9 +29,10 @@ reading the diff, and anyone reading a failure, sees what the user does. The rul
    actions, reads and checks are listed in `META-INF/unified/api-reference.md` inside the `unified-test-api` jar
    (the same page is [on the site](https://parttio.github.io/unified-testing-tool/api-reference.md)); the sources
    and Javadoc have the details. Done when it compiles: `mvn test-compile`.
-4. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass, and
-   `user-steps.txt` tells the scenario you were asked for.
-5. **Report** the test's `@DisplayName`, its runs, and its `user-steps.txt`.
+4. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass,
+   `user-steps.txt` tells the scenario you were asked for, and each `✗` or `⚠` in it is handled (see "Read the View
+   Diffs").
+5. **Report** the test's `@DisplayName`, its runs, its `user-steps.txt`, and each `✗` or `⚠` you left, with why.
 
 ## Shape of a test
 
@@ -173,6 +174,40 @@ unless the plugin's configuration sets another (a Failsafe build often sets
 order, on the components they named, and every outcome they expect is a `see` line. A step you meant but don't see
 is a test that does less than asked: fix the test.
 
+## Read the View Diffs
+
+Under each action, `user-steps.txt` lists its View Diff, what the action changed on the page (`+` appeared, `-`
+vanished, `~` changed), and after the action's line its Assertion Status: how many of those View Changes a later
+assertion reads.
+
+```
+   4  click button “Save”   ⚠ Partly asserted (1/2)
+      + notification “Saved Alan M. Turing”
+      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan M. Turing")).hasCellText("Name", "Alan M. Turing")   after EditPersonTest.java:48
+   5  see notification “Saved Alan M. Turing”
+   6  click text field “Email”   ✗ Changed nothing
+      (changed nothing)
+   7  see notification open   ⚠ Misplaced assertion: click text field “Email” didn't change it
+        suggest: move it before step 6, or assert what click text field “Email” changed
+```
+
+A View Diff never fails a test: `✗` is a question for you, and only `✘` is a failed step. Handle each action that is
+not `✔`:
+
+- **`✗ Not asserted`, `⚠ Partly asserted`**: pick the View Changes marked `No assertion` that the scenario is
+  about, the outcomes the person who asked expects, and paste their `suggest:` lines after the line each names.
+  Leave the others: a suggestion pins today's value, bugs, clocks and counters included.
+- **`✗ Changed nothing`**: the action did nothing a user sees. Most often the test acts on the wrong component, or
+  on one a step before it should enable: fix the test. When the scenario says the action should change something,
+  the application is wrong: report it, as for a failure.
+- **`⚠ Misplaced assertion`**: the check passes whether or not the action before it worked. Move it before that
+  action, or replace it with a check on what the action changed.
+
+Run the test again: done when every `✗` and `⚠` left is one you can say why you kept. Navigations and actions
+followed by a Backend Step get no status. A test's first `open` lists more lines in a browser than on Browserless,
+and an assertion on one grid row reads every changed row of that grid.
+
 ## Read a failure
 
 Every Unified failure is a `UnifiedAssertionError`, with these lines (lines with nothing to say are left out):
@@ -193,8 +228,18 @@ UnifiedAssertionError: Renaming a person in the editor updates the grid
 
 `Nearby` lists the Near Misses, closest first; `Found` is `none`, `2: …` (several matches: add a filter),
 `1, but disabled` (the user can't use it yet: do the step that enables it), or the values an assertion saw while
-waiting. `Evidence` is the test's directory and the files in it: `failure.png`, a screenshot (browser), or
-`failure.tree.txt`, the component tree (Browserless), and on every Testing Tool `failure.view.txt`: each component
+waiting. `Changed by`, right after `Found`, is what the last action before the failure changed, from just before it
+to the failure, and often says why the check after it failed:
+
+```
+  Found         “Invalid email”
+  Changed by    click button “Save” (User Step 3):
+                  + notification “Invalid email”
+                  ~ text field “Email”: valid → invalid (“Enter a valid email”)
+```
+
+`Changed by … nothing` means that action changed nothing a user sees: look for the cause there, not in the failed check.
+`Evidence` is the test's directory and the files in it: `failure.png`, a screenshot (browser), or `failure.tree.txt`, the component tree (Browserless), and on every Testing Tool `failure.view.txt`: each component
 the page held at the failure, with the lookup that finds it.
 
 By default that is all a run keeps beyond `user-steps.txt`. Two opt-in settings keep more, for passing tests too
@@ -293,7 +338,9 @@ change nothing unless asked. A test you wrote yourself gets the same review befo
 1. **The scenario.** Read what the test was written for: the request, the ticket, or else its `@DisplayName`. Then
    read its `user-steps.txt`; when there is none, run the test first, on Browserless when it allows it. Compare them as in "Prove it":
    every action, in order, on the component named, and every outcome a `see` line after the action that causes it.
-   Flag a `@DisplayName` that says something the steps don't do, and a test that ends on an action with no check.
+   Flag a `@DisplayName` that says something the steps don't do, a test that ends on an action with no check, each
+   `✗ Changed nothing` and `⚠ Misplaced assertion`, and each View Change with `No assertion` that is an outcome the
+   scenario names (see "Read the View Diffs").
 2. **The code**, against the canonical forms and the project's `TESTING.md` (step 1 of "Steps"). Flag:
    - a lookup by test id, id, class name or CSS where the user reads a label, a text or a name;
    - `all().get(..)`, or any pick by position;

@@ -18,6 +18,7 @@ import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -236,15 +237,15 @@ class FailureMessagesTest {
         UnifiedAssertionError failure = failures.get("A save that turns the email down says what it changed");
         List<String> lines = failure.getMessage().lines().toList();
 
-        assertEquals(List.of(
-                "A save that turns the email down says what it changed",
-                "  Failed at     User Step 4 of 4: see notification “Saved alan@bletchley”",
-                "  Expected      notification to have text “Saved alan@bletchley”",
-                "  Found         “Invalid email”",
-                "  Changed by    click button “Save” (User Step 3):",
-                "                  + notification “Invalid email”",
-                "                  ~ text field “Email”: valid → invalid (“Enter a valid email”)",
-                "  Waited        2 s (vaadin.testing.timeout)"), lines.subList(0, 8), failure.getMessage());
+        assertEquals("A save that turns the email down says what it changed", lines.get(0));
+        // Failed at to Changed by, as docs/guide/reports-and-failures.md includes them
+        List<String> shown;
+        try (var in = FailureMessagesTest.class.getResourceAsStream("view-diffs/changed-by.txt")) {
+            shown = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+        assertEquals(6, shown.size());
+        assertEquals(shown, lines.subList(1, 7), failure.getMessage());
+        assertEquals("  Waited        2 s (vaadin.testing.timeout)", lines.get(7));
         assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(3, "click button “Save”", List.of(
                 "+ notification “Invalid email”", "~ text field “Email”: valid → invalid (“Enter a valid email”)"))),
                 failure.getChangedBy());

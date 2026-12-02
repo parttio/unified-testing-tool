@@ -20,6 +20,7 @@ For the reviewer of a pull request that adds or changes Unified UI Tests, writte
 | The `@DisplayName` says what the user does and sees, in a sentence, and it is the scenario that was asked for. | the scenario's heading in the summary and in `user-steps.txt` | [The scenario sentence](structuring-a-scenario.md#the-scenario-sentence) |
 | Every action the scenario describes is a User Step, in its order, on the component it names. | `user-steps.txt` | [Reading a User Step](reports-and-failures.md#reading-a-user-step) |
 | Every outcome the user expects is a `see` or `see no` step, after the action that causes it. | `user-steps.txt`; *Scenarios without a check* | [Scenarios without a check](reports-and-failures.md#scenarios-without-a-check) |
+| No action that changed nothing (`✗ Changed nothing`), no `⚠ Misplaced assertion`, and no View Change the scenario is about marked `No assertion`. | `user-steps.txt`; the summary, for changed scenarios | [What each action changed](reports-and-failures.md#what-each-action-changed) |
 | No gap line (`… 1 call outside the Unified API`) without a reason the test states. | `user-steps.txt` | [Reading a User Step](reports-and-failures.md#reading-a-user-step) |
 | Work the user does in several scenarios is a shared User Task, not a copy. | the diff | [Where User Tasks live](structuring-a-scenario.md#where-user-tasks-live) |
 | Values that must not appear in reports are marked with `page.secret(..)`. | `••••` in `user-steps.txt` | [Secret values](structuring-a-scenario.md#secret-values) |

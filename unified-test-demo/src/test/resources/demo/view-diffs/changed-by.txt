@@ -1,0 +1,6 @@
+  Failed at     User Step 4 of 4: see notification “Saved alan@bletchley”
+  Expected      notification to have text “Saved alan@bletchley”
+  Found         “Invalid email”
+  Changed by    click button “Save” (User Step 3):
+                  + notification “Invalid email”
+                  ~ text field “Email”: valid → invalid (“Enter a valid email”)
