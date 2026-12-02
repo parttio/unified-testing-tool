@@ -265,13 +265,15 @@ The lines are also in `user-steps.json` (`logs`) and under each step in the HTML
 Under each action, `user-steps.txt` lists its **View Diff**: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, the same on Browserless and Playwright:
 
 ```
-   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/3)
+   2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)
       ~ text field “Name”: “” → “Alan Turing”   No assertion
       ~ text field “Email”: “” → “alan@example.com”   No assertion
       ~ button “Save”: disabled → enabled   No assertion
+      ~ grid: selected none → “Alan Turing”   No assertion
    3  fill text field “Name” with “Alan M. Turing”
-   4  click button “Save”   ✔ 1/1
+   4  click button “Save”   ⚠ Partly asserted (1/2)
       + notification “Saved Alan M. Turing”
+      ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
    5  see notification “Saved Alan M. Turing”
    6  click text field “Email”   ✗ Changed nothing
       (changed nothing)
