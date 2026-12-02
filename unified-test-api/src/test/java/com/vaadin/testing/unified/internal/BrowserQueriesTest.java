@@ -52,4 +52,30 @@ class BrowserQueriesTest {
         assertEquals("gap", BrowserQueries.cssName("gap"));
         assertEquals("--lumo-space-m", BrowserQueries.cssName("--lumo-space-m"));
     }
+
+    @Test
+    void readsEachLookupsFactsFromTheViewScriptAndNoneForALookupItDidNotRun() {
+        List<Object> enabledButton = java.util.Arrays.asList(true, true, null, false, false, null, false, false, false,
+                null, null, null, null);
+        List<Object> save = java.util.Arrays.asList(null, "Save", null, "save", "Save", null, null, false,
+                java.util.Map.of("data-row", "2"), null, List.of(1, 9), enabledButton, 0, List.of(List.of(1, 3)));
+
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = BrowserQueries.viewFacts(
+                java.util.Arrays.asList(List.of(save), null, List.of()), 3, null);
+
+        assertEquals(3, facts.size());
+        com.vaadin.testing.unified.spi.ElementFacts read = facts.get(0).get(0);
+        assertEquals(List.of("Save", "save", "2", "1:9", "[1:3]", "true"), List.of(read.text(), read.testId(),
+                read.data().get("data-row"), String.valueOf(read.node()), String.valueOf(read.ancestors()),
+                String.valueOf(read.state().enabled())));
+        assertEquals(null, facts.get(1));
+        assertEquals(List.of(), facts.get(2));
+    }
+
+    @Test
+    void aViewScriptResultForOtherLookupsIsNone() {
+        assertEquals(null, BrowserQueries.viewFacts(List.of(List.of()), 2, null));
+        assertEquals(null, BrowserQueries.viewFacts("error", 1, null));
+        assertEquals(null, BrowserQueries.viewFacts(List.of("not facts"), 1, null));
+    }
 }

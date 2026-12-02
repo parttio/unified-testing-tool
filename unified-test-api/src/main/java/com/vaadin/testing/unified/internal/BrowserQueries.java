@@ -1086,4 +1086,141 @@ public final class BrowserQueries {
               elements.forEach((e, i) => { if (inside(e) && isTemplate(e)) found.push(i); });
               return found;
             }""".formatted(IS_TEMPLATE);
+
+    // ---------------------------------------------------------------- the batched view in one script (#872)
+
+    /**
+     * Which of a lookup's candidates count as matches at all, as its Testing Tool's support says, decided in the page
+     * so that the batched view's script decides it as the lookup does ({@link ViewLookup}).
+     */
+    public enum Inclusion {
+        /** Every candidate. */
+        ALL,
+        /** An overlay host whose overlay is open: its {@code opened} property is {@code true}. */
+        OPENED,
+        /** A {@code <vaadin-login-form>}, or an overlay host whose overlay is open ({@code UnifiedLogin}'s). */
+        FORM_OR_OPENED
+    }
+
+    /**
+     * One lookup of the whole page as the batched view's script runs it ({@link #viewFactsScript}), built by the
+     * Testing Tool so that it finds what its own {@code find} finds, in the same order: the elements of the document
+     * matching {@code selector} ({@code pierce}: also in every open shadow root, as Playwright's CSS finds them, the
+     * document's first, then each shadow root's in the order of their hosts), without those inside a closed overlay
+     * host of {@code outsideClosedOverlays} (a selector, or empty), that {@code include} includes, and that pass
+     * {@link #MATCH} with {@code match} ({@link #match}; none to skip it), checked on their {@code content}
+     * property's element when there is one (Selenium's notification card).
+     */
+    public record ViewLookup(String selector, boolean pierce, String outsideClosedOverlays, Inclusion include,
+            Map<String, Object> match, String content) {
+
+        /** The lookup as the script takes it. */
+        public Map<String, Object> arg() {
+            Map<String, Object> arg = new LinkedHashMap<>();
+            arg.put("selector", selector);
+            arg.put("pierce", pierce);
+            arg.put("outsideClosedOverlays", outsideClosedOverlays == null ? "" : outsideClosedOverlays);
+            arg.put("include", include.name());
+            arg.put("match", match);
+            arg.put("content", content == null ? "" : content);
+            return arg;
+        }
+    }
+
+    /**
+     * The batched view's lookups as {@link #viewFactsScript}'s function takes them: {@code {lookups: [...]}}, null for
+     * a lookup the Testing Tool runs on its own.
+     */
+    public static Map<String, Object> viewArg(List<ViewLookup> lookups) {
+        List<Map<String, Object>> args = new ArrayList<>();
+        for (ViewLookup lookup : lookups) {
+            args.add(lookup == null ? null : lookup.arg());
+        }
+        Map<String, Object> arg = new LinkedHashMap<>();
+        arg.put("lookups", args);
+        return arg;
+    }
+
+    /**
+     * Browser function {@code {lookups} => [[facts, …] | null, …]}: the batched view of View Diffs in one round trip
+     * (ADR 0027, #872). For each {@link ViewLookup}, its matches' facts as {@link #factsScript}{@code (gridSummary)}
+     * reads them, the text and accessible name on the {@code content} element when there is one; null for a lookup
+     * given as null, or whose selector the page can't parse, which the Testing Tool then runs on its own. It returns
+     * facts only, no elements.
+     */
+    public static String viewFactsScript(String gridSummary) {
+        return VIEW_FACTS_TEMPLATE.formatted(factsScript(gridSummary), MATCH, IN_CLOSED_OVERLAY);
+    }
+
+    private static final String VIEW_FACTS_TEMPLATE = """
+            arg => {
+              const facts = %s;
+              const match = %s;
+              const inClosedOverlay = %s;
+              const query = (selector, pierce) => {
+                if (!pierce) return Array.from(document.querySelectorAll(selector));
+                let result = [];
+                const inRoot = root => {
+                  result = result.concat([...root.querySelectorAll(selector)]);
+                  if (root.shadowRoot) inRoot(root.shadowRoot);
+                  for (const el of root.querySelectorAll('*')) {
+                    if (el.shadowRoot) inRoot(el.shadowRoot);
+                  }
+                };
+                inRoot(document);
+                return result;
+              };
+              const included = (include, e) => include === 'OPENED' ? e.opened === true
+                  : include === 'FORM_OR_OPENED' ? e.localName === 'vaadin-login-form' || e.opened === true
+                  : true;
+              return arg.lookups.map(l => {
+                if (!l) return null;
+                let found;
+                try {
+                  found = query(l.selector, l.pierce);
+                } catch (error) {
+                  return null;
+                }
+                const content = e => l.content ? e[l.content] || null : e;
+                found = found.filter(e => !(l.outsideClosedOverlays && inClosedOverlay(e, l.outsideClosedOverlays))
+                    && included(l.include, e));
+                if (l.match) {
+                  found = found.filter(e => content(e) !== null && match([content(e)], l.match).length === 1);
+                }
+                return found.map(e => {
+                  const f = facts(e);
+                  const c = content(e);
+                  if (c && c !== e) {
+                    const s = facts(c);
+                    f[1] = s[1];
+                    f[4] = s[4];
+                  }
+                  return f;
+                });
+              });
+            }""";
+
+    /**
+     * {@link #viewFactsScript}'s result for {@code lookups} lookups: each lookup's facts, the grid headers picked by
+     * {@code header} as in {@link #facts(Object, java.util.function.Function)}, and null for one the script didn't
+     * run. Null when the result isn't one, so that the Testing Tool finds them all on its own.
+     */
+    public static List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(Object result, int lookups,
+            java.util.function.Function<List<String>, String> header) {
+        if (!(result instanceof List<?> each) || each.size() != lookups) {
+            return null;
+        }
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
+        for (Object one : each) {
+            if (one == null) {
+                facts.add(null);
+                continue;
+            }
+            if (!(one instanceof List<?> matches) || !matches.stream().allMatch(List.class::isInstance)) {
+                return null;
+            }
+            facts.add(matches.stream().map(m -> facts(m, header)).toList());
+        }
+        return facts;
+    }
 }
