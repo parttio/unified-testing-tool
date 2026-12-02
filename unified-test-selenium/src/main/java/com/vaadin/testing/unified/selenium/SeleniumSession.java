@@ -205,6 +205,55 @@ final class SeleniumSession implements AdapterSession {
         return findElements(spec);
     }
 
+    /** The batched view's script, with a grid's summary read as {@link SeleniumGridAccess} reads it (#840). */
+    private static final String VIEW_FACTS = BrowserQueries.viewFactsScript(SeleniumGridAccess.SUMMARY);
+
+    /**
+     * The batched view in one round trip (#872): every lookup of the whole page runs in the script, as
+     * {@link #viewLookup} says it, with its matches' facts read in the same script; any other lookup is found and
+     * read on its own.
+     */
+    @Override
+    public List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(List<QuerySpec> specs) {
+        List<BrowserQueries.ViewLookup> lookups = specs.stream().map(SeleniumSession::viewLookup).toList();
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> read = lookups.stream()
+                .allMatch(java.util.Objects::isNull) ? null
+                : BrowserQueries.viewFacts(js("return (" + VIEW_FACTS + ")(arguments[0]);",
+                        BrowserQueries.viewArg(lookups)), specs.size(), SeleniumGridAccess::header);
+        if (read == null) {
+            return AdapterSession.super.viewFacts(specs);
+        }
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
+        for (int i = 0; i < specs.size(); i++) {
+            List<UnifiedElement> found = read.get(i) == null ? find(specs.get(i)) : null;
+            facts.add(found == null ? read.get(i) : found.isEmpty() ? List.of() : facts(found));
+        }
+        return facts;
+    }
+
+    /**
+     * A lookup of the whole page as the batched view's script runs it, finding what {@link #find} finds, in its
+     * order: the light DOM's elements matching the selector with the filters CSS can express, outside closed overlay
+     * hosts ({@link BrowserQueries#FIND}), that the support's {@link SeleniumComponents.Support#inclusion()} includes,
+     * and, when filters are left, that pass {@link BrowserQueries#MATCH} on their
+     * {@link SeleniumComponents.Support#contentProperty() content}. Null for a lookup in a scope or a Template.
+     */
+    static BrowserQueries.ViewLookup viewLookup(QuerySpec spec) {
+        if (spec.parent() != null || spec.inTemplate() || spec.tag() == null) {
+            return null;
+        }
+        SeleniumComponents.Support support = SeleniumComponents.of(spec.componentType());
+        String tag = support.selector(spec.tag());
+        if (tag == null) {
+            return null;
+        }
+        return new BrowserQueries.ViewLookup(BrowserQueries.selector(tag, spec.filters()), false,
+                String.join(",", SeleniumComponents.overlayHostTags()), support.inclusion(),
+                BrowserQueries.remaining(spec.filters()).isEmpty() ? null
+                        : BrowserQueries.match(spec.filters(), List.of()),
+                support.contentProperty());
+    }
+
     /** The facts script, with a grid's summary read as {@link SeleniumGridAccess} reads it (#840). */
     private static final String FACTS = BrowserQueries.factsScript(SeleniumGridAccess.SUMMARY);
 

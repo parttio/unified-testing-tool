@@ -318,13 +318,14 @@ public final class FindableView {
 
     /**
      * The batched view of the page (ADR 0027): the components {@link #ofPage} lists, in its order, with the same
-     * names and states, but without lookups, Reach or Templates, which cost lookups and a layout script. Every type
-     * is found with one call to the Testing Tool, and each type's components are read with its facts, so a browser
-     * needs about two round trips per type on the page. Reads only, and the test's secrets are masked.
+     * names and states, but without lookups, Reach or Templates, which cost lookups and a layout script. In a
+     * browser, every type's components and their facts are read with one call to the Testing Tool
+     * ({@link com.vaadin.testing.unified.spi.AdapterSession#viewFacts}), one round trip (#872), and only a type read
+     * through its elements is found again ({@link #viewTypes}). Elsewhere every type is found with one call, and
+     * each type's components are read with its facts. Reads only, and the test's secrets are masked.
      */
     public static List<ViewComponent> batched(TestRun run) {
-        return run.steps().unrecorded(() -> batched(run, listTypes(run, null, false, new ArrayList<>(),
-                new HashSet<>())));
+        return run.steps().unrecorded(() -> batched(run, viewTypes(run)));
     }
 
     /** The batched view of the page from its components of every type, {@code all}, as the page's view lists them. */
@@ -537,6 +538,92 @@ public final class FindableView {
      */
     private static List<OfType> listTypes(TestRun run, UnifiedElement scope, boolean inTemplate, List<String> notListed,
             Set<String> listed) {
+        List<Listed> toList = toList(run, scope, inTemplate, listed);
+        List<List<UnifiedElement>> found = findEach(run, toList);
+        List<OfType> all = new ArrayList<>();
+        int at = 0;
+        for (Listed l : toList) {
+            try {
+                List<List<UnifiedElement>> own = found != null ? found.subList(at, at + l.specs().size())
+                        : l.specs().stream().map(run.session()::find).toList();
+                OfType t = ofLookups(run, l, own, inTemplate);
+                if (t != null) {
+                    all.add(t);
+                }
+            } catch (RuntimeException | AssertionError e) {
+                notListed.add(notListed(l.type(), e));
+            }
+            at += l.specs().size();
+        }
+        return all;
+    }
+
+    /**
+     * The types of the batched view (ADR 0027). In a browser, the facts of every type's matches from one call to
+     * the Testing Tool ({@link com.vaadin.testing.unified.spi.AdapterSession#viewFacts}, #872): a type is read from
+     * its facts alone, unless it is read through its elements ({@link #readThroughElements}), and only then, when the
+     * facts found any of it, are its lookups run again. Elsewhere, and when that call fails, {@link #listTypes}: one
+     * call finds every type's elements, which Browserless reads in the JVM. A type whose lookup throws is left out.
+     */
+    private static List<OfType> viewTypes(TestRun run) {
+        if (!run.tool().hasRealBrowser()) {
+            return listTypes(run, null, false, new ArrayList<>(), new HashSet<>());
+        }
+        List<Listed> toList = toList(run, null, false, new HashSet<>());
+        List<QuerySpec> specs = toList.stream().flatMap(l -> l.specs().stream()).toList();
+        List<List<ElementFacts>> facts;
+        try {
+            facts = run.session().viewFacts(specs);
+        } catch (RuntimeException | AssertionError e) {
+            facts = null;
+        }
+        if (facts == null || facts.size() != specs.size() || facts.contains(null)) {
+            return listTypes(run, null, false, new ArrayList<>(), new HashSet<>());
+        }
+        List<OfType> all = new ArrayList<>();
+        int at = 0;
+        for (Listed l : toList) {
+            List<List<ElementFacts>> own = facts.subList(at, at + l.specs().size());
+            at += l.specs().size();
+            if (own.stream().allMatch(List::isEmpty)) {
+                continue;
+            }
+            try {
+                OfType t = readThroughElements(l, own)
+                        ? ofLookups(run, l, l.specs().stream().map(run.session()::find).toList(), false)
+                        : ofType(run, l, null, LookupFailures.withoutFlowRoot(own.get(0)), own.get(0).size(), false);
+                if (t != null) {
+                    all.add(t);
+                }
+            } catch (RuntimeException | AssertionError e) {
+                // not listed, as in listTypes
+            }
+        }
+        return all;
+    }
+
+    /**
+     * Whether the view reads a type through its elements, not from its facts alone: a clickable plain type, by the
+     * role and tabindex of each, a type named by a Wrapper getter ({@code getHeaderTitle()}), a side nav item's and
+     * an app layout's own state, which their access reads, and a type whose facts lack its state, or a grid's or a
+     * message list's summary or a grid's rows.
+     */
+    private static boolean readThroughElements(Listed l, List<List<ElementFacts>> facts) {
+        Class<?> type = l.type();
+        if (l.clickable() || UnifiedSideNavItem.class.isAssignableFrom(type)
+                || UnifiedAppLayout.class.isAssignableFrom(type)
+                || namers(type, false).stream().anyMatch(n -> n.kind() == null)) {
+            return true;
+        }
+        boolean grid = UnifiedGrid.class.isAssignableFrom(type);
+        boolean messageList = UnifiedMessageList.class.isAssignableFrom(type);
+        return facts.stream().flatMap(List::stream).anyMatch(f -> f == null || f.state() == null
+                || (grid || messageList) && f.state().count() == null
+                || grid && (f.state().columnHeaders() == null || f.state().rows() == null));
+    }
+
+    /** Every Wrapper type to list in the scope, with its lookups. */
+    private static List<Listed> toList(TestRun run, UnifiedElement scope, boolean inTemplate, Set<String> listed) {
         Set<Class<?>> types = new LinkedHashSet<>(BUILT_IN);
         types.addAll(run.steps().wrapperTypes());
         List<Listed> toList = new ArrayList<>();
@@ -568,24 +655,13 @@ public final class FindableView {
                     new QuerySpec(annotation.value(), tag, List.of(new Filter(Filter.Kind.ATTRIBUTE, "tabindex", null,
                             true)), scope, inTemplate))));
         }
-        List<List<UnifiedElement>> found = findEach(run, toList);
-        List<OfType> all = new ArrayList<>();
-        int at = 0;
-        for (Listed l : toList) {
-            try {
-                List<List<UnifiedElement>> own = found != null ? found.subList(at, at + l.specs().size())
-                        : l.specs().stream().map(run.session()::find).toList();
-                OfType t = l.clickable() ? clickable(run, l, own.get(0), own.get(1), inTemplate)
-                        : ofType(run, l, own.get(0), inTemplate);
-                if (t != null) {
-                    all.add(t);
-                }
-            } catch (RuntimeException | AssertionError e) {
-                notListed.add(notListed(l.type(), e));
-            }
-            at += l.specs().size();
-        }
-        return all;
+        return toList;
+    }
+
+    /** A type's components from each of its lookups' matches. */
+    private static OfType ofLookups(TestRun run, Listed l, List<List<UnifiedElement>> found, boolean inTemplate) {
+        return l.clickable() ? clickable(run, l, found.get(0), found.get(1), inTemplate)
+                : ofType(run, l, found.get(0), inTemplate);
     }
 
     /** A Wrapper type to list, with its lookups: its own, or a clickable plain type's by role and by tabindex. */
@@ -693,21 +769,33 @@ public final class FindableView {
     }
 
     private static OfType ofType(TestRun run, Listed l, List<UnifiedElement> found, boolean inTemplate) {
-        Class<?> type = l.type();
         if (found.isEmpty()) {
             return null;
         }
         int foundCount = found.size();
         found = found.subList(0, Math.min(found.size(), MAX_PER_TYPE));
-        List<ElementFacts> facts = LookupFailures.facts(run, found);
+        return ofType(run, l, found, LookupFailures.facts(run, found), foundCount, inTemplate);
+    }
+
+    /**
+     * A type's components from their facts, and their elements, or none when the facts are all the view reads
+     * ({@link #viewTypes}): only the first {@link #MAX_PER_TYPE} are read, of the {@code foundCount} found.
+     */
+    private static OfType ofType(TestRun run, Listed l, List<UnifiedElement> found, List<ElementFacts> allFacts,
+            int foundCount, boolean inTemplate) {
+        Class<?> type = l.type();
+        if (allFacts.isEmpty()) {
+            return null;
+        }
+        List<ElementFacts> facts = allFacts.subList(0, Math.min(allFacts.size(), MAX_PER_TYPE));
         List<Namer> namers = namers(type, inTemplate);
         TestRun quick = run.withTimeout(Duration.ZERO);
         List<Read> reads = new ArrayList<>();
-        for (int i = 0; i < found.size(); i++) {
+        for (int i = 0; i < facts.size(); i++) {
             if (facts.get(i) != null && facts.get(i).internalPart()) {
                 continue; // another component's own part, which the application didn't create: not listed (#517)
             }
-            reads.add(read(quick, type, namers, found.get(i), facts.get(i), i));
+            reads.add(read(quick, type, namers, found != null ? found.get(i) : null, facts.get(i), i));
         }
         if (reads.isEmpty()) {
             return null;

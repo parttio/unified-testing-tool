@@ -453,6 +453,11 @@ public final class LookupFailures {
         return each;
     }
 
+    /** Each of these facts as {@link #facts} gives them: without Flow's root element as an id. */
+    static List<ElementFacts> withoutFlowRoot(List<ElementFacts> facts) {
+        return facts.stream().map(LookupFailures::withoutFlowRoot).toList();
+    }
+
     private static ElementFacts withoutFlowRoot(ElementFacts f) {
         if (f == null || !isFlowRoot(f.ancestorId()) && !isFlowRoot(f.id())) {
             return f;

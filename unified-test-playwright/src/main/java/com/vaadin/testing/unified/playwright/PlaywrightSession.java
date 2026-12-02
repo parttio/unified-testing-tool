@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -383,13 +384,7 @@ final class PlaywrightSession implements AdapterSession {
                 : invokeStatic("find", new Class<?>[] { Locator.class, Class.class }, scope, type);
         List<Filter> inPage = new ArrayList<>();
         for (Filter f : filters) {
-            if (f.kind() == Filter.Kind.LABEL || f.kind() == Filter.Kind.ACCESSIBLE_NAME
-                    || f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null
-                    || f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE) {
-                // Dramafinder's withLabel reads the field's own label slot only; the label property or a FormLayout
-                // item's label is checked in the page, with the Unified API's matching, as on Selenium (#93).
-                // Dramafinder's withAccessibleName matches each aria-labelledby target on its own: the name is
-                // checked in the page as getAccessibleName() reads it, all targets joined (#641)
+            if (checkedInPage(f)) {
                 inPage.add(f);
                 continue;
             }
@@ -425,6 +420,95 @@ final class PlaywrightSession implements AdapterSession {
             }
         }
         return result;
+    }
+
+    /**
+     * Whether a lookup of a Dramafinder type checks this filter in the page, with the Unified API's matching
+     * ({@link BrowserQueries#MATCH}), not with Dramafinder's: Dramafinder's withLabel reads the field's own label slot
+     * only, where the label property or a FormLayout item's label count, as on Selenium (#93); its
+     * withAccessibleName matches each aria-labelledby target on its own, where getAccessibleName() joins them all
+     * (#641); and its queries have no attribute without a value, nor a negation.
+     */
+    private static boolean checkedInPage(Filter f) {
+        return f.kind() == Filter.Kind.LABEL || f.kind() == Filter.Kind.ACCESSIBLE_NAME
+                || f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null || f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE;
+    }
+
+    /** The batched view's script, with a grid's summary read as {@link PlaywrightGridAccess} reads it (#840). */
+    private static final String VIEW_FACTS = BrowserQueries.viewFactsScript(PlaywrightGridAccess.SUMMARY);
+
+    /**
+     * The batched view in one round trip (#872): every lookup {@link #viewLookup} can say in the page runs there,
+     * with its matches' facts read in the same script; any other lookup is found and read on its own.
+     */
+    @Override
+    public List<List<com.vaadin.testing.unified.spi.ElementFacts>> viewFacts(List<QuerySpec> specs) {
+        List<BrowserQueries.ViewLookup> lookups = specs.stream().map(PlaywrightSession::viewLookup).toList();
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> read = lookups.stream().allMatch(Objects::isNull)
+                ? null : BrowserQueries.viewFacts(page.evaluate(VIEW_FACTS, BrowserQueries.viewArg(lookups)),
+                        specs.size(), PlaywrightGridAccess::header);
+        if (read == null) {
+            return AdapterSession.super.viewFacts(specs);
+        }
+        List<List<com.vaadin.testing.unified.spi.ElementFacts>> facts = new ArrayList<>();
+        for (int i = 0; i < specs.size(); i++) {
+            List<UnifiedElement> found = read.get(i) == null ? find(specs.get(i)) : null;
+            facts.add(found == null ? read.get(i) : found.isEmpty() ? List.of() : facts(found));
+        }
+        return facts;
+    }
+
+    /**
+     * A lookup of the whole page as the batched view's script runs it, finding what {@link #find} finds, in its
+     * order: a Dramafinder type by its element's selector ({@code vaadin-dialog[opened]}, a notification's open
+     * cards) and the filters Dramafinder's query writes in CSS; a plain tag by Dramafinder's tag query; several tags
+     * with CSS that enters shadow roots, as Playwright's does. Both in the light DOM, as Dramafinder's queries search
+     * ({@code css:light}). The rest of the filters as {@link BrowserQueries#MATCH} checks them, and the support's
+     * {@link PlaywrightComponents.Support#inclusion()}. Null for a lookup in a scope or a Template, of any tag, or with
+     * a filter Dramafinder matches its own way, which {@link #find} runs.
+     */
+    static BrowserQueries.ViewLookup viewLookup(QuerySpec spec) {
+        if (spec.parent() != null || spec.inTemplate() || spec.tag() == null || spec.tag().isBlank()
+                || "*".equals(spec.tag())) {
+            return null;
+        }
+        PlaywrightComponents.Support support = PlaywrightComponents.of(spec.componentType());
+        java.util.Set<String> overlayHosts = PlaywrightComponents.overlayHostTags();
+        if (support.dramafinderElement() != null) {
+            org.vaadin.addons.dramafinder.element.PlaywrightElement element = support.dramafinderElement()
+                    .getAnnotation(org.vaadin.addons.dramafinder.element.PlaywrightElement.class);
+            if (element == null) {
+                return null;
+            }
+            StringBuilder css = new StringBuilder();
+            List<Filter> inPage = new ArrayList<>();
+            for (Filter f : spec.filters()) {
+                if (checkedInPage(f)) {
+                    inPage.add(f);
+                } else if (BrowserQueries.selectorPart(f) != null && f.kind() != Filter.Kind.TEXT
+                        && f.kind() != Filter.Kind.PLACEHOLDER) {
+                    css.append(BrowserQueries.selectorPart(f));
+                } else {
+                    return null; // Dramafinder's withText and the like
+                }
+            }
+            String selector = css.isEmpty() ? element.value() : ":is(" + element.value() + ")" + css;
+            return new BrowserQueries.ViewLookup(selector, false, "", support.inclusion(),
+                    BrowserQueries.match(inPage, overlayHosts), null);
+        }
+        if (BrowserQueries.isTagList(spec.tag())) {
+            return new BrowserQueries.ViewLookup(BrowserQueries.selector(spec.tag(), spec.filters()), true, "",
+                    support.inclusion(), BrowserQueries.match(spec.filters(), overlayHosts), null);
+        }
+        String tag;
+        try {
+            tag = org.vaadin.addons.dramafinder.element.utils.TagNames.toCss(
+                    org.vaadin.addons.dramafinder.element.utils.TagNames.normalize(spec.tag()));
+        } catch (IllegalArgumentException e) {
+            return null; // find says why
+        }
+        return new BrowserQueries.ViewLookup(BrowserQueries.selector(tag, spec.filters()), false, "",
+                support.inclusion(), BrowserQueries.match(spec.filters(), overlayHosts), null);
     }
 
     private static Object invokeStatic(String name, Class<?>[] types, Object... args) {

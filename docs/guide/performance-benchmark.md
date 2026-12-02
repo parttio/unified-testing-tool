@@ -106,8 +106,8 @@ Each Testing Tool has its own job, in parallel, of at most 45 minutes. A failing
 
 ```
 | Scenario | Counter | Without View Diffs | View Diffs' view | View's share |
-| longForm | calls | 185 | 374 | 67 % |
-| smallForm | calls | 21 | 20 | 49 % |
+| longForm | calls | 185 | 64 | 26 % |
+| smallForm | calls | 21 | 8 | 28 % |
 ```
 
 A `view…` count above the committed one fails like any other, for example a change that adds a query per Wrapper type to the view. The committed view counts per view:
@@ -115,12 +115,12 @@ A `view…` count above the committed one fails like any other, for example a ch
 | Page | Browserless | Playwright (`calls`) | Selenium (`commands`) |
 |---|---|---|---|
 | before the navigation (empty page) | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
-| small form (Profile) | 1 lookup, 1 walk, 1 round trip | 6 | 6 |
-| long form, 30 fields | 1 lookup, 1 walk, 1 round trip | 12 | 12 |
-| large grid, before the row click | 1 lookup, 1 walk, 1 round trip | 6 | 6 |
-| combo box, before the pick | 1 lookup, 1 walk, 1 round trip | 4 | 4 |
+| small form (Profile) | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
+| long form, 30 fields | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
+| large grid, before the row click | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
+| combo box, before the pick | 1 lookup, 1 walk, 1 round trip | 2 | 2 |
 
-On a browser the view is one script that asks which Wrapper types are on the page, then a few calls for each type found, so it grows with the kinds of component on the page, not with their number. On Browserless it is one walk of the component tree.
+On a browser the view is two calls: one reads the page's path, and one script runs every Wrapper type's lookup and reads the facts of every match ([#872](https://github.com/parttio/unified-testing-tool/issues/872)). It costs more calls only on a page with a type the view reads through its elements, such as an open dialog, which is found again ([View Diffs](../spec/12-readable-tests.md#view-diffs), "Cost"). Before #872 it was one script asking which types are on the page, then two calls for each type found: 4 to 12 per view on these pages. On Browserless it is one walk of the component tree.
 
 **Time.** The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and prints a second table:
 
@@ -142,7 +142,9 @@ Time per view, the median with its 95 % interval, from one run of 30 rounds on a
 | largeGrid | 3 | 0.3 ms (−0.1 to 0.9) | 22.5 ms (−48.7 to 63.2) | not measured yet |
 | comboBox | 3 | 0.3 ms (0.1 to 0.7) | 8.5 ms (−33.0 to 28.9) | not measured yet |
 
-The container was busy with other work, so the intervals are wide: on the scenarios with three views, the view is lost in the noise of a 2-second test. The long form gives the clearest number. There, on Playwright, the view takes 40 % of the Unified UI Test's time (4.6 s with View Diffs on, 2.7 s off), enough to put the long form over its time budget. The weekly **Benchmark** run on `main` gives the record, Selenium's included.
+The container was busy with other work, so the intervals are wide: on the scenarios with three views, the view is lost in the noise of a 2-second test. The long form gives the clearest number. There, on Playwright, the view took 40 % of the Unified UI Test's time (4.6 s with View Diffs on, 2.7 s off), enough to put the long form over its time budget. The weekly **Benchmark** run on `main` gives the record, Selenium's included.
+
+With the view in one script ([#872](https://github.com/parttio/unified-testing-tool/issues/872)), the long form on Playwright, measured before and after on the same container in 15 rounds each (2026-12-02): **25.8 ms per view (22.6 to 31.8)**, down from 59.3 ms (50.4 to 73.2); the Unified UI Test takes 3.4 s with View Diffs on, 2.5 s off, and its ratio to the Direct Test went from 1.46 (fail) to 1.11 (warn, against a 1.10 budget). What is left is mostly the facts script reading the state of each of the 30 fields.
 
 ## Comparing two Testing Tools
 
