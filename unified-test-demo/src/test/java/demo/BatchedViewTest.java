@@ -126,8 +126,8 @@ class BatchedViewTest {
     private static void script(UnifiedPage page, String body) {
         page.tryUnwrap(com.microsoft.playwright.Page.class)
                 .ifPresentOrElse(playwright -> playwright.evaluate("() => { " + body + " }"),
-                        () -> ((org.openqa.selenium.JavascriptExecutor) page.unwrap(org.openqa.selenium.WebDriver.class))
-                                .executeScript(body));
+                        () -> page.tryUnwrap(org.openqa.selenium.WebDriver.class).ifPresent(driver ->
+                                ((org.openqa.selenium.JavascriptExecutor) driver).executeScript(body)));
     }
 
     private static FindableView.ViewComponent email(UnifiedPage page) {
