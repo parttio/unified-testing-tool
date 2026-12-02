@@ -69,6 +69,9 @@ class BreakItTest {
                 .configurationParameter("vaadin.testing.tool", tool.name().toLowerCase())
                 .configurationParameter("vaadin.testing.evidence-dir", dir.toString())
                 .configurationParameter("vaadin.testing.timeout", "2s")
+                // the View Changes under each action are ViewDiffsFilesTest's: a browser's first navigation lists
+                // the page's components one by one, Browserless's is one path line
+                .configurationParameter("vaadin.testing.view-diffs", "off")
                 .build();
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         LauncherFactory.create().execute(request, listener);

@@ -502,11 +502,36 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 if (failed && error != null) {
                     h.append("<div class=\"error\">").append(esc(error)).append("</div>");
                 }
+                viewChanges(h, entry);
                 layoutFindings(h, entry, dir, viewport);
                 logs(h, entry);
                 h.append("</li>\n");
             }
         }
+    }
+
+    /**
+     * An action's View Changes (ADR 0027), folded behind their count, {@code 3 changes}: the lines
+     * {@code user-steps.txt} lists, at most {@value ViewDiff#LISTED}, then {@code … 7 more}. {@code changed
+     * nothing} for an action that changed nothing a user sees; nothing for a step without a View Diff.
+     */
+    private static void viewChanges(StringBuilder h, Map<String, Object> entry) {
+        List<String> lines = ScenarioResult.viewChanges(entry);
+        if (lines == null) {
+            return;
+        }
+        if (lines.isEmpty()) {
+            h.append("<div class=\"changes none\">changed nothing</div>");
+            return;
+        }
+        int count = ScenarioResult.viewChangeCount(entry);
+        h.append("<details class=\"changes\"><summary>").append(count).append(count == 1 ? " change" : " changes")
+                .append("</summary><ul>");
+        for (int i = 0; i < lines.size(); i++) {
+            boolean more = i == ViewDiff.LISTED;
+            h.append(more ? "<li class=\"more\">" : "<li>").append(esc(lines.get(i))).append("</li>");
+        }
+        h.append("</ul></details>");
     }
 
     /** The amber lines of a measured step's Layout Findings, each linking its screenshot with its box (ADR 0011). */
@@ -776,6 +801,11 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .log.info-line{opacity:.8}\
             .replay-evidence{margin:8px 0;font-size:13px}.replay-evidence h3{font-size:14px;margin:4px 0}\
             .replay-evidence ul{margin:4px 0;padding-left:20px}.replay-evidence .left-out{color:var(--muted)}\
+            details.changes,.changes.none{grid-column:2/-1;font-size:12px;color:var(--muted)}\
+            details.changes>summary{cursor:pointer;width:max-content}\
+            details.changes ul{list-style:none;margin:2px 0;padding:0 0 0 14px;color:var(--text);\
+            font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
+            details.changes li{padding:0}details.changes li.more{color:var(--muted)}\
             .finding{margin:2px 0 2px 28px;font-size:12px;color:#9a6700;overflow-wrap:anywhere}\
             .badge.findings{background:#fff8e1;color:#9a6700}\
             .difference{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}\

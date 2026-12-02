@@ -398,8 +398,9 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         return first.isEmpty() ? simple : simple + ": " + first;
     }
 
+    /** A scenario's User Steps unfolded, each action's View Changes under it: only a changed scenario's are. */
     private static void steps(StringBuilder md, ScenarioResult s) {
-        String text = s.stepsText();
+        String text = s.stepsText(true);
         String fence = fence(text);
         md.append(fence).append("text\n").append(text).append(fence).append('\n');
     }
