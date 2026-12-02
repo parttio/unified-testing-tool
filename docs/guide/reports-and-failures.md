@@ -44,7 +44,7 @@ Changing a person's email updates the grid
 | `In step` | the `page.step(..)` names it was in, outermost first |
 | `Expected` | what the lookup or assertion wanted, in words |
 | `Found` | `none`; several matches (`2: …`, each with where it is); `1, but disabled` (or hidden, read-only, covered by an open dialog); or, for an assertion, the values it saw while waiting |
-| `Changed by` | what the last action before the failure changed on the page, its View Changes, or `nothing` *(unreleased)* |
+| `Changed by` | what the last action before the failure changed on the page, its View Changes, `only what it typed` when its only change is the value it typed, or `nothing` *(unreleased)* |
 | `Nearby` | the Near Misses: components the lookup almost matched |
 | `Did you mean` | the lookup you probably meant, when one Near Miss is clearly best |
 | `Cause` | the error the step's last attempt threw, such as what this Testing Tool can't do: `UnsupportedOperationException: …` |
@@ -137,6 +137,14 @@ An assertion that times out lists the values it saw while it waited:
 ```
   Changed by    click text field “Email” (User Step 2): nothing
 ```
+
+A fill whose only change is the value it typed changed something, which its line already says, so the View Changes leave it out and `Changed by` says so instead of `nothing`:
+
+```
+  Changed by    fill text field “Email” with “alan@bletchley.uk” (User Step 2): only what it typed
+```
+
+Other actions say it in their own words: `only what it checked`, `only the tab it selected`, `only what it opened`.
 
 The CI log and `user-steps.txt` show it under the failed step's `✘` line, `report.html` and the job summary with the failure, and `user-steps.json` keeps every View Change in `failure.changedBy`.
 

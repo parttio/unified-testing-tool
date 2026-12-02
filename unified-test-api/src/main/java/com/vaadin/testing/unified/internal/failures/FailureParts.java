@@ -155,6 +155,14 @@ public final class FailureParts {
      */
     public record ChangedBy(int stepNumber, String stepIndex, String step,
             com.vaadin.testing.unified.internal.steps.ViewDiff viewDiff) {
+
+        /**
+         * Whether its only change is the one it states itself, such as the value {@code fill} typed (#888): no View
+         * Change, yet not {@code nothing}.
+         */
+        public boolean onlyStated() {
+            return viewDiff.changes().isEmpty() && viewDiff.stated();
+        }
     }
 
     /** {@code Changed by}; null for none: no action before the failure, or View Diffs off. */
