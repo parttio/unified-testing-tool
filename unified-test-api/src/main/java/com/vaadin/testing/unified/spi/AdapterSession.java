@@ -29,6 +29,16 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * What the batched view of View Diffs reads (ADR 0027, #872): the {@link #facts} of each query's matches, in the
+     * order given, as {@link #findEach} finds them. It needs no elements, so a browser should run the lookups and
+     * read the facts of every match in one round trip. The default finds them with {@link #findEach}, then reads the
+     * facts of each query's matches with one {@link #facts} call, none for a query that finds nothing.
+     */
+    default List<List<ElementFacts>> viewFacts(List<QuerySpec> specs) {
+        return findEach(specs).stream().map(found -> found.isEmpty() ? List.<ElementFacts>of() : facts(found)).toList();
+    }
+
+    /**
      * The Templates in a scope right now, not entering them (spec 04, "Templates"), for failure messages and the
      * Findable View: elements with a shadow root of the application's own, not Vaadin's components or dev tools
      * ({@code vaadin-*}, {@code copilot-*}); on Browserless, the {@code LitTemplate}s. Those inside another

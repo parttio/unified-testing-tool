@@ -33,7 +33,10 @@ final class FakePage {
 
     final List<Map<String, String>> components = new CopyOnWriteArrayList<>();
     final List<String> actions = new CopyOnWriteArrayList<>();
-    /** Each lookup the adapter was asked for: {@code find}, or {@code findEach} for several types at once. */
+    /**
+     * Each lookup the adapter was asked for: {@code find}, {@code findEach} for several types at once, or
+     * {@code viewFacts} for the facts of several types' matches at once.
+     */
     final List<String> finds = new CopyOnWriteArrayList<>();
     /** What a lookup of a tag throws instead of finding: {@code findErrors.put("a", new UnsupportedOperationException(..))}. */
     final Map<String, RuntimeException> findErrors = new java.util.concurrent.ConcurrentHashMap<>();
@@ -83,6 +86,11 @@ final class FakePage {
                     case "findEach" -> {
                         finds.add("findEach");
                         yield ((List<?>) args[0]).stream().map(q -> find((QuerySpec) q)).toList();
+                    }
+                    case "viewFacts" -> {
+                        // a browser's one script: every lookup and its matches' facts, no elements
+                        finds.add("viewFacts");
+                        yield ((List<?>) args[0]).stream().map(q -> facts(find((QuerySpec) q))).toList();
                     }
                     case "facts" -> facts((List<?>) args[0]);
                     case "isAt" -> true;
