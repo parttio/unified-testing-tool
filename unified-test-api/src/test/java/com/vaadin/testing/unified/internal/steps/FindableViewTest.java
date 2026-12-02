@@ -493,7 +493,32 @@ public class FindableViewTest {
                 new FindableView.ViewComponent(null, "button", "Menu", null, List.of("hidden")),
                 new FindableView.ViewComponent(new ElementFacts.Node(1, 12), "div (role tab)", "Mon", null,
                         List.of())),
-                FindableView.batched(browser.page.run()));
+                FindableView.batched(browser.page.run()).stream().map(c -> new FindableView.ViewComponent(c.key(),
+                        c.kind(), c.name(), c.value(), c.states(), c.container())).toList());
+    }
+
+    @Test
+    void theBatchedViewsLookupsAreTheOnesDescribePrintsComputedOnlyWhenAsked() {
+        fake.add("vaadin-text-field", "label", "Name", "value", "Alan")
+                .add("vaadin-text-field", "label", "Email")
+                .add("vaadin-button", "text", "Save")
+                .add("vaadin-button", "text", "Save")
+                .add("vaadin-grid", "rows", "3");
+        List<String> printed = lines(page.describe()).stream().map(l -> l.substring(l.indexOf("  ")).strip())
+                .toList();
+        int finds = fake.finds.size();
+
+        List<FindableView.ViewComponent> view = FindableView.batched(fake.page.run());
+        int batchedFinds = fake.finds.size() - finds;
+        List<String> codes = view.stream().map(c -> c.lookup().code(java.util.function.UnaryOperator.identity()))
+                .toList();
+
+        assertEquals(List.of("page.find(UnifiedTextField.class).withLabel(\"Name\")",
+                "page.find(UnifiedTextField.class).withLabel(\"Email\")", "page.find(UnifiedGrid.class)"),
+                codes.stream().filter(java.util.Objects::nonNull).toList());
+        assertTrue(printed.containsAll(codes.stream().filter(java.util.Objects::nonNull).toList()), printed.toString());
+        assertEquals(2, codes.stream().filter(java.util.Objects::isNull).count(), "the two Save buttons: " + codes);
+        assertEquals(batchedFinds, fake.finds.size() - finds, "no lookup is run to compute them");
     }
 
     @Test

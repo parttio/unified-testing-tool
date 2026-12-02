@@ -81,7 +81,7 @@ class AssertionStatusReportTest {
         scenario();
 
         assertEquals(STEPS.stream().map(line -> "   " + line).toList(),
-                report().text().lines().skip(1).toList());
+                report().text().lines().skip(1).filter(l -> !l.strip().startsWith("suggest: ")).toList());
     }
 
     @Test
@@ -106,7 +106,8 @@ class AssertionStatusReportTest {
         assertTrue(steps.get(2).get("statedChange").asBoolean(), "the fill changed the value it states");
         assertEquals("changed-nothing", steps.get(3).get("assertionStatus").get("status").asString());
         assertEquals("{\"afterIndex\":\"4\",\"afterNumber\":4,"
-                + "\"text\":\"Misplaced assertion: click text field “Name” didn't change it\"}",
+                + "\"text\":\"Misplaced assertion: click text field “Name” didn't change it\","
+                + "\"suggestion\":\"move it before step 4, or assert what click text field “Name” changed\"}",
                 steps.get(4).get("misplacedAssertion").toString());
     }
 
@@ -119,7 +120,8 @@ class AssertionStatusReportTest {
     void summaryShowsThemUnderTheStepsOfAScenarioThePullRequestChanged() {
         scenario();
 
-        String md = new RunSummary("Browserless", List.of(readBack()), 0, THIS_FILE_ADDED).markdown();
+        String md = String.join("\n", new RunSummary("Browserless", List.of(readBack()), 0, THIS_FILE_ADDED)
+                .markdown().lines().filter(l -> !l.strip().startsWith("suggest: ")).toList());
 
         assertTrue(md.contains("```text\n" + String.join("\n", STEPS) + "\n```"), md);
     }
@@ -129,7 +131,7 @@ class AssertionStatusReportTest {
         scenario();
 
         String html = new RunReport(new RunSummary("Browserless", List.of(readBack()), 0, null), s -> List.of())
-                .html();
+                .html().replaceAll("<div class=\"suggest\">.*?</div>", "");
 
         assertTrue(html.contains("<details class=\"changes\" open><summary>2 changes · "
                 + "<span class=\"status partly-asserted\">⚠ Partly asserted (1/2)</span></summary><ul>"

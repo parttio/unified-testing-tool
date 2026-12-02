@@ -246,24 +246,47 @@ public record ScenarioResult(String testClass, String testMethod, String display
         List<Map<String, Object>> changes = entries(entry.get("viewChanges"));
         return UserStepsReport.listed(changes.stream().map(c -> orEmpty(string(c, "text"))).toList(),
                 changes.stream().map(c -> Boolean.TRUE.equals(c.get("noAssertion"))).toList(),
-                viewChangeCount(entry));
+                changes.stream().map(c -> string(c, "suggestion")).toList(), where(entry), viewChangeCount(entry));
+    }
+
+    /** Where the assertions suggested for an action's View Changes are pasted: after its line (#831); null unknown. */
+    static String where(Map<String, Object> entry) {
+        return entry.get("callSite") instanceof Map<?, ?> site && site.get("file") instanceof String file
+                && site.get("line") instanceof Number line ? UserStepsReport.where(file, line.intValue()) : null;
+    }
+
+    /** What a Misplaced Assertion suggests (#831); null for an entry that is none. */
+    static String misplacedSuggestion(Map<String, Object> entry) {
+        return entry.get("misplacedAssertion") instanceof Map<?, ?> misplaced
+                && misplaced.get("suggestion") instanceof String suggestion ? suggestion : null;
     }
 
     /**
-     * {@link #viewChanges}, unmarked, each with whether no assertion reads it: for {@code report.html}, which marks
-     * them itself. Null as there.
+     * A View Change's line for {@code report.html}, unmarked.
+     *
+     * @param noAssertion whether no assertion reads it
+     * @param suggestion the assertion suggested for it (#831); null for none
      */
-    static List<Map.Entry<String, Boolean>> viewChangeLines(Map<String, Object> entry) {
+    record ChangeLine(String text, boolean noAssertion, String suggestion) {
+    }
+
+    /**
+     * {@link #viewChanges}, unmarked, each with whether no assertion reads it and its suggestion: for
+     * {@code report.html}, which marks them itself. Null as there.
+     */
+    static List<ChangeLine> viewChangeLines(Map<String, Object> entry) {
         if (!listsViewChanges(entry)) {
             return null;
         }
         List<Map<String, Object>> changes = entries(entry.get("viewChanges"));
         List<String> lines = ViewDiff.listed(changes.stream().map(c -> orEmpty(string(c, "text"))).toList(),
                 viewChangeCount(entry));
-        List<Map.Entry<String, Boolean>> marked = new ArrayList<>();
+        List<ChangeLine> marked = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
-            marked.add(Map.entry(lines.get(i),
-                    i < changes.size() && i < ViewDiff.LISTED && Boolean.TRUE.equals(changes.get(i).get("noAssertion"))));
+            boolean change = i < changes.size() && i < ViewDiff.LISTED;
+            boolean noAssertion = change && Boolean.TRUE.equals(changes.get(i).get("noAssertion"));
+            marked.add(new ChangeLine(lines.get(i), noAssertion,
+                    noAssertion ? string(changes.get(i), "suggestion") : null));
         }
         return marked;
     }
@@ -340,6 +363,11 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 List<String> changes = viewChanges ? viewChanges(entry) : null;
                 if (changes != null) {
                     UserStepsReport.viewChanges(sb, changes, depth + 1);
+                }
+                String misplaced = viewChanges ? misplacedSuggestion(entry) : null;
+                if (misplaced != null) {
+                    sb.append(UserStepsReport.indent(depth + 1)).append(UserStepsReport.suggestLine(misplaced, null))
+                            .append('\n');
                 }
             }
         }

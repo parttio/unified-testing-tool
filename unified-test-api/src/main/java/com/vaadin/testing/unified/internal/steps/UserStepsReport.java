@@ -128,6 +128,10 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     if (listed != null) {
                         viewChanges(sb, listed, depth + 1);
                     }
+                    String misplaced = viewChanges ? misplacedSuggestion(step) : null;
+                    if (misplaced != null) {
+                        sb.append(indent(depth + 1)).append(suggestLine(misplaced, null)).append('\n');
+                    }
                     logs(sb, steps.logs(step), depth + 1);
                 }
                 case Group group -> {
@@ -172,6 +176,13 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 : LOG_MARK + " " + AssertionStatus.misplaced(steps.mask(step.misplacedAfter().phrase().render()));
     }
 
+    /** What a Misplaced Assertion suggests (#831); null for a step that is none. */
+    private String misplacedSuggestion(Step step) {
+        Step after = step.misplacedAfter();
+        return after == null ? null
+                : AssertionStatus.misplacedSuggestion(after.index(), steps.mask(after.phrase().render()));
+    }
+
     /**
      * The lines listed under an action: its View Changes as {@link ViewDiff#listed} lists them, each that no
      * assertion reads marked {@code No assertion}. Null for a step without a View Diff, and for an action whose only
@@ -185,20 +196,52 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         AssertionStatus status = step.assertionStatus();
         return listed(diff.changes().stream().map(c -> steps.mask(c.text())).toList(),
                 diff.changes().stream().map(c -> status != null && status.noAssertion(c)).toList(),
-                diff.changes().size());
+                diff.changes().stream().map(c -> status == null ? null : status.suggestion(c)).toList(),
+                where(step.callSite()), diff.changes().size());
+    }
+
+    /** Where a suggested assertion is pasted: after the action's line, {@code EditPersonTest.java:42}; null unknown. */
+    static String where(String file, int line) {
+        return file == null || line < 0 ? null : file + ":" + line;
+    }
+
+    private static String where(CallSite site) {
+        return site == null ? null : where(site.file(), site.line());
+    }
+
+    /** What a suggested assertion's line starts with (#831). */
+    static final String SUGGEST = "suggest: ";
+
+    /**
+     * The line of a suggested assertion under its View Change, indented, not counted in the cap:
+     * {@code   suggest: assertThat(..).hasValue("15")   after EditPersonTest.java:42}.
+     */
+    static String suggestLine(String suggestion, String where) {
+        return "  " + SUGGEST + suggestion + (where == null ? "" : INDENT + "after " + where);
     }
 
     /**
      * The lines listed for an action's View Changes, as {@link ViewDiff#listed(List, int)} lists them, each listed
-     * one that no assertion reads followed by {@code No assertion}.
+     * one that no assertion reads followed by {@code No assertion}, and by its suggested assertion's line when it
+     * has one (#831).
      *
      * @param noAssertion for each of {@code texts}, whether no assertion reads it
+     * @param suggestions for each of {@code texts}, the assertion suggested for it, or null
+     * @param where where to paste them: after the action's line, {@code EditPersonTest.java:42}; null unknown
      */
-    static List<String> listed(List<String> texts, List<Boolean> noAssertion, int total) {
-        List<String> lines = new java.util.ArrayList<>(ViewDiff.listed(texts, total));
-        for (int i = 0; i < Math.min(ViewDiff.LISTED, texts.size()); i++) {
-            if (Boolean.TRUE.equals(noAssertion.get(i))) {
-                lines.set(i, withMark(lines.get(i), AssertionStatus.NO_ASSERTION));
+    static List<String> listed(List<String> texts, List<Boolean> noAssertion, List<String> suggestions, String where,
+            int total) {
+        List<String> listed = ViewDiff.listed(texts, total);
+        List<String> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < listed.size(); i++) {
+            boolean change = i < Math.min(ViewDiff.LISTED, texts.size());
+            if (change && Boolean.TRUE.equals(noAssertion.get(i))) {
+                lines.add(withMark(listed.get(i), AssertionStatus.NO_ASSERTION));
+                if (suggestions.get(i) != null) {
+                    lines.add(suggestLine(suggestions.get(i), where));
+                }
+            } else {
+                lines.add(listed.get(i));
             }
         }
         return lines;
@@ -534,6 +577,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.field("text", steps.mask(change.text()));
             if (status != null && status.noAssertion(change)) {
                 json.bool("noAssertion", true);
+                json.optional("suggestion", status.suggestion(change));
             }
             json.close('}');
         }
@@ -566,6 +610,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.field("afterIndex", after.index());
             json.field("afterNumber", after.number());
             json.field("text", AssertionStatus.misplaced(steps.mask(after.phrase().render())));
+            json.field("suggestion", misplacedSuggestion(step));
             json.close('}');
         }
     }

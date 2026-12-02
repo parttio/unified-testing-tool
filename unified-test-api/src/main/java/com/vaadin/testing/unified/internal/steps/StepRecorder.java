@@ -130,6 +130,9 @@ public final class StepRecorder {
         public Step misplacedAfter() { return misplacedAfter; }
 
         void assertionStatus(AssertionStatus status) { this.assertionStatus = status; }
+        /** The views its View Diff compares, kept until the suggestions are made when the test method returns (#831). */
+        private volatile ViewDiff.View viewBefore;
+        private volatile ViewDiff.View viewAfter;
         void misplacedAfter(Step action) { this.misplacedAfter = action; }
     }
 
@@ -884,6 +887,8 @@ public final class StepRecorder {
         Pending last = pending.remove(window == null ? "" : window);
         if (last != null && view != null) {
             last.step.viewDiff = ViewDiff.between(last.before, view, last.step.phrase(), this::mask);
+            last.step.viewBefore = last.before;
+            last.step.viewAfter = view;
             List<Object> timeline = timeline(window);
             synchronized (last) {
                 ViewDiff.View before = last.before.masked(this::mask);
@@ -960,9 +965,39 @@ public final class StepRecorder {
         timelines.values().forEach(timeline -> {
             synchronized (timeline) {
                 AssertionReads.judge(timeline);
+                timeline.stream().filter(AssertionReads.Act.class::isInstance)
+                        .forEach(act -> suggest(((AssertionReads.Act) act).step));
             }
         });
         timelines.clear();
+    }
+
+    /**
+     * The assertion suggested for each of the action's View Changes no assertion reads (#831), on the Findable
+     * View's lookups, computed from the views its View Diff compares, which are then let go. No round trip.
+     */
+    private void suggest(Step step) {
+        ViewDiff.View before = step.viewBefore;
+        ViewDiff.View after = step.viewAfter;
+        step.viewBefore = null;
+        step.viewAfter = null;
+        AssertionStatus status = step.assertionStatus;
+        if (status == null || status.noAssertion().isEmpty() || before == null || after == null) {
+            return;
+        }
+        ViewDiff.View maskedBefore = before.masked(this::mask);
+        ViewDiff.View maskedAfter = after.masked(this::mask);
+        List<String> suggestions = new ArrayList<>();
+        for (ViewDiff.ViewChange change : status.noAssertion()) {
+            String suggestion;
+            try {
+                suggestion = SuggestedAssertions.of(change, maskedBefore, maskedAfter, this::mask);
+            } catch (RuntimeException e) {
+                suggestion = null; // a suggestion is a help, never a reason to fail the test
+            }
+            suggestions.add(suggestion);
+        }
+        step.assertionStatus = status.withSuggestions(suggestions);
     }
 
     /**
