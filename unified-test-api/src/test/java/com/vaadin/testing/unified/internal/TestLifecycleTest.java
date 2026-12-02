@@ -282,6 +282,24 @@ class TestLifecycleTest {
     }
 
     @Test
+    void changedByTakesNoViewOfItsOwnButComparesTheOneTakenForTheEvidence() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), steps, SAVES);
+        com.vaadin.testing.unified.UnifiedAssertionError failure = new com.vaadin.testing.unified.UnifiedAssertionError(
+                com.vaadin.testing.unified.internal.failures.FailureParts.of("exactly one button “Save”", "none"),
+                null);
+
+        test.page().navigate("profile");
+        test.close(failure, SAVES);
+
+        // one before the action, one for failure.view.txt, which Changed by compares (ChangedByTest)
+        assertEquals(2, views());
+        // this fake page has no component: the navigation opened the first page, with nothing before it to change
+        assertEquals(Optional.empty(), failure.getChangedBy());
+    }
+
+    @Test
     void viewDiffsOffTakeNoViewAtAll() throws Exception {
         StepRecorder steps = new StepRecorder();
         TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(Settings.VIEW_DIFFS, "off"))

@@ -155,23 +155,41 @@ public final class FindableView {
      * {@value #HELD_STEP_MARK} after its lookup: where there is no live page to spotlight it on (Browserless).
      */
     public static String ofPage(TestRun run, UnifiedElement marked) {
+        return ofPage(run, marked, null).text();
+    }
+
+    /**
+     * The page's view as {@link #ofPage(TestRun)} prints it, and the batched view read from the same lookups
+     * ({@link #batched}), with no read of its own; null unless asked for.
+     */
+    record PageView(String text, com.vaadin.testing.unified.internal.steps.ViewDiff.View view) {}
+
+    private static PageView ofPage(TestRun run, UnifiedElement marked,
+            java.util.function.Consumer<com.vaadin.testing.unified.internal.steps.ViewDiff.View> batchedView) {
         String where;
+        String path;
         try {
-            String path = run.session().currentPath();
+            path = run.session().currentPath();
             where = "“/" + (path == null ? "" : path) + "”";
         } catch (RuntimeException e) {
+            path = null;
             where = "the page";
         }
         com.vaadin.testing.unified.ViewportSize viewport = run.tool().hasRealBrowser()
                 ? run.steps().currentViewport(run.window()) : null;
-        Listing listing = components(run, null, false, "page.");
+        List<ViewComponent> batched = new ArrayList<>();
+        Listing listing = components(run, null, false, "page.",
+                batchedView == null ? null : all -> batched.addAll(batched(run, all)));
         if (marked != null) {
             listing = new Listing(listing.lines().stream().map(l -> l.element() != null && same(l.element(), marked)
                     ? new Line(l.description(), l.lookup() + "   " + HELD_STEP_MARK, l.element()) : l).toList(),
                     listing.notListed());
         }
-        return run.steps().mask(render("Findable view of " + where + " on " + run.toolName()
-                + (viewport == null ? "" : " at Viewport " + viewport), listing));
+        com.vaadin.testing.unified.internal.steps.ViewDiff.View view = batchedView == null ? null
+                : new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
+                        path == null ? null : run.steps().mask(path), batched);
+        return new PageView(run.steps().mask(render("Findable view of " + where + " on " + run.toolName()
+                + (viewport == null ? "" : " at Viewport " + viewport), listing)), view);
     }
 
     /**
@@ -195,10 +213,25 @@ public final class FindableView {
 
     /** {@link #write(TestRun, Path, String)}, followed by {@code more} (a view of items) when not null. */
     static Path write(TestRun run, Path directory, String name, String more) throws IOException {
-        String view = ofPage(run) + (more == null ? "" : "\n" + more);
+        return write(run, directory, name, more, null);
+    }
+
+    /**
+     * {@link #write(TestRun, Path, String, String)}, giving {@code batchedView} the page's batched view read with it
+     * (ADR 0027): a failure's {@code Changed by} compares it, with no read of its own (#832). It is given only once the
+     * view could be read; null asks for none.
+     */
+    static Path write(TestRun run, Path directory, String name, String more,
+            java.util.function.Consumer<com.vaadin.testing.unified.internal.steps.ViewDiff.View> batchedView)
+            throws IOException {
+        PageView page = ofPage(run, null, batchedView);
+        String view = page.text() + (more == null ? "" : "\n" + more);
         Files.createDirectories(directory);
         Path file = directory.resolve(name + ".view.txt");
         Files.writeString(file, view, StandardCharsets.UTF_8);
+        if (batchedView != null) {
+            batchedView.accept(page.view());
+        }
         return file;
     }
 
@@ -290,37 +323,41 @@ public final class FindableView {
      * needs about two round trips per type on the page. Reads only, and the test's secrets are masked.
      */
     public static List<ViewComponent> batched(TestRun run) {
-        return run.steps().unrecorded(() -> {
-            List<ViewComponent> view = new ArrayList<>();
-            List<List<ElementFacts.Node>> ancestors = new ArrayList<>();
-            for (OfType t : listTypes(run, null, false, new ArrayList<>(), new HashSet<>())) {
-                for (Read r : listed(t, 0)) {
-                    List<String> states = new ArrayList<>();
-                    if (r.summary() != null) {
-                        states.add(r.summary());
-                    }
-                    if (r.state().checked()) {
-                        states.add("checked");
-                    }
-                    // each of its own states apart: a side nav item's "current; collapsed" is two
-                    states(r).forEach(state -> states.addAll(state.equals(r.own()) ? List.of(state.split("; "))
-                            : List.of(state)));
-                    if (r.hidden()) {
-                        states.add("hidden");
-                    }
-                    String name = name(t, r);
-                    String value = value(r);
-                    view.add(new ViewComponent(r.facts().node(),
-                            kind(t) + (r.clickable() == null ? "" : " (" + r.clickable() + ")"),
-                            name == null ? null : run.steps().mask(name),
-                            value == null ? null : run.steps().mask(value),
-                            states.stream().map(run.steps()::mask).toList(), null,
-                            UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null));
-                    ancestors.add(r.facts().ancestors());
+        return run.steps().unrecorded(() -> batched(run, listTypes(run, null, false, new ArrayList<>(),
+                new HashSet<>())));
+    }
+
+    /** The batched view of the page from its components of every type, {@code all}, as the page's view lists them. */
+    private static List<ViewComponent> batched(TestRun run, List<OfType> all) {
+        List<ViewComponent> view = new ArrayList<>();
+        List<List<ElementFacts.Node>> ancestors = new ArrayList<>();
+        for (OfType t : all) {
+            for (Read r : listed(t, 0)) {
+                List<String> states = new ArrayList<>();
+                if (r.summary() != null) {
+                    states.add(r.summary());
                 }
+                if (r.state().checked()) {
+                    states.add("checked");
+                }
+                // each of its own states apart: a side nav item's "current; collapsed" is two
+                states(r).forEach(state -> states.addAll(state.equals(r.own()) ? List.of(state.split("; "))
+                        : List.of(state)));
+                if (r.hidden()) {
+                    states.add("hidden");
+                }
+                String name = name(t, r);
+                String value = value(r);
+                view.add(new ViewComponent(r.facts().node(),
+                        kind(t) + (r.clickable() == null ? "" : " (" + r.clickable() + ")"),
+                        name == null ? null : run.steps().mask(name),
+                        value == null ? null : run.steps().mask(value),
+                        states.stream().map(run.steps()::mask).toList(), null,
+                        UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null));
+                ancestors.add(r.facts().ancestors());
             }
-            return containers(view, ancestors);
-        });
+        }
+        return containers(view, ancestors);
     }
 
     /**
@@ -567,10 +604,19 @@ public final class FindableView {
     }
 
     static Listing components(TestRun run, UnifiedElement scope, boolean inTemplate, String prefix) {
+        return components(run, scope, inTemplate, prefix, null);
+    }
+
+    /** {@link #components(TestRun, UnifiedElement, boolean, String)}, giving {@code alsoRead} what it found. */
+    private static Listing components(TestRun run, UnifiedElement scope, boolean inTemplate, String prefix,
+            java.util.function.Consumer<List<OfType>> alsoRead) {
         return run.steps().unrecorded(() -> {
             List<String> notListed = new ArrayList<>();
             Set<String> listed = new HashSet<>();
             List<OfType> all = listTypes(run, scope, inTemplate, notListed, listed);
+            if (alsoRead != null) {
+                alsoRead.accept(all);
+            }
             int cells = gridCells(run, scope, all);
             List<Container> containers = new ArrayList<>();
             Map<Read, String> lookups = new IdentityHashMap<>();

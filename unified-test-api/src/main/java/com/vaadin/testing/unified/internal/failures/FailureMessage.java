@@ -15,6 +15,8 @@ import java.util.List;
  *   In step       Edit Alan Turing
  *   Expected      exactly one text field labelled “Email” in dialog “Edit person”
  *   Found         none
+ *   Changed by    click button “Edit” (User Step 4):
+ *                   + dialog “Edit person” (4 components)
  *   Nearby        text field “E-mail”, text field “Name”, combo box “Role”
  *   Did you mean  find(UnifiedTextField.class).withLabel("E-mail")
  *   Waited        10 s (vaadin.testing.timeout)
@@ -43,6 +45,7 @@ public final class FailureMessage {
         }
         line(sb, "Expected", parts.expected());
         line(sb, "Found", parts.found());
+        changedBy(sb, parts);
         if (!parts.nearMisses().isEmpty()) {
             line(sb, "Nearby", String.join(", ", parts.nearMisses()));
         }
@@ -61,6 +64,43 @@ public final class FailureMessage {
         line(sb, "Replay", parts.replay());
         com.vaadin.testing.unified.internal.console.ReplayLine.note(parts.replay()).ifPresent(note -> line(sb, "", note));
         return sb.toString();
+    }
+
+    /** At most this many View Change lines under {@code Changed by}; the rest are counted. */
+    static final int CHANGED_BY_LINES = 5;
+
+    /**
+     * {@code Changed by    click button “Save” (User Step 3):}, then its View Changes one per line, at most
+     * {@value #CHANGED_BY_LINES}; {@code … (User Step 3): nothing} when it changed nothing.
+     */
+    private static void changedBy(StringBuilder sb, FailureParts parts) {
+        FailureParts.ChangedBy changedBy = parts.changedBy();
+        if (changedBy == null) {
+            return;
+        }
+        List<String> lines = parts.changedByLines();
+        List<String> shown = changedBy(parts.changedByStep(), changedBy.stepNumber(), lines, lines.size());
+        line(sb, "Changed by", shown.get(0));
+        String indent = INDENT + " ".repeat(LABEL_WIDTH + 2);
+        shown.stream().skip(1).forEach(l -> sb.append('\n').append(indent).append(oneLine(l)));
+    }
+
+    /**
+     * {@code Changed by} as every place that shows a failure shows it: the header, {@code click button “Save” (User
+     * Step 3):}, or {@code … (User Step 3): nothing}; then at most {@value #CHANGED_BY_LINES} View Change lines and
+     * {@code … 3 more in user-steps.json} for the rest.
+     *
+     * @param texts the View Changes' lines, in order; may be fewer than {@code total}
+     * @param total how many View Changes the action made
+     */
+    public static List<String> changedBy(String step, int stepNumber, List<String> texts, int total) {
+        List<String> shown = new ArrayList<>();
+        shown.add(step + " (User Step " + stepNumber + "):" + (total == 0 ? " nothing" : ""));
+        shown.addAll(texts.subList(0, Math.min(CHANGED_BY_LINES, texts.size())));
+        if (total > CHANGED_BY_LINES) {
+            shown.add("… " + (total - CHANGED_BY_LINES) + " more in user-steps.json");
+        }
+        return shown;
     }
 
     /** The scenario when known; otherwise the summary, so that the first line always says something. */
