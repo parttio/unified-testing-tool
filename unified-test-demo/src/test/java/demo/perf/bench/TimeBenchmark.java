@@ -36,14 +36,28 @@ import org.junit.platform.launcher.listeners.TestExecutionSummary;
  * java ... demo.perf.bench.TimeBenchmark [--warmup 5] [--rounds 30] [--scenario NAME] [--out DIR]
  * </pre>
  *
- * Writes {@code <tool>.csv} (every timed body) and {@code <tool>.md} (the table) to the output directory, prints
+ * <p>View Diffs (ADR 0027, #833): in the same rounds, the Unified UI Test runs a second time with
+ * {@code vaadin.testing.view-diffs=off}. Per scenario, the median of the paired differences (on − off, round by
+ * round) divided by the scenario's views (before the navigation, before each user action and when the test method
+ * returns), and its bootstrap 95 % interval: the view's time per view. Informational: no budget.
+ *
+ * <p>Writes {@code <tool>.csv} (every timed body) and {@code <tool>.md} (the tables) to the output directory, prints
  * the table, and appends it to {@code GITHUB_STEP_SUMMARY} when set. Exit code 0 when no scenario fails, 1 when
  * one does, 2 when a test failed.
  */
 public final class TimeBenchmark {
 
     /** A scenario: the test methods' name and how many user actions it makes (for the budget per action). */
-    record Scenario(String method, int userActions) {}
+    record Scenario(String method, int userActions) {
+
+        /**
+         * The views View Diffs take in the test body: before the navigation, before each user action, and when the
+         * test method returns.
+         */
+        int views() {
+            return userActions + 2;
+        }
+    }
 
     static final List<Scenario> SCENARIOS = List.of(
             new Scenario("smallForm", 3),       // fill, fill, click
@@ -52,6 +66,8 @@ public final class TimeBenchmark {
             new Scenario("comboBox", 1));       // pick the item
 
     static final String UNIFIED = "demo.perf.UnifiedPerfTest";
+    /** The Unified UI Test once more, with View Diffs off: not a class, a side of the rounds. */
+    static final String UNIFIED_VIEW_DIFFS_OFF = UNIFIED + " (view-diffs=off)";
 
     static final double BUDGET_RATIO = 1.10;
     static final double BUDGET_MS_PER_ACTION = 2.0;
@@ -70,24 +86,28 @@ public final class TimeBenchmark {
 
         // round -> side ("Unified"/"Direct") -> method -> ms
         List<String> csv = new ArrayList<>(List.of("round,side,scenario,millis"));
-        Map<String, double[]> unified = new HashMap<>();
-        Map<String, double[]> directTimes = new HashMap<>();
-        for (Scenario s : scenarios) {
-            unified.put(s.method(), new double[rounds]);
-            directTimes.put(s.method(), new double[rounds]);
+        // side -> method -> ms per measured round
+        Map<String, Map<String, double[]>> times = new HashMap<>();
+        for (String side : List.of(UNIFIED, UNIFIED_VIEW_DIFFS_OFF, direct)) {
+            Map<String, double[]> bySide = times.computeIfAbsent(side, k -> new HashMap<>());
+            scenarios.forEach(s -> bySide.put(s.method(), new double[rounds]));
         }
         Launcher launcher = LauncherFactory.create();
         for (int round = 0; round < warmup + rounds; round++) {
-            // ABBA: the pair's order alternates round by round, so a drift during the run hits both sides
-            List<String> order = round % 2 == 0 ? List.of(UNIFIED, direct) : List.of(direct, UNIFIED);
-            for (String testClass : order) {
-                run(launcher, testClass, only, tool);
+            // ABBA: the order alternates round by round, so a drift during the run hits every side
+            List<String> order = round % 2 == 0 ? List.of(UNIFIED, UNIFIED_VIEW_DIFFS_OFF, direct)
+                    : List.of(direct, UNIFIED_VIEW_DIFFS_OFF, UNIFIED);
+            for (String side : order) {
+                boolean viewDiffsOff = side.equals(UNIFIED_VIEW_DIFFS_OFF);
+                run(launcher, viewDiffsOff ? UNIFIED : side, only, tool, viewDiffsOff);
                 for (BodyTimer.Timing t : BodyTimer.drain()) {
-                    boolean isUnified = testClass.equals(UNIFIED);
-                    csv.add(round + "," + (isUnified ? "Unified" : "Direct") + "," + t.method() + ","
+                    String label = side.equals(UNIFIED) ? "Unified"
+                            : viewDiffsOff ? "Unified view-diffs=off" : "Direct";
+                    csv.add(round + "," + label + "," + t.method() + ","
                             + String.format(Locale.ROOT, "%.3f", t.millis()));
-                    if (round >= warmup && unified.containsKey(t.method())) {
-                        (isUnified ? unified : directTimes).get(t.method())[round - warmup] = t.millis();
+                    double[] measured = times.get(side).get(t.method());
+                    if (round >= warmup && measured != null) {
+                        measured[round - warmup] = t.millis();
                     }
                 }
             }
@@ -96,9 +116,13 @@ public final class TimeBenchmark {
         }
 
         List<Result> results = scenarios.stream()
-                .map(s -> Result.of(s, unified.get(s.method()), directTimes.get(s.method())))
+                .map(s -> Result.of(s, times.get(UNIFIED).get(s.method()), times.get(direct).get(s.method())))
                 .toList();
-        String table = table(tool, direct, warmup, rounds, results);
+        List<ViewCost> viewCosts = scenarios.stream()
+                .map(s -> ViewCost.of(s, times.get(UNIFIED).get(s.method()),
+                        times.get(UNIFIED_VIEW_DIFFS_OFF).get(s.method())))
+                .toList();
+        String table = table(tool, direct, warmup, rounds, results) + "\n" + viewTable(tool, rounds, viewCosts);
         Files.createDirectories(out);
         Files.write(out.resolve(tool + ".csv"), csv);
         Files.writeString(out.resolve(tool + ".md"), table);
@@ -137,7 +161,16 @@ public final class TimeBenchmark {
 
     /** Runs one test class (or one of its methods), as the demo's Surefire configuration would; exits 2 on a failure. */
     static void run(Launcher launcher, String testClass, String method, String tool) {
-        LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
+        run(launcher, testClass, method, tool, false);
+    }
+
+    /** As {@link #run(Launcher, String, String, String)}, with View Diffs off when {@code viewDiffsOff}. */
+    static void run(Launcher launcher, String testClass, String method, String tool, boolean viewDiffsOff) {
+        LauncherDiscoveryRequestBuilder builder = LauncherDiscoveryRequestBuilder.request();
+        if (viewDiffsOff) {
+            builder.configurationParameter("vaadin.testing.view-diffs", "off");
+        }
+        LauncherDiscoveryRequest request = builder
                 .selectors(method == null ? selectClass(testClass)
                         : selectMethod(testClass, method, parameterTypes(testClass, method)))
                 .configurationParameter("vaadin.testing.tool", tool)
@@ -185,6 +218,22 @@ public final class TimeBenchmark {
         }
     }
 
+    /**
+     * One scenario's View Diffs time over the measured rounds: the Unified UI Test's medians with View Diffs on and
+     * off, and the median of the paired differences per view with its 95 % interval, in ms.
+     */
+    record ViewCost(Scenario scenario, double onMedian, double offMedian, double perView, double low, double high) {
+
+        static ViewCost of(Scenario scenario, double[] on, double[] off) {
+            double[] perView = new double[on.length];
+            for (int i = 0; i < perView.length; i++) {
+                perView[i] = (on[i] - off[i]) / scenario.views();
+            }
+            double[] interval = bootstrap(perView);
+            return new ViewCost(scenario, median(on), median(off), median(perView), interval[0], interval[1]);
+        }
+    }
+
     static double median(double[] values) {
         double[] sorted = values.clone();
         Arrays.sort(sorted);
@@ -224,6 +273,24 @@ public final class TimeBenchmark {
                         case WARN -> "**warn**";
                         case FAIL -> "**fail**";
                     }));
+        }
+        return md.toString();
+    }
+
+    static String viewTable(String tool, int rounds, List<ViewCost> costs) {
+        StringBuilder md = new StringBuilder();
+        md.append("### View Diffs' time per view on ").append(tool).append("\n\n");
+        md.append("The Unified UI Test with `vaadin.testing.view-diffs` on (the default) and off, in the same ")
+                .append(rounds).append(" rounds. Views: before the navigation, before each user action and when"
+                + " the test method returns. Per view:"
+                + " the median of the rounds' differences, on minus off, divided by the views. Informational: no budget."
+                + "\n\n");
+        md.append("| Scenario | Views | View Diffs on (median) | View Diffs off (median) | Per view | 95 % interval |\n");
+        md.append("|---|---|---|---|---|---|\n");
+        for (ViewCost c : costs) {
+            md.append(String.format(Locale.ROOT, "| %s | %d | %.1f ms | %.1f ms | %.1f ms | %.1f to %.1f ms |%n",
+                    c.scenario().method(), c.scenario().views(), c.onMedian(), c.offMedian(), c.perView(), c.low(),
+                    c.high()));
         }
         return md.toString();
     }

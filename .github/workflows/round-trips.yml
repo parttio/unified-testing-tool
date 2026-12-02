@@ -2,7 +2,8 @@ name: Round trips
 
 # The round-trip check of the Performance Pairs (#341, part of the performance plan #294): each user action's
 # round trips, on each Testing Tool, against the committed counts in unified-test-demo/perf/round-trips/.
-# A count above the committed one fails; see scripts/bench-unified.sh.
+# A count above the committed one fails; see scripts/bench-unified.sh. The Unified UI Test runs once more with
+# View Diffs off, so the share of the view View Diffs take before every action is checked apart (#833).
 on:
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'pom.xml'
       - 'scripts/bench-unified.sh'
       - 'scripts/round_trip_counts.py'
+      - 'scripts/test_round_trip_counts.py'
       - '.github/workflows/round-trips.yml'
   pull_request:
     branches: [main]
@@ -35,6 +37,7 @@ on:
       - 'pom.xml'
       - 'scripts/bench-unified.sh'
       - 'scripts/round_trip_counts.py'
+      - 'scripts/test_round_trip_counts.py'
       - '.github/workflows/round-trips.yml'
 
 # a pull request's newer push replaces its older run; every push to main finishes
@@ -49,6 +52,7 @@ jobs:
   round-trips:
     name: Round trips (${{ matrix.tool }})
     runs-on: ubuntu-latest
+    # two runs of the Performance Pairs: View Diffs on, then the Unified UI Test with them off
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -93,6 +97,9 @@ jobs:
           -Dexec.mainClass=com.microsoft.playwright.CLI
           -Dexec.classpathScope=test
           -Dexec.args="install-deps chromium"
+      - name: Test the round-trip script
+        if: matrix.tool == 'browserless'
+        run: python3 -m unittest discover -s scripts -p 'test_round_trip_counts.py'
       - name: Count the round trips and compare them with the committed counts
         if: steps.licence.outputs.skip != 'true'
         run: scripts/bench-unified.sh --tool "${{ matrix.tool }}" --counts --skip-build
