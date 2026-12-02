@@ -110,6 +110,9 @@ public final class Replay implements StepRecorder.Holds {
     /** The entry the last {@code step} or {@code finish} released, and the command waiting for what it did. */
     private String released;
     private CompletableFuture<String> waiting;
+    /** Whether {@code step} released it, one entry; {@code finish} runs several, and says none's changes. */
+    private boolean releasedOne;
+    private volatile java.util.function.Function<String, List<String>> viewChanges;
     private boolean failedSinceRelease;
     private boolean held;
     private ConsoleEndpoint endpoint;
@@ -163,6 +166,14 @@ public final class Replay implements StepRecorder.Holds {
     /** Whether {@code end all}, or the idle timeout, ended it: the remaining failed scenarios are skipped. */
     public boolean endedAll() {
         return endedAll;
+    }
+
+    /**
+     * What an action changed, by its index: the lines {@code user-steps.txt} lists under it, null for an entry with
+     * no View Diff ({@link StepRecorder#viewChangesSoFar}). A {@code step} answer carries them as {@code changes}.
+     */
+    public void viewChanges(java.util.function.Function<String, List<String>> viewChanges) {
+        this.viewChanges = viewChanges;
     }
 
     /** The page {@code describe} and {@code find} answer about. */
@@ -479,6 +490,7 @@ public final class Replay implements StepRecorder.Holds {
     private void release(Command command, Mode next, String heldBefore) {
         mode = next;
         released = heldBefore;
+        releasedOne = next == Mode.STEP;
         failedSinceRelease = false;
         waiting = command.answer();
     }
@@ -515,11 +527,20 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
-    /** What the entry the last command released did: passed, or failed. */
+    /**
+     * What the entry the last command released did: passed, or failed; and for one action that passed, released by
+     * {@code step}, its View Changes so far as {@code changes} (#829).
+     */
     private Json ranAnswer() {
         Json answer = Json.object();
         if (released != null) {
             answer.with("ran", released).with("result", failedSinceRelease ? "failed" : "passed");
+            java.util.function.Function<String, List<String>> changesOf = viewChanges;
+            List<String> changes = releasedOne && !failedSinceRelease && changesOf != null
+                    ? changesOf.apply(released) : null;
+            if (changes != null) {
+                answer.with("changes", changes);
+            }
         }
         return answer;
     }

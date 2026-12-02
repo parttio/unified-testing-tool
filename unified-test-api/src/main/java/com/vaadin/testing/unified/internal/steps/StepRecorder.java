@@ -824,7 +824,7 @@ public final class StepRecorder {
     private void end(String window, ViewDiff.View view) {
         Pending last = pending.remove(window == null ? "" : window);
         if (last != null && view != null) {
-            last.step().viewDiff = ViewDiff.between(last.before(), view, last.step().phrase());
+            last.step().viewDiff = ViewDiff.between(last.before(), view, last.step().phrase(), this::mask);
         }
     }
 
@@ -888,13 +888,49 @@ public final class StepRecorder {
         }
         Step step = last.step();
         failure.parts().changedBy(new FailureParts.ChangedBy(step.number, step.index(), step.phrase().render(),
-                ViewDiff.between(last.before(), failureView, step.phrase())));
+                ViewDiff.between(last.before(), failureView, step.phrase(), this::mask)));
     }
 
     /** The User Step number of the step that failed; past every step for a failure outside any. */
     private static int numberOf(UnifiedAssertionError failure) {
         Integer number = failure.parts().stepNumber();
         return number == null ? Integer.MAX_VALUE : number;
+    }
+
+    /**
+     * The View Changes of the action with this index so far, as {@code user-steps.txt} lists them under it
+     * ({@link ViewDiff#listed()}, masked): the Unified Console's {@code changes} (#829). An action whose View Diff
+     * still waits for the next action is compared with the page as it is now, one more view, which ends nothing.
+     * Null when it is no action that passed, View Diffs are off, or no view can be read.
+     */
+    public List<String> viewChangesSoFar(String index) {
+        Step step = stepAt(entries(), index);
+        if (step == null) {
+            return null;
+        }
+        ViewDiff diff = step.viewDiff;
+        if (diff == null) {
+            Map.Entry<String, Pending> waiting = pending.entrySet().stream()
+                    .filter(e -> e.getValue().step() == step).findFirst().orElse(null);
+            ViewDiff.View now = waiting == null ? null : take(waiting.getKey().isEmpty() ? null : waiting.getKey());
+            diff = now == null ? null : ViewDiff.between(waiting.getValue().before(), now, step.phrase(), this::mask);
+        }
+        return diff == null ? null : diff.listed().stream().map(this::mask).toList();
+    }
+
+    private static Step stepAt(List<Entry> entries, String index) {
+        for (Entry entry : entries) {
+            if (entry instanceof Step step && step.index().equals(index)) {
+                return step;
+            }
+            if (entry instanceof Group group) {
+                Step inside = stepAt(group.children(), index);
+                if (inside != null) {
+                    return inside;
+                }
+            }
+        }
+        return null;
     }
 
     /** A call the recorder can't see into, e.g. {@code waitUntil(..)}: one gap, whatever runs inside. */

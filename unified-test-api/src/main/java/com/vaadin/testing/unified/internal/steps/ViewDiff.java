@@ -47,6 +47,41 @@ public record ViewDiff(List<ViewChange> changes) {
         return changes.isEmpty();
     }
 
+    // ---------------------------------------------------------------- shown (#829)
+
+    /**
+     * At most this many View Changes are listed under an action in {@code user-steps.txt}, {@code report.html} and
+     * the Unified Console's {@code changes}, then {@code … 7 more}.
+     */
+    public static final int LISTED = 10;
+
+    /** At most this many View Changes of an action are kept in {@code user-steps.json}. */
+    public static final int KEPT = 100;
+
+    /** What {@code user-steps.txt} says under an action that changed nothing a user sees. */
+    public static final String CHANGED_NOTHING = "(changed nothing)";
+
+    /**
+     * The lines listed for an action's View Changes: the first {@value #LISTED} texts, then {@code … 7 more} for the
+     * rest; empty when it changed nothing.
+     *
+     * @param texts the View Changes' texts, in order; may be fewer than {@code total}, as {@code user-steps.json}
+     *        keeps at most {@value #KEPT}
+     * @param total how many View Changes the action made
+     */
+    public static List<String> listed(List<String> texts, int total) {
+        List<String> lines = new ArrayList<>(texts.subList(0, Math.min(LISTED, texts.size())));
+        if (total > lines.size()) {
+            lines.add("… " + (total - lines.size()) + " more");
+        }
+        return lines;
+    }
+
+    /** The texts of its View Changes, as {@code user-steps.txt} lists them under the action: {@link #listed}. */
+    public List<String> listed() {
+        return listed(changes.stream().map(ViewChange::text).toList(), changes.size());
+    }
+
     /**
      * The page as one cheap view (ADR 0027): its path, and its components as {@link FindableView#batched} reads
      * them.
@@ -56,6 +91,18 @@ public record ViewDiff(List<ViewChange> changes) {
     public record View(String path, List<ViewComponent> components) {
         public View {
             components = List.copyOf(components);
+        }
+
+        /**
+         * The view with the test's secrets masked as they are now: a view taken before a value was declared
+         * secret holds it in clear, and would differ from a later view that masks it.
+         */
+        public View masked(java.util.function.UnaryOperator<String> mask) {
+            return new View(path == null ? null : mask.apply(path), components.stream()
+                    .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
+                            c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
+                            c.container()))
+                    .toList());
         }
 
         /** The view of the run's page now: one call for its path, and the batched view. Reads only. */
@@ -132,6 +179,19 @@ public record ViewDiff(List<ViewChange> changes) {
      * @param action the action's User Step in words, whose stated change is left out; null for none
      */
     public static ViewDiff between(View before, View after, Phrase action) {
+        return between(before, after, action, java.util.function.UnaryOperator.identity());
+    }
+
+    /**
+     * The View Diff of {@code action}, each view masked with the test's secrets as they are now, so a value declared
+     * secret between the two views is no change, and a secret value the action typed is the change it states.
+     *
+     * @param mask the test's secrets now ({@link StepRecorder#mask})
+     */
+    public static ViewDiff between(View before, View after, Phrase action,
+            java.util.function.UnaryOperator<String> mask) {
+        before = before.masked(mask);
+        after = after.masked(mask);
         if (before.path() != null && after.path() != null && !before.path().equals(after.path())) {
             String from = "/" + before.path();
             String to = "/" + after.path();
@@ -151,7 +211,7 @@ public record ViewDiff(List<ViewChange> changes) {
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
             if (was != null) {
-                ViewChange changed = changed(was, c, action);
+                ViewChange changed = changed(was, c, action, mask);
                 if (changed != null) {
                     changes.add(changed);
                 }
@@ -271,7 +331,8 @@ public record ViewDiff(List<ViewChange> changes) {
     }
 
     /** The changed line of a component, without the change {@code action} states itself; null when none is left. */
-    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action) {
+    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action,
+            java.util.function.UnaryOperator<String> mask) {
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
             states.add(new StateChange("name", quoteOrNone(was.name()), quoteOrNone(is.name())));
@@ -290,7 +351,7 @@ public record ViewDiff(List<ViewChange> changes) {
         if (!Objects.equals(was.value(), is.value())) {
             states.add(new StateChange("value", quote(nonNull(was.value())), quote(nonNull(is.value()))));
         }
-        states.removeIf(s -> stated(action, was, s));
+        states.removeIf(s -> stated(action, was, s, mask));
         if (states.isEmpty()) {
             return null;
         }
@@ -371,14 +432,15 @@ public record ViewDiff(List<ViewChange> changes) {
      * Whether the action states this change itself, as {@code fill text field “Name” with “Alan”} states the
      * value “Alan”: an action on the component that sets this state to what it now reads.
      */
-    private static boolean stated(Phrase action, ViewComponent c, StateChange s) {
+    private static boolean stated(Phrase action, ViewComponent c, StateChange s,
+            java.util.function.UnaryOperator<String> mask) {
         if (action == null || action.target() == null || !action.target().kind().equals(c.kind())
-                || !Objects.equals(action.target().name(), c.name())) {
+                || !Objects.equals(mask.apply(action.target().name()), c.name())) {
             return false;
         }
         String verb = action.verb();
         String template = action.template() == null ? "" : action.template();
-        String values = String.join(", ", action.values());
+        String values = String.join(", ", action.values().stream().map(mask).toList());
         return switch (s.state()) {
             case "value" -> (verb.equals("fill") || verb.equals("choose")
                     || verb.equals("select") && !template.startsWith("select tab"))

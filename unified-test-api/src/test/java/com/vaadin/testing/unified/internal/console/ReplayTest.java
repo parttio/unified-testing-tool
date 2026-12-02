@@ -100,6 +100,9 @@ class ReplayTest {
         step("see notification “Saved”");
     }
 
+    /** What an action changed, by its index, as the recorder answers it; null: no View Diffs. */
+    private java.util.function.Function<String, List<String>> viewChanges;
+
     private void step(String text) {
         steps.action(() -> Phrase.of(text, null), null, () -> {
             ran.add(text);
@@ -123,6 +126,9 @@ class ReplayTest {
             replay.oneOfSeveral();
         }
         replay.page(page());
+        if (viewChanges != null) {
+            replay.viewChanges(viewChanges);
+        }
         if (window != null) {
             replay.window(window);
         }
@@ -229,6 +235,32 @@ class ReplayTest {
         assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
                 + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", send("step"));
         assertEquals(List.of("open PeopleView"), List.copyOf(ran));
+        send("end");
+    }
+
+    @Test
+    void stepAnswersWithWhatTheActionChanged() throws Exception {
+        viewChanges = index -> index.equals("1") ? List.of("~ path “/” → “/people” (2 components)")
+                : index.equals("2.1") ? List.of() : null;
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", "
+                + "\"changes\": [\"~ path “/” → “/people” (2 components)\"], \"heldBefore\": \"2.1\", "
+                + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", send("step"));
+        assertEquals("{\"ran\": \"2.1\", \"result\": \"passed\", \"changes\": [], \"heldBefore\": \"2.2\", "
+                + "\"next\": \"User Step 2.2: click button “Save”\"}", send("step"));
+        send("end");
+    }
+
+    @Test
+    void finishAnswersWithoutChanges() throws Exception {
+        viewChanges = index -> List.of("+ notification “Saved”");
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"2.1\", \"result\": \"passed\", \"heldBefore\": \"3\", "
+                + "\"next\": \"Backend Step 3: backend: person is stored\"}", send("finish"));
         send("end");
     }
 

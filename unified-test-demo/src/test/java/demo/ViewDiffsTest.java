@@ -20,8 +20,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Each action records its View Diff, what it changed, the same on every Testing Tool (ADR 0027). The View Diffs are
- * not in the reports yet (#829): this test reads them from the page's User Steps.
+ * Each action records its View Diff, what it changed, the same on every Testing Tool (ADR 0027): read here from
+ * the page's User Steps; {@link ViewDiffsFilesTest} reads them from the files a run writes (#829).
  */
 @UnifiedSpringBootTest
 class ViewDiffsTest {

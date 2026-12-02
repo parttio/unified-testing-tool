@@ -82,8 +82,8 @@ The console page has a button for each. From a terminal, run the `Send commands`
 |---|---|---|
 | `describe` | the Findable View of the page as it is now, each component with the lookup that finds it; the held step's target marked `← held step` when it isn't spotlighted | `{"view": [lines]}` |
 | `find '<lookup>'` | runs a lookup as the Findable View prints it (`page.find(UnifiedTextField.class).withLabel("Email")`) on the page as it is now: no action, no waiting, no User Step | `{"matches": 1, "found": [lines]}`, or `{"matches": 0, "didYouMean": [lookups]}` |
-| `step` | runs the held step, and holds before the next one; after a failed step, holds once more on the page as the failure left it | `{"ran": "3", "result": "passed", "heldBefore": "4", "next": …}`, or `"result": "failed"` with `heldAfter` and `failure` |
-| `finish` | runs to the end of the User Task the held step is in | as `step` |
+| `step` | runs the held step, and holds before the next one; after a failed step, holds once more on the page as the failure left it | `{"ran": "3", "result": "passed", "changes": ["+ notification “Saved Alan M. Turing”"], "heldBefore": "4", "next": …}`, or `"result": "failed"` with `heldAfter` and `failure`. `changes` is what an action changed, as `user-steps.txt` lists it under the step ([What each action changed](reports-and-failures.md#what-each-action-changed)): `[]` when it changed nothing, left out after an assertion or a Backend Step |
+| `finish` | runs to the end of the User Task the held step is in | as `step`, without `changes` |
 | `resume` | runs the rest of the test without holding | `{"resumed": true}` |
 | `end` | stops the test now | `{"ended": true}` |
 | `end all` | only for [the last run's failed scenarios](#the-last-runs-failed-scenarios): stops this one and skips the rest | `{"ended": true, "endedAll": true}` |
