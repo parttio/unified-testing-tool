@@ -146,6 +146,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
             json.key("uncheckedSteps").any(unchecked.steps());
             json.key("escapeHatch").any(s.escapeHatch());
         });
+        if (!s.findings().isEmpty()) {
+            json.key("findings").any(s.findings());
+        }
         if (s.failed()) {
             failed(json, s);
         }
