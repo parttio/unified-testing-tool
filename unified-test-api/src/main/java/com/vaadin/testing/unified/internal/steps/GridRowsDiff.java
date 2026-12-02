@@ -204,6 +204,41 @@ final class GridRowsDiff {
     private record Label(String words, String name) {
     }
 
+    /**
+     * The row's lookup on its grid, by what names it as {@link #label} does: {@code .row().withCellText("Name",
+     * "Alan Turing")}, or {@code .row(2)}, for a suggested assertion (#831); null when the text that names it holds
+     * a Secret Value ({@code mask} changes it, or it is masked).
+     */
+    static String rowLookup(ViewGrid grid, Row row, java.util.function.UnaryOperator<String> mask) {
+        Label label = label(grid, row);
+        if (label.words().startsWith("at index ")) {
+            return ".row(" + row.index() + ")";
+        }
+        for (int c = 0; c < grid.headers().size() && c < row.cells().size(); c++) {
+            String header = grid.headers().get(c);
+            String text = row.cells().get(c);
+            if (header != null && label.words().equals("where " + header + " is " + ViewDiff.quote(text))) {
+                return secret(header, mask) || secret(text, mask) ? null
+                        : ".row().withCellText(" + javaString(header) + ", " + javaString(text) + ")";
+            }
+        }
+        return null;
+    }
+
+    /** The loaded row a View Change names, {@code where Name is “Alan Turing”}, in this grid; null when none. */
+    static Row named(ViewGrid grid, String words) {
+        return grid.rows().rows().stream().filter(r -> label(grid, r).words().equals(words)).findFirst()
+                .orElse(null);
+    }
+
+    private static boolean secret(String text, java.util.function.UnaryOperator<String> mask) {
+        return text.contains(Phrase.MASK) || !text.equals(mask.apply(text));
+    }
+
+    static String javaString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
     /** The row's name: by the first column with a header whose text no other loaded row has, else its index. */
     private static Label label(ViewGrid grid, Row row) {
         for (int c = 0; c < grid.headers().size() && c < row.cells().size(); c++) {

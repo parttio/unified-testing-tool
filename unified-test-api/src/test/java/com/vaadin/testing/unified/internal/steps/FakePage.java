@@ -519,8 +519,36 @@ final class FakePage {
                     case "columnTexts" -> cells.stream().map(r -> r[(Integer) args[0]]).toList();
                     case "isSelected" -> List.of(component.getOrDefault("selected", "").split(","))
                             .contains(String.valueOf(args[0]));
+                    case "loadedRows" -> loadedRows(component, cells);
                     default -> method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : null;
                 }));
+    }
+
+    /**
+     * A grid's loaded rows for a View Diff (#828), only when it has {@code "keys"}, each row's data key
+     * ({@code "1;2"}): selected by its index in {@code "selected"} ({@code "0,2"}), details open by its index in
+     * {@code "details"}, sorted by {@code "sort"} ({@code "0:ASCENDING"}). Null without keys.
+     */
+    private static com.vaadin.testing.unified.spi.GridRows loadedRows(Map<String, String> component,
+            List<String[]> cells) {
+        if (!component.containsKey("keys")) {
+            return null;
+        }
+        String[] keys = component.get("keys").split(";");
+        List<String> selected = List.of(component.getOrDefault("selected", "").split(","));
+        List<String> details = List.of(component.getOrDefault("details", "").split(","));
+        List<com.vaadin.testing.unified.spi.GridRows.Row> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < cells.size(); i++) {
+            rows.add(new com.vaadin.testing.unified.spi.GridRows.Row(keys[i], i, List.of(cells.get(i)),
+                    selected.contains(String.valueOf(i)), details.contains(String.valueOf(i))));
+        }
+        List<com.vaadin.testing.unified.spi.GridRows.Sort> sort = new java.util.ArrayList<>();
+        if (component.containsKey("sort")) {
+            String[] s = component.get("sort").split(":");
+            sort.add(new com.vaadin.testing.unified.spi.GridRows.Sort(Integer.parseInt(s[0]),
+                    com.vaadin.flow.data.provider.SortDirection.valueOf(s[1])));
+        }
+        return new com.vaadin.testing.unified.spi.GridRows(rows, sort);
     }
 
     private InvocationHandler counted(InvocationHandler handler) {

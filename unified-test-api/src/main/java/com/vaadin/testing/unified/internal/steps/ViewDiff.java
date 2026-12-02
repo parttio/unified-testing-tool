@@ -114,7 +114,7 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
             return new View(path == null ? null : mask.apply(path), components.stream()
                     .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
                             c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
-                            c.container(), masked(c.grid(), mask)))
+                            c.container(), masked(c.grid(), mask), c.lookup()))
                     .toList());
         }
 
@@ -395,6 +395,11 @@ public record ViewDiff(List<ViewChange> changes, boolean stated) {
         }
         if (!Objects.equals(was.value(), is.value())) {
             states.add(new StateChange("value", quote(nonNull(was.value())), quote(nonNull(is.value()))));
+        }
+        // a notification's timed close leaves it in the page, not opened, while it animates out: like vanishing,
+        // it can't be told from the application's close(), so never a View Change
+        if (was.kind().equals("notification")) {
+            states.removeIf(s -> s.state().equals("hidden") && s.to().equals("hidden"));
         }
         if (states.removeIf(s -> stated(action, was, s, mask))) {
             stated[0] = true;

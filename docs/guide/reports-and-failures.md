@@ -291,13 +291,18 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
 ```
    2  click row where Name is “Alan Turing” in grid   ✗ Not asserted (0/4)
       ~ text field “Name”: “” → “Alan Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Name")).hasValue("Alan Turing")   after ViewDiffsFilesTest.java:45
       ~ text field “Email”: “” → “alan@example.com”   No assertion
+        suggest: assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("alan@example.com")   after ViewDiffsFilesTest.java:45
       ~ button “Save”: disabled → enabled   No assertion
+        suggest: assertThat(page.find(UnifiedButton.class).withText("Save")).isEnabled()   after ViewDiffsFilesTest.java:45
       ~ grid: selected none → “Alan Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing")).isSelected()   after ViewDiffsFilesTest.java:45
    3  fill text field “Name” with “Alan M. Turing”
    4  click button “Save”   ⚠ Partly asserted (1/2)
       + notification “Saved Alan M. Turing”
       ~ row where Name is “Alan Turing” in grid: Name “Alan Turing” → “Alan M. Turing”   No assertion
+        suggest: assertThat(page.find(UnifiedGrid.class).row().withCellText("Name", "Alan M. Turing")).hasCellText("Name", "Alan M. Turing")   after ViewDiffsFilesTest.java:47
    5  see notification “Saved Alan M. Turing”
    6  click text field “Email”   ✗ Changed nothing
       (changed nothing)
@@ -305,12 +310,14 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
       ~ path “/people” → “/profile” (7 components)
    8  click button “Change email”   ✗ Not asserted (0/1)
       + dialog “Change email” (3 components)   No assertion
+        suggest: assertThat(page.find(UnifiedDialog.class).withHeaderTitle("Change email")).isOpen()   after ViewDiffsFilesTest.java:51
 ```
 
 - **`+` appeared, `-` vanished, `~` changed**, one line per component with all its changed states. A dialog that appears is one line with the components in it counted, and a new path is one line.
 - **`(changed nothing)`** under an action means the page looks the same after it: often a click that missed. The value a step types itself is left out, so `fill … with “Alan M. Turing”` lists nothing unless the application changed something else, or shows the value differently from how it was typed.
 - **The Assertion Status** after a passing test's action says how many of its changes a later assertion reads: `✔ 1/1`, `⚠ Partly asserted (1/3)`, `✗ Not asserted (0/3)` or `✗ Changed nothing`. Each change nothing reads says `No assertion`, and an assertion right after a Not asserted or Changed nothing action, on a component that action didn't change, says `⚠ Misplaced assertion`: it passes whether or not the action worked. Navigations and actions followed by a Backend Step have none. They never fail a test; they are the scenario's `findings` in `user-steps.json` and `summary.json` ([Assertion Status](../spec/12-readable-tests.md#assertion-status)).
-- **At most 10 lines** per action, then `… 7 more`; `user-steps.json` keeps them all, up to 100.
+- **`suggest:`** under a change with `No assertion` is the assertion to paste for it, with the value as it was seen, on the lookup `describe()` prints, and where to paste it: after the action's line. A Misplaced Assertion's says `move it before step 6, or assert what click text field “Email” changed`. Paste the ones the scenario is about, not every one: a suggestion pins what the application does today, bugs included. A secret value is never suggested ([Suggested assertions](../spec/12-readable-tests.md#suggested-assertions)).
+- **At most 10 lines** per action, then `… 7 more`; `user-steps.json` keeps them all, up to 100. The `suggest:` lines don't count.
 - **A failed action** and the last action before a failure have none: no view is taken after a failure.
 - **`vaadin.testing.view-diffs=off`** takes no views, and the lines are gone ([Settings](configuration.md)).
 
@@ -324,7 +331,7 @@ Under each action, `user-steps.txt` lists its **View Diff**: what the action cha
 ]
 ```
 
-The HTML report shows each action's status on its line, and folds its lines behind their count and status, `3 changes · ⚠ Partly asserted (1/3)`, unfolded when one has no assertion, and says `changed nothing` where there are none. `summary.md` lists them only under the scenarios the pull request changed. A passing test's User Steps printed to the CI log (`vaadin.testing.user-steps.log=all`) leave them out. A [Replay](replay.md)'s `step` answers with the released action's lines as `changes`.
+A change with No assertion also has its `suggestion` there. The HTML report shows each action's status on its line, and folds its lines behind their count and status, `3 changes · ⚠ Partly asserted (1/3)`, unfolded when one has no assertion, each suggestion with a copy button, and says `changed nothing` where there are none. `summary.md` lists them only under the scenarios the pull request changed. A passing test's User Steps printed to the CI log (`vaadin.testing.user-steps.log=all`) leave them out. A [Replay](replay.md)'s `step` answers with the released action's lines as `changes`.
 
 ## The run summary
 

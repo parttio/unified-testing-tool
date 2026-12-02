@@ -15,11 +15,42 @@ import java.util.Set;
  *        one it states itself, such as the value {@code fill} typed, which is Asserted
  * @param noAssertion its View Changes that no assertion reads, each marked {@code No assertion}, in the View Diff's
  *        order
+ * @param suggestions for each of {@code noAssertion}, the assertion suggested for it (#831), null when there is none
+ *        to suggest
  */
-public record AssertionStatus(Status status, int asserted, int changes, List<ViewDiff.ViewChange> noAssertion) {
+public record AssertionStatus(Status status, int asserted, int changes, List<ViewDiff.ViewChange> noAssertion,
+        List<String> suggestions) {
 
     public AssertionStatus {
         noAssertion = List.copyOf(noAssertion);
+        suggestions = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(suggestions));
+        if (suggestions.size() != noAssertion.size()) {
+            throw new IllegalArgumentException("one suggestion, or null, for each View Change with no assertion");
+        }
+    }
+
+    /** A status with no suggestions yet: they are added when the test method returned. */
+    public AssertionStatus(Status status, int asserted, int changes, List<ViewDiff.ViewChange> noAssertion) {
+        this(status, asserted, changes, noAssertion, java.util.Collections.nCopies(noAssertion.size(), null));
+    }
+
+    /** This status with these suggestions, one for each View Change with no assertion. */
+    AssertionStatus withSuggestions(List<String> suggestions) {
+        return new AssertionStatus(status, asserted, changes, noAssertion, suggestions);
+    }
+
+    /**
+     * The assertion suggested for this View Change of the action (#831): {@code assertThat(page.find(
+     * UnifiedTextField.class).withLabel("Total")).hasValue("15")}. Null when an assertion reads it, or there is none
+     * to suggest.
+     */
+    public String suggestion(ViewDiff.ViewChange change) {
+        for (int i = 0; i < noAssertion.size(); i++) {
+            if (noAssertion.get(i) == change) {
+                return suggestions.get(i);
+            }
+        }
+        return null;
     }
 
     /** What an action's Assertion Status is. */
@@ -109,6 +140,17 @@ public record AssertionStatus(Status status, int asserted, int changes, List<Vie
     /** A Misplaced Assertion's words: {@code Misplaced assertion: click button “Save” didn't change it}. */
     public static String misplaced(String action) {
         return "Misplaced assertion: " + action + " didn't change it";
+    }
+
+    /**
+     * What a Misplaced Assertion suggests (#831): {@code move it before step 3, or assert what click button “Save”
+     * changed}.
+     *
+     * @param index the action's index, {@code 3}
+     * @param action the action in words
+     */
+    public static String misplacedSuggestion(String index, String action) {
+        return "move it before step " + index + ", or assert what " + action + " changed";
     }
 
     /**

@@ -536,7 +536,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
      */
     private static void viewChanges(StringBuilder h, Map<String, Object> entry) {
         misplaced(h, entry);
-        List<Map.Entry<String, Boolean>> lines = ScenarioResult.viewChangeLines(entry);
+        List<ScenarioResult.ChangeLine> lines = ScenarioResult.viewChangeLines(entry);
         if (lines == null) {
             return;
         }
@@ -547,14 +547,18 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         }
         int count = ScenarioResult.viewChangeCount(entry);
         // open when a View Change has no assertion: what the reader should look at (#830)
-        boolean open = lines.stream().anyMatch(Map.Entry::getValue);
+        boolean open = lines.stream().anyMatch(ScenarioResult.ChangeLine::noAssertion);
         h.append("<details class=\"changes\"").append(open ? " open" : "").append("><summary>").append(count)
                 .append(count == 1 ? " change" : " changes").append(status).append("</summary><ul>");
         for (int i = 0; i < lines.size(); i++) {
             boolean more = i == ViewDiff.LISTED;
-            h.append(more ? "<li class=\"more\">" : "<li>").append(esc(lines.get(i).getKey()));
-            if (lines.get(i).getValue()) {
+            ScenarioResult.ChangeLine line = lines.get(i);
+            h.append(more ? "<li class=\"more\">" : "<li>").append(esc(line.text()));
+            if (line.noAssertion()) {
                 h.append(" <span class=\"no-assertion\">").append(AssertionStatus.NO_ASSERTION).append("</span>");
+            }
+            if (line.suggestion() != null) {
+                suggestion(h, line.suggestion(), ScenarioResult.where(entry));
             }
             h.append("</li>");
         }
@@ -577,11 +581,31 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         return key == null || mark == null ? "" : "<span class=\"status " + esc(key) + "\">" + esc(mark) + "</span>";
     }
 
-    /** A Misplaced Assertion's amber line under its step (#830). */
+    /**
+     * A suggested assertion under its View Change (#831), with a copy button and where to paste it:
+     * {@code suggest: assertThat(..).hasValue("15") ⧉ after EditPersonTest.java:42}.
+     */
+    private static void suggestion(StringBuilder h, String suggestion, String where) {
+        h.append("<div class=\"suggest\">").append(UserStepsReport.SUGGEST).append("<code>").append(esc(suggestion))
+                .append("</code> <span class=\"replay\"><button type=\"button\" class=\"copy\" aria-label=\"Copy the "
+                        + "suggested assertion\" data-copy=\"").append(esc(suggestion))
+                .append("\">⧉</button><span class=\"copied\" role=\"status\"></span></span>");
+        if (where != null) {
+            h.append(" after ").append(esc(where));
+        }
+        h.append("</div>");
+    }
+
+    /** A Misplaced Assertion's amber line under its step (#830), and what it suggests (#831). */
     private static void misplaced(StringBuilder h, Map<String, Object> entry) {
         if (entry.get("misplacedAssertion") instanceof Map<?, ?> m && m.get("text") instanceof String text) {
             h.append("<div class=\"finding misplaced\">").append(UserStepsReport.LOG_MARK).append(' ')
                     .append(esc(text)).append("</div>");
+            String suggestion = ScenarioResult.misplacedSuggestion(entry);
+            if (suggestion != null) {
+                h.append("<div class=\"finding misplaced suggest\">").append(UserStepsReport.SUGGEST)
+                        .append(esc(suggestion)).append("</div>");
+            }
         }
     }
 
@@ -860,6 +884,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .status.asserted{color:var(--muted)}.status.partly-asserted,.changes .no-assertion{color:#9a6700}\
             .status.not-asserted,.status.changed-nothing{color:#cf222e}.step .text .status{font-size:12px}\
             .changes .no-assertion{font-family:system-ui,sans-serif}\
+            .changes .suggest{padding-left:14px;color:var(--muted)}.changes .suggest code{color:var(--text)}\
             ul.changed-by{list-style:none;margin:2px 0;padding:0 0 0 14px;\
             font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
             ul.changed-by li.more{color:var(--muted)}\
@@ -1019,7 +1044,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 var b=e.target.closest('button.copy');
                 if(!b){return;}
                 e.preventDefault(); // a Backend Step's button is in its heading: it doesn't fold it
-                var line=b.getAttribute('data-replay'),status=b.nextElementSibling,
+                var line=b.getAttribute('data-copy')||b.getAttribute('data-replay'),status=b.nextElementSibling,
                     row=b.closest('li.step')||b.closest('summary'),shown=row.parentNode.querySelector('.replay-line');
                 if(shown){shown.remove();}
                 function say(text,keep){

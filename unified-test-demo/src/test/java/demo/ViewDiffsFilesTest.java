@@ -103,8 +103,9 @@ class ViewDiffsFilesTest {
         TestExecutionSummary summary = run(EditAndOpenADialog.class, dir);
         assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
         Path test = dir.resolve("ViewDiffsFilesTest$EditAndOpenADialog").resolve("editsAndOpensADialog");
-
-        List<String> text = Files.readString(test.resolve("user-steps.txt")).lines().skip(1).toList();
+        // without the suggested assertions (#831), which ViewDiffSuggestionsTest pins
+        List<String> text = Files.readString(test.resolve("user-steps.txt")).lines().skip(1)
+                .filter(l -> !l.strip().startsWith("suggest: ")).toList();
         assertEquals("   1  open People", text.get(0));
         assertEquals(STEPS, text.subList(text.indexOf(STEPS.get(0)), text.size()), String.join("\n", text));
 
@@ -128,7 +129,8 @@ class ViewDiffsFilesTest {
                 .get(1).get("viewChanges").get(2);
         assertEquals("{\"change\":\"~\",\"kind\":\"button\",\"name\":\"Save\",\"states\":[{\"state\":\"disabled\","
                 + "\"from\":\"disabled\",\"to\":\"enabled\"}],\"text\":\"~ button “Save”: disabled → enabled\","
-                + "\"noAssertion\":true}",
+                + "\"noAssertion\":true,"
+                + "\"suggestion\":\"assertThat(page.find(UnifiedButton.class).withText(\\\"Save\\\")).isEnabled()\"}",
                 save.toString());
     }
 }
