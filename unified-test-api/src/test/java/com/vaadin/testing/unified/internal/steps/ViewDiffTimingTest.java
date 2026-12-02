@@ -71,7 +71,8 @@ class ViewDiffTimingTest {
         fake.steps.testReturned();
 
         assertEquals(2, views());
-        assertTrue(step(1).viewDiff().changedNothing(), "the value the step states is left out");
+        assertEquals(List.of(), step(1).viewDiff().changes(), "the value the step states is left out");
+        assertTrue(step(1).viewDiff().stated(), "but it changed the field: not Changed nothing (#830)");
         fake.steps.testReturned();
         assertEquals(2, views(), "once");
     }

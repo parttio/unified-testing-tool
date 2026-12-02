@@ -311,6 +311,19 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.close(']');
             json.close('}');
         }
+        List<AssertionStatus.Finding> findings = steps.assertionFindings();
+        if (!findings.isEmpty()) {
+            json.key("findings").open('[');
+            for (AssertionStatus.Finding finding : findings) {
+                json.open('{');
+                json.field("kind", finding.kind());
+                json.field("stepIndex", finding.step().index());
+                json.field("stepNumber", finding.step().number());
+                json.field("text", finding.text());
+                json.close('}');
+            }
+            json.close(']');
+        }
         json.key("steps");
         entries(json, steps.entries());
         json.close('}');

@@ -161,7 +161,8 @@ class StepTargetHighlightTest {
 
     /** The JSON object of the step with this text, up to the next step. */
     static String step(String json, String stepText) {
-        int at = json.indexOf("\"text\": \"" + stepText);
+        // among the steps: a scenario's findings name the steps too (#830)
+        int at = json.indexOf("\"text\": \"" + stepText, Math.max(0, json.indexOf("\"steps\": [")));
         assertTrue(at >= 0, "a step “" + stepText + "” in " + json);
         int next = json.indexOf("\"type\":", at);
         return json.substring(at, next < 0 ? json.length() : next);

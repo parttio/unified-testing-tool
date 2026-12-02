@@ -34,17 +34,28 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * @param changes the View Changes, in the order of the view after the action, the vanished ones last; empty when the
- *        action changed nothing a user sees
+ *        action changed nothing a user sees but what it states itself
+ * @param stated whether the action changed what it states itself, such as the value {@code fill} typed, which is
+ *        left out of {@code changes} (#830)
  */
-public record ViewDiff(List<ViewChange> changes) {
+public record ViewDiff(List<ViewChange> changes, boolean stated) {
 
     public ViewDiff {
         changes = List.copyOf(changes);
     }
 
-    /** Whether the action changed nothing a user sees: its Assertion Status is Changed nothing (ADR 0027). */
+    /** A View Diff whose action changed nothing it states itself. */
+    public ViewDiff(List<ViewChange> changes) {
+        this(changes, false);
+    }
+
+    /**
+     * Whether the action changed nothing a user sees, not even what it states itself: its Assertion Status is
+     * Changed nothing (ADR 0027), as after a click that missed. A {@code fill} whose only change is the value it
+     * typed changed something.
+     */
     public boolean changedNothing() {
-        return changes.isEmpty();
+        return changes.isEmpty() && !stated;
     }
 
     /**
@@ -147,11 +158,12 @@ public record ViewDiff(List<ViewChange> changes) {
         List<ViewComponent> vanished = before.components().stream().filter(c -> !paired.contains(c)).toList();
 
         List<ViewChange> changes = new ArrayList<>();
+        boolean[] stated = { false };
         Map<ViewComponent, Integer> inAppeared = contents(appeared, after.components());
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
             if (was != null) {
-                ViewChange changed = changed(was, c, action);
+                ViewChange changed = changed(was, c, action, stated);
                 if (changed != null) {
                     changes.add(changed);
                 }
@@ -166,7 +178,7 @@ public record ViewDiff(List<ViewChange> changes) {
                 changes.add(appearedOrVanished(Change.VANISHED, c, inVanished.get(c)));
             }
         }
-        return new ViewDiff(changes);
+        return new ViewDiff(changes, stated[0]);
     }
 
     /**
@@ -270,8 +282,11 @@ public record ViewDiff(List<ViewChange> changes) {
         return new ViewChange(change, c.key(), c.kind(), c.name(), List.of(), contents, text.toString());
     }
 
-    /** The changed line of a component, without the change {@code action} states itself; null when none is left. */
-    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action) {
+    /**
+     * The changed line of a component, without the change {@code action} states itself, which sets {@code stated};
+     * null when none is left.
+     */
+    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action, boolean[] stated) {
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
             states.add(new StateChange("name", quoteOrNone(was.name()), quoteOrNone(is.name())));
@@ -290,7 +305,9 @@ public record ViewDiff(List<ViewChange> changes) {
         if (!Objects.equals(was.value(), is.value())) {
             states.add(new StateChange("value", quote(nonNull(was.value())), quote(nonNull(is.value()))));
         }
-        states.removeIf(s -> stated(action, was, s));
+        if (states.removeIf(s -> stated(action, was, s))) {
+            stated[0] = true;
+        }
         if (states.isEmpty()) {
             return null;
         }

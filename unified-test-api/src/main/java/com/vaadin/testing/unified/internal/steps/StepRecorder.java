@@ -76,6 +76,8 @@ public final class StepRecorder {
         private com.vaadin.testing.unified.spi.Highlight highlight;
         private Layout layout;
         private volatile ViewDiff viewDiff;
+        private volatile AssertionStatus assertionStatus;
+        private volatile Step misplacedAfter;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
         private transient com.vaadin.testing.unified.UnifiedElement target;
 
@@ -115,6 +117,20 @@ public final class StepRecorder {
          * failed, or no view followed it: the test failed before the next action, or a view couldn't be read.
          */
         public ViewDiff viewDiff() { return viewDiff; }
+        /**
+         * An action's Assertion Status (ADR 0027, #830): how many of its View Changes a later assertion reads, and
+         * which have no assertion. Null when it has no View Diff, it is a navigation, a Backend Step followed it
+         * before the next action, or the test didn't pass: the statuses are judged when the test method returns.
+         */
+        public AssertionStatus assertionStatus() { return assertionStatus; }
+        /**
+         * For a Misplaced Assertion (ADR 0027, #830): the Not asserted or Changed nothing action before it, which
+         * didn't change the component it asserts, so it passes whether or not that action worked. Null otherwise.
+         */
+        public Step misplacedAfter() { return misplacedAfter; }
+
+        void assertionStatus(AssertionStatus status) { this.assertionStatus = status; }
+        void misplacedAfter(Step action) { this.misplacedAfter = action; }
     }
 
     /** A step group: {@code page.step("Edit Alan Turing", () -> …)}, a User Task's heading. */
@@ -514,6 +530,7 @@ public final class StepRecorder {
                 added = add(f, action.get(), window, null);
             } else if (f.read) {
                 countRead();
+                readTarget(window, null, () -> read.get().target());
             }
         } catch (Throwable t) {
             failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
@@ -671,9 +688,23 @@ public final class StepRecorder {
      * as the getters an assertion polls, are part of that step and not counted.
      */
     public void read() {
+        read(null, null);
+    }
+
+    /**
+     * {@link #read()} of a component: outside any User Step, the read's Step Target is recorded too, as an
+     * assertion's, for the Assertion Statuses (ADR 0027, #830).
+     *
+     * @param target the component read; null when it is none
+     * @param window the window it was read in
+     */
+    public void read(Supplier<StepTarget> target, String window) {
         Frame current = frame.get();
         if (current == null) {
             countRead();
+            if (target != null) {
+                readTarget(window, null, target);
+            }
         } else if (!current.step) {
             current.read = true;
         }
@@ -722,11 +753,18 @@ public final class StepRecorder {
         if (frame.get() != null) {
             return body.get();
         }
-        return step(phrase, window, false, body::get);
+        return step(phrase, window, false, true, body::get);
     }
 
-    /** A User Step of its own; an action's takes the view before it, for the View Diffs. */
     private <T> T step(Supplier<Phrase> phrase, String window, boolean action, Body<T> body) {
+        return step(phrase, window, action, false, body);
+    }
+
+    /**
+     * A User Step of its own; an action's takes the view before it, for the View Diffs, and a check that passed reads
+     * its Step Target, for the Assertion Statuses.
+     */
+    private <T> T step(Supplier<Phrase> phrase, String window, boolean action, boolean check, Body<T> body) {
         holdBefore(phrase, false, null);
         ViewDiff.View before = action ? viewBeforeAction(window) : null;
         Frame f = new Frame();
@@ -754,6 +792,10 @@ public final class StepRecorder {
             if (action) {
                 actionEnded(window, failed == null ? added : null, before);
             }
+            if (check && failed == null && added != null) {
+                Step passed = added;
+                readTarget(window, passed, () -> passed.phrase().target());
+            }
             if (failed != null) {
                 holdAfterFailure(failed.index(), failure);
             }
@@ -773,8 +815,25 @@ public final class StepRecorder {
         ViewDiff.View take(String window, AdapterSession session);
     }
 
-    /** The action of a window whose View Diff ends at the next view of that window, with the view before it. */
-    private record Pending(Step step, ViewDiff.View before) {}
+    /**
+     * The action of a window whose View Diff ends at the next view of that window, with the view before it, and the
+     * reads since, which that next view resolves.
+     */
+    private static final class Pending {
+        final Step step;
+        final ViewDiff.View before;
+        final AssertionReads.Act act;
+        final List<AssertionReads.Unresolved> reads = new ArrayList<>();
+
+        Pending(Step step, ViewDiff.View before, AssertionReads.Act act) {
+            this.step = step;
+            this.before = before;
+            this.act = act;
+        }
+    }
+
+    /** Each window's actions and the reads after them, in order, for the Assertion Statuses ("" for the first). */
+    private final Map<String, List<Object>> timelines = new ConcurrentHashMap<>();
 
     private volatile Viewer viewer;
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
@@ -824,16 +883,64 @@ public final class StepRecorder {
     private void end(String window, ViewDiff.View view) {
         Pending last = pending.remove(window == null ? "" : window);
         if (last != null && view != null) {
-            last.step().viewDiff = ViewDiff.between(last.before(), view, last.step().phrase());
+            last.step.viewDiff = ViewDiff.between(last.before, view, last.step.phrase());
+            List<Object> timeline = timeline(window);
+            synchronized (last) {
+                for (AssertionReads.Unresolved read : last.reads) {
+                    timeline.add(AssertionReads.resolve(read.check(), read.target(), last.before, view, this::mask));
+                }
+            }
         }
     }
 
-    /** An action ended: when it passed, its View Diff waits for the next view of its window. */
+    private List<Object> timeline(String window) {
+        return timelines.computeIfAbsent(window == null ? "" : window,
+                w -> java.util.Collections.synchronizedList(new ArrayList<>()));
+    }
+
+    /**
+     * An action ended: when it passed, its View Diff waits for the next view of its window, and its Step Target,
+     * found in the view before it, reads a component's appearance.
+     */
     private void actionEnded(String window, Step passed, ViewDiff.View before) {
         if (passed != null && before != null) {
-            pending.put(window == null ? "" : window, new Pending(passed, before));
+            StepTarget target = passed.phrase().target();
+            AssertionReads.Act act = new AssertionReads.Act(passed, target == null ? null
+                    : AssertionReads.resolve(null, target, null, before, this::mask));
+            timeline(window).add(act);
+            pending.put(window == null ? "" : window, new Pending(passed, before, act));
         } else {
             pending.remove(window == null ? "" : window);
+        }
+    }
+
+    /**
+     * A check that passed, or a getter read outside any User Step, read this Step Target: the next view of the
+     * window resolves it. Without an action waiting for its View Diff, nothing.
+     */
+    private void readTarget(String window, Step check, Supplier<StepTarget> target) {
+        Pending last = pending.get(window == null ? "" : window);
+        if (last == null) {
+            return;
+        }
+        StepTarget read;
+        try {
+            read = target.get();
+        } catch (RuntimeException e) {
+            return; // the Assertion Status is a help, never a reason to fail the test
+        }
+        if (read != null) {
+            synchronized (last) {
+                last.reads.add(new AssertionReads.Unresolved(check, read));
+            }
+        }
+    }
+
+    /** A Backend Step starts in the window: the action waiting for its View Diff gets no Assertion Status. */
+    private void backendStarted(String window) {
+        Pending last = pending.get(window == null ? "" : window);
+        if (last != null) {
+            last.act.backendAfter = true;
         }
     }
 
@@ -848,6 +955,37 @@ public final class StepRecorder {
         for (String window : List.copyOf(pending.keySet())) {
             end(window.isEmpty() ? null : window, take(window.isEmpty() ? null : window));
         }
+        timelines.values().forEach(timeline -> {
+            synchronized (timeline) {
+                AssertionReads.judge(timeline);
+            }
+        });
+        timelines.clear();
+    }
+
+    /**
+     * The findings of the Assertion Statuses (ADR 0027, #830), in the order of their User Steps: each action that is
+     * Partly asserted, Not asserted or Changed nothing, and each Misplaced Assertion. Reported, never failing the
+     * test; empty until the test method returned, and for a test that didn't pass.
+     */
+    public synchronized List<AssertionStatus.Finding> assertionFindings() {
+        List<AssertionStatus.Finding> findings = new ArrayList<>();
+        visit(root.children, entry -> {
+            if (!(entry instanceof Step step)) {
+                return;
+            }
+            AssertionStatus status = step.assertionStatus;
+            if (status != null && status.status().findingKind() != null) {
+                findings.add(new AssertionStatus.Finding(status.status().findingKind(), step,
+                        mask(step.phrase.render()) + ": " + status.text()));
+            }
+            if (step.misplacedAfter != null) {
+                findings.add(new AssertionStatus.Finding(AssertionStatus.MISPLACED_ASSERTION, step,
+                        mask(step.phrase.render()) + ": Misplaced assertion: "
+                                + mask(step.misplacedAfter.phrase.render()) + " didn't change it"));
+            }
+        });
+        return findings;
     }
 
     /**
@@ -856,7 +994,7 @@ public final class StepRecorder {
      */
     public ViewDiff.View viewBeforeLastAction(String window) {
         Pending last = pending.get(window == null ? "" : window);
-        return last == null ? null : last.before();
+        return last == null ? null : last.before;
     }
 
     /** A call the recorder can't see into, e.g. {@code waitUntil(..)}: one gap, whatever runs inside. */
@@ -925,6 +1063,7 @@ public final class StepRecorder {
         CallSite callSite = CallSite.here();
         if (backend) {
             holdBefore(null, true, name);
+            backendStarted(window);
         }
         Group group;
         synchronized (this) {

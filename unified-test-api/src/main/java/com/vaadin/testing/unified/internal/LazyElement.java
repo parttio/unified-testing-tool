@@ -71,7 +71,7 @@ public final class LazyElement implements UnifiedElement {
      * be singled out right now counts as no match.
      */
     public List<UnifiedElement> matchesNow() {
-        run.steps().read();
+        run.steps().read(this::readTarget, run.window());
         if (source instanceof ElementSource s) {
             return s.resolveNow();
         }
@@ -104,6 +104,11 @@ public final class LazyElement implements UnifiedElement {
      */
     public void aim() {
         run.steps().aim(this::candidatesNow);
+    }
+
+    /** What a read of this element reads, for the Assertion Statuses (#830): its lookup as a Step Target. */
+    private com.vaadin.testing.unified.internal.steps.StepTarget readTarget() {
+        return com.vaadin.testing.unified.internal.steps.StepTarget.of(this);
     }
 
     /** The adapter's element, waiting until it can be singled out. */
@@ -176,7 +181,7 @@ public final class LazyElement implements UnifiedElement {
 
     /** Reads from the element, finding it again if it went stale meanwhile; counted as a read by the reports. */
     private <T> T read(java.util.function.Function<UnifiedElement, T> reader) {
-        run.steps().read();
+        run.steps().read(this::readTarget, run.window());
         return on(reader);
     }
 
@@ -232,7 +237,7 @@ public final class LazyElement implements UnifiedElement {
             run.steps().gap(ESCAPE_HATCH, run.window());
         } else {
             // a Testing Tool's access (grid, selection, tabs): what Wrapper getters read through
-            run.steps().read();
+            run.steps().read(this::readTarget, run.window());
         }
         return concrete().tryUnwrap(type);
     }
