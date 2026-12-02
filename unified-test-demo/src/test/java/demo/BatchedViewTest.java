@@ -1,13 +1,18 @@
 package demo;
 
+import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
+import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedPasswordField;
 import com.vaadin.testing.unified.internal.FindableView;
 import com.vaadin.testing.unified.internal.UnifiedPageImpl;
@@ -97,6 +102,32 @@ class BatchedViewTest {
         assertEquals(before.key(), after.key());
         assertEquals(List.of("required"), before.states());
         assertEquals(List.of("invalid: “Enter a valid email address”", "required"), after.states());
+    }
+
+    @Test
+    @RequiresBrowser // the card's box is a browser's; Browserless reads the notification's own state
+    @DisplayName("An open notification is visible while its card's box isn't yet, as during its opening animation")
+    void anOpenNotificationIsVisibleWhateverItsCardsBox(UnifiedPage page) {
+        page.navigate(PeopleView.class);
+        page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing").click();
+        page.find(UnifiedButton.class).withText("Save").click();
+        assertThat(page.find(UnifiedNotification.class)).hasText("Saved Alan Turing");
+
+        // the card a notification renders apart from itself can measure as not shown while it animates in: its
+        // visibility is its notification's opened, which is set at once (a View Diff read "+ notification … (hidden)")
+        script(page, "document.querySelector('vaadin-notification-card').style.visibility = 'hidden'");
+
+        FindableView.ViewComponent notification = batched(page).stream()
+                .filter(c -> c.kind().equals("notification")).findFirst().orElseThrow();
+        assertFalse(notification.states().contains("hidden"), notification.toString());
+    }
+
+    /** Runs a script through the Escape Hatch of either browser Testing Tool. */
+    private static void script(UnifiedPage page, String body) {
+        page.tryUnwrap(com.microsoft.playwright.Page.class)
+                .ifPresentOrElse(playwright -> playwright.evaluate("() => { " + body + " }"),
+                        () -> ((org.openqa.selenium.JavascriptExecutor) page.unwrap(org.openqa.selenium.WebDriver.class))
+                                .executeScript(body));
     }
 
     private static FindableView.ViewComponent email(UnifiedPage page) {
