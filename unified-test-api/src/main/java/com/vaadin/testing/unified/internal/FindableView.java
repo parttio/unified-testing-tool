@@ -555,7 +555,7 @@ public final class FindableView {
             try {
                 OfType t = readThroughElements(l, own)
                         ? ofLookups(run, l, l.specs().stream().map(run.session()::find).toList(), false)
-                        : ofType(run, l, null, LookupFailures.withoutFlowRoot(own.get(0)), false);
+                        : ofType(run, l, null, LookupFailures.withoutFlowRoot(own.get(0)), own.get(0).size(), false);
                 if (t != null) {
                     all.add(t);
                 }
@@ -727,21 +727,21 @@ public final class FindableView {
         if (found.isEmpty()) {
             return null;
         }
+        int foundCount = found.size();
         found = found.subList(0, Math.min(found.size(), MAX_PER_TYPE));
-        return ofType(run, l, found, LookupFailures.facts(run, found), inTemplate);
+        return ofType(run, l, found, LookupFailures.facts(run, found), foundCount, inTemplate);
     }
 
     /**
      * A type's components from their facts, and their elements, or none when the facts are all the view reads
-     * ({@link #viewTypes}): only the first {@link #MAX_PER_TYPE} are read.
+     * ({@link #viewTypes}): only the first {@link #MAX_PER_TYPE} are read, of the {@code foundCount} found.
      */
     private static OfType ofType(TestRun run, Listed l, List<UnifiedElement> found, List<ElementFacts> allFacts,
-            boolean inTemplate) {
+            int foundCount, boolean inTemplate) {
         Class<?> type = l.type();
         if (allFacts.isEmpty()) {
             return null;
         }
-        int foundCount = found != null ? found.size() : allFacts.size();
         List<ElementFacts> facts = allFacts.subList(0, Math.min(allFacts.size(), MAX_PER_TYPE));
         List<Namer> namers = namers(type, inTemplate);
         TestRun quick = run.withTimeout(Duration.ZERO);
