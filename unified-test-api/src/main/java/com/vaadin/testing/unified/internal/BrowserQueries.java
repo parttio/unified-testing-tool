@@ -568,8 +568,72 @@ public final class BrowserQueries {
      */
     public static String stateScript(String gridSummary) {
         return STATE_TEMPLATE.formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.SELECTION),
-                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary);
+                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary, GRID_ROWS);
     }
+
+    /**
+     * Browser function {@code g => [rows, sortOrder]}: a grid's loaded rows for a View Diff (ADR 0027, #828), read
+     * in the facts script after its summary, so they cost no round trip of their own. It never scrolls or loads.
+     * <ul>
+     * <li>The rows are the items vaadin-grid holds in its cache, what Flow has sent, each
+     * {@code [key, index, cells, selected, detailsOpen]} with Flow's data key ({@code item.key}); the rendered rows
+     * when the cache can't be reached. A tree grid's child rows are left out.</li>
+     * <li>The cells are those of the columns {@code columnHeaders()} lists: the visible ones in display order, the
+     * selection column left out. A column with a {@code path}, Flow's value column, is read from the item, as the
+     * cell shows it, whether the row is rendered or not; any other from the rendered row's cell content
+     * ({@code innerText}), and null in a row that isn't rendered.</li>
+     * <li>{@code sortOrder} is {@code [[column, "asc" | "desc"], ...]}, the first sorted by first: each sorter in
+     * a header cell of the column or a column group around it.</li>
+     * </ul>
+     */
+    static final String GRID_ROWS = """
+            g => {
+              const columns = g._getColumns().filter(c => !c.hidden).sort((a, b) => a._order - b._order)
+                  .filter(c => !c.localName.endsWith('selection-column'));
+              const content = cell => {
+                const slot = cell && cell.querySelector('slot');
+                return slot ? g.querySelector(':scope > vaadin-grid-cell-content[slot="' + CSS.escape(slot.name) + '"]')
+                    : null;
+              };
+              const rendered = new Map();
+              for (const tr of (g._getRenderedRows ? g._getRenderedRows() : [])) {
+                if (!tr.hidden && !tr.hasAttribute('loading') && tr._item) rendered.set(tr._item.key, tr);
+              }
+              const cellText = (item, column) => {
+                if (column.path) {
+                  const v = item[column.path];
+                  return v == null ? '' : String(v);
+                }
+                const tr = rendered.get(item.key);
+                const cell = tr && [...tr.children].find(td => td._column === column);
+                const c = cell && content(cell);
+                return c ? c.innerText : null;
+              };
+              const row = (item, index) => [String(item.key), index, columns.map(c => cellText(item, c)),
+                  !!(g._isSelected && g._isSelected(item)), !!(g._isDetailsOpened && g._isDetailsOpened(item))];
+              const rows = [];
+              const cache = g._dataProviderController && g._dataProviderController.rootCache;
+              if (cache && Array.isArray(cache.items)) {
+                cache.items.forEach((item, i) => { if (item && item.key != null) rows.push(row(item, i)); });
+              } else {
+                for (const tr of rendered.values()) rows.push(row(tr._item, tr.index));
+                rows.sort((a, b) => a[1] - b[1]);
+              }
+              const sorted = [];
+              columns.forEach((column, i) => {
+                for (let c = column; c && c.localName && c.localName.startsWith('vaadin-grid-column'); c = c.parentElement) {
+                  const sorter = content(c._headerCell) && content(c._headerCell).querySelector('vaadin-grid-sorter');
+                  if (sorter) {
+                    if (sorter.direction) sorted.push([i, sorter.direction, sorter]);
+                    break;
+                  }
+                }
+              });
+              const order = Array.isArray(g._sorters) ? g._sorters : [];
+              const rank = s => order.indexOf(s) < 0 ? order.length : order.indexOf(s);
+              sorted.sort((a, b) => rank(a[2]) - rank(b[2]));
+              return [rows, sorted.map(s => [s[0], s[1]])];
+            }""";
 
     private static final String STATE_TEMPLATE = """
             e => {
@@ -580,6 +644,7 @@ public final class BrowserQueries {
               const FIELD = %s;
               const OPENS = %s;
               const gridSummary = %s;
+              const gridRows = %s;
               const OVERLAY_HOSTS = ['vaadin-dialog', 'vaadin-confirm-dialog', 'vaadin-login-overlay', 'vaadin-notification'];
               const norm = t => (t || '').replace(/\\s+/g, ' ').trim();
               const textVisible = node => {
@@ -638,6 +703,7 @@ public final class BrowserQueries {
               const str = v => v == null ? null : String(v);
               let count = null;
               let headers = null;
+              let rows = null;
               if (tag === 'vaadin-message-list') {
                 count = (e.items || []).length;
               } else if (typeof e._getColumns === 'function') {
@@ -649,12 +715,17 @@ public final class BrowserQueries {
                 }
                 if (grid && typeof grid[0] === 'number' && Array.isArray(grid[1])) {
                   [count, headers] = grid;
+                  try {
+                    rows = gridRows(e);
+                  } catch (error) {
+                    rows = null;
+                  }
                 }
               }
               return [visible, enabled, value, tag === 'vaadin-checkbox' && e.checked === true,
                   field && e.invalid === true, field ? str(e.errorMessage) : null, field && e.readonly === true,
                   field && e.required === true, OPENS.includes(tag) && e.opened === true, selectedTab,
-                  count, headers];
+                  count, headers, rows];
             }""";
 
     private static String jsList(java.util.Set<String> values) {
@@ -758,7 +829,33 @@ public final class BrowserQueries {
         }
         return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),
                 flag.test(3), flag.test(4), text.apply(5), flag.test(6), flag.test(7), flag.test(8), text.apply(9),
-                count, headers);
+                count, headers, headers == null || l.size() <= 12 ? null : gridRows(l.get(12)));
+    }
+
+    /** {@link #GRID_ROWS}' result, or null when it isn't one. */
+    static com.vaadin.testing.unified.spi.GridRows gridRows(Object result) {
+        if (!(result instanceof List<?> read) || read.size() < 2 || !(read.get(0) instanceof List<?> rows)
+                || !(read.get(1) instanceof List<?> sorted)) {
+            return null;
+        }
+        List<com.vaadin.testing.unified.spi.GridRows.Row> parsed = new ArrayList<>();
+        for (Object o : rows) {
+            if (o instanceof List<?> r && r.size() >= 5 && r.get(1) instanceof Number index
+                    && r.get(2) instanceof List<?> cells) {
+                parsed.add(new com.vaadin.testing.unified.spi.GridRows.Row(String.valueOf(r.get(0)), index.intValue(),
+                        cells.stream().map(c -> c == null ? null : String.valueOf(c)).toList(),
+                        Boolean.TRUE.equals(r.get(3)), Boolean.TRUE.equals(r.get(4))));
+            }
+        }
+        List<com.vaadin.testing.unified.spi.GridRows.Sort> order = new ArrayList<>();
+        for (Object o : sorted) {
+            if (o instanceof List<?> s && s.size() == 2 && s.get(0) instanceof Number column) {
+                order.add(new com.vaadin.testing.unified.spi.GridRows.Sort(column.intValue(),
+                        "asc".equals(s.get(1)) ? com.vaadin.flow.data.provider.SortDirection.ASCENDING
+                                : com.vaadin.flow.data.provider.SortDirection.DESCENDING));
+            }
+        }
+        return new com.vaadin.testing.unified.spi.GridRows(parsed, order);
     }
 
     /**

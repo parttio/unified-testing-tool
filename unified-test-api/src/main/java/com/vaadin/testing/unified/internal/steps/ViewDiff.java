@@ -101,8 +101,31 @@ public record ViewDiff(List<ViewChange> changes) {
             return new View(path == null ? null : mask.apply(path), components.stream()
                     .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
                             c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
-                            c.container()))
+                            c.container(), masked(c.grid(), mask)))
                     .toList());
+        }
+
+        /** A grid's headers and loaded cells masked the same way (#828); null stays null. */
+        private static FindableView.ViewGrid masked(FindableView.ViewGrid grid,
+                java.util.function.UnaryOperator<String> mask) {
+            if (grid == null) {
+                return null;
+            }
+            com.vaadin.testing.unified.spi.GridRows rows = grid.rows() == null ? null
+                    : new com.vaadin.testing.unified.spi.GridRows(grid.rows().rows().stream()
+                            .map(r -> new com.vaadin.testing.unified.spi.GridRows.Row(r.key(), r.index(),
+                                    maskedCells(r.cells(), mask), r.selected(), r.detailsOpen()))
+                            .toList(), grid.rows().sortOrder());
+            return new FindableView.ViewGrid(grid.testId(), grid.total(),
+                    grid.headers().stream().map(h -> h == null ? null : mask.apply(h)).toList(), rows);
+        }
+
+        private static List<String> maskedCells(List<String> cells, java.util.function.UnaryOperator<String> mask) {
+            List<String> out = new ArrayList<>(cells.size());
+            for (String cell : cells) {
+                out.add(cell == null ? null : mask.apply(cell));
+            }
+            return out;
         }
 
         /** The view of the run's page now: one call for its path, and the batched view. Reads only. */
@@ -211,10 +234,7 @@ public record ViewDiff(List<ViewChange> changes) {
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
             if (was != null) {
-                ViewChange changed = changed(was, c, action, mask);
-                if (changed != null) {
-                    changes.add(changed);
-                }
+                changes.addAll(changed(was, c, action, mask));
             } else if (inAppeared.containsKey(c)) {
                 changes.add(appearedOrVanished(Change.APPEARED, c, inAppeared.get(c)));
             }
@@ -307,7 +327,7 @@ public record ViewDiff(List<ViewChange> changes) {
     }
 
     private static ViewChange appearedOrVanished(Change change, ViewComponent c, int contents) {
-        StringBuilder text = new StringBuilder(change.sign()).append(' ').append(words(c.kind(), c.name()));
+        StringBuilder text = new StringBuilder(change.sign()).append(' ').append(words(c));
         List<String> parens = new ArrayList<>();
         if (change == Change.APPEARED) {
             if (c.value() != null) {
@@ -330,15 +350,24 @@ public record ViewDiff(List<ViewChange> changes) {
         return new ViewChange(change, c.key(), c.kind(), c.name(), List.of(), contents, text.toString());
     }
 
-    /** The changed line of a component, without the change {@code action} states itself; null when none is left. */
-    private static ViewChange changed(ViewComponent was, ViewComponent is, Phrase action,
+    /**
+     * The changed line of a component, without the change {@code action} states itself; none when nothing is left.
+     * A grid whose rows both views read has its row and grid lines after it, and its own line tells its row count
+     * only when they don't (#828).
+     */
+    private static List<ViewChange> changed(ViewComponent was, ViewComponent is, Phrase action,
             java.util.function.UnaryOperator<String> mask) {
+        GridRowsDiff.Result rows = was.grid() != null && is.grid() != null ? GridRowsDiff.between(was, is) : null;
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
             states.add(new StateChange("name", quoteOrNone(was.name()), quoteOrNone(is.name())));
         }
         Map<String, String> before = states(was);
         Map<String, String> after = states(is);
+        if (rows != null) {
+            before.remove("rows");
+            after.remove("rows");
+        }
         List<String> order = new ArrayList<>(after.keySet());
         before.keySet().stream().filter(k -> !after.containsKey(k)).forEach(order::add);
         for (String state : order) {
@@ -352,10 +381,21 @@ public record ViewDiff(List<ViewChange> changes) {
             states.add(new StateChange("value", quote(nonNull(was.value())), quote(nonNull(is.value()))));
         }
         states.removeIf(s -> stated(action, was, s, mask));
-        if (states.isEmpty()) {
-            return null;
+        if (rows != null && rows.count() != null) {
+            states.add(rows.count());
         }
-        StringBuilder text = new StringBuilder("~ ").append(words(was.kind(), was.name()));
+        List<ViewChange> lines = new ArrayList<>();
+        if (!states.isEmpty()) {
+            lines.add(changedLine(was, states));
+        }
+        if (rows != null) {
+            lines.addAll(rows.lines());
+        }
+        return lines;
+    }
+
+    private static ViewChange changedLine(ViewComponent was, List<StateChange> states) {
+        StringBuilder text = new StringBuilder("~ ").append(words(was));
         List<String> parts = new ArrayList<>();
         for (StateChange s : states) {
             if (s.state().equals("name")) {
@@ -461,11 +501,22 @@ public record ViewDiff(List<ViewChange> changes) {
         return name == null ? kind : kind + " " + quote(name);
     }
 
+    /**
+     * {@code button “Save”}; a grid without a name by its test id, as User Steps name it,
+     * {@code grid (test id “users”)}.
+     */
+    static String words(ViewComponent c) {
+        if (c.name() == null && c.grid() != null && c.grid().testId() != null) {
+            return c.kind() + " (test id " + quote(c.grid().testId()) + ")";
+        }
+        return words(c.kind(), c.name());
+    }
+
     private static String components(int count) {
         return count + (count == 1 ? " component" : " components");
     }
 
-    private static String quote(String value) {
+    static String quote(String value) {
         return "“" + value + "”";
     }
 

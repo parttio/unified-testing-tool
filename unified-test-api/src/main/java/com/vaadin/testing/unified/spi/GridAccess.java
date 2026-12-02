@@ -91,6 +91,16 @@ public interface GridAccess {
         return rows;
     }
 
+    /**
+     * The rows the Testing Tool has loaded, keyed by Flow's data key, and the sort order, for a View Diff (ADR 0027,
+     * #828): read without scrolling, loading or waiting, the cells in the order of {@link #columnHeaders()}. Null
+     * where the adapter doesn't read them this way; a browser adapter reads them in its facts script instead
+     * ({@link ElementFacts.State#rows()}), so the view costs no round trip more.
+     */
+    default GridRows loadedRows() {
+        return null;
+    }
+
     /** Rows whose cell in {@code column} matches. */
     default List<Integer> rowsWhere(int column, Predicate<String> matches) {
         List<String> texts = columnTexts(column);

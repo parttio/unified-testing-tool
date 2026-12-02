@@ -4,14 +4,18 @@ import com.vaadin.browserless.component.GridKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.grid.ColumnPathRenderer;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.grid.GridSortOrder;
 import com.vaadin.flow.component.grid.GridTester;
 import com.vaadin.flow.component.grid.HeaderRow;
+import com.vaadin.flow.data.provider.DataCommunicator;
+import com.vaadin.flow.data.provider.DataKeyMapper;
 import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.function.ValueProvider;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.spi.GridAccess;
+import com.vaadin.testing.unified.spi.GridRows;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -176,6 +180,90 @@ final class BrowserlessGridAccess implements GridAccess {
         } catch (IllegalAccessException e) {
             return null;
         }
+    }
+
+    // ---------------------------------------------------------------- loaded rows (#828)
+
+    private static final Field ACTIVE_START = dataCommunicatorField("activeStart");
+    private static final Field ACTIVE_KEY_ORDER = dataCommunicatorField("activeKeyOrder");
+
+    private static Field dataCommunicatorField(String name) {
+        try {
+            Field field = DataCommunicator.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The rows the DataCommunicator has made active, the range a browser would hold, read through its private
+     * {@code activeStart} and {@code activeKeyOrder}, each item from its KeyMapper by its key; no round trip and no
+     * fetch. Browserless's client asks for no other range, so it is the first page whatever the test did. A value
+     * column's text is its value provider's, as {@link #columnTexts} reads it; a component column's is what a user
+     * sees of the component; any other renderer's, which draws in the browser, is null. Null when Flow's
+     * DataCommunicator doesn't have those fields.
+     */
+    @Override
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    public GridRows loadedRows() {
+        if (ACTIVE_START == null || ACTIVE_KEY_ORDER == null) {
+            return null;
+        }
+        DataCommunicator<?> communicator = grid.getDataCommunicator();
+        int start;
+        List<String> keys;
+        try {
+            start = ACTIVE_START.getInt(communicator);
+            keys = new ArrayList<>((List<String>) ACTIVE_KEY_ORDER.get(communicator));
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
+        }
+        List<? extends Grid.Column<?>> columns = columns();
+        List<ValueProvider<Object, ?>> providers = columns.stream().map(BrowserlessGridAccess::valueProvider)
+                .toList();
+        java.util.Set<?> selected = grid.getSelectedItems();
+        DataKeyMapper<Object> mapper = (DataKeyMapper<Object>) communicator.getKeyMapper();
+        List<GridRows.Row> rows = new ArrayList<>();
+        for (int i = 0; i < keys.size(); i++) {
+            Object item = mapper.get(keys.get(i));
+            if (item == null) {
+                continue;
+            }
+            int index = start + i;
+            List<String> cells = new ArrayList<>();
+            for (int c = 0; c < columns.size(); c++) {
+                cells.add(loadedCellText(columns.get(c), providers.get(c), item, index, c));
+            }
+            rows.add(new GridRows.Row(keys.get(i), index, cells, selected.contains(item),
+                    ((Grid) grid).isDetailsVisible(item)));
+        }
+        List<GridRows.Sort> sortOrder = new ArrayList<>();
+        for (GridSortOrder<?> order : grid.getSortOrder()) {
+            int column = columns.indexOf(order.getSorted());
+            if (column >= 0) {
+                sortOrder.add(new GridRows.Sort(column, order.getDirection()));
+            }
+        }
+        return new GridRows(rows, sortOrder);
+    }
+
+    /** A loaded row's cell, as {@link #loadedRows()} reads it; null when Browserless can't read it. */
+    private String loadedCellText(Grid.Column<?> column, ValueProvider<Object, ?> provider, Object item, int row,
+            int index) {
+        try {
+            if (provider != null) {
+                Object value = provider.apply(item);
+                return value == null ? "" : value.toString();
+            }
+            if (column.getRenderer() instanceof ComponentRenderer<?, ?>) {
+                return ElementText.visible(tester.getCellComponent(row, index).getElement());
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- selection, clicks

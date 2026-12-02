@@ -55,6 +55,7 @@ import com.vaadin.testing.unified.spi.ElementFacts;
 import com.vaadin.testing.unified.spi.ElementIdentity;
 import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.GridAccess;
+import com.vaadin.testing.unified.spi.GridRows;
 import com.vaadin.testing.unified.spi.MessageListAccess;
 import com.vaadin.testing.unified.spi.QuerySpec;
 import com.vaadin.testing.unified.spi.AppLayoutAccess;
@@ -245,16 +246,40 @@ public final class FindableView {
      *        by its kind and name instead
      * @param container the key of the nearest component of the view it is inside, such as the dialog a field is in;
      *        null when it is in none, or the adapter doesn't read the nodes around it
+     * @param grid a grid's loaded rows, for a View Diff to compare one by one (#828); null for anything else, or
+     *        when its Testing Tool doesn't read them
      */
     public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
-            ElementFacts.Node container) {
+            ElementFacts.Node container, ViewGrid grid) {
         public ViewComponent {
             states = List.copyOf(states);
         }
 
+        /** A component that isn't a grid with its rows. */
+        public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
+                ElementFacts.Node container) {
+            this(key, kind, name, value, states, container, null);
+        }
+
         /** A component inside no other of the view. */
         public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states) {
-            this(key, kind, name, value, states, null);
+            this(key, kind, name, value, states, null, null);
+        }
+    }
+
+    /**
+     * What the batched view reads of a grid for a View Diff (#828): its loaded rows, with what names them.
+     *
+     * @param testId its test id, which names it in a View Change when it has no name, as User Steps name it:
+     *        {@code grid (test id “users”)}; null without one
+     * @param total its row count, loaded or not
+     * @param headers its column headers, as {@link com.vaadin.testing.unified.spi.GridAccess#columnHeaders()} reads
+     *        them; the rows' cells are in this order
+     * @param rows its loaded rows and sort order, cells masked
+     */
+    public record ViewGrid(String testId, int total, List<String> headers, GridRows rows) {
+        public ViewGrid {
+            headers = List.copyOf(headers);
         }
     }
 
@@ -289,12 +314,42 @@ public final class FindableView {
                             kind(t) + (r.clickable() == null ? "" : " (" + r.clickable() + ")"),
                             name == null ? null : run.steps().mask(name),
                             value == null ? null : run.steps().mask(value),
-                            states.stream().map(run.steps()::mask).toList()));
+                            states.stream().map(run.steps()::mask).toList(), null,
+                            UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null));
                     ancestors.add(r.facts().ancestors());
                 }
             }
             return containers(view, ancestors);
         });
+    }
+
+    /**
+     * A grid's loaded rows for its View Diff (#828): a browser's as its facts script read them, with the row count
+     * and headers it read too, so they cost no round trip; else its Testing Tool's grid access's, read in the JVM.
+     * Null when neither reads them; the View Diff then compares the grid's summary. The cells are masked.
+     */
+    private static ViewGrid viewGrid(TestRun run, Read r) {
+        ElementFacts.State state = r.state();
+        GridRows rows = state.rows();
+        Integer total = state.count();
+        List<String> headers = state.columnHeaders();
+        if (rows == null || total == null || headers == null) {
+            Optional<GridAccess> access = r.element().tryUnwrap(GridAccess.class);
+            rows = access.map(a -> safely(a::loadedRows, null)).orElse(null);
+            if (rows == null) {
+                return null;
+            }
+            total = safely(access.get()::rowCount, null);
+            headers = safely(access.get()::columnHeaders, null);
+            if (total == null || headers == null) {
+                return null;
+            }
+        }
+        List<GridRows.Row> masked = rows.rows().stream().map(row -> new GridRows.Row(row.key(), row.index(),
+                row.cells().stream().map(c -> c == null ? null : run.steps().mask(c.strip().replaceAll("\\s+", " ")))
+                        .toList(), row.selected(), row.detailsOpen())).toList();
+        return new ViewGrid(r.facts().testId(), total, headers.stream().map(run.steps()::mask).toList(),
+                new GridRows(masked, rows.sortOrder()));
     }
 
     /**
@@ -309,7 +364,8 @@ public final class FindableView {
             ViewComponent c = view.get(i);
             ElementFacts.Node container = ancestors.get(i).stream().filter(n -> !n.equals(c.key()) && keys.contains(n))
                     .findFirst().orElse(null);
-            withContainers.add(new ViewComponent(c.key(), c.kind(), c.name(), c.value(), c.states(), container));
+            withContainers.add(new ViewComponent(c.key(), c.kind(), c.name(), c.value(), c.states(), container,
+                    c.grid()));
         }
         return withContainers;
     }
