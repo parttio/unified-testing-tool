@@ -1495,37 +1495,58 @@ public final class StepRecorder {
 
     /**
      * Turns the Findable View after every User Step on, for a Replay (ADR 0026): written by {@code view} into
-     * {@code directory} as {@code <number>.view.txt}, up to {@value #MAX_SNAPSHOTS}.
+     * {@code directory} as {@code <number>.view.txt}, up to {@value #MAX_SNAPSHOTS}, and kept as rows for the
+     * console page's snapshots ({@link #viewAfter}, #902).
      *
      * @param view the Findable View of the test's page as it is now; called on the test thread, outside any User
      *        Step and outside the recorder's lock
      */
-    public void viewsInto(Path directory, Supplier<String> view) {
+    public void viewsInto(Path directory, Supplier<com.vaadin.testing.unified.internal.FindableView.TextAndRows> view) {
         this.viewDir = directory;
         this.view = view;
     }
 
     private volatile Path viewDir;
-    private volatile Supplier<String> view;
+    private volatile Supplier<com.vaadin.testing.unified.internal.FindableView.TextAndRows> view;
     private final java.util.concurrent.atomic.AtomicInteger views = new java.util.concurrent.atomic.AtomicInteger();
+    /** The Findable View as rows after each User Step that ran, by its index; the last attempt's after a retry. */
+    private final Map<String, com.vaadin.testing.unified.internal.FindableView.Rows> viewsAfter =
+            new ConcurrentHashMap<>();
 
     /** The Findable View after the step, when they are on; one that can't be read is left out. */
     private void view(Step step) {
         Path dir = viewDir;
-        Supplier<String> describe = view;
+        Supplier<com.vaadin.testing.unified.internal.FindableView.TextAndRows> describe = view;
         if (step == null || dir == null || describe == null || views.get() >= MAX_SNAPSHOTS) {
             return;
         }
         try {
-            String text = unrecorded(describe);
+            com.vaadin.testing.unified.internal.FindableView.TextAndRows read = unrecorded(describe);
             java.nio.file.Files.createDirectories(dir);
             Path file = dir.resolve(String.format(java.util.Locale.ROOT, "%03d", step.number) + ".view.txt");
-            java.nio.file.Files.writeString(file, text, java.nio.charset.StandardCharsets.UTF_8);
+            java.nio.file.Files.writeString(file, read.text(), java.nio.charset.StandardCharsets.UTF_8);
             views.incrementAndGet();
             step.view = dir.getFileName() + "/" + file.getFileName();
+            viewsAfter.put(step.index(), read.rows());
         } catch (Exception | LinkageError e) {
             // evidence is a help, never a reason to fail the test
         }
+    }
+
+    /**
+     * The page as it was right after the User Step with this index ran, as the Findable View's rows (#902), with the
+     * test's secrets masked as they are now; after a step that ran again, its last attempt's. Null when no view was
+     * kept: the views are off ({@link #viewsInto}), it is no User Step (a Backend Step, a User Task), it hasn't run,
+     * or its view couldn't be read. Safe to call from any thread.
+     */
+    public com.vaadin.testing.unified.internal.FindableView.Rows viewAfter(String index) {
+        com.vaadin.testing.unified.internal.FindableView.Rows rows = index == null ? null : viewsAfter.get(index);
+        return rows == null ? null : rows.masked(this::mask);
+    }
+
+    /** Whether {@link #viewAfter} has a view for this index; takes no lock, for the console's status. */
+    public boolean hasViewAfter(String index) {
+        return index != null && viewsAfter.containsKey(index);
     }
 
     /** The step's snapshot, from its window's session. A snapshot that can't be taken is left out. */

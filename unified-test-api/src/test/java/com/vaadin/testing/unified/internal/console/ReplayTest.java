@@ -113,6 +113,9 @@ class ReplayTest {
     /** The original run's {@code user-steps.json}; null: none on this machine. */
     private String replayOriginal;
 
+    /** The page's view after each step, as the recorder keeps it (#902); null: none kept. */
+    private Replay.ViewsAfter viewsAfter;
+
     /** What an action changed, by its index, as the recorder answers it; null: no View Diffs. */
     private java.util.function.Function<String, List<String>> viewChanges;
 
@@ -120,6 +123,31 @@ class ReplayTest {
         steps.action(() -> Phrase.of(text, null), null, () -> {
             ran.add(text);
         });
+        if (kept != null) {
+            String index = lastIndex();
+            kept.put(index, new com.vaadin.testing.unified.internal.FindableView.Rows("Findable view of “/people”",
+                    List.of(new com.vaadin.testing.unified.internal.FindableView.Row("text field", "Name",
+                            "value “" + index + "”", "page.find(UnifiedTextField.class).withLabel(\"Name\")", 0, true,
+                            false)),
+                    List.of()));
+        }
+    }
+
+    /** The index of the last User Step the recorder recorded. */
+    private String lastIndex() {
+        List<String> indexes = new ArrayList<>();
+        collect(steps.entries(), indexes);
+        return indexes.get(indexes.size() - 1);
+    }
+
+    private static void collect(List<StepRecorder.Entry> entries, List<String> indexes) {
+        for (StepRecorder.Entry e : entries) {
+            if (e instanceof StepRecorder.Step step) {
+                indexes.add(step.index());
+            } else if (e instanceof StepRecorder.Group group) {
+                collect(group.children(), indexes);
+            }
+        }
     }
 
     /** Runs the scenario on a test thread of its own, with a Replay that holds before {@code target}. */
@@ -141,6 +169,9 @@ class ReplayTest {
         replay.page(page());
         if (viewChanges != null) {
             replay.viewChanges(viewChanges);
+        }
+        if (viewsAfter != null) {
+            replay.viewsAfter(viewsAfter);
         }
         if (window != null) {
             replay.window(window);
@@ -256,6 +287,66 @@ class ReplayTest {
 
         assertEquals("{\"error\": \"this page can't be described as rows; describe answers it as text\"}",
                 send("describe rows"));
+        send("end");
+    }
+
+    /** The views kept after each step, by its index, when {@link #keepViewsAfter} turned them on; null: none. */
+    private volatile java.util.Map<String, com.vaadin.testing.unified.internal.FindableView.Rows> kept;
+
+    /** Keeps, after each step, the page with a text field “Name” whose value is the step's index (#902). */
+    private void keepViewsAfter() {
+        kept = new java.util.concurrent.ConcurrentHashMap<>();
+        viewsAfter = new Replay.ViewsAfter() {
+            @Override
+            public com.vaadin.testing.unified.internal.FindableView.Rows after(String index) {
+                return kept.get(index);
+            }
+
+            @Override
+            public boolean has(String index) {
+                return kept.containsKey(index);
+            }
+        };
+    }
+
+    @Test
+    void describeRowsAfterAStepAnswersThePageAsItWasRightAfterIt() throws Exception {
+        keepViewsAfter();
+        start("2.2", false);
+        awaitHeld();
+
+        assertEquals("{\"after\": \"1\", \"header\": \"Findable view of “/people”\", \"rows\": [{\"kind\": "
+                + "\"text field\", \"name\": \"Name\", \"state\": \"value “1”\", \"lookup\": "
+                + "\"page.find(UnifiedTextField.class).withLabel(\\\"Name\\\")\", \"depth\": 0, \"interactive\": true, "
+                + "\"held\": false}], \"notListed\": []}", send("describe rows after 1"));
+        assertTrue(send("describe rows after 2.1").contains("\"state\": \"value “2.1”\""));
+        send("end");
+    }
+
+    @Test
+    void describeRowsAfterAStepWithNoViewSaysSo() throws Exception {
+        keepViewsAfter();
+        start("2.2", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"no view of the page was kept after step 2.2: only a User Step that ran in this "
+                + "Replay has one, not a Backend Step\"}", send("describe rows after 2.2"));
+        assertEquals("{\"error\": \"describe rows answers the page now; describe rows after <index>, such as "
+                + "describe rows after 2.1, the page right after that step\"}", send("describe rows after"));
+        send("end");
+    }
+
+    @Test
+    void statusMarksTheStepsThatRanWithAViewAfterThem() throws Exception {
+        keepViewsAfter();
+        start("2.2", false);
+        awaitHeld();
+
+        String status = send("status");
+        assertTrue(status.contains("{\"index\": \"1\", \"words\": \"open PeopleView\", \"kind\": \"action\", "
+                + "\"state\": \"ran\", \"view\": true}"), status);
+        assertTrue(status.contains("\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
+                + "\"state\": \"held\", \"taskIndex\""), status);
         send("end");
     }
 

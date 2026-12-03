@@ -216,12 +216,26 @@ final class ScenarioSteps {
      * {@code heldStep} when held before one, and {@code stepCount} when every step is known.
      */
     synchronized Json json() {
+        return json(index -> false);
+    }
+
+    /**
+     * {@link #json()}, with {@code view: true} on each User Step that ran and has a view of the page right after it
+     * (#902), which the console page shows as a snapshot: a Backend Step runs as one unit and has none.
+     *
+     * @param viewed whether a view was kept after the step with this index
+     */
+    synchronized Json json(java.util.function.Predicate<String> viewed) {
         Map<String, Row> rows = rows();
         String failedRow = failedRow(rows.keySet());
         List<Json> list = new ArrayList<>();
         for (Row row : rows.values()) {
+            String state = state(row.index());
             Json item = Json.object().with("index", row.index()).with("words", row.words()).with("kind", row.kind())
-                    .with("state", state(row.index()));
+                    .with("state", state);
+            if ("ran".equals(state) && !"backend".equals(row.kind()) && viewed.test(row.index())) {
+                item.with("view", true);
+            }
             if (row.taskIndex() != null) {
                 item.with("taskIndex", row.taskIndex()).with("task", row.task());
             }

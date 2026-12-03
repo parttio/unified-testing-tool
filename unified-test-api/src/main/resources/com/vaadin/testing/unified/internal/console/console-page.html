@@ -92,6 +92,17 @@ vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-rad
 #page-grid::part(held-target){background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
 #page-grid::part(offered){cursor:pointer}
 
+/* Snapshots (#902): a step that ran shows the page right after it, in this Replay; the clicked step is outlined */
+.st.viewable{cursor:pointer}
+.st.viewable:hover,.st.viewable:focus-visible{background:var(--vaadin-background-container-strong)}
+.st.viewable:focus-visible{outline:2px solid var(--vaadin-focus-ring-color);outline-offset:-2px}
+.st.viewing,.st.viewing:focus-visible{outline:2px solid var(--aura-orange);outline-offset:-2px}
+#snapshot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-xs) var(--vaadin-gap-m);margin-bottom:var(--vaadin-gap-s);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);border:1px solid var(--aura-accent-border-color)}
+#snapshot .words{flex:1 1 16rem;min-width:0}
+#snapshot p{margin:0}
+#snapshot-title{font-weight:var(--aura-font-weight-semibold)}
+
 /* answers: the Findable View, and the History's entries (#901) */
 pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
 pre.view .line{display:block;padding:0 4px;border-radius:3px}
@@ -171,6 +182,14 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       </vaadin-tabs>
       <!-- #898: the page's components, from the Findable View, refreshed after every step -->
       <div tab="page-now-tab" id="page-now">
+        <!-- #902: a step that ran, clicked in the sidebar: the page right after it, in this Replay -->
+        <div id="snapshot" class="aura-accent-orange aura-accent-surface" role="status" hidden>
+          <div class="words">
+            <p id="snapshot-title"></p>
+            <p class="muted">Lookups, Simulate and Run still act on the live page.</p>
+          </div>
+          <vaadin-button theme="small" id="snapshot-back">Back to the live page</vaadin-button>
+        </div>
         <div class="tools">
           <vaadin-text-field id="page-filter" placeholder="Filter by kind, name or state" aria-label="Filter the page's components" clear-button-visible></vaadin-text-field>
           <vaadin-multi-select-combo-box id="page-kinds" placeholder="All kinds" aria-label="Kinds"></vaadin-multi-select-combo-box>
@@ -208,7 +227,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   var token = new URLSearchParams(location.search).get('token') || '';
   var $ = function (id) { return document.getElementById(id); };
   var where = $('where'), target = $('target'), lookup = $('lookup');
-  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history)'));
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history):not(#snapshot-back)'));
   var busy = false, over = false;
   /** The last status read: the held step's number and code, for the History's lines. */
   var lastStatus = {};
@@ -283,6 +302,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     });
     $('steps-note').hidden = s.stepsKnown !== false;
     $('steps-note').textContent = s.stepsNote || '';
+    snapshotSteps(s);
   }
 
   /** A row's indent: one step per User Task it is in. */
@@ -519,6 +539,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   var grid = $('page-grid'), filter = $('page-filter'), kinds = $('page-kinds'), interactive = $('page-interactive');
   var pageRows = [];
+  /** The live page's last {@code describe rows} answer, shown again by Back to the live page (#902). */
+  var livePage = null;
 
   $('page-kind').renderer = function (root, column, model) {
     // indented inside the cell's own padding, one step per listed component it is inside
@@ -541,7 +563,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   };
 
   /** Whether a row's lookup is code the held step can use, not what tells it apart ("not unique: 2 alike"). */
-  function offered(row) { return /^page\./.test(row.lookup || ''); }
+  function offered(row) { return !snapshot && /^page\./.test(row.lookup || ''); }
 
   /** The rows the filters let through: text over kind, name and state; the kinds picked; interactive only. */
   function showRows() {
@@ -553,8 +575,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
         && (!q || [r.kind, r.name || '', r.state || ''].join(' ').toLowerCase().indexOf(q) >= 0);
     });
     grid.items = shown;
+    // a snapshot's lookups were the page's then: not offered to the held step (#902)
+    $('page-lookup').header = snapshot ? 'Lookup (on the page then)' : 'Lookup (click a row to try it)';
     $('page-count').textContent = shown.length + ' of ' + pageRows.length
-      + (pageRows.length === 1 ? ' component' : ' components') + ' · refreshed after every step';
+      + (pageRows.length === 1 ? ' component' : ' components')
+      + (snapshot ? ' · right after step ' + snapshot.number + ' in this Replay' : ' · refreshed after every step');
   }
 
   function showPage(answer) {
@@ -583,7 +608,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     setBusy(true);
     return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe rows', cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (answer) { setBusy(false); showPage(answer); })
+      .then(function (answer) {
+        setBusy(false);
+        livePage = answer;
+        if (!snapshot) showPage(answer);
+      })
       .catch(function () { setBusy(false); ended(); });
   }
 
@@ -622,6 +651,70 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   lookup.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); $('find').requestSubmit(); }
   });
+
+  // ---------------------------------------------------------------- Snapshots (#902)
+  // A step that ran, clicked in the sidebar, shows in the Page now grid the page right after it in this Replay, from the
+  // view the Replay kept then; the filters work on it. Lookups, Simulate and Run still act on the live page.
+
+  /** The step whose snapshot the grid shows, {index, number}; null: the live page. */
+  var snapshot = null;
+  var stepsList = $('steps');
+
+  /** Makes each step that ran with a view kept after it clickable, and outlines the one shown. */
+  function snapshotSteps(s) {
+    var number = {}, viewed = {};
+    (s.steps || []).forEach(function (row, i) { number[row.index] = i + 1; viewed[row.index] = !!row.view; });
+    Array.prototype.forEach.call(stepsList.querySelectorAll('li.st'), function (li) {
+      var index = li.dataset.index;
+      if (!viewed[index]) return;
+      var shown = !!snapshot && snapshot.index === index;
+      li.classList.add('viewable');
+      li.classList.toggle('viewing', shown);
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.setAttribute('aria-pressed', String(shown));
+      li.dataset.number = number[index];
+      li.title = 'Show the page right after step ' + number[index] + ' in this Replay';
+    });
+  }
+
+  function showSnapshot(index, number) {
+    if (busy || over) return;
+    setBusy(true);
+    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe rows after ' + index, cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (answer) {
+        setBusy(false);
+        snapshot = { index: index, number: number };
+        $('snapshot').hidden = false;
+        $('snapshot-title').textContent = answer.error
+          ? 'No snapshot of step ' + number + ': ' + answer.error
+          : 'Snapshot: the page after step ' + number + ' in this Replay. Not the live page.';
+        $('tabs').selected = 0;
+        showPage(answer.error ? { rows: [], header: '' } : answer);
+        snapshotSteps(lastStatus);
+      })
+      .catch(function () { setBusy(false); ended(); });
+  }
+
+  function backToLive() {
+    if (!snapshot) return;
+    snapshot = null;
+    $('snapshot').hidden = true;
+    snapshotSteps(lastStatus);
+    if (livePage) showPage(livePage);
+    describe();
+  }
+
+  stepsList.addEventListener('click', function (e) {
+    var li = e.target.closest('li.viewable');
+    if (li) showSnapshot(li.dataset.index, Number(li.dataset.number));
+  });
+  stepsList.addEventListener('keydown', function (e) {
+    var li = e.target.closest('li.viewable');
+    if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showSnapshot(li.dataset.index, Number(li.dataset.number)); }
+  });
+  $('snapshot-back').addEventListener('click', backToLive);
 
   status().then(function () { if (!over) describe(); });
   setInterval(function () { if (!busy) status(); }, 2000);
