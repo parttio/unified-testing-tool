@@ -35,14 +35,14 @@ class ProfileViewTest {
 - **For agents:** [docs/guide/for-agents.md](docs/guide/for-agents.md): the `write-unified-ui-tests` skill, installed by the `AddUnifiedTestingSkill` recipe, the API reference in the jar, and the site's [`llms.txt`](https://parttio.github.io/unified-testing-tool/llms.txt) and [`llms-full.txt`](https://parttio.github.io/unified-testing-tool/llms-full.txt).
 - **Configuration:** [docs/guide/configuration.md](docs/guide/configuration.md): every setting, such as the Testing Tool, the timeout and the reports.
 - **Specification:** [docs/spec](docs/spec/README.md). Decisions: the map [Unified testing API for Vaadin](https://github.com/parttio/unified-testing-tool/issues/2), ADRs in [docs/adr](docs/adr), terms in [GLOSSARY.md](GLOSSARY.md).
-- **Release notes:** [docs/releases](docs/releases/unreleased.md). This page and the site describe `main`: what is newer than the latest release is marked *(unreleased)* and listed under [Unreleased](docs/releases/unreleased.md).
+- **Release notes:** [docs/releases](docs/releases/unreleased.md). This page and the site describe `main`: what is newer than the latest release is marked and listed under [Unreleased](docs/releases/unreleased.md).
 - **Status:** first version. Spec draft, not yet `spec-v1`.
 
 ## Modules
 
 | Module | Contains |
 |---|---|
-| `unified-test-api` | `@UnifiedUITest`, `UnifiedPage`, Wrappers (`UnifiedTextField`, `UnifiedNumberField`, `UnifiedDatePicker`, `UnifiedCheckbox`, `UnifiedComboBox`, `UnifiedRadioButtonGroup`, `UnifiedMultiSelectComboBox`, `UnifiedCustomField` *(unreleased)*, `UnifiedButton`, `UnifiedLink`, `UnifiedNotification`, `UnifiedDialog`, `UnifiedConfirmDialog`, `UnifiedLogin`, `UnifiedGrid`, `UnifiedTabSheet`, `UnifiedContainer`, `findComponent`), users and windows (`@WithMockUser`, `openWindow`, `openAsUser`, `openNewSession`; browsers log in through a test-only endpoint), retrying `UnifiedAssertions`, User Step reports (`page.step(..)`, `user-steps.txt`, `summary.md`, `report.html`, `summary.json`, the application's log lines and the console's errors under each step, scenarios without a check, the comparison with another Testing Tool's run) and `UnifiedAssertionError`, Capabilities, Escape Hatch, adapter SPI, the API reference (`META-INF/unified/api-reference.md`) |
+| `unified-test-api` | `@UnifiedUITest`, `UnifiedPage`, Wrappers (`UnifiedTextField`, `UnifiedNumberField`, `UnifiedDatePicker`, `UnifiedCheckbox`, `UnifiedComboBox`, `UnifiedRadioButtonGroup`, `UnifiedMultiSelectComboBox`, `UnifiedCustomField`, `UnifiedButton`, `UnifiedLink`, `UnifiedNotification`, `UnifiedDialog`, `UnifiedConfirmDialog`, `UnifiedLogin`, `UnifiedGrid`, `UnifiedTabSheet`, `UnifiedContainer`, `findComponent`), users and windows (`@WithMockUser`, `openWindow`, `openAsUser`, `openNewSession`; browsers log in through a test-only endpoint), retrying `UnifiedAssertions`, User Step reports (`page.step(..)`, `user-steps.txt`, `summary.md`, `report.html`, `summary.json`, the application's log lines and the console's errors under each step, scenarios without a check, the comparison with another Testing Tool's run) and `UnifiedAssertionError`, Capabilities, Escape Hatch, adapter SPI, the API reference (`META-INF/unified/api-reference.md`) |
 | `unified-test-browserless` | Browserless Test adapter |
 | `unified-test-playwright` | Playwright adapter on Dramafinder 2.0 |
 | `unified-test-selenium` | Selenium adapter on TestBench 25.3 (needs a TestBench license) |
@@ -54,7 +54,7 @@ class ProfileViewTest {
 
 ## Try it
 
-Alpha releases are on Maven Central as `org.vaadin.addons`, version `0.1.0-alpha6`. The API can still change between alphas.
+Alpha releases are on Maven Central as `org.vaadin.addons`, version `0.1.0-alpha7`. The API can still change between alphas.
 
 It needs Java 21, Vaadin 25.3 and, for `@UnifiedSpringBootTest`, Spring Boot 4.1. On an older Vaadin the build passes and the tests fail when they run: each Unified UI Test fails at once, with a message that names the Vaadin version it found. Move the application to Vaadin 25.3 first.
 
@@ -66,7 +66,7 @@ Import the BOM and add the adapters you run on as test dependencies (here for a 
         <dependency>
             <groupId>org.vaadin.addons</groupId>
             <artifactId>unified-test-bom</artifactId>
-            <version>0.1.0-alpha6</version>
+            <version>0.1.0-alpha7</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>

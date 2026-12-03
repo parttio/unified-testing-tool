@@ -44,7 +44,7 @@ Changing a person's email updates the grid
 | `In step` | the `page.step(..)` names it was in, outermost first |
 | `Expected` | what the lookup or assertion wanted, in words |
 | `Found` | `none`; several matches (`2: …`, each with where it is); `1, but disabled` (or hidden, read-only, covered by an open dialog); or, for an assertion, the values it saw while waiting |
-| `Changed by` | what the last action before the failure changed on the page, its View Changes, `only what it typed` when its only change is the value it typed, or `nothing` *(unreleased)* |
+| `Changed by` | what the last action before the failure changed on the page, its View Changes, `only what it typed` when its only change is the value it typed, or `nothing` |
 | `Nearby` | the Near Misses: components the lookup almost matched |
 | `Did you mean` | the lookup you probably meant, when one Near Miss is clearly best |
 | `Cause` | the error the step's last attempt threw, such as what this Testing Tool can't do: `UnsupportedOperationException: …` |
@@ -124,7 +124,7 @@ An assertion that times out lists the values it saw while it waited:
   Found         “Saving…”, then “Saved Alan Turing”
 ```
 
-### What the last action changed *(unreleased)*
+### What the last action changed
 
 `Changed by` says what the last action before the failure changed, from just before that action to when the test failed. It often says why the step after it failed: here, the save turned the email down instead of saving it.
 
@@ -186,7 +186,7 @@ button “Cancel”      page.find(UnifiedButton.class).withText("Cancel")
 
 In a browser, the header names the Viewport, and a line says when a user can't get to its component as it shows: `(clipped)` when a box with hidden overflow cuts it off, `(behind the AppLayout drawer)` or `(behind button “Menu”)` when something covers it, `(hidden in the AppLayout drawer)` or `(hidden in the MenuBar overflow)` when Vaadin tucked it away. A component a user scrolls to says nothing. A container's `describe()` doesn't say this, only the page's. An action on a component something covers or clips fails with that in `Found`, the same on Playwright and Selenium: `Expected a reachable button with text “Save”`, `Found behind the AppLayout drawer`.
 
-Each line says the state a user sees, as `describe()` prints it: a value, `(disabled)`, and a field that failed validation with its message, `(invalid: “Enter a valid email address”)` *(unreleased)*, which often says why the step after it failed ([Finding components](finding-components.md#what-is-there-to-find)).
+Each line says the state a user sees, as `describe()` prints it: a value, `(disabled)`, and a field that failed validation with its message, `(invalid: “Enter a valid email address”)`, which often says why the step after it failed ([Finding components](finding-components.md#what-is-there-to-find)).
 
 A kind of component whose lookup threw is not left out: the view ends with `Not listed: link (UnsupportedOperationException: …)`.
 
@@ -194,7 +194,7 @@ When `Did you mean` has nothing to say, look for the component here. The same vi
 
 ### In code
 
-The parts are getters on `UnifiedAssertionError`, for a test that checks a failure with `assertThrows`: `getSummary()`, `getScenario()`, `getFailedStep()`, `getStepChain()`, `getExpected()`, `getFound()`, `getNearMisses()`, `getSuggestion()`, `getWaited()`, `getTool()`, `getCodePath()`, `getEvidenceDir()`. `getChangedBy()` *(unreleased)* is filled when the test ends, with `failure.view.txt`, so a test that catches the failure gets it empty.
+The parts are getters on `UnifiedAssertionError`, for a test that checks a failure with `assertThrows`: `getSummary()`, `getScenario()`, `getFailedStep()`, `getStepChain()`, `getExpected()`, `getFound()`, `getNearMisses()`, `getSuggestion()`, `getWaited()`, `getTool()`, `getCodePath()`, `getEvidenceDir()`. `getChangedBy()` is filled when the test ends, with `failure.view.txt`, so a test that catches the failure gets it empty.
 
 ## The CI log
 
@@ -289,7 +289,7 @@ The lines are also in `user-steps.json` (`logs`) and under each step in the HTML
 
 ### What each action changed
 
-Under each action, `user-steps.txt` lists its **View Diff** *(unreleased)*: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, from its second step, the same on Browserless and Playwright:
+Under each action, `user-steps.txt` lists its **View Diff**: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, from its second step, the same on Browserless and Playwright:
 
 ```
 --8<-- "unified-test-demo/src/test/resources/demo/view-diffs/user-steps.txt"

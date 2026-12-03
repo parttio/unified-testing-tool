@@ -20,7 +20,7 @@ page.find(UnifiedButton.class).withLabel("Save");     // does not compile: a but
 
 So your IDE's completion after `find(UnifiedX.class).` lists what you can filter by, next to what you can do with the component.
 
-Wrappers live in `com.vaadin.testing.unified.component`: `UnifiedTextField`, `UnifiedTextArea`, `UnifiedEmailField`, `UnifiedPasswordField`, `UnifiedNumberField`, `UnifiedIntegerField`, `UnifiedBigDecimalField`, `UnifiedDatePicker`, `UnifiedDateTimePicker`, `UnifiedCheckbox`, `UnifiedComboBox`, `UnifiedMultiSelectComboBox`, `UnifiedRadioButtonGroup`, `UnifiedCustomField` *(unreleased)*, `UnifiedButton`, `UnifiedMenuBar`, `UnifiedLink`, `UnifiedDialog`, `UnifiedNotification`, `UnifiedDetails`, `UnifiedUpload`, `UnifiedMessageInput`, `UnifiedMessageList`, `UnifiedGrid`, `UnifiedTabSheet`, `UnifiedTabs`, `UnifiedSideNav` and `UnifiedSideNavItem`, `UnifiedAppLayout`, `UnifiedContainer` and the plain HTML Wrappers (`UnifiedDiv`, `UnifiedSpan`, `UnifiedSection`, …). For any other component, see [Components without a Wrapper](#components-without-a-wrapper).
+Wrappers live in `com.vaadin.testing.unified.component`: `UnifiedTextField`, `UnifiedTextArea`, `UnifiedEmailField`, `UnifiedPasswordField`, `UnifiedNumberField`, `UnifiedIntegerField`, `UnifiedBigDecimalField`, `UnifiedDatePicker`, `UnifiedDateTimePicker`, `UnifiedCheckbox`, `UnifiedComboBox`, `UnifiedMultiSelectComboBox`, `UnifiedRadioButtonGroup`, `UnifiedCustomField`, `UnifiedButton`, `UnifiedMenuBar`, `UnifiedLink`, `UnifiedDialog`, `UnifiedNotification`, `UnifiedDetails`, `UnifiedUpload`, `UnifiedMessageInput`, `UnifiedMessageList`, `UnifiedGrid`, `UnifiedTabSheet`, `UnifiedTabs`, `UnifiedSideNav` and `UnifiedSideNavItem`, `UnifiedAppLayout`, `UnifiedContainer` and the plain HTML Wrappers (`UnifiedDiv`, `UnifiedSpan`, `UnifiedSection`, …). For any other component, see [Components without a Wrapper](#components-without-a-wrapper).
 
 ## 2. Filters
 
@@ -176,7 +176,7 @@ button “Archive” (disabled)             page.find(UnifiedButton.class).withT
 button “Change email”                   page.find(UnifiedButton.class).withText("Change email")
 ```
 
-Each line says what a user sees of its component's state: a field's value (`= “Alan Turing”`), `(checked)`, `(disabled)` and `(hidden)`; the selected items of a combo box, multi-select combo box or radio button group (`= “Olives, Cheese”`, in the order picked), a field that failed validation with its error message, `(invalid: “Enter a valid email address”)`, `(required)`, `(read-only)`, a tab sheet's `(selected tab “Security”)`, and `(opened)` for a details or a combo box's dropdown *(unreleased)*:
+Each line says what a user sees of its component's state: a field's value (`= “Alan Turing”`), `(checked)`, `(disabled)` and `(hidden)`; the selected items of a combo box, multi-select combo box or radio button group (`= “Olives, Cheese”`, in the order picked), a field that failed validation with its error message, `(invalid: “Enter a valid email address”)`, `(required)`, `(read-only)`, a tab sheet's `(selected tab “Security”)`, and `(opened)` for a details or a combo box's dropdown:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/FindableViewTest.java:selectionStates"
@@ -193,7 +193,7 @@ A page has many "City" fields, "Save" buttons and "Email" fields. Narrow the sea
 | `UnifiedPage` | the test parameter | the whole page |
 | `UnifiedDialog` | `page.find(UnifiedDialog.class).withHeaderTitle(..)` | the dialog's content |
 | `UnifiedContainer` | `page.find(UnifiedContainer.class).withTestId("billing")` | any layout or component, by test id or id |
-| `UnifiedCustomField` *(unreleased)* | `page.find(UnifiedCustomField.class).withLabel("Date of report")` | the fields inside the custom field ([Custom fields](components.md#custom-fields)) |
+| `UnifiedCustomField` | `page.find(UnifiedCustomField.class).withLabel("Date of report")` | the fields inside the custom field ([Custom fields](components.md#custom-fields)) |
 | plain HTML Wrappers | `page.find(UnifiedSection.class)…`, `UnifiedDiv`, … | that element |
 | `findComponent(..)` result | `page.findComponent(VerticalLayout.class)…` | that component |
 | `UnifiedDetails.content()` | `details.content()` | the Details content |

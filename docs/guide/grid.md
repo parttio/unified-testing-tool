@@ -53,8 +53,6 @@ A row's `toString()` reads the same way, and a column too (`column “Name” in
 
 ### Text a renderer draws
 
-> **Unreleased:** on `main`, not in `0.1.0-alpha6`. See [what is unreleased](../releases/unreleased.md).
-
 In a browser, a cell reads as the user sees it, whatever draws it. Browserless reads only the text of a component column (`addComponentColumn`, `ComponentRenderer`, Flow's `NumberRenderer` and other basic renderers) and a value column (`addColumn(Person::getName)`). The text a `LitRenderer` or an application's own `Renderer` draws exists only in a browser, so on Browserless `getCellText(..)`, `getCellTexts()` and `withCellText(..)` on such a column fail at once and say so, rather than reading `null`:
 
 ```
