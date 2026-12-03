@@ -92,6 +92,35 @@ public final class Replay implements StepRecorder.Holds {
 
         /** Takes the spotlight away again, before anything runs on the page. */
         void clearSpotlight();
+
+        /** Whether a person can pick a component in the replayed page (#903): not on Browserless, which has none. */
+        default boolean canPick() {
+            return false;
+        }
+
+        /**
+         * Lets the person pick one of {@code targets} by clicking it in the replayed page; the click never reaches
+         * the application. Returns at once.
+         *
+         * @param targets the components that can be picked, in the order of the rows; null for a row with none
+         * @param labels what the outline names each, in the same order
+         * @return whether picking started
+         */
+        default boolean startPick(List<UnifiedElement> targets, List<String> labels) {
+            return false;
+        }
+
+        /**
+         * Where the pick is: {@link com.vaadin.testing.unified.spi.Pick#PICKING},
+         * {@link com.vaadin.testing.unified.spi.Pick#CANCELLED}, or the index of the target picked.
+         */
+        default int picked() {
+            return com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        }
+
+        /** Stops picking, before anything runs on the page. */
+        default void stopPick() {
+        }
     }
 
     /** How often a held Replay looks whether the person closed a window. */
@@ -179,6 +208,14 @@ public final class Replay implements StepRecorder.Holds {
     private String heldNext;
     /** The held step's lookup, which the spotlight is aimed with again after an edit failed; null without one. */
     private Supplier<List<UnifiedElement>> heldLookup;
+    /** Whether the person's window can pick a component in the replayed page (#903). */
+    private volatile boolean pickable;
+    /** A {@code pick} waiting for the person's click (#903): its answer; null otherwise. Test thread only. */
+    private CompletableFuture<String> picking;
+    /** The rows that pick picks from, in the order of its targets. Test thread only. */
+    private List<FindableView.Row> pickRows = List.of();
+    /** The page's rows, and their components into the list given, for a pick; null: the page can't be read so. */
+    private java.util.function.Function<List<UnifiedElement>, FindableView.Rows> pickTargets = this::rowsWithElements;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -198,6 +235,12 @@ public final class Replay implements StepRecorder.Holds {
     /** A person's window: the console page and the spotlight. Without one, the Replay is an AI Agent's. */
     public void window(Window window) {
         this.window = window;
+        this.pickable = window != null && window.canPick();
+    }
+
+    /** What a pick picks from, in place of the page's Findable View: for tests, whose page is no real one. */
+    void pickTargets(java.util.function.Function<List<UnifiedElement>, FindableView.Rows> pickTargets) {
+        this.pickTargets = pickTargets;
     }
 
     /**
@@ -470,9 +513,12 @@ public final class Replay implements StepRecorder.Holds {
                     browserClosed = true;
                     end("the browser was closed");
                     return;
+                } else if (picking != null) {
+                    pollPick();
                 }
             }
         } finally {
+            stopPicking();
             held = false;
             heldWhere = null;
             scenarioSteps.held(null);
@@ -591,6 +637,10 @@ public final class Replay implements StepRecorder.Holds {
             if (oneOfSeveral) {
                 status.with("endAll", true);
             }
+            if (pickable) {
+                // the console page shows Pick in browser only where there is a browser to pick in (#903)
+                status.with("pick", true);
+            }
         }
         if (tool != null) {
             status.with("tool", tool);
@@ -606,6 +656,10 @@ public final class Replay implements StepRecorder.Holds {
     private boolean run(Command command, String heldBefore) {
         String[] words = command.line().strip().split("\\s+", 2);
         String verb = words[0].toLowerCase(Locale.ROOT);
+        if (picking != null && !READS_ONLY.contains(verb)) {
+            // nothing runs on the page while the person picks in it
+            stopPicking();
+        }
         switch (verb) {
             case "describe" -> {
                 command.answer().complete(describeCommand(words.length > 1 ? words[1].strip() : ""));
@@ -668,13 +722,116 @@ public final class Replay implements StepRecorder.Holds {
             case "run" -> {
                 return runCode(command, words.length > 1 ? words[1].strip() : "", heldBefore);
             }
+            case "pick" -> {
+                pick(command, words.length > 1 ? words[1].strip() : "");
+                return false;
+            }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end")
+                        + "”; the commands are step, run, simulate, bypass, finish, describe, find, status, pick, resume and end")
                         .toString());
                 return false;
             }
         }
+    }
+
+    /** The commands that only read: a pick goes on while they answer (#903). */
+    private static final java.util.Set<String> READS_ONLY = java.util.Set.of("describe", "find", "status", "pick");
+
+    /**
+     * {@code pick}: lets the person pick a component in the replayed page (#903), and answers once they have, with
+     * its row as {@code describe rows} has it: {@code {"picked": {"kind": …, "lookup": …, …}, "row": 3}}; or
+     * {@code {"pick": "cancelled"}} on Esc, {@code pick cancel}, or any command that acts. Other commands are
+     * answered meanwhile. A second {@code pick} starts over. {@code pick cancel} stops it.
+     */
+    private void pick(Command command, String argument) {
+        if (argument.equalsIgnoreCase("cancel")) {
+            boolean was = picking != null;
+            stopPicking();
+            command.answer().complete(Json.object().with("pick", was ? "cancelled" : "nothing to cancel").toString());
+            return;
+        }
+        if (!argument.isEmpty()) {
+            command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
+                    + "”; pick picks a component in the browser, pick cancel stops it").toString());
+            return;
+        }
+        if (!pickable) {
+            command.answer().complete(Json.object().with("error", window == null
+                    ? "pick needs a person's window: this Replay has none (vaadin.testing.replay.headless)"
+                    : "pick needs a browser to pick in: Browserless has none; use the Page now grid").toString());
+            return;
+        }
+        stopPicking();
+        List<UnifiedElement> elements = new java.util.ArrayList<>();
+        FindableView.Rows rows;
+        try {
+            rows = pickTargets.apply(elements);
+        } catch (RuntimeException e) {
+            command.answer().complete(Json.object().with("error", "the page could not be described: " + e).toString());
+            return;
+        }
+        if (rows == null || elements.size() != rows.rows().size()) {
+            command.answer().complete(Json.object().with("error", "this page can't be picked in").toString());
+            return;
+        }
+        List<String> labels = rows.rows().stream()
+                .map(r -> r.kind() + (r.name() == null || r.name().isEmpty() ? "" : " “" + r.name() + "”")).toList();
+        boolean started;
+        try {
+            started = window.startPick(elements, labels);
+        } catch (RuntimeException e) {
+            started = false;
+        }
+        if (!started) {
+            command.answer().complete(Json.object().with("error", "the page can't be picked in now").toString());
+            return;
+        }
+        picking = command.answer();
+        pickRows = rows.rows();
+        out.println("  Pick in browser: click a component in the replayed page, or press Esc there");
+        out.flush();
+    }
+
+    /** Answers the pick once the person picked, or cancelled in the page. */
+    private void pollPick() {
+        int state;
+        try {
+            state = window.picked();
+        } catch (RuntimeException e) {
+            state = com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        }
+        if (state == com.vaadin.testing.unified.spi.Pick.PICKING) {
+            return;
+        }
+        List<FindableView.Row> rows = pickRows;
+        if (state >= 0 && state < rows.size()) {
+            FindableView.Row r = rows.get(state);
+            stopPicking(Json.object().with("picked", rowJson(r)).with("row", state));
+        } else {
+            stopPicking();
+        }
+    }
+
+    /** Stops a pick going on, if any, and answers it cancelled; the page is left as it was before it. */
+    private void stopPicking() {
+        stopPicking(Json.object().with("pick", "cancelled"));
+    }
+
+    /** Stops a pick going on, if any, and answers it so. */
+    private void stopPicking(Json answer) {
+        CompletableFuture<String> waiting = picking;
+        if (waiting == null) {
+            return;
+        }
+        picking = null;
+        pickRows = List.of();
+        try {
+            window.stopPick();
+        } catch (RuntimeException e) {
+            // the page is gone, or changed: nothing left to take away
+        }
+        waiting.complete(answer.toString());
     }
 
     private void release(Command command, Mode next, String heldBefore) {
@@ -909,6 +1066,18 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
+    /** One row of the grid, as {@code describe rows} and {@code pick} answer it. */
+    private static Json rowJson(FindableView.Row r) {
+        return Json.object().with("kind", r.kind()).with("name", r.name()).with("state", r.state())
+                .with("lookup", r.lookup()).with("depth", r.depth()).with("interactive", r.interactive())
+                .with("held", r.held());
+    }
+
+    /** The page's rows for a pick, their components into {@code elements}; null when the page can't be read so. */
+    private FindableView.Rows rowsWithElements(List<UnifiedElement> elements) {
+        return page instanceof UnifiedPageImpl impl ? FindableView.rowsOfPage(impl.run(), heldTarget, elements) : null;
+    }
+
     /**
      * {@code describe rows after <index>}: the page as it was right after that step ran in this Replay, from the view
      * the Replay kept then (#902), as {@code describe rows} answers the page now, with {@code after}: {@code {"after":
@@ -926,10 +1095,7 @@ public final class Replay implements StepRecorder.Holds {
 
     private static Json rows(Json answer, FindableView.Rows rows) {
         return answer.with("header", rows.header())
-                .with("rows", rows.rows().stream().map(r -> Json.object().with("kind", r.kind())
-                        .with("name", r.name()).with("state", r.state()).with("lookup", r.lookup())
-                        .with("depth", r.depth()).with("interactive", r.interactive()).with("held", r.held()))
-                        .toList())
+                .with("rows", rows.rows().stream().map(Replay::rowJson).toList())
                 .with("notListed", rows.notListed());
     }
 

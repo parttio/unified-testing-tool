@@ -255,9 +255,17 @@ public final class FindableView {
      * are masked.
      */
     public static Rows rowsOfPage(TestRun run, UnifiedElement marked) {
+        return rowsOfPage(run, marked, null);
+    }
+
+    /**
+     * {@link #rowsOfPage(TestRun, UnifiedElement)}, and each row's component into {@code elements}, in the same order:
+     * what a person can pick in the browser (#903); null for a row whose component isn't known.
+     */
+    public static Rows rowsOfPage(TestRun run, UnifiedElement marked, List<UnifiedElement> elements) {
         return run.steps().unrecorded(() -> {
             Header header = header(run);
-            return rows(run, header, components(run, null, false, "page."), marked);
+            return rows(run, header, components(run, null, false, "page."), marked, elements);
         });
     }
 
@@ -273,11 +281,13 @@ public final class FindableView {
         return run.steps().unrecorded(() -> {
             Header header = header(run);
             Listing listing = components(run, null, false, "page.");
-            return new TextAndRows(run.steps().mask(render(header.text(), listing)), rows(run, header, listing, null));
+            return new TextAndRows(run.steps().mask(render(header.text(), listing)), rows(run, header, listing, null, null));
         });
     }
 
-    private static Rows rows(TestRun run, Header header, Listing listing, UnifiedElement marked) {
+    /** The listing's rows; each row's component into {@code elements}, in the same order, unless it is null. */
+    private static Rows rows(TestRun run, Header header, Listing listing, UnifiedElement marked,
+            List<UnifiedElement> elements) {
         List<Row> rows = new ArrayList<>();
         for (Nested n : nested(listing.lines())) {
             Line l = n.line();
@@ -285,6 +295,9 @@ public final class FindableView {
                     : new Parts(l.description(), null, "", false, null, List.of());
             rows.add(new Row(p.kind(), p.name(), p.state(), l.lookup(), n.depth(), p.interactive(),
                     marked != null && l.element() != null && same(l.element(), marked)));
+            if (elements != null) {
+                elements.add(l.element());
+            }
         }
         return new Rows(header.text(), rows, listing.notListed()).masked(run.steps()::mask);
     }
