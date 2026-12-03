@@ -13,7 +13,7 @@ final class Json {
         return new Json();
     }
 
-    /** Adds a field: a string, a number, a boolean or a list of strings. */
+    /** Adds a field: a string, a number, a boolean, a {@link Json} object or a list of these. */
     Json with(String key, Object value) {
         fields.put(key, value);
         return this;
@@ -36,6 +36,8 @@ final class Json {
     private static void value(StringBuilder sb, Object value) {
         if (value == null) {
             sb.append("null");
+        } else if (value instanceof Json json) {
+            sb.append(json);
         } else if (value instanceof Number || value instanceof Boolean) {
             sb.append(value);
         } else if (value instanceof List<?> list) {

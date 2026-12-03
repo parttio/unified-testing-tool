@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
  * {@code page.find(UnifiedTextField.class).withLabel("Email")}. That is: an optional {@code page.}, then calls
  * separated by dots, each with arguments that are strings, numbers, {@code true}, {@code false} or class literals
  * ({@code UnifiedButton.class}). Nothing else of Java: no variables, no expressions, no lambdas.
+ * <p>
+ * For {@code run} and {@code simulate} it reads code ({@link #parseCode}, #907): such a lookup, which may end with an
+ * action ({@code .click()}), or one assertion on it: {@code assertThat(<lookup>).hasValue("Alan")}.
  */
 final class LookupParser {
 
@@ -33,6 +36,22 @@ final class LookupParser {
         }
     }
 
+    /**
+     * Code for {@code run} and {@code simulate}: a lookup, perhaps ending with an action, or one assertion on a
+     * lookup. Which call of a lookup is an action is known only once its Wrapper type is.
+     *
+     * @param calls the lookup's calls, {@code page.} left out; for code that isn't an assertion, the action last
+     * @param assertion the assertion on the lookup, {@code hasValue("Alan")}; null when it isn't one
+     */
+    record Code(List<Call> calls, Call assertion) {
+        /** As Java again, the same however it was spaced: {@code page.find(..).click()}. */
+        @Override
+        public String toString() {
+            String lookup = "page." + code(calls);
+            return assertion == null ? lookup : "assertThat(" + lookup + ")." + assertion;
+        }
+    }
+
     /** The lookup could not be read: what was expected, at which character (1-based). */
     static final class Unreadable extends Exception {
         Unreadable(String message) {
@@ -41,15 +60,52 @@ final class LookupParser {
     }
 
     private final String text;
+    /** What is read, as its errors name it: {@code the lookup}, or {@code this code}. */
+    private final String what;
     private int at;
 
-    private LookupParser(String text) {
+    private LookupParser(String text, String what) {
         this.text = text;
+        this.what = what;
     }
 
     /** The calls of the lookup, {@code page.} left out; at least one. */
     static List<Call> parse(String lookup) throws Unreadable {
-        return new LookupParser(lookup).lookup();
+        return new LookupParser(lookup, "the lookup").lookup();
+    }
+
+    /**
+     * Code for {@code run} and {@code simulate} (#907): a lookup, perhaps ending with an action, or
+     * {@code assertThat(<lookup>).<assertion>(..)}. Anything else is answered {@code can't read this code}.
+     */
+    static Code parseCode(String code) throws Unreadable {
+        return new LookupParser(code, "this code").code();
+    }
+
+    private Code code() throws Unreadable {
+        skipSpace();
+        int start = at;
+        if (at < text.length() && Character.isJavaIdentifierStart(text.charAt(at))) {
+            String first = identifier("");
+            skipSpace();
+            if (first.equals("assertThat") && peek() == '(') {
+                at++;
+                List<Call> lookup = chain(true);
+                skipSpace();
+                expect(')', "“)” after the lookup in assertThat(..)");
+                skipSpace();
+                expect('.', "“.” and an assertion after assertThat(..), such as .hasValue(\"Alan\")");
+                Call assertion = call(identifier("an assertion after assertThat(..), such as hasValue"));
+                skipSpace();
+                if (peek() == '.') {
+                    throw unreadable("one assertion at a time: each is a step of its own");
+                }
+                end();
+                return new Code(lookup, assertion);
+            }
+        }
+        at = start;
+        return new Code(lookup(), null);
     }
 
     /** The calls as Java again: {@code find(UnifiedTextField.class).withLabel("Email")}. */
@@ -58,10 +114,35 @@ final class LookupParser {
     }
 
     private List<Call> lookup() throws Unreadable {
+        List<Call> calls = chain(false);
+        end();
+        return calls;
+    }
+
+    /** A {@code ;} perhaps, then the end of the text. */
+    private void end() throws Unreadable {
+        if (peek() == ';') {
+            at++;
+            skipSpace();
+        }
+        if (at < text.length()) {
+            throw unreadable("expected “.” and a call, or the end of " + what);
+        }
+    }
+
+    /** {@code [page.]call(..).call(..)…}; {@code nested}: inside {@code assertThat(..)}, which ends it. */
+    private List<Call> chain(boolean nested) throws Unreadable {
         skipSpace();
-        if (at == text.length()) {
-            throw new Unreadable("give a lookup, as the Findable View prints it, such as "
-                    + "page.find(UnifiedTextField.class).withLabel(\"Email\")");
+        if (at == text.length() || nested && peek() == ')') {
+            if (nested) {
+                throw unreadable("expected a lookup in assertThat(..), such as "
+                        + "assertThat(page.find(UnifiedTextField.class).withLabel(\"Email\"))");
+            }
+            throw new Unreadable(what.equals("the lookup") ? "give a lookup, as the Findable View prints it, such as "
+                    + "page.find(UnifiedTextField.class).withLabel(\"Email\")"
+                    : "give code: a lookup, an action on one, such as "
+                            + "page.find(UnifiedButton.class).withText(\"Save\").click(), or an assertion, such as "
+                            + "assertThat(page.find(UnifiedTextField.class).withLabel(\"Email\")).hasValue(\"a@b.c\")");
         }
         int start = at;
         String first = identifier("a lookup that starts with page.find(");
@@ -82,13 +163,6 @@ final class LookupParser {
             at++;
             calls.add(call(identifier("a call after “.”")));
             skipSpace();
-        }
-        if (peek() == ';') {
-            at++;
-            skipSpace();
-        }
-        if (at < text.length()) {
-            throw unreadable("expected “.” and a call, or the end of the lookup");
         }
         return calls;
     }
@@ -252,7 +326,8 @@ final class LookupParser {
         String rest = text.substring(at);
         String shown = rest.isEmpty() ? "the end" : "“" + (rest.length() > 40 ? rest.substring(0, 40) + "…" : rest)
                 + "”";
-        return new Unreadable("the lookup can't be read at character " + (at + 1) + ", " + shown + ": " + what);
+        return new Unreadable((this.what.equals("the lookup") ? "the lookup can't be read" : "can't read this code")
+                + " at character " + (at + 1) + ", " + shown + ": " + what);
     }
 
     static String code(Object arg) {

@@ -41,10 +41,10 @@ public final class Find {
     private Find() {}
 
     /** The calls that start a lookup in a scope. */
-    private static final Set<String> FINDS = Set.of("find", "findTemplate", "findComponent");
+    static final Set<String> FINDS = Set.of("find", "findTemplate", "findComponent");
 
     /** A lookup the console can't run, in words. */
-    private static final class NotRunnable extends Exception {
+    static final class NotRunnable extends Exception {
         NotRunnable(String message) {
             super(message, null, false, false);
         }
@@ -54,8 +54,10 @@ public final class Find {
      * A lookup in one scope, from its {@code find..(..)} on: its calls, and the Wrapper they made.
      *
      * @param before the calls before it: the scopes it is in
+     * @param type the Wrapper type the lookup makes: the class of {@code find(X.class)}, or the Wrapper of
+     *        {@code findComponent} and {@code findTemplate}
      */
-    private record Segment(List<Call> before, List<Call> calls, UnifiedWrapper wrapper) {
+    record Segment(List<Call> before, List<Call> calls, UnifiedWrapper wrapper, Class<?> type) {
         String scopePrefix() {
             return "page." + (before.isEmpty() ? "" : LookupParser.code(before) + ".");
         }
@@ -92,6 +94,14 @@ public final class Find {
     }
 
     private static String answer(TestRun run, List<Segment> segments) {
+        return lookupAnswer(segments).toString();
+    }
+
+    /**
+     * What a lookup finds on the page as it is now: {@code matches} and each one {@code found} as the Findable View
+     * lists it, or on none the {@code scope} that finds none and {@code didYouMean}.
+     */
+    static Json lookupAnswer(List<Segment> segments) {
         String whole = segments.get(segments.size() - 1).code();
         for (int i = 0; i < segments.size(); i++) {
             Segment segment = segments.get(i);
@@ -106,15 +116,25 @@ public final class Find {
                     answer.with("scope", segment.code() + " finds none");
                 }
                 return answer.with("didYouMean", LookupFailures.didYouMean(element).stream()
-                        .map(code -> segment.scopePrefix() + code + rest).toList()).toString();
+                        .map(code -> segment.scopePrefix() + code + rest).toList());
             }
             if (!last && count > 1) {
                 return Json.object().with("matches", 0)
-                        .with("scope", segment.code() + " finds " + count + ", not one").toString();
+                        .with("scope", segment.code() + " finds " + count + ", not one");
             }
             if (last) {
-                return Json.object().with("matches", count)
-                        .with("found", FindableView.linesOf(element, segment.scopePrefix(), whole)).toString();
+                List<String> found = FindableView.linesOf(element, segment.scopePrefix(), whole);
+                Json answer = Json.object().with("matches", count).with("found", found);
+                if (count > 1) {
+                    // several: the Findable View's lookups that single out one of them (#907)
+                    List<String> unique = found.stream().filter(line -> line.contains(segment.scopePrefix()))
+                            .map(line -> line.substring(line.indexOf(segment.scopePrefix())).strip())
+                            .filter(lookup -> !lookup.equals(whole)).distinct().toList();
+                    if (!unique.isEmpty()) {
+                        answer.with("didYouMean", unique);
+                    }
+                }
+                return answer;
             }
         }
         throw new IllegalStateException("no segment");
@@ -122,7 +142,8 @@ public final class Find {
 
     // ---------------------------------------------------------------- running the calls
 
-    private static List<Segment> segments(TestRun run, List<Call> calls) throws NotRunnable {
+    /** The lookup's parts, one per scope, each with the Wrapper it makes; nothing is looked up yet. */
+    static List<Segment> segments(TestRun run, List<Call> calls) throws NotRunnable {
         if (!FINDS.contains(calls.get(0).method())) {
             throw new NotRunnable("a lookup starts with page.find(..), page.findTemplate(..) or "
                     + "page.findComponent(..), not " + calls.get(0).method() + "(..)");
@@ -136,7 +157,7 @@ public final class Find {
             if (FINDS.contains(call.method())) {
                 if (i > 0) {
                     segments.add(new Segment(calls.subList(0, start), calls.subList(start, i),
-                            (UnifiedWrapper) current));
+                            (UnifiedWrapper) current, type));
                 }
                 if (!(current instanceof Scope scope)) {
                     throw new NotRunnable(simpleName(type) + " is no container: " + call.method()
@@ -152,7 +173,7 @@ public final class Find {
             }
         }
         segments.add(new Segment(calls.subList(0, start), calls.subList(start, calls.size()),
-                (UnifiedWrapper) current));
+                (UnifiedWrapper) current, type));
         return segments;
     }
 
@@ -220,7 +241,7 @@ public final class Find {
     }
 
     /** A method that narrows the lookup: it returns a Wrapper ({@code SELF} of a filter mixin), and isn't a timeout. */
-    private static boolean isFilter(Class<?> type, Method m) {
+    static boolean isFilter(Class<?> type, Method m) {
         if (m.getName().equals("withTimeout") || FINDS.contains(m.getName())) {
             return false;
         }
@@ -231,7 +252,7 @@ public final class Find {
     }
 
     /** The arguments converted to the method's parameters; null when they don't fit. */
-    private static Object[] arguments(Method m, List<Object> given) {
+    static Object[] arguments(Method m, List<Object> given) {
         Class<?>[] params = m.getParameterTypes();
         if (m.isVarArgs()) {
             int fixed = params.length - 1;
@@ -297,14 +318,14 @@ public final class Find {
         return null;
     }
 
-    private static String signature(Method m) {
+    static String signature(Method m) {
         return m.getName() + "(" + String.join(", ", Arrays.stream(m.getParameterTypes())
                 .map(p -> p.isArray() ? p.getComponentType().getSimpleName() + "..." : p.getSimpleName()).toList())
                 + ")";
     }
 
     /** {@code ; did you mean UnifiedTextField?}: the one name at the smallest edit distance, if it is close. */
-    private static String closest(String wanted, List<String> names) {
+    static String closest(String wanted, List<String> names) {
         int min = names.stream().mapToInt(n -> NearMisses.distance(wanted, n)).min().orElse(Integer.MAX_VALUE);
         List<String> atMin = names.stream().filter(n -> NearMisses.distance(wanted, n) == min).distinct().toList();
         return atMin.size() == 1 && min <= Math.max(2, wanted.length() / 4) ? " (did you mean " + atMin.get(0) + "?)"
@@ -315,7 +336,7 @@ public final class Find {
         return type.getSimpleName();
     }
 
-    private static String oneLine(Throwable e) {
+    static String oneLine(Throwable e) {
         String message = e.getMessage();
         String first = message == null ? "" : message.lines().findFirst().orElse("");
         return e.getClass().getSimpleName() + (first.isEmpty() ? "" : ": " + first);

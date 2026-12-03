@@ -499,6 +499,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                         json.close(']');
                     }
                     common(json, step.window(), step.status(), step.durationNanos(), step.callSite(), step.error());
+                    // in a Replay, the code that ran in place of the test's own (#907)
+                    json.optional("edited", step.edited() == null ? null : steps.mask(step.edited()));
                     json.optional("snapshot", step.snapshot());
                     json.optional("view", step.view());
                     highlight(json, step.highlight());

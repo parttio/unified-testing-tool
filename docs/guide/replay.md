@@ -28,7 +28,8 @@ Paste the line in the module's directory (the line has no `-pl`). The build runs
 Replay of a Browserless failure in a visible Playwright browser (chromium)
 Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
   held step's lookup finds no match
-  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end)
+  The held step's code: page.find(UnifiedTextField.class).withLabel("E-mail").setValue("alice@example.com")
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end)
   Console page: http://127.0.0.1:42459/?token=1f18…
 ```
 
@@ -83,6 +84,9 @@ The console page has a button for each. From a terminal, run the `Send commands`
 | `describe` | the Findable View of the page as it is now, each component with the lookup that finds it; the held step's target marked `← held step` when it isn't spotlighted | `{"view": [lines]}` |
 | `find '<lookup>'` | runs a lookup as the Findable View prints it (`page.find(UnifiedTextField.class).withLabel("Email")`) on the page as it is now: no action, no waiting, no User Step | `{"matches": 1, "found": [lines]}`, or `{"matches": 0, "didYouMean": [lookups]}` |
 | `step` | runs the held step, and holds before the next one; after a failed step, holds once more on the page as the failure left it | `{"ran": "3", "result": "passed", "changes": ["+ notification “Saved Alan M. Turing”"], "heldBefore": "4", "next": …}`, or `"result": "failed"` with `heldAfter` and `failure`. `changes` is what an action changed, as `user-steps.txt` lists it under the step ([What each action changed](reports-and-failures.md#what-each-action-changed)): `[]` when it changed nothing, left out after an assertion or a Backend Step |
+| `run ['<code>']` *(unreleased)* | without code, as `step`. With code, runs it in the held step's place, as the test would, and records it as that step, marked `edited` when it differs from the step's own code (below) | as `step`, with `edited`: the line to copy into the test |
+| `simulate ['<code>']` *(unreleased)* | runs the held step's code, or the given code, so that the page sees nothing, and stays held (below) | `{"simulated": "…", "kind": "action", "lookup": {…}, "checks": […]}`, or for an assertion `"result": "passed"`, or `"failed"` with `expected` and `actual` |
+| `status` *(unreleased)* | where the Replay is held, with the held step's own code | `{"held": "before User Step 3: …", "code": "page.find(…).setValue(\"alice@example.com\")"}` |
 | `finish` | runs to the end of the User Task the held step is in | as `step`, without `changes` |
 | `resume` | runs the rest of the test without holding | `{"resumed": true}` |
 | `end` | stops the test now | `{"ended": true}` |
@@ -104,6 +108,25 @@ $ java …/UnifiedConsole.java step
 $ java …/UnifiedConsole.java end
 {"ended": true}
 ```
+
+### Trying the held step: `simulate` and `run`
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+The held step's own code is in `status` and in the build's output: `page.find(UnifiedTextField.class).withLabel("E-mail").setValue("alice@example.com")`, or `assertThat(page.find(UnifiedNotification.class)).hasText("Saved Alice")` for an assertion. `simulate` and `run` take that code, or your edit of it: a lookup as the Findable View prints it, an action on it (`click()`, `setValue("…")`), or one assertion, `assertThat(<lookup>).has…(…)` or `is…()`. Anything else is answered `can't read this code`, and the Replay stays held. A step whose code the console can't write (a `where(..)` condition, a Wrapper from `all()`, an argument that is no string, number or boolean) has none: give the code yourself.
+
+- **`simulate`** acts on nothing and records nothing. For an action, it runs the lookup on the page as it is now, checks its target is found and unique, visible, enabled and not covered, and spotlights it on the page; on Browserless, which has no layout and no page to draw on, `not covered` passes and the spotlight is skipped. For an assertion, it checks once, without waiting. A Backend Step can't be simulated: it runs as one unit.
+- **`run`** runs the code on the test thread, as the test would, with Auto-Wait. On a pass, the Replay holds before the next step. Code that differs from the step's own is recorded as the step, with `"edited"` in the Replay's `user-steps.json`; the edit is never written to the test, so copy it from the answer.
+- **A lookup that finds no match or several** answers with `didYouMean`, lookups from the Findable View. A candidate is offered, never put in the code's place.
+
+```
+$ java …/UnifiedConsole.java simulate 'page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com")'
+{"simulated": "page.find(UnifiedTextField.class).withLabel(\"Email\").setValue(\"alice@example.com\")", "kind": "action", "lookup": {"matches": 1, "found": ["text field “Email” (required)  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}, "checks": [{"check": "found and unique", "result": "passed"}, {"check": "visible", "result": "passed"}, {"check": "enabled", "result": "passed"}, {"check": "not covered", "result": "passed", "why": "Browserless has no layout: nothing covers a component"}], "spotlighted": false, "spotlight": "skipped: Browserless has no page to draw on"}
+$ java …/UnifiedConsole.java run 'page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com")'
+{"ran": "3", "result": "passed", "edited": "page.find(UnifiedTextField.class).withLabel(\"Email\").setValue(\"alice@example.com\")", "heldBefore": "4", …}
+```
+
+An edit that passes says what the test would need, not what it does: change the test, then run it as usual.
 
 A mistake gets an `error` answer and leaves the Replay held:
 

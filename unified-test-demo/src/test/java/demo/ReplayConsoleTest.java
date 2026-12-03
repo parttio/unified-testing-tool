@@ -1,0 +1,155 @@
+package demo;
+
+import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
+
+import com.vaadin.testing.unified.TestingTool;
+import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedNotification;
+import com.vaadin.testing.unified.component.UnifiedTextField;
+import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.platform.launcher.LauncherDiscoveryRequest;
+import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
+import org.junit.platform.launcher.core.LauncherFactory;
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
+
+/**
+ * The Unified Console's {@code simulate} and {@code run} on a real held page, on every Testing Tool (ADR 0026, #907):
+ * an AI Agent's Replay, driven through its endpoint as {@code UnifiedConsole.java} drives it. A click is simulated
+ * without clicking, a failing assertion is evaluated and stays held, a misspelt label answers Did you mean, code
+ * the console can't read is refused, and an edited assertion that passes moves on and is recorded {@code edited}.
+ */
+class ReplayConsoleTest {
+
+    /** Replayed by the test below; tagged so Surefire doesn't run it on its own. Step 5 expects the wrong name. */
+    @UnifiedSpringBootTest
+    @Tag("launched-only")
+    static class Replayed {
+        @Test
+        @DisplayName("The user saves a name and sees it confirmed")
+        void savesAName(UnifiedPage page) {
+            page.navigate(ProfileView.class);
+            page.find(UnifiedTextField.class).withLabel("Name").setValue("Alice");
+            page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com");
+            page.find(UnifiedButton.class).withText("Save").click();
+            assertThat(page.find(UnifiedNotification.class)).hasText("Saved Bob");
+        }
+    }
+
+    static final String SAVE = "page.find(UnifiedButton.class).withText(\\\"Save\\\")";
+    static final String NOTIFICATION = "page.find(UnifiedNotification.class)";
+
+    final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
+    Path console;
+
+    @Test
+    @Timeout(300)
+    void simulateAndRunAnswerOnTheHeldPage(@TempDir Path dir) throws Exception {
+        TestingTool tool = TestingTool.parse(System.getProperty("vaadin.testing.tool", "browserless"));
+        LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass(Replayed.class))
+                .configurationParameter("vaadin.testing.tool", tool.name().toLowerCase())
+                .configurationParameter("vaadin.testing.evidence-dir", dir.toString())
+                .configurationParameter("vaadin.testing.replay.step", "4")
+                .configurationParameter("vaadin.testing.replay.headless", "true")
+                .configurationParameter("vaadin.testing.playwright.trace", "off")
+                .build();
+        SummaryGeneratingListener listener = new SummaryGeneratingListener();
+        CompletableFuture<Void> run = CompletableFuture.runAsync(() -> LauncherFactory.create().execute(request, listener));
+        Path replay = dir.resolve("replay").resolve("ReplayConsoleTest$Replayed.savesAName");
+        console = replay.resolve("console.json");
+        try {
+            awaitHeld(run);
+
+            // held before the click: its own code
+            String status = send("status");
+            assertTrue(status.startsWith("{\"held\": \"before User Step 4: click button “Save”\", \"code\": \"" + SAVE
+                    + ".click()\""), status);
+
+            // simulated: four checks, and nothing clicked
+            String simulated = send("simulate");
+            assertTrue(simulated.contains("\"kind\": \"action\", \"lookup\": {\"matches\": 1, \"found\": [\"button “Save”"),
+                    simulated);
+            assertTrue(simulated.contains("\"checks\": [{\"check\": \"found and unique\", \"result\": \"passed\"}, "
+                    + "{\"check\": \"visible\", \"result\": \"passed\"}, {\"check\": \"enabled\", \"result\": \"passed\"}, "
+                    + "{\"check\": \"not covered\", \"result\": \"passed\""), simulated);
+            assertTrue(simulated.contains(tool.hasRealBrowser()
+                    ? "\"spotlight\": \"not shown: the Replay has no window to draw in\""
+                    : "\"spotlight\": \"skipped: Browserless has no page to draw on\""), simulated);
+            String notification = send("find " + NOTIFICATION);
+            assertTrue(notification.startsWith("{\"matches\": 0"), notification);
+
+            // a misspelt label: Did you mean, never put in its place
+            String misspelt = send("simulate page.find(UnifiedButton.class).withText(\"Sve\").click()");
+            assertTrue(misspelt.contains("\"lookup\": {\"matches\": 0, \"didYouMean\": [\"" + SAVE), misspelt);
+
+            // code it can't read: refused, still held
+            assertTrue(send("run saveButton.click()").startsWith("{\"error\": \"can't read this code at character 1"));
+            assertTrue(send("status").startsWith("{\"held\": \"before User Step 4"));
+
+            // the click, then held before the assertion, which fails as the test has it
+            String stepped = send("step");
+            assertTrue(stepped.contains("\"heldBefore\": \"5\""), stepped);
+            assertTrue(stepped.contains("\"code\": \"assertThat(" + NOTIFICATION + ").hasText(\\\"Saved Bob\\\")\""),
+                    stepped);
+            String failing = send("simulate");
+            assertTrue(failing.contains("\"result\": \"failed\", \"expected\": \""), failing);
+            assertTrue(failing.contains("to have text “Saved Bob”\", \"actual\": \"“Saved Alice”\"}"), failing);
+            assertTrue(send("status").startsWith("{\"held\": \"before User Step 5"));
+
+            // an edited expected value that passes moves on: here, to the test's end
+            String edited = send("run assertThat(" + NOTIFICATION + ").hasText(\"Saved Alice\")");
+            assertTrue(edited.startsWith("{\"ran\": \"5\", \"result\": \"passed\", \"edited\": \"assertThat("
+                    + NOTIFICATION + ").hasText(\\\"Saved Alice\\\")\", \"ended\": \"passed\"}"), edited);
+        } finally {
+            if (Files.exists(console)) {
+                send("end");
+            }
+            run.get(120, TimeUnit.SECONDS);
+        }
+        assertEquals(1, listener.getSummary().getTestsSucceededCount(), listener.getSummary().getFailures().toString());
+        String json = Files.readString(replay.resolve("ReplayConsoleTest$Replayed").resolve("savesAName")
+                .resolve("user-steps.json"));
+        assertTrue(json.contains("\"edited\": \"assertThat(" + NOTIFICATION + ").hasText(\\\"Saved Alice\\\")\""),
+                json);
+    }
+
+    private void awaitHeld(CompletableFuture<Void> run) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+        while (!Files.exists(console)) {
+            if (System.nanoTime() > deadline || run.isDone()) {
+                run.get(1, TimeUnit.SECONDS);
+                throw new AssertionError("the Replay never held");
+            }
+            Thread.sleep(50);
+        }
+    }
+
+    private String send(String command) throws Exception {
+        String json = Files.readString(console);
+        Matcher port = Pattern.compile("\"port\": (\\d+)").matcher(json);
+        Matcher token = Pattern.compile("\"token\": \"([0-9a-f]+)\"").matcher(json);
+        assertTrue(port.find() && token.find(), json);
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port.group(1) + "/command"))
+                .header("X-Replay-Token", token.group(1)).POST(HttpRequest.BodyPublishers.ofString(command)).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString()).body().strip();
+    }
+}

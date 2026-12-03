@@ -354,7 +354,8 @@ public final class UnifiedAssertions {
         SELF self() { return (SELF) this; }
 
         SELF check(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
-            element.aim();
+            // asked for by a Replay held before this step, while the assertion the test called is on the stack
+            element.aim(() -> com.vaadin.testing.unified.internal.StepCode.assertion(element, expected));
             UnifiedAssertions.checkTarget(run, () -> StepTarget.of(element), element.describe(), expectation, expected,
                     actual, ok);
             return self();
