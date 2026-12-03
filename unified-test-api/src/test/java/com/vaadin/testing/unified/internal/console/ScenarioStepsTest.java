@@ -73,6 +73,30 @@ class ScenarioStepsTest {
     }
 
     @Test
+    void aStepThatRanWithAViewKeptAfterItSaysSoForTheSnapshot() {
+        ScenarioSteps steps = ScenarioSteps.of(PASSED);
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.before("2.1", "click row “Alan Turing”", false, "2", "Edit Alan Turing's name");
+        steps.before("2.2", "click button “Save”", false, "2", "Edit Alan Turing's name");
+        steps.before("3", "backend: person is stored", true, null, null);
+        steps.before("4", "see notification “Saved”", false, null, null);
+        steps.held("4");
+
+        // 2.1 ran but its view couldn't be read; the held step has one from an earlier attempt, and isn't offered
+        String json = steps.json(java.util.Set.of("1", "2.2", "3", "4")::contains).toString();
+        assertEquals(true, json.contains("{\"index\": \"1\", \"words\": \"open PeopleView\", \"kind\": \"action\", "
+                + "\"state\": \"ran\", \"view\": true}"), json);
+        assertEquals(true, json.contains("\"state\": \"ran\", \"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\"}, "
+                + "{\"index\": \"2.2\""), json);
+        assertEquals(true, json.contains("\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
+                + "\"state\": \"ran\", \"view\": true, \"taskIndex\""), json);
+        // a Backend Step runs as one unit: no view of its own
+        assertEquals(true, json.contains("{\"index\": \"3\", \"words\": \"person is stored\", \"kind\": \"backend\", "
+                + "\"state\": \"ran\"}"), json);
+        assertEquals(true, json.contains("\"kind\": \"assertion\", \"state\": \"held\"}"), json);
+    }
+
+    @Test
     void aStepThatFailedInTheReplayIsFailed() {
         ScenarioSteps steps = ScenarioSteps.of(PASSED);
         steps.before("1", "open PeopleView", false, null, null);

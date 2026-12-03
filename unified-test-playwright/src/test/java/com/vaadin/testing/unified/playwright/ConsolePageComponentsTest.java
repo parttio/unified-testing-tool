@@ -13,6 +13,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.internal.FindableView;
 import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -53,6 +54,8 @@ class ConsolePageComponentsTest {
     private Replay replay;
     private Playwright playwright;
     private volatile String consoleUrl;
+    /** The views of the page after each step, for the snapshots (#902); null: none kept. */
+    private java.util.Map<String, FindableView.Rows> viewsAfter;
     /** Whether the replayed page can be picked in (#903): not on Browserless. */
     private volatile boolean canPick;
     /** How many more times “click button “Save”” fails. */
@@ -286,6 +289,14 @@ class ConsolePageComponentsTest {
         page.setViewportSize(700, 900);
         assertEquals("stacked", layout(page));
         screenshot(page, "run-to-held-700");
+
+        // from the keyboard: the focused step keeps its focus while the status is read again, and Enter asks
+        page.locator("#steps .st.run-to").first().focus();
+        page.waitForTimeout(2500);
+        assertEquals("3", page.evaluate("() => document.activeElement.dataset.index"), "still focused after a redraw");
+        page.keyboard().press("Enter");
+        page.waitForCondition(() -> Boolean.TRUE.equals(page.evaluate("() => document.getElementById('run-to').opened")));
+        assertEquals("Run to step 4?", page.evaluate("() => document.getElementById('run-to').header"));
         assertEquals(List.of(), errors);
 
         send(url, "end");
@@ -523,6 +534,110 @@ class ConsolePageComponentsTest {
         return new Route.FulfillOptions().setContentType("application/json").setBody(body);
     }
 
+    @Test
+    void aStepThatRanShowsThePageRightAfterItUntilBackToTheLivePage() throws Exception {
+        // the views this Replay kept after steps 1 and 2.1 (#902)
+        java.util.Map<String, FindableView.Rows> kept = new java.util.concurrent.ConcurrentHashMap<>();
+        kept.put("1", new FindableView.Rows("Findable view of “/people” on playwright", List.of(
+                new FindableView.Row("grid", "Persons", "24 rows: Name, Email",
+                        "page.find(UnifiedGrid.class).withLabel(\"Persons\")", 0, true, false),
+                new FindableView.Row("button", "Edit", "", "page.find(UnifiedButton.class).withText(\"Edit\")", 0,
+                        true, false)), List.of()));
+        kept.put("2.1", new FindableView.Rows("Findable view of “/people” on playwright", List.of(
+                new FindableView.Row("dialog", "Edit person", "opened",
+                        "page.find(UnifiedDialog.class).withHeaderTitle(\"Edit person\")", 0, false, false),
+                new FindableView.Row("text field", "Name", "value “Alan”",
+                        "page.find(UnifiedTextField.class).withLabel(\"Name\")", 1, true, false)), List.of()));
+        viewsAfter = kept;
+        CompletableFuture<Void> test = holdBefore("2.2", ORIGINAL);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        // the live page as describe rows answers it; every command the page sends, in order
+        List<String> sent = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger described = new AtomicInteger();
+        page.route("**/command?*", route -> {
+            String command = route.request().postData();
+            sent.add(command);
+            if ("describe rows".equals(command)) {
+                route.fulfill(new Route.FulfillOptions().setContentType("application/json")
+                        .setBody(described.incrementAndGet() == 1 ? ROWS : ROWS_AFTER_STEP));
+            } else {
+                route.resume();
+            }
+        });
+        page.setViewportSize(1300, 900);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
+        // the steps that ran are offered; the held step is not
+        assertEquals(List.of(true, true, false), page.evaluate(
+                "() => [...document.querySelectorAll('#steps .st')].map(li => li.classList.contains('viewable'))"));
+        assertFalse(page.locator("#snapshot").isVisible());
+
+        // step 1, clicked: the page right after it, labelled, the step outlined
+        page.locator("#steps .st").first().click();
+        page.waitForCondition(() -> page.locator("#snapshot").isVisible());
+        assertEquals("Snapshot: the page after step 1 in this Replay. Not the live page.",
+                page.locator("#snapshot-title").textContent());
+        assertEquals(List.of("Persons", "Edit"), shown(page, "name"));
+        assertEquals("2 of 2 components · right after step 1 in this Replay", page.locator("#page-count").textContent());
+        assertEquals(List.of(true, false), page.evaluate(
+                "() => [...document.querySelectorAll('#steps .st.viewable')].map(li => li.classList.contains('viewing'))"));
+        screenshot(page, "snapshot-1300");
+
+        // step 2, by the keyboard: its own snapshot; the filters work on it
+        page.locator("#steps .st").nth(1).focus();
+        page.keyboard().press("Enter");
+        page.waitForCondition(() -> page.locator("#snapshot-title").textContent().contains("after step 2 "));
+        assertEquals(List.of("Edit person", "Name"), shown(page, "name"));
+        assertEquals(List.of(false, true), page.evaluate(
+                "() => [...document.querySelectorAll('#steps .st.viewable')].map(li => li.classList.contains('viewing'))"));
+        // the step keeps the keyboard's focus when the 2 s status draws the list again
+        page.waitForTimeout(2500);
+        assertEquals("2.1", page.evaluate("() => document.activeElement.dataset.index"));
+        page.fill("#page-filter input", "alan");
+        assertEquals(List.of("Name"), shown(page, "name"));
+        page.fill("#page-filter input", "");
+        // a row of a snapshot is not offered to the held step: its lookup is the past page's
+        String code = page.inputValue("#code textarea");
+        page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Edit person")).first().click();
+        assertEquals(code, page.inputValue("#code textarea"));
+        assertEquals(List.of("describe rows", "describe rows after 1", "describe rows after 2.1"),
+                sent.stream().filter(c -> c.startsWith("describe")).toList());
+        assertFalse(sent.stream().anyMatch(c -> c.startsWith("simulate")), sent.toString());
+
+        // Simulate while the snapshot is shown goes to the live page: the plain command, and the snapshot stays
+        page.click("#simulate");
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#history .h-entry:not(.pending) .h-cmd").count() == 1);
+        assertEquals("simulate", page.locator("#history .h-entry .h-cmd").first().textContent());
+        assertTrue(sent.contains("simulate"), sent.toString());
+        assertTrue(page.locator("#where").textContent().startsWith("Held before step 3"), "still held");
+        assertEquals(List.of("Edit person", "Name"), shown(page, "name"), "still the snapshot");
+        page.click("#simulate");
+
+        // a command while the snapshot is shown acts on the live page, and the snapshot stays until Back
+        page.setViewportSize(700, 900);
+        screenshot(page, "snapshot-700");
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 4"));
+        assertTrue(sent.contains("step"), "run as the test has it, on the live page: " + sent);
+        page.waitForCondition(() -> described.get() == 2);
+        assertEquals(List.of("Edit person", "Name"), shown(page, "name"), "still the snapshot");
+        page.click("#snapshot-back");
+        page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("2 of 2 components · refreshed"));
+        assertFalse(page.locator("#snapshot").isVisible());
+        assertEquals(List.of("Persons", "Saved"), shown(page, "name"), "the live page after the step");
+        assertEquals(0, page.locator("#steps .st.viewing").count());
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     /** The field {@code key} of each row the Page now grid shows, in its order. */
     @SuppressWarnings("unchecked")
     private static <T> List<T> shown(Page page, String key) {
@@ -608,6 +723,9 @@ class ConsolePageComponentsTest {
         replay.originalRun(original);
         replay.ranOn("Playwright", "chromium");
         replay.page(page());
+        if (viewsAfter != null) {
+            replay.viewsAfter(viewsAfter::get, viewsAfter::containsKey);
+        }
         replay.window(new Replay.Window() {
             @Override
             public boolean openConsolePage(String url) {
