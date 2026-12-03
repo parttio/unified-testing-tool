@@ -273,7 +273,7 @@ class ConsolePageComponentsTest {
         assertEquals("Runs every step up to step 3 and holds before it. It stops at the first failure.",
                 page.evaluate("() => document.getElementById('run-to').message"));
         screenshot(page, "run-to-confirm-1300");
-        page.locator("vaadin-confirm-dialog vaadin-button[slot='confirm-button']").click();
+        page.locator("#run-to vaadin-button[slot='confirm-button']").click();
 
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3 of 4"));
         assertEquals(List.of("ran", "ran", "held", "toCome"), states(page));
@@ -304,7 +304,7 @@ class ConsolePageComponentsTest {
         page.navigate(url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
         page.locator("#steps .st").nth(3).click();
-        page.locator("vaadin-confirm-dialog vaadin-button[slot='confirm-button']").click();
+        page.locator("#run-to vaadin-button[slot='confirm-button']").click();
 
         page.waitForCondition(() -> page.locator("#held-failed").isVisible());
         assertTrue(page.locator("#where").textContent().startsWith("Held before step 3 of 4"), "stopped at the failure");
