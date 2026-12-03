@@ -103,7 +103,7 @@ class ConsolePageComponentsTest {
         // it still sends find, as the button it replaces did
         page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Save\")");
         page.click("#find-button");
-        page.waitForCondition(() -> page.locator(".entry .cmd").first().textContent().startsWith("> find "));
+        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("find"));
         assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
         assertEquals(List.of(), errors);
 
@@ -143,6 +143,49 @@ class ConsolePageComponentsTest {
         assertEquals("Failed here before: AssertionError: Expected one button “Save”, found none",
                 page.locator("#held-of").textContent());
         assertEquals("not reloaded", page.evaluate("() => window.marker"));
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void theHistoryKeepsOneCollapsedLinePerCommandUntilItIsCleared() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        replay.viewChanges(index -> List.of("+ notification “Saved”", "- button “Save”",
+                "~ text field “Name”: value “Ada” → “Alan”"));
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1"));
+        assertEquals("0", page.locator("#history-count").textContent().trim(), "nothing yet");
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
+        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Nope\")");
+        page.click("#find-button");
+        page.waitForCondition(() -> page.locator("#history .h-entry").count() == 2
+                && !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
+
+        // newest first, one line each, none open
+        assertEquals(List.of("✗ find · page.find(UnifiedButton.class).withText(\"Nope\")", "✓ step · step 1"), summaries(page));
+        assertEquals(0, page.locator("#history vaadin-details[opened]").count(), "nothing is open by default");
+        assertEquals("2", page.locator("#history-count").textContent().trim());
+
+        // the step's View Changes, once expanded
+        page.click("#history-tab");
+        page.locator("#history vaadin-details-summary").nth(1).click();
+        page.waitForCondition(() -> page.locator("#history vaadin-details[opened] .change").count() == 3);
+        assertEquals(List.of("added", "removed", "changed"), page.locator("#history vaadin-details[opened] .change")
+                .evaluateAll("lines => lines.map(l => l.classList[2])"));
+
+        page.click("#clear-history");
+        assertEquals(0, page.locator("#history .h-entry").count());
+        assertEquals("0", page.locator("#history-count").textContent().trim());
+        assertTrue(page.locator("#clear-history").isDisabled(), "nothing left to clear");
         assertEquals(List.of(), errors);
 
         send(url, "end");
@@ -240,6 +283,13 @@ class ConsolePageComponentsTest {
              {"kind": "notification", "name": "Saved", "state": "opened", "lookup": "page.find(UnifiedNotification.class)", "depth": 0, "interactive": false, "held": false}],
              "notListed": []}
             """;
+
+    private static List<String> summaries(Page page) {
+        @SuppressWarnings("unchecked")
+        List<String> lines = (List<String>) page.evaluate(
+                "() => [...document.querySelectorAll('#history vaadin-details-summary')].map(s => [...s.querySelectorAll('.h-line > *')].map(x => x.textContent).join(' '))");
+        return lines;
+    }
 
     /** The original run: it failed at the second step of its User Task, and recorded nothing after it. */
     private static final String ORIGINAL = """
