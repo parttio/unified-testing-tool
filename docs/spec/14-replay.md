@@ -51,7 +51,7 @@ Standard input is not a channel: in a forked test JVM it belongs to Surefire's o
 | Command | Does | Answer |
 |---|---|---|
 | `describe` | the Findable View of the page as it is now, the held step's target marked | `{"view": ["…", …]}` |
-| `find <lookup>` | runs the lookup on the page as it is now (below) | `{"matches": n, "found": ["…"]}`, or `{"matches": 0, "didYouMean": ["…"]}` |
+| `find <lookup>` | runs the lookup on the page as it is now (below); given a step's code instead, its lookup *(unreleased)* | `{"matches": n, "found": ["…"]}`, or `{"matches": 0, "didYouMean": ["…"]}` |
 | `step` | lets the held entry run, and holds before the next one; when it fails, before the same one *(unreleased)* | when it holds again (below) |
 | `run [code]` *(unreleased)* | without code, or with the held step's own, as `step`; with other code, runs it in the held step's place ([below](#run-and-simulate)) | as `step`, with `edited` |
 | `simulate [code]` *(unreleased)* | runs the held step's code, or the given code, so that the page sees nothing; stays held ([below](#run-and-simulate)) | `{"simulated": …, "kind": …, "lookup": {…}, …}` |

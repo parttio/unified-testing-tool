@@ -7,7 +7,7 @@ section: New
   as badges and is spotlighted without being done, and an assertion shows expected and actual while the Replay
   stays held. **Did you mean** Near Misses swap into the code and simulate with one click. An edit shows *edited,
   differs from the test* with **Copy line** and **Reset to the test's code**; `end` and `resume` ask first while
-  an edit isn't copied, and the sidebar tags steps *edited* or *bypassed*. **Copy prompt** copies the step, its
+  an edit isn't copied. **Copy prompt** copies the step, its
   failures, its code and the page's Findable View as a prompt for an AI Agent. `find` also takes a step's code and
-  runs its lookup, and the `status` rows carry `edited` and `bypassed`
+  runs its lookup
   ([Replay](../guide/replay.md#what-a-person-sees)).
