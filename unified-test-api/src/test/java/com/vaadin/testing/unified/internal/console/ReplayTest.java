@@ -668,6 +668,39 @@ class ReplayTest {
     }
 
     @Test
+    void theConsolePagesComponentsAreServedFromTheJarWithTheTokenInTheirUrl() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        HttpResponse<String> script = get("/console-components.js?token=" + token());
+        HttpResponse<String> theme = get("/console-components.css?token=" + token());
+
+        assertEquals(200, script.statusCode(), script.body());
+        assertEquals("text/javascript; charset=utf-8", script.headers().firstValue("Content-Type").orElse(""));
+        assertTrue(script.body().contains("vaadin-button"), "the bundle defines vaadin-button");
+        assertEquals(200, theme.statusCode(), theme.body());
+        assertEquals("text/css; charset=utf-8", theme.headers().firstValue("Content-Type").orElse(""));
+        assertEquals("nosniff", theme.headers().firstValue("X-Content-Type-Options").orElse(""));
+        assertTrue(theme.body().contains("data:font/woff2;base64,"), "the theme's font is in the stylesheet");
+        String page = get("/?token=" + token()).body();
+        assertTrue(page.contains("'console-components.js' + location.search"), page);
+        assertTrue(page.contains("'console-components.css' + location.search"), page);
+        assertEquals(403, get("/console-components.js").statusCode());
+        assertEquals(403, get("/console-components.css?token=not-the-token").statusCode());
+        send("end");
+    }
+
+    @Test
+    void anAiAgentsReplayServesNoConsoleComponents() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals(403, get("/console-components.js?token=" + token()).statusCode());
+        send("end");
+    }
+
+    @Test
     void theConsolePageForAnotherHostIsRefused() throws Exception {
         window = new FakeWindow();
         start("1", false);

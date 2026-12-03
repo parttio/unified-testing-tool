@@ -12,6 +12,8 @@ mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright
 VAADIN_OFFLINE_KEY=... mvn test -pl unified-test-demo -Dvaadin.testing.tool=selenium   # installed Chrome
 ```
 
+`unified-test-api` also bundles the Unified Console page's Vaadin web components from `unified-test-api/src/main/frontend` ([ADR 0029](docs/adr/0029-the-console-page-is-built-from-vaadin-web-components-bundled-in-the-jar.md)). No Node is needed: the build installs its own, the first time, and needs `nodejs.org` and the npm registry for that. When `vaadin.version` changes, change every `@vaadin` version and override in its `package.json` to the same one and run `npm install` there; `ConsoleComponentsTest` fails until they match.
+
 TestBench checks its license when it loads: on CI, the `selenium` job reads the `VAADIN_OFFLINE_KEY` secret. Browserless and Playwright runs never load TestBench, even with the Selenium adapter on the classpath.
 
 The Playwright run downloads the one browser it launches, the first time: Chromium's headless shell, about 280 MB. To use an installed Chromium instead, which skips the download:
