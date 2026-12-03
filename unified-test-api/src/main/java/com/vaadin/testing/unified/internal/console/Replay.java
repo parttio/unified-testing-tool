@@ -784,9 +784,7 @@ public final class Replay implements StepRecorder.Holds {
         List<FindableView.Row> rows = pickRows;
         if (state >= 0 && state < rows.size()) {
             FindableView.Row r = rows.get(state);
-            stopPicking(Json.object().with("picked", Json.object().with("kind", r.kind()).with("name", r.name())
-                    .with("state", r.state()).with("lookup", r.lookup()).with("depth", r.depth())
-                    .with("interactive", r.interactive()).with("held", r.held())).with("row", state));
+            stopPicking(Json.object().with("picked", rowJson(r)).with("row", state));
         } else {
             stopPicking();
         }
@@ -1025,14 +1023,18 @@ public final class Replay implements StepRecorder.Holds {
         try {
             FindableView.Rows rows = FindableView.rowsOfPage(impl.run(), heldTarget);
             return Json.object().with("header", rows.header())
-                    .with("rows", rows.rows().stream().map(r -> Json.object().with("kind", r.kind())
-                            .with("name", r.name()).with("state", r.state()).with("lookup", r.lookup())
-                            .with("depth", r.depth()).with("interactive", r.interactive()).with("held", r.held()))
-                            .toList())
+                    .with("rows", rows.rows().stream().map(Replay::rowJson).toList())
                     .with("notListed", rows.notListed()).toString();
         } catch (RuntimeException e) {
             return Json.object().with("error", "the page could not be described: " + e).toString();
         }
+    }
+
+    /** One row of the grid, as {@code describe rows} and {@code pick} answer it. */
+    private static Json rowJson(FindableView.Row r) {
+        return Json.object().with("kind", r.kind()).with("name", r.name()).with("state", r.state())
+                .with("lookup", r.lookup()).with("depth", r.depth()).with("interactive", r.interactive())
+                .with("held", r.held());
     }
 
     /** The page's rows for a pick, their components into {@code elements}; null when the page can't be read so. */

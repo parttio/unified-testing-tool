@@ -8,6 +8,7 @@ import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.internal.FindableView;
@@ -66,6 +67,21 @@ class PickInBrowserTest {
     }
 
     @Test
+    void aClickOutsideAnOpenDialogDoesntCloseItDuringAPick(UnifiedPage page) {
+        page.navigate(ProfileView.class);
+        page.find(UnifiedButton.class).withText("Change email").click();
+        List<FindableView.Row> rows = startPick(page);
+
+        // the overlay's own outside-click listener, on the document, would close it
+        clickAt(page, 4, 4);
+
+        session(page).stopPick();
+        assertTrue(rows.stream().anyMatch(r -> r.kind().equals("dialog")), rows.toString());
+        page.find(UnifiedDialog.class).find(UnifiedTextField.class).withLabel("Email").setValue("a@b.c");
+        assertThat(page.find(UnifiedDialog.class)).isOpen();
+    }
+
+    @Test
     void escCancelsThePick(UnifiedPage page) {
         page.navigate(LongFormView.class);
         startPick(page);
@@ -100,6 +116,13 @@ class PickInBrowserTest {
               return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
             }
             """;
+
+    /** A person's mouse click at a point of the viewport, through the Escape Hatch of either browser tool. */
+    private static void clickAt(UnifiedPage page, int x, int y) {
+        page.tryUnwrap(com.microsoft.playwright.Page.class).ifPresentOrElse(playwright -> playwright.mouse().click(x, y),
+                () -> new org.openqa.selenium.interactions.Actions(page.unwrap(org.openqa.selenium.WebDriver.class))
+                        .moveToLocation(x, y).click().perform());
+    }
 
     /** A person's mouse click at the middle of a component, through the Escape Hatch of either browser tool. */
     private static void click(UnifiedPage page, String tag, String text) {

@@ -787,7 +787,15 @@ final class SeleniumSession implements AdapterSession {
     public boolean startPick(List<UnifiedElement> targets, List<String> labels) {
         List<WebElement> elements = new ArrayList<>();
         for (UnifiedElement target : targets) {
-            elements.add(target instanceof SeleniumElement element ? element.webElement() : null);
+            WebElement element = null;
+            if (target instanceof SeleniumElement selenium) {
+                try {
+                    element = selenium.webElement();
+                } catch (org.openqa.selenium.WebDriverException | StaleElementException e) {
+                    // gone since it was listed: it can't be picked
+                }
+            }
+            elements.add(element);
         }
         try {
             js("(" + com.vaadin.testing.unified.spi.Pick.START + ")({targets: arguments[0], labels: arguments[1]})",

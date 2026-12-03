@@ -956,7 +956,7 @@ final class PlaywrightSession implements AdapterSession {
             com.microsoft.playwright.ElementHandle handle = null;
             if (target instanceof PlaywrightElement element) {
                 try {
-                    handle = element.locator().elementHandle(new Locator.ElementHandleOptions().setTimeout(500));
+                    handle = element.locator().elementHandle(new Locator.ElementHandleOptions().setTimeout(200));
                     pickHandles.add(handle);
                 } catch (com.microsoft.playwright.PlaywrightException e) {
                     // gone since it was listed: it can't be picked

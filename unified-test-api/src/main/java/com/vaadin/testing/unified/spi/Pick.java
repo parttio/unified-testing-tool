@@ -7,8 +7,10 @@ package com.vaadin.testing.unified.spi;
  * <p>
  * While it picks, a transparent layer covers the page in the top layer (a manual popover), so it is over a dialog
  * too. Hovering outlines the listed component under the pointer, with its kind and name; a click picks it, and Esc
- * cancels. The layer takes every pointer event and stops it there, so the application's own listeners on its
- * components never see the click: picking is not a hand action (ADR 0026). Only the components it is given can be
+ * cancels. The layer takes every pointer event, and a listener on the window stops it in its capture phase, so
+ * neither the application's components nor its document-level listeners (an overlay's outside click) see the
+ * click: picking is not a hand action (ADR 0026). Only listeners the application put on the window itself, in
+ * capture, before the pick started, run before it. Only the components it is given can be
  * picked: a click on anything else picks the nearest of them around it, or nothing.
  */
 public final class Pick {
@@ -93,11 +95,16 @@ public final class Pick {
                 frame = requestAnimationFrame(place);
               };
               const state = { picked: %2$d };
+              // on the window, in capture: before the listeners of the document and of its overlays, which close a
+              // dialog or a dropdown on a click outside them
               const stopped = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+              const onLayer = (e) => e.target === layer || layer.contains(e.target);
               const blocked = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick',
                 'contextmenu', 'touchstart', 'touchend'];
+              const onBlocked = (e) => { if (onLayer(e)) { stopped(e); } };
               const onMove = (e) => { x = e.clientX; y = e.clientY; aim(); };
               const onClick = (e) => {
+                if (!onLayer(e)) { return; }
                 stopped(e);
                 x = e.clientX; y = e.clientY; aim();
                 if (hovered) { state.picked = index.get(hovered); hide(); }
@@ -109,15 +116,15 @@ public final class Pick {
               const hide = () => {
                 cancelAnimationFrame(frame);
                 layer.removeEventListener('pointermove', onMove, true);
-                layer.removeEventListener('click', onClick, true);
-                blocked.forEach(t => layer.removeEventListener(t, stopped, true));
+                window.removeEventListener('click', onClick, true);
+                blocked.forEach(t => window.removeEventListener(t, onBlocked, true));
                 window.removeEventListener('keydown', onKey, true);
                 window.removeEventListener('scroll', onScroll, true);
                 layer.remove();
               };
               layer.addEventListener('pointermove', onMove, true);
-              layer.addEventListener('click', onClick, true);
-              blocked.forEach(t => layer.addEventListener(t, stopped, true));
+              window.addEventListener('click', onClick, true);
+              blocked.forEach(t => window.addEventListener(t, onBlocked, true));
               window.addEventListener('keydown', onKey, true);
               window.addEventListener('scroll', onScroll, true);
               state.stop = () => { hide(); if (window.__unifiedPick === state) { delete window.__unifiedPick; } };

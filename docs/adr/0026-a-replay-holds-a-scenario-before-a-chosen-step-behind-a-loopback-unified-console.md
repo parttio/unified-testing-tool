@@ -42,6 +42,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
     - `status` lists the scenario's steps, with the ones that ran, the held one, the ones still to come (from the original run's `user-steps.json`, when there is one) and the original failure.
     - A lookup that finds no component or several answers with its matches and with `didYouMean` candidates from the Findable View. A candidate is offered, never put in the code's place by the Replay.
     - Simulate, `find` and `describe` only read the page, so they are not hand actions, and "no hand actions" stands.
+    - _Amended 2026-12-03 in [#903](https://github.com/parttio/unified-testing-tool/issues/903):_ `pick` lets a person pick a component by clicking it in the replayed page, to find its row. A layer over the page takes the click, and the application never receives it, so it is not a hand action either.
   - There are no hand actions: they would make the page drift from the test.
   - While held, the held step's target is spotlighted on the live page, or the console says that its lookup finds no match or several.
 - **Timeouts:** Unified timeouts only count during a call, so nothing ticks while held, and `step` waits with the normal timeout. A Replay ends on `end`, on `resume` reaching the end, after an idle timeout (`vaadin.testing.replay.idle-timeout`, 15 minutes), when the visible browser is closed, or when the build stops. Closing the console page doesn't end it. A shutdown hook deletes the token files.

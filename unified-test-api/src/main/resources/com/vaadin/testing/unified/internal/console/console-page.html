@@ -671,7 +671,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       picking = false;
       pickState();
       if (!answer) return;
-      if (answer.picked) picked(answer.picked);
+      if (answer.picked) picked(answer.picked, answer.row);
       else say(answer.error || 'Pick cancelled.');
     });
     pickState();
@@ -682,19 +682,23 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       .catch(function () { /* the pick's own answer says the Replay is gone */ });
   }
 
-  /** The grid's row of a picked component: the same lookup, kind and name. */
-  function rowOf(p) {
-    return pageRows.filter(function (r) { return r.lookup === p.lookup && r.kind === p.kind && r.name === p.name; })[0];
+  /**
+   * The grid's row of a picked component: the row at its place, when the grid still shows the rows it was picked
+   * from; else the first with the same lookup, kind and name.
+   */
+  function rowOf(p, at) {
+    var same = function (r) { return r && r.lookup === p.lookup && r.kind === p.kind && r.name === p.name; };
+    return same(pageRows[at]) ? pageRows[at] : pageRows.filter(same)[0];
   }
 
   /** Selects the picked component's row, shown and scrolled to, and offers its lookup to the held step. */
-  function picked(p) {
+  function picked(p, at) {
     var name = p.kind + (p.name ? ' “' + p.name + '”' : '');
-    var row = rowOf(p);
+    var row = rowOf(p, at);
     // read before the pick, the page may have changed since: read it again once
     var ready = row ? Promise.resolve() : describe();
     ready.then(function () {
-      row = rowOf(p);
+      row = rowOf(p, at);
       if (!row) { say('Picked ' + name + ', which the page no longer lists.'); return; }
       if (grid.items.indexOf(row) < 0) {
         // the filters hide it: let it through
