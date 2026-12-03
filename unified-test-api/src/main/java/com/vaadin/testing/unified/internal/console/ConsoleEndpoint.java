@@ -34,7 +34,8 @@ import java.util.concurrent.TimeUnit;
  * A Replay for a person also serves the console page (#778): {@code GET /?token=…}, which sends the same commands
  * to {@code POST /command?token=…} and reads where the Replay is held from {@code GET /status?token=…}. The token
  * is in the URL, the {@code Host} check is the same, and there are no CORS headers, so no other site's page can
- * read an answer.
+ * read an answer. The page's Vaadin components and theme (ADR 0029) are two files in the jar beside it,
+ * {@code GET /console-components.js?token=…} and {@code GET /console-components.css?token=…}, under the same rules.
  * <p>
  * Where it is goes into the Replay's directory, readable by its owner only: {@code console.json}, and
  * {@code UnifiedConsole.java}, a single-file program with the port and token inside that an AI Agent runs with
@@ -149,6 +150,10 @@ final class ConsoleEndpoint {
                 sendPage(exchange);
                 return;
             }
+            if (status != null && "GET".equals(method) && ConsoleComponents.serves(path)) {
+                sendComponents(exchange, path);
+                return;
+            }
             if (status != null && "GET".equals(method) && "/status".equals(path)) {
                 send(exchange, 200, status.get());
                 return;
@@ -207,12 +212,27 @@ final class ConsoleEndpoint {
         headers.set("Cache-Control", "no-store");
         headers.set("Referrer-Policy", "no-referrer");
         headers.set("X-Frame-Options", "DENY");
-        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
-                + "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-        exchange.sendResponseHeaders(200, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
+        // the bundled components and theme from this endpoint only; the theme's font and icons are data: URLs in it
+        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; "
+                + "style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; "
+                + "frame-ancestors 'none'; base-uri 'none'");
+        sendBytes(exchange, 200, bytes);
+    }
+
+    /** One of the bundled files, as it is in the jar; 404 when the jar was built without them. */
+    private static void sendComponents(HttpExchange exchange, String path) throws IOException {
+        ConsoleComponents.File file = ConsoleComponents.file(path);
+        if (file == null) {
+            send(exchange, 404, Json.object().with("error", path.substring(1)
+                    + " is missing from the Unified API's jar; it was built without its console components"));
+            return;
         }
+        var headers = exchange.getResponseHeaders();
+        headers.set("Content-Type", file.contentType());
+        // its URL holds the token, as the page's does
+        headers.set("Cache-Control", "no-store");
+        headers.set("X-Content-Type-Options", "nosniff");
+        sendBytes(exchange, 200, file.bytes());
     }
 
     private static String body(InputStream in) throws IOException {
@@ -227,6 +247,11 @@ final class ConsoleEndpoint {
     private static void send(HttpExchange exchange, int status, String json) throws IOException {
         byte[] bytes = (json + "\n").getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        sendBytes(exchange, status, bytes);
+    }
+
+    /** The response, once its headers other than the length are set. */
+    private static void sendBytes(HttpExchange exchange, int status, byte[] bytes) throws IOException {
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
