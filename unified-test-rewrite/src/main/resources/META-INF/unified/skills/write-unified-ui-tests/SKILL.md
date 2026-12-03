@@ -278,6 +278,8 @@ scenario again and holds it before the failing step, on the live page.
    - `find '<lookup>'`: a `page.find(..)` lookup as `describe` prints it, run on the page as it is now: `found`,
      or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
      can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
+   - `steps`: the scenario's steps, each with its `state` (`ran`, `held`, `failed`, `toCome`) and, on the step
+     the original run failed at, its `originalFailure`.
    - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
      holds on the page the failure left (`heldAfter`), with the failure in one line (`"failure": "…: Expected …,
      found …"`). The whole failure is in the build's output, and its files in the Replay's own evidence directory,

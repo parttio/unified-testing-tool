@@ -1,0 +1,271 @@
+package com.vaadin.testing.unified.internal.console;
+
+import com.vaadin.testing.unified.internal.steps.JsonReader;
+import com.vaadin.testing.unified.internal.steps.StepRecorder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * The scenario's steps as the Unified Console shows them (#897): one row per User Step and Backend Step, each with
+ * its User Task, and where the Replay is. The steps still to come are the original run's, from its
+ * {@code user-steps.json}; without one, only the steps run so far are known, and the list says so. A run that
+ * failed recorded nothing after its failure: the steps after it are known once the Replay reaches them.
+ * <p>
+ * The Replay tells it what runs, on the test thread; the console page reads it on another, so every method is
+ * synchronized.
+ */
+final class ScenarioSteps {
+
+    /** What the list says when the original run's steps aren't known. */
+    static final String UNKNOWN = "Only the steps run so far are known: there is no earlier run of this scenario"
+            + " on this machine to tell the steps still to come";
+    /** What the list says when the original run stopped at its failure, before its later steps. */
+    static final String AFTER_FAILURE = "The original run stopped at its failure: the steps after it are unknown"
+            + " until the Replay reaches them";
+
+    /**
+     * One row.
+     *
+     * @param index the entry's index, {@code "2.1"}
+     * @param words what it does, as the reports say it; a Backend Step's name
+     * @param kind {@code action}, {@code check} or {@code backend}
+     * @param taskIndex the index of the innermost User Task it is in; null outside any
+     * @param task that User Task's name; null outside any
+     */
+    private record Row(String index, String words, String kind, String taskIndex, String task) {
+    }
+
+    /** The original run's rows, by index; empty when unknown. */
+    private final Map<String, Row> original = new TreeMap<>(ScenarioSteps::compareIndexes);
+    /** Whether every step still to come is known: the original run ran to its end. */
+    private final boolean known;
+    /** Why they aren't; null when they are. */
+    private final String unknownWhy;
+    /** The index of the row the original run failed at, and its failure in words; null when it didn't. */
+    private final String originalFailedAt;
+    private final String originalFailure;
+
+    /** The rows the Replay reached, by index: the step's own words now. */
+    private final Map<String, Row> reached = new TreeMap<>(ScenarioSteps::compareIndexes);
+    /** The rows that failed in the Replay. */
+    private final java.util.Set<String> failed = new java.util.HashSet<>();
+    /** The row the Replay is held before; null when it isn't held before one. */
+    private String held;
+
+    private ScenarioSteps(String unknownWhy, String originalFailedAt, String originalFailure) {
+        this.known = unknownWhy == null;
+        this.unknownWhy = unknownWhy;
+        this.originalFailedAt = originalFailedAt;
+        this.originalFailure = originalFailure;
+    }
+
+    /**
+     * The step list of a Replay.
+     *
+     * @param originalUserSteps the original run's {@code user-steps.json}; null when there is none on this machine
+     */
+    static ScenarioSteps of(String originalUserSteps) {
+        Object parsed;
+        try {
+            parsed = originalUserSteps == null ? null : JsonReader.parse(originalUserSteps);
+        } catch (RuntimeException e) {
+            parsed = null;
+        }
+        if (!(parsed instanceof Map<?, ?> root) || !(root.get("steps") instanceof List<?> entries)) {
+            return new ScenarioSteps(UNKNOWN, null, null);
+        }
+        Map<?, ?> failure = root.get("failure") instanceof Map<?, ?> f ? f : null;
+        String failedAt = failure == null ? null : string(failure, "stepIndex");
+        // a run that failed or was aborted recorded nothing after it stopped
+        boolean ranToItsEnd = "passed".equals(root.get("status"));
+        ScenarioSteps steps = new ScenarioSteps(ranToItsEnd ? null : AFTER_FAILURE, failedAt,
+                failure == null ? null : failureInWords(failure));
+        steps.read(entries, null, null);
+        return steps;
+    }
+
+    private void read(List<?> entries, String taskIndex, String task) {
+        for (Object e : entries) {
+            if (!(e instanceof Map<?, ?> entry) || string(entry, "index") == null) {
+                continue;
+            }
+            String index = string(entry, "index");
+            switch (String.valueOf(entry.get("type"))) {
+                case "step" -> {
+                    String verb = string(entry, "verb");
+                    original.put(index, new Row(index, orEmpty(string(entry, "text")),
+                            "see".equals(verb) || "see no".equals(verb) ? "check" : "action", taskIndex, task));
+                }
+                // its own User Steps run as one unit with it: they are no rows of their own
+                case "backend" -> original.put(index, new Row(index, orEmpty(string(entry, "name")), "backend",
+                        taskIndex, task));
+                case "group" -> {
+                    if (entry.get("steps") instanceof List<?> children) {
+                        read(children, index, orEmpty(string(entry, "name")));
+                    }
+                }
+                default -> {
+                    // a gap: no step
+                }
+            }
+        }
+    }
+
+    /** {@code Expected …, found …} for a Unified failure; else its type and its message's first line. */
+    private static String failureInWords(Map<?, ?> failure) {
+        String expected = string(failure, "expected");
+        String found = string(failure, "found");
+        if (expected != null) {
+            return "Expected " + expected + (found == null ? "" : ", found " + found);
+        }
+        String type = orEmpty(string(failure, "type"));
+        String simple = type.substring(type.lastIndexOf('.') + 1);
+        String first = orEmpty(string(failure, "message")).lines().findFirst().orElse("");
+        return first.isEmpty() ? simple : simple + ": " + first;
+    }
+
+    // ---------------------------------------------------------------- what the Replay tells
+
+    /**
+     * A User Step or Backend Step is about to start; the steps before it have run.
+     *
+     * @param words what it does, as the recorder says it before it runs
+     * @param taskIndex the index of the innermost User Task it is in; null outside any
+     */
+    synchronized void before(String index, String words, boolean backend, String taskIndex, String task) {
+        String said = words == null ? "" : words;
+        if (backend && said.startsWith(StepRecorder.BACKEND_PREFIX)) {
+            said = said.substring(StepRecorder.BACKEND_PREFIX.length());
+        }
+        Row before = original.get(index);
+        String kind = backend ? "backend"
+                : before != null && !"backend".equals(before.kind()) ? before.kind()
+                        // as the recorder says a check: see, see no
+                        : said.startsWith("see ") ? "check" : "action";
+        reached.put(index, new Row(index, said.isEmpty() && before != null ? before.words() : said, kind, taskIndex,
+                task));
+    }
+
+    /** The step failed in the Replay. */
+    synchronized void failed(String index) {
+        failed.add(index);
+    }
+
+    /** Held before this step; null: not held before one (running, or held after a failure). */
+    synchronized void held(String index) {
+        held = index;
+    }
+
+    // ---------------------------------------------------------------- what the console shows
+
+    /** The held step's place in the list, from 1; 0 when it isn't held before one. */
+    synchronized int heldStep() {
+        if (held == null) {
+            return 0;
+        }
+        int n = 1;
+        for (String index : rows().keySet()) {
+            if (index.equals(held)) {
+                return n;
+            }
+            n++;
+        }
+        return 0;
+    }
+
+    /**
+     * The list as the console answers it: {@code steps}, one object per row with its {@code index}, {@code words},
+     * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed} or {@code toCome}), its User Task as
+     * {@code taskIndex} and {@code task}, and the original run's failure as {@code originalFailure} on the row it
+     * failed at; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
+     * {@code heldStep} when held before one, and {@code stepCount} when every step is known.
+     */
+    synchronized Json json() {
+        Map<String, Row> rows = rows();
+        String failedRow = failedRow(rows.keySet());
+        List<Json> list = new ArrayList<>();
+        for (Row row : rows.values()) {
+            Json item = Json.object().with("index", row.index()).with("words", row.words()).with("kind", row.kind())
+                    .with("state", state(row.index()));
+            if (row.taskIndex() != null) {
+                item.with("taskIndex", row.taskIndex()).with("task", row.task());
+            }
+            if (row.index().equals(failedRow)) {
+                item.with("originalFailure", originalFailure);
+            }
+            list.add(item);
+        }
+        Json json = Json.object().with("steps", list).with("stepsKnown", known);
+        if (!known) {
+            json.with("stepsNote", unknownWhy);
+        }
+        int heldStep = heldStep();
+        if (heldStep > 0) {
+            json.with("heldStep", heldStep);
+        }
+        if (known) {
+            json.with("stepCount", rows.size());
+        }
+        return json;
+    }
+
+    private String state(String index) {
+        if (failed.contains(index)) {
+            return "failed";
+        }
+        if (index.equals(held)) {
+            return "held";
+        }
+        return reached.containsKey(index) ? "ran" : "toCome";
+    }
+
+    /** Every row: the original run's, with the Replay's own words where it reached them, and any it added. */
+    private Map<String, Row> rows() {
+        Map<String, Row> rows = new TreeMap<>(ScenarioSteps::compareIndexes);
+        rows.putAll(original);
+        rows.putAll(reached);
+        return rows;
+    }
+
+    /** The row the original run failed at: its own, or the Backend Step a failed User Step inside it is in. */
+    private String failedRow(java.util.Set<String> indexes) {
+        if (originalFailedAt == null) {
+            return null;
+        }
+        if (indexes.contains(originalFailedAt)) {
+            return originalFailedAt;
+        }
+        return indexes.stream().filter(i -> originalFailedAt.startsWith(i + ".")).findFirst().orElse(null);
+    }
+
+    /** {@code 2.9} before {@code 2.10}: each part by its number. */
+    static int compareIndexes(String a, String b) {
+        String[] x = a.split("\\.");
+        String[] y = b.split("\\.");
+        for (int i = 0; i < Math.min(x.length, y.length); i++) {
+            int c = compareParts(x[i], y[i]);
+            if (c != 0) {
+                return c;
+            }
+        }
+        return Integer.compare(x.length, y.length);
+    }
+
+    private static int compareParts(String a, String b) {
+        try {
+            return Long.compare(Long.parseLong(a), Long.parseLong(b));
+        } catch (NumberFormatException e) {
+            return a.compareTo(b);
+        }
+    }
+
+    private static String string(Map<?, ?> map, String key) {
+        return map.get(key) instanceof String s ? s : null;
+    }
+
+    private static String orEmpty(String s) {
+        return s == null ? "" : s;
+    }
+}

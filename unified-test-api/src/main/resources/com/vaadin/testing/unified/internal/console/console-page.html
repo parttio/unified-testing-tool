@@ -20,65 +20,145 @@
 }());
 </script>
 <style>
-:root{--bg:#fafaf8;--surface:#fff;--text:#1d1d1f;--muted:#606066;--line:#dcdcd8;--accent:#1f5fbf;
-  --badge:#eef3fb;--fail:#c62828;--fail-bg:#fdecea;--pass:#2e7d32;--mark:#fff4c2;--code:#f3f3f1;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#18181b;--surface:#202024;--text:#ececef;--muted:#a0a0a8;
-  --line:#2e2e33;--accent:#7aa7ff;--badge:#22304a;--fail:#ff6b6b;--fail-bg:#3a1e1e;--pass:#57c470;--mark:#3d3518;--code:#26262b}}
+/* The Workbench layout (#894, #897): top bar, scenario sidebar, the held step's card, and the Page now | History tabs.
+   Each region has a look of its own; beside the browser at about 700 px it stacks, below 830 px. */
+html{color-scheme:light dark;--aura-base-size:14}
 *{box-sizing:border-box}
-/* the Aura theme styles the document too; this page keeps its own look until it is built from the components */
-html{background:var(--bg);color:var(--text);accent-color:auto;cursor:auto;-webkit-font-smoothing:auto}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 16px}
-h1{font-size:15px;line-height:inherit;color:inherit;margin:0 0 6px;font-weight:600}
-h1 .tag{display:inline-block;padding:0 8px;margin-right:6px;border-radius:10px;background:var(--badge);color:var(--accent);font-size:12px;font-weight:600}
-#where{margin:0 0 4px}#target{margin:0;color:var(--muted)}#target.warn{color:var(--fail)}
-.bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-button{font:inherit;padding:4px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}
-button:hover:not(:disabled){border-color:var(--accent)}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.5;cursor:default}
-form{display:flex;gap:6px;margin-top:8px}
-input{flex:1;min-width:0;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
-main{padding:8px 16px 32px}
-.entry{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin:10px 0;overflow:hidden}
-.entry .cmd{padding:6px 10px;border-bottom:1px solid var(--line);font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted)}
-.entry .body{padding:8px 10px}
-.entry.error .body{background:var(--fail-bg);color:var(--fail)}
-.kv{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.kv dt{color:var(--muted)}.kv dd{margin:0}
-.failed{color:var(--fail)}.passed{color:var(--pass)}
-pre.view{margin:0;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column}
+.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--vaadin-text-color-secondary);font-size:var(--aura-font-size-s)}
+[hidden]{display:none!important}
+
+/* top bar: dark in either scheme. The theme's text colours are resolved once, for the page's scheme: set its own */
+#top{position:sticky;top:0;z-index:2;color-scheme:dark;color:oklch(0.96 0 0);
+  --vaadin-text-color:oklch(0.96 0 0);--vaadin-text-color-secondary:oklch(0.8 0.01 260);
+  background:oklch(from var(--aura-background-color-dark) calc(l - 0.05) c h);
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-s) var(--vaadin-gap-m);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-l)}
+#top .title{flex:1 1 16rem;min-width:0}
+#top h1{font-size:var(--aura-font-size-l);font-weight:var(--aura-font-weight-semibold);margin:0;overflow-wrap:anywhere}
+#top p{margin:0;color:var(--vaadin-text-color-secondary)}
+#top .commands{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s)}
+
+.workbench{flex:1;display:grid;grid-template-columns:18rem minmax(0,1fr);min-height:0}
+
+/* scenario sidebar */
+#scenario{background:var(--vaadin-background-container);border-right:1px solid var(--vaadin-border-color-secondary);
+  padding:var(--vaadin-padding-m);position:sticky;top:var(--top-height,3.5rem);align-self:start;
+  height:calc(100vh - var(--top-height,3.5rem));overflow:auto}
+#scenario h2,#main h2{font-size:var(--aura-font-size-s);color:var(--vaadin-text-color-secondary);margin:0 0 var(--vaadin-gap-s)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.steps .task{font-size:var(--aura-font-size-xs);font-weight:var(--aura-font-weight-semibold);color:var(--vaadin-text-color-secondary);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-s) 2px}
+.st{display:grid;grid-template-columns:1.3rem minmax(0,1fr);gap:var(--vaadin-gap-xs);padding:var(--vaadin-padding-xs) var(--vaadin-padding-s);
+  border-radius:var(--vaadin-radius-m);font-size:var(--aura-font-size-s);overflow-wrap:anywhere}
+.st .ic{text-align:center;font-weight:var(--aura-font-weight-semibold)}
+.st.ran .ic{color:var(--aura-green-text)}
+.st.failed .ic{color:var(--aura-red-text)}
+.st.toCome{color:var(--vaadin-text-color-disabled)}
+.st.held{background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-weight:var(--aura-font-weight-semibold)}
+.st vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
+.st .of{grid-column:2;color:var(--aura-red-text);font-weight:var(--aura-font-weight-regular);font-size:var(--aura-font-size-xs)}
+#steps-note{margin:var(--vaadin-gap-m) 0 0}
+
+/* main: the held step's card over the tabs */
+#main{padding:var(--vaadin-padding-m) var(--vaadin-padding-l);display:flex;flex-direction:column;gap:var(--vaadin-gap-m);min-width:0}
+#held-step{padding:var(--vaadin-padding-m);border-radius:var(--vaadin-radius-l);background:var(--aura-accent-surface);
+  border:1px solid var(--aura-accent-border-color);box-shadow:var(--aura-shadow-xs)}
+#held-step h3{margin:0 0 var(--vaadin-gap-xs);font-size:var(--aura-font-size-l);overflow-wrap:anywhere}
+#held-step p{margin:var(--vaadin-gap-xs) 0 0}
+#held-step .of{color:var(--aura-red-text);font-size:var(--aura-font-size-s)}
+#target.warn{color:var(--aura-red-text)}
+#held-step .acts{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center;margin-top:var(--vaadin-gap-s)}
+#ended{padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m)}
+
+vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-radius:var(--vaadin-radius-l);background:var(--aura-surface-color-solid,var(--vaadin-background-color));min-width:0}
+.tools{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:end;margin-bottom:var(--vaadin-gap-s)}
+.tools vaadin-text-field{flex:1 1 14rem;min-width:0}
+#found{margin-bottom:var(--vaadin-gap-s)}
+
+/* answers: the Findable View, and the History's entries */
+pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
 pre.view .line{display:block;padding:0 4px;border-radius:3px}
-pre.view .line.marked{background:var(--mark);font-weight:600}
-pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-decoration:underline}
-.ended{padding:10px 12px;border-radius:8px;background:var(--fail-bg);color:var(--fail);margin:10px 0}
-.hint{color:var(--muted);font-size:12px;margin:6px 0 0}
+pre.view .line.marked{background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
+pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lookup:hover{text-decoration:underline}
+.entry{border:1px solid var(--vaadin-border-color-secondary);border-radius:var(--vaadin-radius-m);margin:0 0 var(--vaadin-gap-s);overflow:hidden}
+.entry .cmd{padding:var(--vaadin-padding-xs) var(--vaadin-padding-s);border-bottom:1px solid var(--vaadin-border-color-secondary);
+  font-size:var(--aura-font-size-xs);color:var(--vaadin-text-color-secondary);background:var(--vaadin-background-container)}
+.entry .body{padding:var(--vaadin-padding-s)}
+.entry.error .body{color:var(--aura-red-text)}
+.kv{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px var(--vaadin-gap-m)}.kv dt{color:var(--vaadin-text-color-secondary)}.kv dd{margin:0;overflow-wrap:anywhere}
+.failed{color:var(--aura-red-text)}.passed{color:var(--aura-green-text)}
+
+@media (max-width:830px){
+  .workbench{grid-template-columns:minmax(0,1fr)}
+  #scenario{position:static;height:auto;border-right:0;border-bottom:1px solid var(--vaadin-border-color-secondary)}
+  #main{padding:var(--vaadin-padding-m)}
+  #top{padding:var(--vaadin-padding-s) var(--vaadin-padding-m)}
+}
 </style>
 </head>
 <body>
-<header>
-  <h1><span class="tag">Replay</span>{{scenario}}</h1>
-  <p id="where">Connecting…</p>
-  <p id="target" hidden></p>
-  <div class="bar">
-    <button class="primary" data-cmd="step" title="Run the held step and hold before the next one">step</button>
-    <button data-cmd="finish" title="Run to the end of the User Task">finish</button>
-    <button data-cmd="describe" title="The Findable View of the page as it is now">describe</button>
-    <button data-cmd="resume" title="Run the rest of the test without holding">resume</button>
-    <button data-cmd="end" title="Stop the test now">end</button>
-    <button data-cmd="end all" id="end-all" hidden title="Stop the test now and skip the remaining failed scenarios">end all</button>
+<header id="top">
+  <div class="title">
+    <h1>{{scenario}}</h1>
+    <p class="muted" id="where">Connecting…</p>
   </div>
-  <form id="find"><input id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false"><vaadin-button id="find-button">find</vaadin-button></form>
-  <p class="hint">Click a lookup in a Findable View to try it with find.</p>
+  <div class="commands">
+    <vaadin-button data-cmd="finish" title="Run to the end of the User Task">finish</vaadin-button>
+    <vaadin-button data-cmd="resume" title="Run the rest of the test without holding">resume</vaadin-button>
+    <vaadin-button data-cmd="end" theme="error" title="Stop the test now">end</vaadin-button>
+    <vaadin-button data-cmd="end all" id="end-all" theme="error" hidden title="Stop the test now and skip the remaining failed scenarios">end all</vaadin-button>
+    <!-- #899: Copy prompt -->
+  </div>
 </header>
-<main id="log"></main>
+<div class="workbench">
+  <aside id="scenario" aria-label="Scenario">
+    <h2>Scenario</h2>
+    <ol class="steps" id="steps"></ol>
+    <p class="muted" id="steps-note" hidden></p>
+  </aside>
+  <main id="main">
+    <section id="held-step" class="aura-accent-yellow" aria-label="The held step">
+      <h2 id="held-kind">Held step</h2>
+      <h3 id="held-words"></h3>
+      <p class="of" id="held-of" hidden></p>
+      <p class="muted" id="target" hidden></p>
+      <!-- #899 fills the card: the step's code, Run step, Simulate, Bypass -->
+      <div id="held-step-code"></div>
+      <div class="acts">
+        <vaadin-button data-cmd="step" id="step" theme="primary" title="Run the held step and hold before the next one">step</vaadin-button>
+      </div>
+      <p id="ended" class="aura-accent-red aura-accent-surface" hidden></p>
+    </section>
+    <vaadin-tabsheet id="tabs">
+      <vaadin-tabs slot="tabs">
+        <vaadin-tab id="page-now-tab">Page now</vaadin-tab>
+        <vaadin-tab id="history-tab">History</vaadin-tab>
+      </vaadin-tabs>
+      <!-- #898 replaces it with the filterable grid -->
+      <div tab="page-now-tab" id="page-now">
+        <form id="find" class="tools">
+          <vaadin-text-field id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false" clear-button-visible></vaadin-text-field>
+          <vaadin-button id="find-button">find</vaadin-button>
+          <vaadin-button id="describe" theme="tertiary" title="The Findable View of the page as it is now">Refresh</vaadin-button>
+        </form>
+        <div id="found"></div>
+        <div id="view"><p class="muted">The Findable View of the page appears here.</p></div>
+        <p class="muted">Click a lookup in the Findable View to try it with find.</p>
+      </div>
+      <!-- #901 replaces it with the collapsed History -->
+      <div tab="history-tab" id="log"></div>
+    </vaadin-tabsheet>
+  </main>
+</div>
 <script>
 (function () {
   'use strict';
   var token = new URLSearchParams(location.search).get('token') || '';
-  var log = document.getElementById('log');
-  var where = document.getElementById('where');
-  var target = document.getElementById('target');
-  var lookup = document.getElementById('lookup');
-  var buttons = Array.prototype.slice.call(document.querySelectorAll('button, vaadin-button'));
+  var $ = function (id) { return document.getElementById(id); };
+  var log = $('log'), where = $('where'), target = $('target'), lookup = $('lookup');
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button'));
   var busy = false, over = false;
 
   function el(tag, cls, text) {
@@ -87,7 +167,17 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
     if (text != null) e.textContent = text;
     return e;
   }
+  function badge(text, theme) {
+    var b = el('vaadin-badge', null, text);
+    b.setAttribute('theme', 'small' + (theme ? ' ' + theme : ''));
+    return b;
+  }
   function setBusy(b) { busy = b; buttons.forEach(function (x) { x.disabled = b || over; }); }
+
+  // the sidebar sits under the sticky top bar, whatever its height
+  function measureTop() { document.documentElement.style.setProperty('--top-height', $('top').offsetHeight + 'px'); }
+  window.addEventListener('resize', measureTop);
+  measureTop();
 
   function ended(why) {
     if (over) return;
@@ -95,18 +185,86 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
     setBusy(false);
     where.textContent = 'The Replay has ended.';
     target.hidden = true;
-    log.prepend(el('div', 'ended', why || 'No Replay is held here any more (it ended or was killed). This page can be closed.'));
+    $('ended').hidden = false;
+    $('ended').textContent = why || 'No Replay is held here any more (it ended or was killed). This page can be closed.';
+  }
+
+  // ---------------------------------------------------------------- status: top bar, sidebar, held step
+
+  var KIND = { action: 'action', check: 'assertion', backend: 'Backend Step' };
+  var ICON = { ran: '✓', held: '▶', failed: '✗', toCome: '' };
+
+  function heldLine(s) {
+    if (s.held === false) return 'Running…';
+    if (!s.heldStep) return 'Held ' + s.held;
+    return 'Held before step ' + s.heldStep + (s.stepCount ? ' of ' + s.stepCount : '');
+  }
+
+  function showSteps(s) {
+    var list = $('steps');
+    list.textContent = '';
+    var task = null;
+    (s.steps || []).forEach(function (row, i) {
+      if ((row.taskIndex || null) !== task) {
+        task = row.taskIndex || null;
+        if (task) {
+          var header = el('li', 'task', 'User Task · ' + row.task);
+          header.style.marginInlineStart = indent(task, 0);
+          list.appendChild(header);
+        }
+      }
+      var li = el('li', 'st ' + row.state);
+      li.dataset.index = row.index;
+      li.style.marginInlineStart = indent(row.taskIndex, 1);
+      li.appendChild(el('span', 'ic', ICON[row.state] || ''));
+      var words = el('span', null, (i + 1) + '. ' + row.words);
+      if (row.kind === 'backend') words.appendChild(badge('backend'));
+      if (row.originalFailure) words.appendChild(badge('failed before', 'error'));
+      // #899: edited, bypassed
+      li.appendChild(words);
+      if (row.originalFailure) li.appendChild(el('span', 'of', row.originalFailure));
+      list.appendChild(li);
+    });
+    $('steps-note').hidden = s.stepsKnown !== false;
+    $('steps-note').textContent = s.stepsNote || '';
+  }
+
+  /** A row's indent: one step per User Task it is in. */
+  function indent(taskIndex, extra) {
+    var depth = taskIndex ? taskIndex.split('.').length - 1 + extra : 0;
+    return 'calc(var(--vaadin-gap-m) * ' + depth + ')';
+  }
+
+  function showHeldStep(s) {
+    var row = (s.steps || []).filter(function (r) { return r.state === 'held'; })[0];
+    if (s.held === false) {
+      $('held-kind').textContent = 'Running…';
+      $('held-words').textContent = '';
+    } else if (row) {
+      $('held-kind').textContent = heldLine(s) + ' · ' + (KIND[row.kind] || row.kind);
+      $('held-words').textContent = row.words;
+    } else {
+      $('held-kind').textContent = 'Held';
+      $('held-words').textContent = s.held;
+    }
+    $('held-of').hidden = !(row && row.originalFailure);
+    $('held-of').textContent = row && row.originalFailure ? 'Failed here before: ' + row.originalFailure : '';
+    target.hidden = !s.target;
+    if (s.target) {
+      var found = /^(spotlighted|marked)/.test(s.target);
+      target.textContent = found ? 'The held step’s target is ' + s.target : s.target;
+      target.className = found ? 'muted' : 'muted warn';
+    }
   }
 
   function showStatus(s) {
-    if (s.held === false) { where.textContent = 'Running…'; target.hidden = true; return; }
-    where.textContent = 'Held ' + s.held;
-    document.getElementById('end-all').hidden = !s.endAll;
-    target.hidden = !s.target;
-    if (s.target) {
-      target.textContent = /^(spotlighted|marked)/.test(s.target) ? 'The held step’s target is ' + s.target : s.target;
-      target.className = /^(spotlighted|marked)/.test(s.target) ? '' : 'warn';
-    }
+    var line = heldLine(s);
+    if (s.held !== false && (s.tool || s.browser)) line += ' · ' + [s.tool, s.browser].filter(Boolean).join(' · ');
+    where.textContent = line;
+    $('end-all').hidden = !s.endAll;
+    showSteps(s);
+    showHeldStep(s);
+    measureTop();
   }
 
   function status() {
@@ -116,6 +274,8 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
       .then(showStatus)
       .catch(function () { ended(); });
   }
+
+  // ---------------------------------------------------------------- answers
 
   function view(lines, header) {
     var pre = el('pre', 'view');
@@ -158,15 +318,16 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
     return dl;
   }
 
-  function send(command) {
-    if (busy || over) return;
+  /** Sends one command; its answer goes to the History, and to {@code into} too when given. */
+  function send(command, into) {
+    if (busy || over) return Promise.resolve();
     setBusy(true);
     var entry = el('div', 'entry');
     entry.appendChild(el('div', 'cmd', '> ' + command));
     var body = el('div', 'body', 'Waiting for the test thread…');
     entry.appendChild(body);
     log.prepend(entry);
-    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: command, cache: 'no-store' })
+    return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: command, cache: 'no-store' })
       .then(function (r) { return r.text(); })
       .then(function (text) {
         var answer;
@@ -174,31 +335,58 @@ pre.view .lookup{color:var(--accent);cursor:pointer}pre.view .lookup:hover{text-
         if (answer.error) entry.classList.add('error');
         body.textContent = '';
         body.appendChild(answer.error ? el('span', null, answer.error) : render(answer));
+        if (into) {
+          into.textContent = '';
+          into.appendChild(answer.error ? el('p', 'failed', answer.error) : render(answer));
+        }
         setBusy(false);
         if (answer.ended !== undefined && answer.ended !== false && answer.heldBefore === undefined) {
           ended(answer.ended === true ? 'The Replay ended.' : 'The Replay ended: the test ' + answer.ended + '.');
-        } else if (answer.resumed) {
-          ended('The test runs to its end without holding.');
-        } else {
-          status();
+          return null;
         }
+        if (answer.resumed) {
+          ended('The test runs to its end without holding.');
+          return null;
+        }
+        return status().then(function () { return answer; });
       })
-      .catch(function () { setBusy(false); ended(); });
+      .catch(function () { setBusy(false); ended(); return null; });
+  }
+
+  /** The Page now tab: the Findable View of the page as it is now. Not in the History: it refreshes after every step. */
+  function describe() {
+    if (busy || over) return Promise.resolve();
+    setBusy(true);
+    return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (answer) {
+        setBusy(false);
+        var into = $('view');
+        into.textContent = '';
+        into.appendChild(answer.error ? el('p', 'failed', answer.error) : render(answer));
+      })
+      .catch(function () { setBusy(false); });
   }
 
   buttons.forEach(function (b) {
-    if (b.dataset.cmd) b.addEventListener('click', function () { send(b.dataset.cmd); });
+    if (b.dataset.cmd) b.addEventListener('click', function () {
+      send(b.dataset.cmd).then(function (answer) {
+        if (answer && (answer.heldBefore !== undefined || answer.heldAfter !== undefined)) describe();
+      });
+    });
   });
+  $('describe').addEventListener('click', describe);
   // a Vaadin button submits no form by itself
-  document.getElementById('find-button').addEventListener('click', function () {
-    document.getElementById('find').requestSubmit();
-  });
-  document.getElementById('find').addEventListener('submit', function (e) {
+  $('find-button').addEventListener('click', function () { $('find').requestSubmit(); });
+  $('find').addEventListener('submit', function (e) {
     e.preventDefault();
-    if (lookup.value.trim()) send('find ' + lookup.value.trim());
+    if (lookup.value && lookup.value.trim()) send('find ' + lookup.value.trim(), $('found'));
+  });
+  lookup.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('find').requestSubmit(); }
   });
 
-  status().then(function () { if (!over) send('describe'); });
+  status().then(function () { if (!over) describe(); });
   setInterval(function () { if (!busy) status(); }, 2000);
 }());
 </script>

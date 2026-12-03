@@ -61,7 +61,7 @@ class ConsolePageComponentsTest {
 
     @Test
     void theConsolePageShowsAVaadinButtonFromTheJarWithTheNetworkOff() throws Exception {
-        CompletableFuture<Void> test = holdBeforeTheFirstStep();
+        CompletableFuture<Void> test = holdBefore("1", null);
         String url = awaitConsoleUrl(test);
 
         playwright = Playwright.create();
@@ -99,7 +99,7 @@ class ConsolePageComponentsTest {
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
         // it still sends find, as the button it replaces did
-        page.fill("#lookup", "page.find(UnifiedButton.class).withText(\"Save\")");
+        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Save\")");
         page.click("#find-button");
         page.waitForCondition(() -> page.locator(".entry .cmd").first().textContent().startsWith("> find "));
         assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
@@ -109,10 +109,68 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    /** A one-step scenario on a thread of its own, held before its step with a console page for a person. */
-    private CompletableFuture<Void> holdBeforeTheFirstStep() {
-        replay = new Replay("1", "PeopleTest#opensPeople", directory, Duration.ofMinutes(1),
+    @Test
+    void theScenarioSidebarListsTheStepsAndFollowsStepWithoutAReload() throws Exception {
+        CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#steps .st").count() == 3);
+        assertEquals(List.of("ran", "held", "toCome"), states(page));
+        assertEquals("User Task · Edit Alan Turing's name", page.locator("#steps .task").textContent());
+        assertEquals("Held before step 2 · Playwright · chromium", page.locator("#where").textContent());
+        assertEquals("click row “Alan Turing”", page.locator("#held-words").textContent());
+        assertEquals("AssertionError: Expected one button “Save”, found none", page.locator("#steps .st.toCome .of").textContent(),
+                "the step that failed before is marked with its failure");
+        assertTrue(page.locator("#steps-note").isVisible(), "it says the steps after the failure are unknown");
+        page.evaluate("() => window.marker = 'not reloaded'");
+
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
+        assertEquals(List.of("ran", "ran", "held"), states(page));
+        assertEquals("Failed here before: AssertionError: Expected one button “Save”, found none",
+                page.locator("#held-of").textContent());
+        assertEquals("not reloaded", page.evaluate("() => window.marker"));
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    /** The original run: it failed at the second step of its User Task, and recorded nothing after it. */
+    private static final String ORIGINAL = """
+            {"schemaVersion": 1, "status": "failed",
+             "failure": {"type": "java.lang.AssertionError", "message": "Expected one button “Save”, found none",
+                         "stepIndex": "2.2"},
+             "steps": [
+               {"type": "step", "index": "1", "text": "open PeopleView", "verb": "open"},
+               {"type": "group", "index": "2", "name": "Edit Alan Turing's name", "steps": [
+                 {"type": "step", "index": "2.1", "text": "click row “Alan Turing”", "verb": "click"},
+                 {"type": "step", "index": "2.2", "text": "click button “Save”", "verb": "click"}]}]}
+            """;
+
+    private static List<String> states(Page page) {
+        @SuppressWarnings("unchecked")
+        List<String> states = (List<String>) page.evaluate(
+                "() => [...document.querySelectorAll('#steps .st')].map(li => li.classList[1])");
+        return states;
+    }
+
+    /**
+     * A scenario on a thread of its own, held before {@code target} with a console page for a person: step 1, then
+     * a User Task with steps 2.1 and 2.2, then step 3.
+     *
+     * @param original the original run's {@code user-steps.json}; null without one
+     */
+    private CompletableFuture<Void> holdBefore(String target, String original) {
+        replay = new Replay(target, "PeopleTest#opensPeople", directory, Duration.ofMinutes(1),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
+        replay.originalRun(original);
+        replay.ranOn("Playwright", "chromium");
         replay.page(page());
         replay.window(new Replay.Window() {
             @Override
@@ -145,6 +203,14 @@ class ConsolePageComponentsTest {
             String status = "passed";
             try {
                 steps.action(() -> Phrase.of("open PeopleView", null), null, () -> {
+                });
+                steps.group("Edit Alan Turing's name", null, () -> {
+                    steps.action(() -> Phrase.of("click row “Alan Turing”", null), null, () -> {
+                    });
+                    steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
+                    });
+                });
+                steps.action(() -> Phrase.of("see notification “Saved”", null), null, () -> {
                 });
             } catch (Replay.Ended e) {
                 status = "ended";
