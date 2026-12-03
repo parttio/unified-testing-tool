@@ -398,7 +398,7 @@ class ReplayTest {
         start("1", false, Duration.ofMinutes(15), true);
         awaitHeld();
 
-        assertTrue(output().contains("(step, finish, describe, find '<lookup>', steps, resume, end, end all)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end, end all)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", where(replay.status()));
         send("end");
     }
@@ -452,7 +452,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertTrue(output().contains("(step, finish, describe, find '<lookup>', steps, resume, end)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", where(replay.status()));
         send("end");
     }
@@ -485,7 +485,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, finish, describe, find, steps, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, finish, describe, find, status, resume and end\"}",
                 send("jump 3"));
         send("end");
     }
@@ -896,17 +896,16 @@ class ReplayTest {
     }
 
     @Test
-    void anAiAgentGetsTheSameStepsWithTheStepsCommand() throws Exception {
+    void anAiAgentGetsTheSameStepsWithTheStatusCommand() throws Exception {
         replayOriginal = ScenarioStepsTest.PASSED;
         start("2.1", false);
         awaitHeld();
 
-        String steps = send("steps");
-        assertTrue(steps.startsWith("{\"held\": \"before User Step 2.1: click row “Alan Turing”\", \"steps\": ["),
-                steps);
+        String steps = send("status");
+        assertTrue(steps.startsWith("{\"held\": \"before User Step 2.1: click row “Alan Turing”\""), steps);
         assertEquals(List.of("1 ran", "2.1 held", "2.2 toCome", "3 toCome", "4 toCome"), states(steps));
         assertTrue(steps.endsWith("\"stepsKnown\": true, \"heldStep\": 2, \"stepCount\": 5}"), steps);
-        assertTrue(replay.held(), "steps leaves it held");
+        assertTrue(replay.held(), "status leaves it held");
         send("end");
     }
 

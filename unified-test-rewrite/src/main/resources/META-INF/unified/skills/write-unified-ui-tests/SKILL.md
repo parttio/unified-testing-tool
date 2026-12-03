@@ -278,12 +278,17 @@ scenario again and holds it before the failing step, on the live page.
    - `find '<lookup>'`: a `page.find(..)` lookup as `describe` prints it, run on the page as it is now: `found`,
      or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
      can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
-   - `steps`: the scenario's steps, each with its `state` (`ran`, `held`, `failed`, `toCome`) and, on the step
-     the original run failed at, its `originalFailure`.
    - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
      holds on the page the failure left (`heldAfter`), with the failure in one line (`"failure": "…: Expected …,
      found …"`). The whole failure is in the build's output, and its files in the Replay's own evidence directory,
      `<evidence-dir>/replay/<Class>.<method>/<Class>/<method>/`. `finish` runs to the end of the User Task.
+   - `status` gives the held step's own code (`"code"`), and the scenario's `steps`, each with its `state`
+     (`ran`, `held`, `failed`, `toCome`) and, on the step the original run failed at, its `originalFailure`.
+     `simulate` runs it, or `simulate '<code>'` your version,
+     so that the page sees nothing: an action's four checks (found and unique, visible, enabled, not covered), or
+     an assertion's `expected` and `actual`. Simulate before you run. `run '<code>'` then runs your version in the
+     step's place, recorded `edited`; the answer's `edited` is the line to copy. An edit never makes the test
+     green by itself: report it as a proposed change to the test, or the failure as a bug in the application.
 4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After a failed
    `step`, the test fails as in the run. Ended before that, it is reported as an error, `Replay ended: …`: that is
    the Replay, not a new failure.

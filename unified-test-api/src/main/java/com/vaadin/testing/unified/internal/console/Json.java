@@ -13,7 +13,7 @@ final class Json {
         return new Json();
     }
 
-    /** Adds a field: a string, a number, a boolean, another object, or a list of these. */
+    /** Adds a field: a string, a number, a boolean, a {@link Json} object or a list of these. */
     Json with(String key, Object value) {
         fields.put(key, value);
         return this;

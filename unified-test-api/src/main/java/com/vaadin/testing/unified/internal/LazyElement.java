@@ -106,6 +106,11 @@ public final class LazyElement implements UnifiedElement {
         run.steps().aim(this::candidatesNow);
     }
 
+    /** {@link #aim()}, with the step's own call as Java the Unified Console reads ({@link StepCode}). */
+    public void aim(java.util.function.Supplier<String> code) {
+        run.steps().aim(this::candidatesNow, code);
+    }
+
     /** What a read of this element reads, for the Assertion Statuses (#830): its lookup as a Step Target. */
     private com.vaadin.testing.unified.internal.steps.StepTarget readTarget() {
         return com.vaadin.testing.unified.internal.steps.StepTarget.of(this);

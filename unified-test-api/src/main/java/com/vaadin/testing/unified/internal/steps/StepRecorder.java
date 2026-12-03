@@ -78,6 +78,8 @@ public final class StepRecorder {
         private volatile ViewDiff viewDiff;
         private volatile AssertionStatus assertionStatus;
         private volatile Step misplacedAfter;
+        /** In a Replay, the code that ran in place of the test's own (#907); null when the test's ran. */
+        private volatile String edited;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
         private transient com.vaadin.testing.unified.UnifiedElement target;
 
@@ -128,6 +130,11 @@ public final class StepRecorder {
          * didn't change the component it asserts, so it passes whether or not that action worked. Null otherwise.
          */
         public Step misplacedAfter() { return misplacedAfter; }
+        /**
+         * In a Replay, the code a person or an AI Agent ran in place of the test's own, as they gave it (ADR 0026,
+         * #907): the step is <em>edited</em>. Null when the test's own code ran.
+         */
+        public String edited() { return edited; }
 
         void assertionStatus(AssertionStatus status) { this.assertionStatus = status; }
         /** The views its View Diff compares, kept until the suggestions are made when the test method returns (#831). */
@@ -426,9 +433,14 @@ public final class StepRecorder {
          * @param backend whether it is a Backend Step
          * @param target what the step's lookup finds right now, without acting and without waiting; null when the
          *        step singles out nothing, such as a navigation or a Backend Step
+         * @param code the step's own call as Java the Unified Console reads ({@code
+         *        page.find(UnifiedButton.class).withText("Save").click()}); null, or a supplier of null, when it
+         *        can't be written so
+         * @return true when other code already ran in the step's place, recorded as this step: the step's own
+         *         call then returns without running (#907); false to run it
          */
-        void before(String index, Supplier<String> text, boolean backend,
-                Supplier<List<com.vaadin.testing.unified.UnifiedElement>> target);
+        boolean before(String index, Supplier<String> text, boolean backend,
+                Supplier<List<com.vaadin.testing.unified.UnifiedElement>> target, Supplier<String> code);
 
         /** A User Task or Backend Step has started; the entries recorded until it ends are inside it. */
         void groupStarted(Group group);
@@ -456,10 +468,23 @@ public final class StepRecorder {
      * call; inside a running step, nothing.
      */
     public void aim(Supplier<List<com.vaadin.testing.unified.UnifiedElement>> lookup) {
+        aim(lookup, null);
+    }
+
+    /**
+     * {@link #aim(Supplier)}, with the step's own call as Java the Unified Console reads (#907), for a Replay to
+     * show, simulate and compare with an edit. {@code code} is only asked for while the step's call is on the
+     * stack, so it may walk the stack.
+     */
+    public void aim(Supplier<List<com.vaadin.testing.unified.UnifiedElement>> lookup, Supplier<String> code) {
         if (frame.get() == null && holds != null) {
             aimed.set(lookup);
+            coded.set(code);
         }
     }
+
+    /** The code of the User Step about to start, for a Replay: {@link #aim(Supplier, Supplier)}. */
+    private final ThreadLocal<Supplier<String>> coded = new ThreadLocal<>();
 
     /** The aim of the step starting now, which no later step inherits. */
     private Supplier<List<com.vaadin.testing.unified.UnifiedElement>> takeAim() {
@@ -471,24 +496,53 @@ public final class StepRecorder {
         return () -> unrecorded(lookup);
     }
 
+    /** The code of the step starting now, which no later step inherits; never throws. */
+    private Supplier<String> takeCode() {
+        Supplier<String> code = coded.get();
+        coded.remove();
+        if (code == null) {
+            return null;
+        }
+        return () -> {
+            try {
+                return code.get();
+            } catch (RuntimeException e) {
+                return null;
+            }
+        };
+    }
+
+    /**
+     * In a Replay, marks the step at {@code index} as edited: {@code code} ran in place of the test's own (ADR 0026,
+     * #907). Its {@code user-steps.json} entry says so.
+     */
+    public synchronized void edited(String index, String code) {
+        Step step = stepAt(root.children, index);
+        if (step != null) {
+            step.edited = code;
+        }
+    }
+
     /** The index the next entry recorded at this level gets. */
     private synchronized String nextIndexHere() {
         return current().peekIndex();
     }
 
-    private void holdBefore(Supplier<Phrase> phrase, boolean backend, String name) {
+    /** True when a Replay already ran other code in the step's place: the step's own call then doesn't run. */
+    private boolean holdBefore(Supplier<Phrase> phrase, boolean backend, String name) {
         Supplier<List<com.vaadin.testing.unified.UnifiedElement>> target = takeAim();
+        Supplier<String> code = takeCode();
         Holds h = holds;
         if (h == null) {
-            return;
+            return false;
         }
-        h.before(nextIndexHere(), backend ? () -> BACKEND_PREFIX + name : () -> {
+        return h.before(nextIndexHere(), backend ? () -> BACKEND_PREFIX + name : () -> {
             try {
                 return mask(phrase.get().render());
             } catch (RuntimeException e) {
                 return "";
             }
-        }, backend, backend ? null : target);
+        }, backend, backend ? null : target, backend ? null : code);
     }
 
     private void holdAfterFailure(String index, Throwable error) {
@@ -513,10 +567,13 @@ public final class StepRecorder {
         // a Replay can hold before a void Wrapper method only: a getter is known to be a User Step at its end
         ViewDiff.View before = null;
         if (voidAction) {
-            holdBefore(action, false, null);
+            if (holdBefore(action, false, null)) {
+                return null;
+            }
             before = viewBeforeAction(window);
         } else {
             aimed.remove();
+            coded.remove();
         }
         Frame f = new Frame();
         frame.set(f);
@@ -768,7 +825,9 @@ public final class StepRecorder {
      * its Step Target, for the Assertion Statuses.
      */
     private <T> T step(Supplier<Phrase> phrase, String window, boolean action, boolean check, Body<T> body) {
-        holdBefore(phrase, false, null);
+        if (holdBefore(phrase, false, null)) {
+            return null;
+        }
         ViewDiff.View before = action ? viewBeforeAction(window) : null;
         Frame f = new Frame();
         f.step = true;

@@ -165,7 +165,7 @@ final class ConsoleEndpoint {
             String line = body(exchange.getRequestBody());
             if (line == null || line.isBlank()) {
                 send(exchange, 400, Json.object()
-                        .with("error", "give a command: step, finish, describe, find, steps, resume or end"));
+                        .with("error", "give a command: step, run, simulate, finish, describe, find, status, resume or end"));
                 return;
             }
             CompletableFuture<String> answer = new CompletableFuture<>();
@@ -286,8 +286,10 @@ final class ConsoleEndpoint {
                 //   java UnifiedConsole.java describe
                 //   java UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("Email")'
                 //   java UnifiedConsole.java step
-                //   java UnifiedConsole.java steps
-                // Commands: step, finish, describe, find <lookup>, steps, resume, end. Written by the Unified API for this Replay only.
+                //   java UnifiedConsole.java simulate
+                //   java UnifiedConsole.java run 'assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("a@b.c")'
+                // Commands: step, run [code], simulate [code], finish, describe, find <lookup>, status, resume, end.
+                // Written by the Unified API for this Replay only.
                 import java.net.URI;
                 import java.net.http.HttpClient;
                 import java.net.http.HttpRequest;
@@ -298,7 +300,7 @@ final class ConsoleEndpoint {
                     public static void main(String[] args) throws InterruptedException {
                         String command = String.join(" ", args).strip();
                         if (command.isEmpty()) {
-                            System.out.println("{\\"error\\": \\"give a command: step, finish, describe, find, steps, resume or end\\"}");
+                            System.out.println("{\\"error\\": \\"give a command: step, run, simulate, finish, describe, find, status, resume or end\\"}");
                             System.exit(2);
                         }
                         HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
