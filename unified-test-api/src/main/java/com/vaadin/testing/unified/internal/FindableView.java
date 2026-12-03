@@ -126,6 +126,15 @@ public final class FindableView {
     static final Set<String> CLICKABLE_ROLES = Set.of("button", "link", "tab", "menuitem", "menuitemcheckbox",
             "menuitemradio", "checkbox", "radio", "switch", "option");
 
+    /**
+     * The listed Wrapper types a user acts on (#898): the built-in ones but those that hold or show what is acted on.
+     * Not {@code LayoutMeasurement}'s set, which asks whether an overlap counts: a login form is acted on here, though
+     * as an overlay over the page it is no overlap.
+     */
+    static final List<Class<?>> INTERACTIVE = BUILT_IN.stream().filter(type -> !List.of(UnifiedDialog.class,
+            UnifiedConfirmDialog.class, UnifiedNotification.class, UnifiedMessageList.class, UnifiedAppLayout.class,
+            UnifiedSideNav.class).contains(type)).toList();
+
     /** Last words of a custom filter's name that make it a name, as in the User Steps: {@code withHeaderTitle}. */
     private static final Set<String> NAMING_WORDS = Set.of("title", "text", "name", "label", "caption");
 
@@ -166,6 +175,27 @@ public final class FindableView {
 
     private static PageView ofPage(TestRun run, UnifiedElement marked,
             java.util.function.Consumer<com.vaadin.testing.unified.internal.steps.ViewDiff.View> batchedView) {
+        Header header = header(run);
+        String path = header.path();
+        List<ViewComponent> batched = new ArrayList<>();
+        Listing listing = components(run, null, false, "page.",
+                batchedView == null ? null : all -> batched.addAll(batched(run, all)));
+        if (marked != null) {
+            listing = new Listing(listing.lines().stream().map(l -> l.element() != null && same(l.element(), marked)
+                    ? new Line(l.description(), l.lookup() + "   " + HELD_STEP_MARK, l.element(), l.parts()) : l)
+                    .toList(),
+                    listing.notListed());
+        }
+        com.vaadin.testing.unified.internal.steps.ViewDiff.View view = batchedView == null ? null
+                : new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
+                        path == null ? null : run.steps().mask(path), batched);
+        return new PageView(run.steps().mask(render(header.text(), listing)), view);
+    }
+
+    /** {@code Findable view of “/people” on playwright at Viewport phone 375 × 667}, and the path it names, or null. */
+    private record Header(String text, String path) {}
+
+    private static Header header(TestRun run) {
         String where;
         String path;
         try {
@@ -177,19 +207,109 @@ public final class FindableView {
         }
         com.vaadin.testing.unified.ViewportSize viewport = run.tool().hasRealBrowser()
                 ? run.steps().currentViewport(run.window()) : null;
-        List<ViewComponent> batched = new ArrayList<>();
-        Listing listing = components(run, null, false, "page.",
-                batchedView == null ? null : all -> batched.addAll(batched(run, all)));
-        if (marked != null) {
-            listing = new Listing(listing.lines().stream().map(l -> l.element() != null && same(l.element(), marked)
-                    ? new Line(l.description(), l.lookup() + "   " + HELD_STEP_MARK, l.element()) : l).toList(),
-                    listing.notListed());
+        return new Header("Findable view of " + where + " on " + run.toolName()
+                + (viewport == null ? "" : " at Viewport " + viewport), path);
+    }
+
+    /**
+     * One component of the page's view as a row of the Unified Console page's grid (#898): what its line says, in
+     * parts.
+     *
+     * @param kind {@code text field}, a custom Wrapper's own kind, or {@code Template}
+     * @param name the name it is known by; null when it has none
+     * @param state everything its line says after the kind and name, {@code value “Alan”; required}; empty when none
+     * @param lookup the lookup its line prints: the code that singles it out, or what tells it apart when nothing does
+     * @param depth how many listed components it is inside: a field in a dialog is at 1
+     * @param interactive whether a user acts on it: not a dialog, a notification, or plain HTML listed in full
+     * @param held whether it is a Replay's held step's target, which the text view marks {@value #HELD_STEP_MARK}
+     */
+    public record Row(String kind, String name, String state, String lookup, int depth, boolean interactive,
+            boolean held) {}
+
+    /**
+     * The page's view as rows: its header, every component it lists (not cut as the text is), each after the
+     * component it is inside, and the kinds it could not list, with their errors.
+     */
+    public record Rows(String header, List<Row> rows, List<String> notListed) {
+        public Rows {
+            rows = List.copyOf(rows);
+            notListed = List.copyOf(notListed);
         }
-        com.vaadin.testing.unified.internal.steps.ViewDiff.View view = batchedView == null ? null
-                : new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
-                        path == null ? null : run.steps().mask(path), batched);
-        return new PageView(run.steps().mask(render("Findable view of " + where + " on " + run.toolName()
-                + (viewport == null ? "" : " at Viewport " + viewport), listing)), view);
+    }
+
+    /**
+     * The page's view as rows, for the Unified Console page's grid (#898): the components {@link #ofPage(TestRun,
+     * UnifiedElement)} lists, with the same lookups, each after the listed component it is inside and one level
+     * deeper. {@code marked}, a Replay's held step's target, is {@link Row#held}. Reads only, and the test's secrets
+     * are masked.
+     */
+    public static Rows rowsOfPage(TestRun run, UnifiedElement marked) {
+        return run.steps().unrecorded(() -> {
+            Header header = header(run);
+            Listing listing = components(run, null, false, "page.");
+            java.util.function.UnaryOperator<String> mask = v -> v == null ? null : run.steps().mask(v);
+            List<Row> rows = new ArrayList<>();
+            for (Nested n : nested(listing.lines())) {
+                Line l = n.line();
+                Parts p = l.parts() != null ? l.parts()
+                        : new Parts(l.description(), null, "", false, null, List.of());
+                rows.add(new Row(mask.apply(p.kind()), mask.apply(p.name()), mask.apply(p.state()),
+                        mask.apply(l.lookup()), n.depth(), p.interactive(),
+                        marked != null && l.element() != null && same(l.element(), marked)));
+            }
+            return new Rows(mask.apply(header.text()), rows, listing.notListed().stream().map(mask).toList());
+        });
+    }
+
+    /** A line, and how many listed components it is inside. */
+    private record Nested(Line line, int depth) {}
+
+    /**
+     * The lines in tree order: each after the nearest listed component around it, in the order they were listed.
+     * A line whose node isn't known, or that is inside none, is at the top.
+     */
+    private static List<Nested> nested(List<Line> lines) {
+        Map<ElementFacts.Node, Integer> byNode = new HashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            Parts p = lines.get(i).parts();
+            if (p != null && p.node() != null) {
+                byNode.putIfAbsent(p.node(), i);
+            }
+        }
+        Map<Integer, List<Integer>> children = new HashMap<>();
+        List<Integer> top = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            Parts p = lines.get(i).parts();
+            Integer container = null;
+            if (p != null) {
+                for (ElementFacts.Node n : p.ancestors()) {
+                    Integer c = byNode.get(n);
+                    if (c != null && c != i) {
+                        container = c;
+                        break;
+                    }
+                }
+            }
+            (container == null ? top : children.computeIfAbsent(container, k -> new ArrayList<>())).add(i);
+        }
+        List<Nested> ordered = new ArrayList<>();
+        boolean[] seen = new boolean[lines.size()];
+        top.forEach(i -> addNested(lines, children, i, 0, seen, ordered));
+        // a line in a cycle of containers, which can't be: listed at the top rather than lost
+        for (int i = 0; i < lines.size(); i++) {
+            addNested(lines, children, i, 0, seen, ordered);
+        }
+        return ordered;
+    }
+
+    private static void addNested(List<Line> lines, Map<Integer, List<Integer>> children, int i, int depth,
+            boolean[] seen, List<Nested> ordered) {
+        if (seen[i]) {
+            return;
+        }
+        seen[i] = true;
+        ordered.add(new Nested(lines.get(i), depth));
+        children.getOrDefault(i, List.of()).forEach(c -> addNested(lines, children, c, depth + 1, seen, ordered));
     }
 
     /**
@@ -565,11 +685,22 @@ public final class FindableView {
      * @param description kind, name, state: {@code text field “Name” = “Alan”}
      * @param lookup the code that singles it out, or what tells it apart when nothing does
      */
-    record Line(String description, String lookup, UnifiedElement element) {
+    record Line(String description, String lookup, UnifiedElement element, Parts parts) {
+        Line(String description, String lookup, UnifiedElement element) {
+            this(description, lookup, element, null);
+        }
+
         Line(String description, String lookup) {
             this(description, lookup, null);
         }
     }
+
+    /**
+     * What a line's description is made of, for the console page's grid ({@link #rowsOfPage}), and where its component
+     * is: its Flow state node and those around it, nearest first; null and empty when not known.
+     */
+    record Parts(String kind, String name, String state, boolean interactive, ElementFacts.Node node,
+            List<ElementFacts.Node> ancestors) {}
 
     /**
      * The lines of a view, and the kinds it could not list because their lookup threw, each with its error:
@@ -829,7 +960,9 @@ public final class FindableView {
                 for (Read r : listed(t, cells)) {
                     String lookup = lookups.get(r);
                     lines.add(new Line(description(t, r, reach.get(r)), lookup != null ? lookup
-                            : apart(run, t, r, scope, inTemplate, prefix, containers), r.element()));
+                            : apart(run, t, r, scope, inTemplate, prefix, containers), r.element(),
+                            new Parts(kind(t), name(t, r), String.join("; ", rowState(t, r, reach.get(r))),
+                                    interactive(t, r), r.facts().node(), r.facts().ancestors())));
                 }
             }
             lines.addAll(templates(run, scope, inTemplate, prefix, listed));
@@ -877,7 +1010,8 @@ public final class FindableView {
         for (Templates.Found t : found) {
             long alike = found.stream().filter(o -> o.tag().equals(t.tag())).count();
             lines.add(new Line("Template <" + t.tag() + ">", alike == 1 ? prefix + t.enter()
-                    : "not unique: " + alike + " alike"));
+                    : "not unique: " + alike + " alike", null,
+                    new Parts("Template", "<" + t.tag() + ">", "", false, null, List.of())));
         }
         return lines;
     }
@@ -1095,16 +1229,7 @@ public final class FindableView {
      */
     private static String description(OfType t, Read r, String reach) {
         StringBuilder sb = new StringBuilder(words(t, r));
-        List<String> state = new ArrayList<>();
-        if (name(t, r) == null && (LabelFilter.class.isAssignableFrom(t.type())
-                || TextFilter.class.isAssignableFrom(t.type()))) {
-            String placeholder = normalize(r.facts().placeholder());
-            String testId = normalize(r.facts().testId());
-            String id = normalize(r.facts().id());
-            state.add(placeholder != null ? "no name; placeholder " + quote(placeholder)
-                    : testId != null ? "no name; test id " + quote(testId)
-                    : id != null ? "no name; id " + quote(id) : "no name");
-        }
+        List<String> state = bracketed(t, r, reach);
         String value = value(r);
         if (value != null) {
             sb.append(" = ").append(quote(value));
@@ -1115,6 +1240,27 @@ public final class FindableView {
         if (r.summary() != null) {
             sb.append(", ").append(r.summary());
         }
+        if (!state.isEmpty()) {
+            sb.append(" (").append(String.join("; ", state)).append(')');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * What a line prints in brackets after the kind, name, value and summary: {@code no name; test id “close”},
+     * its states, why a plain one is clickable, and its Reach.
+     */
+    private static List<String> bracketed(OfType t, Read r, String reach) {
+        List<String> state = new ArrayList<>();
+        if (name(t, r) == null && (LabelFilter.class.isAssignableFrom(t.type())
+                || TextFilter.class.isAssignableFrom(t.type()))) {
+            String placeholder = normalize(r.facts().placeholder());
+            String testId = normalize(r.facts().testId());
+            String id = normalize(r.facts().id());
+            state.add(placeholder != null ? "no name; placeholder " + quote(placeholder)
+                    : testId != null ? "no name; test id " + quote(testId)
+                    : id != null ? "no name; id " + quote(id) : "no name");
+        }
         state.addAll(states(r));
         if (r.clickable() != null) {
             state.add(r.clickable());
@@ -1124,10 +1270,37 @@ public final class FindableView {
         } else if (reach != null && !reach.startsWith("hidden")) {
             state.add(reach);
         }
-        if (!state.isEmpty()) {
-            sb.append(" (").append(String.join("; ", state)).append(')');
+        return state;
+    }
+
+    /**
+     * A line's state for the console page's grid: everything its description says after the kind and name, {@code
+     * value “Alan”; required}, {@code 3 rows: Name, Email}; empty when it says nothing.
+     */
+    private static List<String> rowState(OfType t, Read r, String reach) {
+        List<String> state = new ArrayList<>();
+        String value = value(r);
+        if (value != null) {
+            state.add("value " + quote(value));
         }
-        return sb.toString();
+        if (r.state().checked()) {
+            state.add("checked");
+        }
+        if (r.summary() != null) {
+            state.add(r.summary());
+        }
+        state.addAll(bracketed(t, r, reach));
+        return state;
+    }
+
+    /**
+     * Whether a user acts on the component (#898): a field, button, link, grid, tabs and the like, or plain HTML that
+     * says it is clickable; not a dialog, notification, message list, app layout or side nav, which hold or show
+     * what is acted on, nor plain HTML listed in full, nor a custom Wrapper of none of the Unified API's interactive
+     * types.
+     */
+    private static boolean interactive(OfType t, Read r) {
+        return r.clickable() != null || INTERACTIVE.stream().anyMatch(type -> type.isAssignableFrom(t.type()));
     }
 
     /** What its field shows, {@code Alan}, {@code Finland}: never empty, and null when it shows nothing. */
