@@ -351,8 +351,9 @@ public final class Replay implements StepRecorder.Holds {
 
     private void heldFailure(Throwable error, boolean canBypass) {
         failure = error;
-        failureLine = firstLine(error);
+        // before the line: the console's status reads the line, then whether it can be bypassed
         bypassable = canBypass;
+        failureLine = firstLine(error);
     }
 
     /**

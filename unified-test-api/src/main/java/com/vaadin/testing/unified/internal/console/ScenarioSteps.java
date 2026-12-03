@@ -3,8 +3,11 @@ package com.vaadin.testing.unified.internal.console;
 import com.vaadin.testing.unified.internal.steps.JsonReader;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -61,7 +64,7 @@ final class ScenarioSteps {
     /** The row the Replay is held before; null when it isn't held before one. */
     private String held;
     /** The Replay's marks on a row, by index (#900): {@code edited}, {@code retried}, {@code bypassed}. */
-    private final Map<String, java.util.Set<String>> marks = new java.util.HashMap<>();
+    private final Map<String, Set<String>> marks = new HashMap<>();
 
     private ScenarioSteps(String unknownWhy, String originalFailedAt, String originalFailure) {
         this.known = unknownWhy == null;
@@ -169,17 +172,17 @@ final class ScenarioSteps {
      * recorder's entry does; an edit of the failed attempt is no longer the step's.
      */
     synchronized void retried(String index) {
-        marks.put(index, new java.util.HashSet<>(List.of(RETRIED)));
+        marks.put(index, new HashSet<>(List.of(RETRIED)));
     }
 
     /** Code other than the step's own ran in its place ({@code run '<code>'}). */
     synchronized void edited(String index) {
-        marks.computeIfAbsent(index, i -> new java.util.HashSet<>()).add(EDITED);
+        marks.computeIfAbsent(index, i -> new HashSet<>()).add(EDITED);
     }
 
     /** The Replay moved past the step after it failed, without running it again. */
     synchronized void bypassed(String index) {
-        marks.computeIfAbsent(index, i -> new java.util.HashSet<>()).add(BYPASSED);
+        marks.computeIfAbsent(index, i -> new HashSet<>()).add(BYPASSED);
     }
 
     /** Held before this step; null: not held before one (running, or held after a failure). */
@@ -225,7 +228,7 @@ final class ScenarioSteps {
             if (row.index().equals(failedRow)) {
                 item.with("originalFailure", originalFailure);
             }
-            java.util.Set<String> marked = marks.get(row.index());
+            Set<String> marked = marks.get(row.index());
             if (marked != null && !marked.isEmpty()) {
                 item.with("marks", MARKS.stream().filter(marked::contains).toList());
             }
