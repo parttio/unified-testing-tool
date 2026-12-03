@@ -329,7 +329,7 @@ class ReplayTest {
                 + "button “Save”\"}", send("step"));
         assertTrue(send("describe").startsWith("{\"view\": "));
         assertEquals("{\"held\": \"before User Step 2.2: click button “Save”\", \"failure\": \"AssertionError: Expected "
-                + "exactly one button “Save”, found none\"}", send("status"));
+                + "exactly one button “Save”, found none\"}", where(send("status")));
         assertTrue(output().contains("Replay held before User Step 2.2: click button “Save”, which failed: "
                 + "AssertionError: Expected exactly one button “Save”, found none"), output());
         assertTrue(output().contains("bypass"), output());
