@@ -1,7 +1,7 @@
 {
   "name": "unified-console-components",
   "private": true,
-  "description": "The Vaadin web components and the Aura theme the Unified Console page uses, bundled into unified-test-api's jar (ADR 0029). Built by Maven; the @vaadin versions follow the Vaadin BOM (ConsoleComponentsTest checks).",
+  "description": "The Vaadin web components and the Aura theme the Unified Console page uses, bundled into unified-test-api's jar (ADR 0029). Built by Maven; the @vaadin versions follow the Vaadin BOM (CONTRIBUTING.md says how to bump them).",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

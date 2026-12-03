@@ -216,10 +216,7 @@ final class ConsoleEndpoint {
         headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                 + "style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; "
                 + "frame-ancestors 'none'; base-uri 'none'");
-        exchange.sendResponseHeaders(200, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
-        }
+        sendBytes(exchange, 200, bytes);
     }
 
     /** One of the bundled files, as it is in the jar; 404 when the jar was built without them. */
@@ -235,10 +232,7 @@ final class ConsoleEndpoint {
         // its URL holds the token, as the page's does
         headers.set("Cache-Control", "no-store");
         headers.set("X-Content-Type-Options", "nosniff");
-        exchange.sendResponseHeaders(200, file.bytes().length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(file.bytes());
-        }
+        sendBytes(exchange, 200, file.bytes());
     }
 
     private static String body(InputStream in) throws IOException {
@@ -253,6 +247,11 @@ final class ConsoleEndpoint {
     private static void send(HttpExchange exchange, int status, String json) throws IOException {
         byte[] bytes = (json + "\n").getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        sendBytes(exchange, status, bytes);
+    }
+
+    /** The response, once its headers other than the length are set. */
+    private static void sendBytes(HttpExchange exchange, int status, byte[] bytes) throws IOException {
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);

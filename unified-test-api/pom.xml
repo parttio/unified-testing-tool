@@ -73,9 +73,7 @@
             </plugin>
             <!-- The Vaadin web components and the Aura theme of the Unified Console page (ADR 0029), bundled from
                  src/main/frontend beside console-page.html, with a Node this build installs (no global Node).
-                 Their versions are package.json's and its lockfile's: when vaadin.version changes in the root pom,
-                 change every @vaadin version and override in src/main/frontend/package.json to the same one and run
-                 `npm install` there; ConsoleComponentsTest fails until they match. -->
+                 Its @vaadin versions follow vaadin.version: see CONTRIBUTING.md, "Build and run", to bump them. -->
             <plugin>
                 <groupId>com.github.eirslett</groupId>
                 <artifactId>frontend-maven-plugin</artifactId>

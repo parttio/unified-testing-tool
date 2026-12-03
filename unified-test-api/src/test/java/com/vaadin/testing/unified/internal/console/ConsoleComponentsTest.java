@@ -30,15 +30,14 @@ class ConsoleComponentsTest {
         Map<String, String> locked = lockedVaadinPackages();
         assertFalse(locked.isEmpty(), "no @vaadin package in package-lock.json");
 
-        Map<String, String> differ = new TreeMap<>();
+        Map<String, String> mismatched = new TreeMap<>();
         locked.forEach((name, version) -> {
             String expected = bom.get(name);
             if (expected != null && !expected.equals(version)) {
-                differ.put(name, version + ", the BOM has " + expected);
+                mismatched.put(name, version + ", the BOM has " + expected);
             }
         });
-        assertEquals(Map.of(), differ, "change the @vaadin versions and overrides in src/main/frontend/package.json"
-                + " to the BOM's and run `npm install` there");
+        assertEquals(Map.of(), mismatched, "bump them as CONTRIBUTING.md says, under “Build and run”");
     }
 
     @Test
@@ -72,7 +71,7 @@ class ConsoleComponentsTest {
     private static Map<String, String> lockedVaadinPackages() throws IOException {
         String lock = Files.readString(FRONTEND.resolve("package-lock.json"));
         Map<String, String> packages = new TreeMap<>();
-        Matcher m = Pattern.compile("\"node_modules/(@vaadin/[^\"]+)\"\\s*:\\s*\\{\\s*\"version\"\\s*:\\s*\"([^\"]+)\"")
+        Matcher m = Pattern.compile("\"node_modules/(@vaadin/[^\"]+)\"\\s*:\\s*\\{[^{}]*?\"version\"\\s*:\\s*\"([^\"]+)\"")
                 .matcher(lock);
         while (m.find()) {
             packages.put(m.group(1), m.group(2));

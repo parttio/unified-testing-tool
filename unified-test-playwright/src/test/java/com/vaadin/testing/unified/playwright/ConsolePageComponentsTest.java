@@ -111,7 +111,7 @@ class ConsolePageComponentsTest {
 
     /** A one-step scenario on a thread of its own, held before its step with a console page for a person. */
     private CompletableFuture<Void> holdBeforeTheFirstStep() {
-        replay = new Replay("1", "ConsolePageComponentsTest#opensThePage", directory, Duration.ofMinutes(1),
+        replay = new Replay("1", "PeopleTest#opensPeople", directory, Duration.ofMinutes(1),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
         replay.page(page());
         replay.window(new Replay.Window() {
