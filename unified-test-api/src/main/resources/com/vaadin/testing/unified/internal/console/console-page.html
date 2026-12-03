@@ -191,7 +191,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
 
   // ---------------------------------------------------------------- status: top bar, sidebar, held step
 
-  var KIND = { action: 'action', check: 'assertion', backend: 'Backend Step' };
+  var KIND = { action: 'action', assertion: 'assertion', backend: 'Backend Step' };
   var ICON = { ran: '✓', held: '▶', failed: '✗', toCome: '' };
 
   function heldLine(s) {
@@ -365,7 +365,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
         into.textContent = '';
         into.appendChild(answer.error ? el('p', 'failed', answer.error) : render(answer));
       })
-      .catch(function () { setBusy(false); });
+      .catch(function () { setBusy(false); ended(); });
   }
 
   buttons.forEach(function (b) {

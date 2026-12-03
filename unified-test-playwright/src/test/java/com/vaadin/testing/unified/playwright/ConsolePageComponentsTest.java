@@ -127,6 +127,12 @@ class ConsolePageComponentsTest {
         assertEquals("AssertionError: Expected one button “Save”, found none", page.locator("#steps .st.toCome .of").textContent(),
                 "the step that failed before is marked with its failure");
         assertTrue(page.locator("#steps-note").isVisible(), "it says the steps after the failure are unknown");
+
+        // beside the browser: the sidebar beside the rest at 1300 px, above it at 700 px; no sideways scroll at either
+        page.setViewportSize(1300, 900);
+        assertEquals("beside", layout(page));
+        page.setViewportSize(700, 900);
+        assertEquals("stacked", layout(page));
         page.evaluate("() => window.marker = 'not reloaded'");
 
         page.click("#step");
@@ -152,6 +158,17 @@ class ConsolePageComponentsTest {
                  {"type": "step", "index": "2.1", "text": "click row “Alan Turing”", "verb": "click"},
                  {"type": "step", "index": "2.2", "text": "click button “Save”", "verb": "click"}]}]}
             """;
+
+    /** {@code beside} or {@code stacked}: where the sidebar is; fails on a sideways scroll. */
+    private static String layout(Page page) {
+        assertEquals(0, ((Number) page.evaluate(
+                "() => document.documentElement.scrollWidth - document.documentElement.clientWidth")).intValue(),
+                "no sideways scroll");
+        return (String) page.evaluate("""
+                () => { const aside = document.getElementById('scenario').getBoundingClientRect();
+                        const main = document.getElementById('main').getBoundingClientRect();
+                        return main.left >= aside.right ? 'beside' : main.top >= aside.bottom ? 'stacked' : 'overlap'; }""");
+    }
 
     private static List<String> states(Page page) {
         @SuppressWarnings("unchecked")

@@ -56,7 +56,7 @@ class ScenarioStepsTest {
                 + "{\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", \"state\": \"toCome\", "
                 + "\"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\"}, "
                 + "{\"index\": \"3\", \"words\": \"person is stored\", \"kind\": \"backend\", \"state\": \"toCome\"}, "
-                + "{\"index\": \"4\", \"words\": \"see notification “Saved”\", \"kind\": \"check\", \"state\": \"toCome\"}], "
+                + "{\"index\": \"4\", \"words\": \"see notification “Saved”\", \"kind\": \"assertion\", \"state\": \"toCome\"}], "
                 + "\"stepsKnown\": true, \"stepCount\": 5}", steps.json().toString());
     }
 
@@ -150,7 +150,7 @@ class ScenarioStepsTest {
         assertEquals("{\"steps\": ["
                 + "{\"index\": \"1\", \"words\": \"open PeopleView\", \"kind\": \"action\", \"state\": \"ran\"}, "
                 + "{\"index\": \"2\", \"words\": \"person is stored\", \"kind\": \"backend\", \"state\": \"ran\"}, "
-                + "{\"index\": \"3\", \"words\": \"see notification “Saved”\", \"kind\": \"check\", \"state\": \"held\"}], "
+                + "{\"index\": \"3\", \"words\": \"see notification “Saved”\", \"kind\": \"assertion\", \"state\": \"held\"}], "
                 + "\"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.UNKNOWN + "\", \"heldStep\": 3}",
                 steps.json().toString());
     }

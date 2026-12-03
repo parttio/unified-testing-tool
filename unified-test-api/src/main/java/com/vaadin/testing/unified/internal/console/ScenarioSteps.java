@@ -30,7 +30,7 @@ final class ScenarioSteps {
      *
      * @param index the entry's index, {@code "2.1"}
      * @param words what it does, as the reports say it; a Backend Step's name
-     * @param kind {@code action}, {@code check} or {@code backend}
+     * @param kind {@code action}, {@code assertion} or {@code backend}, as {@code simulate} names them
      * @param taskIndex the index of the innermost User Task it is in; null outside any
      * @param task that User Task's name; null outside any
      */
@@ -45,6 +45,7 @@ final class ScenarioSteps {
     private final String unknownWhy;
     /** The index of the row the original run failed at, and its failure in words; null when it didn't. */
     private final String originalFailedAt;
+    /** The original run's failure in words, for that row; null when it didn't fail. */
     private final String originalFailure;
 
     /** The rows the Replay reached, by index: the step's own words now. */
@@ -96,7 +97,7 @@ final class ScenarioSteps {
                 case "step" -> {
                     String verb = string(entry, "verb");
                     original.put(index, new Row(index, orEmpty(string(entry, "text")),
-                            "see".equals(verb) || "see no".equals(verb) ? "check" : "action", taskIndex, task));
+                            "see".equals(verb) || "see no".equals(verb) ? "assertion" : "action", taskIndex, task));
                 }
                 // its own User Steps run as one unit with it: they are no rows of their own
                 case "backend" -> original.put(index, new Row(index, orEmpty(string(entry, "name")), "backend",
@@ -142,8 +143,8 @@ final class ScenarioSteps {
         Row before = original.get(index);
         String kind = backend ? "backend"
                 : before != null && !"backend".equals(before.kind()) ? before.kind()
-                        // as the recorder says a check: see, see no
-                        : said.startsWith("see ") ? "check" : "action";
+                        // as the recorder says an assertion: see, see no
+                        : said.startsWith("see ") ? "assertion" : "action";
         reached.put(index, new Row(index, said.isEmpty() && before != null ? before.words() : said, kind, taskIndex,
                 task));
     }

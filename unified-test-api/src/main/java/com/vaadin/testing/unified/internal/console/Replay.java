@@ -142,8 +142,9 @@ public final class Replay implements StepRecorder.Holds {
     private ReplayReport.Held heldAtTarget;
     /** The scenario's steps, and where the Replay is among them (#897). */
     private volatile ScenarioSteps scenarioSteps = ScenarioSteps.of(null);
-    /** The Testing Tool and browser it runs on, as the console names them; null when not known. */
+    /** The Testing Tool it runs on, as the console names it ({@code Playwright}); null when not known. */
     private volatile String tool;
+    /** The browser it runs in ({@code chromium}); null without one, or when not known. */
     private volatile String browser;
     /** The held step's own code, as {@code run} and {@code simulate} read it; null when it can't be written so. */
     private volatile String heldCode;
@@ -211,7 +212,8 @@ public final class Replay implements StepRecorder.Holds {
     /**
      * The Testing Tool and browser it runs on, as the console's top bar names them.
      *
-     * @param browser null without one
+     * @param tool the Testing Tool, {@code Playwright}
+     * @param browser the browser, {@code chromium}; null without one
      */
     public void ranOn(String tool, String browser) {
         this.tool = tool;
@@ -360,8 +362,9 @@ public final class Replay implements StepRecorder.Holds {
         if (target != null) {
             heldAtTarget = target;
         }
-        heldWhere = where;
+        // the steps first: a status read in between says where it is held only once its step is held too
         scenarioSteps.held(heldBefore);
+        heldWhere = where;
         out.println("Replay held " + where);
         if (targetNote != null) {
             out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
