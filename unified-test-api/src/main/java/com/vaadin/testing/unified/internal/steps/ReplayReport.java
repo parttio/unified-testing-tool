@@ -24,13 +24,77 @@ import java.util.Objects;
  * @param origin the run it replays
  * @param verdict one of {@link #VERDICTS}; null when there is none to give (see {@code verdictLine})
  * @param verdictLine the verdict as the header says it, after {@code Verdict: }
+ * @param changes the steps the Replay edited, retried or bypassed (#908)
  */
 public record ReplayReport(String of, String scenario, String heldBefore, String held, String tool, String browser,
-        String window, Origin origin, String verdict, String verdictLine) {
+        String window, Origin origin, String verdict, String verdictLine, Changes changes) {
 
     /** Every verdict a Replay may give. */
     public static final List<String> VERDICTS = List.of("flaky", "passes-locally", "fails-at-same-step",
-            "fails-at-other-step", "passed-elsewhere", "passed");
+            "fails-at-other-step", "passed-elsewhere", "passed", "passed-with-changes");
+
+    /**
+     * The steps a Replay changed (ADR 0026, #908), by index, in the order the test ran them: {@code edited}, code ran
+     * in a step's place; {@code retried}, a step ran again after it failed while held; {@code bypassed}, the Replay
+     * moved past a step that failed while held. A Replay that passed with any of them didn't pass as the test is.
+     */
+    public record Changes(List<String> edited, List<String> retried, List<String> bypassed) {
+
+        /** The marks of the Replay's own {@code user-steps.json}. */
+        static Changes of(ScenarioResult replay) {
+            Map<String, List<String>> marks = marks(replay);
+            return new Changes(having(marks, "edited"), having(marks, "retried"), having(marks, "bypassed"));
+        }
+
+        /** Each marked step's marks, by index, in the order of the steps: {@code 3 → [edited, retried]}. */
+        private static Map<String, List<String>> marks(ScenarioResult replay) {
+            Map<String, List<String>> marks = new java.util.LinkedHashMap<>();
+            collect(replay.steps(), marks);
+            return marks;
+        }
+
+        private static void collect(List<Map<String, Object>> entries, Map<String, List<String>> marks) {
+            for (Map<String, Object> entry : entries) {
+                String index = ScenarioResult.string(entry, "index");
+                if (index != null) {
+                    List<String> what = new ArrayList<>();
+                    if (entry.get("edited") instanceof String) {
+                        what.add("edited");
+                    }
+                    if (Boolean.TRUE.equals(entry.get("retried"))) {
+                        what.add("retried");
+                    }
+                    if (Boolean.TRUE.equals(entry.get("bypassed"))) {
+                        what.add("bypassed");
+                    }
+                    if (!what.isEmpty()) {
+                        marks.put(index, what);
+                    }
+                }
+                collect(ScenarioResult.entries(entry.get("steps")), marks);
+            }
+        }
+
+        private static List<String> having(Map<String, List<String>> marks, String mark) {
+            return marks.entrySet().stream().filter(e -> e.getValue().contains(mark)).map(Map.Entry::getKey).toList();
+        }
+
+        /** Whether the Replay changed nothing. */
+        public boolean none() {
+            return edited.isEmpty() && retried.isEmpty() && bypassed.isEmpty();
+        }
+
+        /** {@code User Step 3 edited and retried, User Step 4 bypassed}, in the order of the steps. */
+        static String words(ScenarioResult replay) {
+            List<String> parts = new ArrayList<>();
+            marks(replay).forEach((index, what) -> {
+                String kind = replay.entry(index).map(e -> "backend".equals(e.get("type"))).orElse(false)
+                        ? "Backend Step " : "User Step ";
+                parts.add(kind + index + " " + String.join(" and ", what));
+            });
+            return String.join(", ", parts);
+        }
+    }
 
     /**
      * Where the Replay held before an entry, as it said so when it held there.
@@ -124,9 +188,11 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
             origin = new Origin(origin.report(), origin.reportPage(), origin.commit(), origin.ci(), replay.tool(),
                     replay.browser(), origin.status(), origin.failedAt(), origin.startedAt());
         }
-        String verdict = verdict(replay, origin);
+        Changes changes = Changes.of(replay);
+        String verdict = verdict(replay, origin, changes);
         return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore, held),
-                replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin));
+                replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin, changes),
+                changes);
     }
 
     /** The header, one line each, as {@code report.html} shows it and the build prints it. */
@@ -197,9 +263,13 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         }
     }
 
-    private static String verdict(ScenarioResult replay, Origin origin) {
+    private static String verdict(ScenarioResult replay, Origin origin, Changes changes) {
         if (origin.status() == null || endedEarly(replay)) {
             return null;
+        }
+        if (replay.passed() && !changes.none()) {
+            // its pass says what the test would need, not what the test does (#908)
+            return "passed-with-changes";
         }
         if (!"failed".equals(origin.status())) {
             return "passed";
@@ -210,7 +280,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         return Objects.equals(failedAt(replay), origin.failedAt()) ? "fails-at-same-step" : "fails-at-other-step";
     }
 
-    private static String verdictLine(String verdict, ScenarioResult replay, Origin origin) {
+    private static String verdictLine(String verdict, ScenarioResult replay, Origin origin, Changes changes) {
         String here = ranOn(replay.tool(), replay.browser());
         String there = ranOn(origin.tool(), origin.browser());
         if (verdict == null) {
@@ -226,6 +296,8 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
             case "fails-at-same-step" -> "fails" + at(failedAt(replay))
                     + (sameToolAndBrowser(replay, origin) ? " again" : " on " + here + " too: not specific to " + there);
             case "fails-at-other-step" -> "fails" + at(failedAt(replay)) + "; the run failed" + at(origin.failedAt());
+            case "passed-with-changes" -> "passed only with changes the test doesn't have: " + Changes.words(replay)
+                    + ". Not a pass of the test as it is";
             default -> "the replayed scenario had passed; the Replay "
                     + (replay.passed() ? "passed" : replay.failed() ? "fails" + at(failedAt(replay)) : replay.status());
         };

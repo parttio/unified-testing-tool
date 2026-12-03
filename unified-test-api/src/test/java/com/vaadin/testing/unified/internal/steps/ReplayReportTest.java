@@ -25,10 +25,16 @@ class ReplayReportTest {
 
     /** The Replay's own {@code user-steps.json}: five User Steps, and a failure at {@code failedAt} unless null. */
     static ScenarioResult replayed(String tool, String browser, String failedAt) {
+        return replayed(tool, browser, failedAt, java.util.Map.of());
+    }
+
+    /** {@link #replayed(String, String, String)}, with more fields on some steps, by index: {@code "\"retried\": true"}. */
+    static ScenarioResult replayed(String tool, String browser, String failedAt, java.util.Map<Integer, String> more) {
         StringBuilder steps = new StringBuilder();
         for (int i = 1; i <= 5; i++) {
             steps.append(i == 1 ? "" : ", ").append("{\"type\": \"step\", \"index\": \"").append(i)
-                    .append("\", \"number\": ").append(i).append(", \"text\": \"step ").append(i).append("\"}");
+                    .append("\", \"number\": ").append(i).append(", \"text\": \"step ").append(i).append("\"")
+                    .append(more.containsKey(i) ? ", " + more.get(i) : "").append("}");
         }
         String json = "{\"schemaVersion\": 1, \"testClass\": \"demo.EditPersonTest\", \"testMethod\": \"renamesAPerson\","
                 + " \"displayName\": \"renames a person\", \"tool\": \"" + tool + "\""
@@ -124,6 +130,61 @@ class ReplayReportTest {
         assertEquals("passed", fails.verdict());
         assertEquals("  Verdict: passed — the replayed scenario had passed; the Replay fails at User Step 4",
                 fails.header().get(3));
+    }
+
+    /** Step 3 edited and retried, step 4 bypassed, as the Replay's {@code user-steps.json} marks them (#908). */
+    private static final java.util.Map<Integer, String> CHANGED = java.util.Map.of(
+            3, "\"status\": \"passed\", \"edited\": \"page.find(UnifiedButton.class).withText(\\\"Save\\\").click()\", "
+                    + "\"retried\": true",
+            4, "\"status\": \"failed\", \"bypassed\": true");
+
+    @Test
+    void aPassWithAnEditedRetriedOrBypassedStepIsPassedWithChangesNeverFlakyOrPassesLocally() {
+        for (ReplayReport.Origin origin : List.of(local("failed", "3", "selenium", "chrome"),
+                ci("failed", "3", "selenium", "chrome"), local("failed", "3", "playwright", "firefox"))) {
+            ReplayReport report = report(replayed("selenium", "chrome", null, CHANGED), origin);
+
+            assertEquals("passed-with-changes", report.verdict(), origin.toString());
+            assertEquals("  Verdict: passed-with-changes — passed only with changes the test doesn't have: User Step 3"
+                    + " edited and retried, User Step 4 bypassed. Not a pass of the test as it is", report.header().get(3));
+        }
+    }
+
+    @Test
+    void theReportListsTheEditedRetriedAndBypassedSteps() {
+        ReplayReport report = report(replayed("selenium", "chrome", null, CHANGED), local("failed", "3", "selenium",
+                "chrome"));
+
+        assertEquals(new ReplayReport.Changes(List.of("3"), List.of("3"), List.of("4")), report.changes());
+        assertEquals(new ReplayReport.Changes(List.of(), List.of(), List.of()),
+                report(replayed("selenium", "chrome", null), local("failed", "3", "selenium", "chrome")).changes());
+    }
+
+    @Test
+    void aPassWithChangesIsPassedWithChangesEvenWhenTheReplayedScenarioHadPassed() {
+        ReplayReport report = report(replayed("selenium", "chrome", null, CHANGED), local("passed", null, "selenium",
+                "chrome"));
+
+        assertEquals("passed-with-changes", report.verdict());
+    }
+
+    @Test
+    void aReplayThatFailsWithChangesStillFails() {
+        ReplayReport report = report(replayed("selenium", "chrome", "5", CHANGED), local("failed", "3", "selenium",
+                "chrome"));
+
+        assertEquals("fails-at-other-step", report.verdict());
+    }
+
+    @Test
+    void aRetryAloneIsAChangeToo() {
+        ReplayReport report = report(replayed("selenium", "chrome", null, java.util.Map.of(2, "\"retried\": true")),
+                local("failed", "2", "selenium", "chrome"));
+
+        assertEquals("passed-with-changes", report.verdict());
+        assertEquals("  Verdict: passed-with-changes — passed only with changes the test doesn't have: User Step 2"
+                + " retried. Not a pass of the test as it is",
+                report.header().get(3));
     }
 
     @Test
