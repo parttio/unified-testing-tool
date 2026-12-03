@@ -198,7 +198,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     </vaadin-tabsheet>
   </main>
 </div>
-<vaadin-confirm-dialog id="unsaved" header="Your edit is not in the test" cancel-button-visible cancel-text="Copy it first"
+<vaadin-confirm-dialog id="unsaved" header="Your edit is not in the test" cancel-button-visible reject-button-visible reject-text="Copy it first"
   confirm-theme="error primary"><div id="unsaved-message"></div></vaadin-confirm-dialog>
 <script>
 (function () {
@@ -340,7 +340,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     index: null,      // the held step's index, while held before one
     own: '',          // its own code, as the test has it ('' when the console can't write it)
     kind: null,       // action, assertion or backend
-    copied: null,     // the last code copied, normalised
+    copied: {},       // the code copied, normalised, as keys
     uncopied: {},     // edits that ran and passed, by step index, not copied yet
     foundTimer: 0,
     foundSeq: 0
@@ -378,7 +378,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   /** Edits not copied yet: those that ran, and the one in the editor. */
   function uncopiedEdits() {
     var edits = Object.keys(card.uncopied).map(function (i) { return card.uncopied[i]; });
-    if (isEdited() && norm(code.value) !== card.copied
+    if (isEdited() && !card.copied[norm(code.value)]
         && edits.every(function (e) { return norm(e) !== norm(code.value); })) edits.push(oneLine(code.value));
     return edits;
   }
@@ -400,8 +400,10 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     code.placeholder = backend ? 'A Backend Step runs as one unit: run it as the test has it'
       : 'This step’s code can’t be written as code the console reads: write it, such as '
         + 'page.find(UnifiedButton.class).withText("Save").click()';
+    // not offered for a Backend Step
     if (backend) simulate.checked = false;
-    simulate.disabled = !held || backend;
+    simulate.hidden = backend;
+    simulate.disabled = !held;
     $('simulate-hint').textContent = held ? HINT[card.kind] || '' : '';
     showEdited();
   }
@@ -455,7 +457,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     var command = sim ? 'simulate' + (edited ? ' ' + oneLine(code.value) : '') : edited ? 'run ' + oneLine(code.value) : 'step';
     send(command).then(function (answer) {
       if (!answer) return;
-      if (!sim && answer.result === 'passed' && answer.edited && norm(answer.edited) !== card.copied) {
+      if (!sim && answer.result === 'passed' && answer.edited && !card.copied[norm(answer.edited)]) {
         card.uncopied[answer.ran] = answer.edited;
       }
       showResult(answer);
@@ -539,11 +541,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     if (lookup.didYouMean && lookup.didYouMean.length) {
       box.appendChild(el('p', null, 'Did you mean:'));
       var dym = el('div', 'dym');
-      lookup.didYouMean.forEach(function (candidate) {
-        var b = el('vaadin-button', null, candidate);
+      lookup.didYouMean.forEach(function (nearMiss) {
+        var b = el('vaadin-button', null, nearMiss);
         b.setAttribute('theme', 'tertiary small');
         b.title = 'Put it in the code and simulate it';
-        b.addEventListener('click', function () { tryCandidate(answer.simulated, answer.kind, candidate); });
+        b.addEventListener('click', function () { tryNearMiss(answer.simulated, answer.kind, nearMiss); });
         dym.appendChild(b);
       });
       box.appendChild(dym);
@@ -551,10 +553,10 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     return box;
   }
 
-  /** One click on a Did you mean candidate: it goes into the code in place of the lookup, and is simulated. */
-  function tryCandidate(simulatedCode, kind, candidate) {
+  /** One click on a Near Miss under Did you mean: it goes into the code in place of the lookup, and is simulated. */
+  function tryNearMiss(simulatedCode, kind, nearMiss) {
     var at = lookupIn(simulatedCode, kind);
-    code.value = simulatedCode.substring(0, at[0]) + candidate + simulatedCode.substring(at[1]);
+    code.value = simulatedCode.substring(0, at[0]) + nearMiss + simulatedCode.substring(at[1]);
     simulate.checked = true;
     showEdited();
     runHeld();
@@ -620,9 +622,9 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   function copyLine(c, index) {
     var line = oneLine(c) + ';';
     return copyText(line).then(function () {
-      card.copied = norm(c);
+      card.copied[norm(c)] = true;
       if (index != null) delete card.uncopied[index];
-      Object.keys(card.uncopied).forEach(function (i) { if (norm(card.uncopied[i]) === card.copied) delete card.uncopied[i]; });
+      Object.keys(card.uncopied).forEach(function (i) { if (card.copied[norm(card.uncopied[i])]) delete card.uncopied[i]; });
       notify('Copied: ' + line);
     }, function () { notify('Could not copy: select the code and copy it', 'error'); });
   }
@@ -642,10 +644,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     dialog.opened = true;
   }
   $('unsaved').addEventListener('confirm', function () { var go = $('unsaved').pending; $('unsaved').pending = null; if (go) go(); });
-  $('unsaved').addEventListener('cancel', function () {
+  // Escape and Cancel only close it; Copy it first copies, and ends nothing
+  $('unsaved').addEventListener('reject', function () {
     var edits = uncopiedEdits();
     copyText(edits.map(function (e) { return oneLine(e) + ';'; }).join('\n')).then(function () {
-      edits.forEach(function (e) { card.copied = norm(e); });
+      edits.forEach(function (e) { card.copied[norm(e)] = true; });
       card.uncopied = {};
       notify(edits.length === 1 ? 'Copied the edited line' : 'Copied the ' + edits.length + ' edited lines');
     }, function () { notify('Could not copy: select the code and copy it', 'error'); });
@@ -664,7 +667,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   function promptText(view) {
     var row = $('steps').querySelector('.st.held');
-    var lines = ['A Unified Test’s Replay is held before a step. Suggest the line the test needs, or say why the step fails.', '',
+    var lines = ['A Unified UI Test’s Replay is held before a step. Suggest the line the test needs, or say why the step fails.', '',
       'Scenario: ' + document.querySelector('#top h1').textContent,
       'Held: ' + where.textContent,
       'Step: ' + $('held-words').textContent + ' (' + $('held-kind').textContent + ')'];

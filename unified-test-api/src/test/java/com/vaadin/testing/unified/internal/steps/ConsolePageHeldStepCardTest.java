@@ -145,7 +145,7 @@ class ConsolePageHeldStepCardTest {
 
         // a Backend Step: read-only, and no Simulate
         assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('code').readonly"));
-        assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('simulate').disabled"));
+        assertTrue(page.locator("#simulate").isHidden(), "Simulate isn't offered for a Backend Step");
 
         // Copy prompt: the step, its code and the page view
         page.click("#copy-prompt");
