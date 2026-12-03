@@ -22,6 +22,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
   - `replay.commit` appears only in lines from CI, and is optional. A different checkout warns but never refuses.
   - Gradle doesn't forward `-D` to tests, so a one-time `build.gradle` snippet forwards `vaadin.testing.*`.
 - **It holds before the chosen entry, never after.** The default is the failing step. Passing scenarios can be replayed too. Seeing the page "after" a step is choosing it and typing `step`.
+  _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ **a step that fails while held keeps the Replay held before that same step**, with the page as the failed attempt left it, instead of ending it. That is when a person or an AI Agent most needs to look around. The step can be run again, edited or not, until it passes, or bypassed. A retry does not roll the page back, so its answer says so.
 - **It runs on the Testing Tool and browser that failed,** in a visible window for a person. A Browserless failure shows in a visible Playwright browser when `unified-test-playwright` is on the classpath, and otherwise holds the Browserless JVM. Another tool or browser is chosen by editing `vaadin.testing.tool` and `vaadin.testing.<tool>.browser` in the line. `vaadin.testing.replay.headless=true` gives an AI Agent no window and no console page.
 - **The Unified Console is one loopback endpoint in the held JVM.** It runs on the JDK `HttpServer`, on `127.0.0.1` with a random port and a token in an owner-only `console.json`, as Surefire's own TCP fork channel does.
   - Standard input is not used: in a forked test JVM it belongs to Surefire's or Gradle's own channel.
@@ -33,11 +34,22 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
   - `finish` runs to the end of the innermost User Task.
   - `find` takes the Java lookup the Findable View prints (`page.find(UnifiedTextField.class).withLabel("Email")`), read by a small parser and called through reflection, and answers `didYouMean` on a miss.
   - `resume` runs the rest of the test. `end` stops at once, and the test is reported as it was.
+  - _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ the held step's own Java code is part of the answer, and it can be edited and run:
+    - `run ['<code>']` runs the held step's code, or the given code in its place, on the test thread. The code is read by the parser that reads `find`'s lookups, widened to an action on a lookup and `assertThat(<lookup>).has…(…)` / `is…()`; anything else is answered "can't read this code". A pass moves on, and a step whose code differs from the test's is recorded as **edited**. An edit is never written to the test's source: the answer carries the line to copy.
+    - `simulate ['<code>']` runs nothing that the page would see. For an action, it finds the target and checks that it is unique, visible, enabled and not covered, then spotlights it; for an assertion, it evaluates it. The Replay stays held. A Backend Step can't be simulated: it runs as one unit.
+    - `bypass` moves past the held step without running it, and only after that step has failed while held. The step is recorded as **bypassed**.
+    - `run-to <index>` runs every step before the given one and holds before it, stopping held at the first failure.
+    - `status` lists the scenario's steps, with the ones that ran, the held one, the ones still to come (from the original run's `user-steps.json`, when there is one) and the original failure.
+    - A lookup that finds no component or several answers with its matches and with `didYouMean` candidates from the Findable View. A candidate is offered, never put in the code's place by the Replay.
+    - Simulate, `find` and `describe` only read the page, so they are not hand actions, and "no hand actions" stands.
   - There are no hand actions: they would make the page drift from the test.
   - While held, the held step's target is spotlighted on the live page, or the console says that its lookup finds no match or several.
 - **Timeouts:** Unified timeouts only count during a call, so nothing ticks while held, and `step` waits with the normal timeout. A Replay ends on `end`, on `resume` reaching the end, after an idle timeout (`vaadin.testing.replay.idle-timeout`, 15 minutes), when the visible browser is closed, or when the build stops. Closing the console page doesn't end it. A shutdown hook deletes the token files.
+  _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ a step that fails no longer ends the Replay: it ends on `end`, on `resume` reaching the end, after the idle timeout, when the visible browser is closed, or when the build stops. `finish` and `run-to` stop held at the first failure.
 - **Evidence in a directory of its own:** `<evidence-dir>/replay/<Class>.<method>[n]/`, a full evidence directory with its own `report.html` and `summary.json`. The next Replay of that scenario replaces it, and the original run's files are never touched. The Replay's report links back to the original run (for a CI failure, it names only the commit). Its `summary.json` gets a `replay` object whose `verdict` is `flaky`, `passes-locally`, `fails-at-same-step`, `fails-at-other-step`, `passed-elsewhere` or `passed`. Flaky means only a pass on the same machine, tool and browser.
+  _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ the Replay's `summary.json` marks each step it **edited**, **retried** (ran again after it failed while held) or **bypassed**. A Replay with any such step never has the verdict `passes-locally` or `flaky`: it has `passed-with-changes`, since its pass says what the test would need, not what the test does. The run that failed is never touched.
 - **The code lives in `unified-test-api`** (`internal.console`) with no new dependency. The Unified Console and the command runner are the core the live session (#288) will reuse; Replay is built on its own needs and doesn't wait for it, nor for View Diffs (#723).
+  _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ the console page is built from Vaadin web components with the Aura theme, bundled while `unified-test-api` is built and served from its jar by the same endpoint, with no CDN and no network at runtime ([ADR 0029](0029-the-console-page-is-built-from-vaadin-web-components-bundled-in-the-jar.md)). The rework is mapped in [#894](https://github.com/parttio/unified-testing-tool/issues/894).
 
 ## Considered Options
 
@@ -47,6 +59,10 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
 - **Always a visible Playwright browser.** A TestBench-only project usually has no Playwright, and a Selenium-only bug often doesn't reproduce on Playwright.
 - **Downloading the CI run's evidence for a CI failure.** The Replay rebuilds the run from the code, so the line only needs a handful of values.
 - **Writing a Replay's evidence where tests normally write.** Every build run rewrites the evidence root's report and each test's folder, so the Replay would destroy the failure it is replaying.
+- **Ending the Replay when a step fails while held** (the first decision; changed in #896). It threw away the live page at the moment it was most useful. Of 14 tools compared, none keeps a failed step held for an edit and a retry ([research](https://github.com/parttio/unified-testing-tool/issues/894)): Selenium IDE's `pauseOnExceptions` and the Robot Framework debuggers hold at the failure, WebdriverIO and TestCafe pause only once the test has failed.
+- **Writing an edited step back to the test's source** (Cypress Studio, Playwright's "Record at cursor"). Both re-run the whole test to do it, and from a forked test JVM a write could land in the wrong file or a stale checkout. The line to copy is enough.
+- **Putting a Did you mean candidate in the code's place automatically.** Selenium IDE turned its fallback locators off because they "create points of user confusion".
+- **Freezing the page's timers while held.** No tool does it; a fake clock (Playwright `page.clock`) has to be installed before the page's own code runs, and Selenium has no equivalent. Left to [#890](https://github.com/parttio/unified-testing-tool/issues/890).
 
 ## Consequences
 
@@ -54,3 +70,5 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
 - The `write-unified-ui-tests` skill gets a "Replay a failure" section. It tells the AI Agent to read the failure and its evidence first, Replay only when that isn't enough, report a flaky test and never patch it, and always finish with `end`.
 - The CI setup guide gets the Gradle forwarding snippet and a note about Surefire's `forkedProcessTimeoutInSeconds`.
 - A POM fork timeout below the idle timeout can kill a held Replay. It is documented, not detected.
+- _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ the `write-unified-ui-tests` skill's "Replay a failure" section says that `simulate` comes before `run`, that a bypass or an edit never makes a test green (the AI Agent reports the edit as a proposed change to the test, or the failure as a bug in the application), and that `passed-with-changes` is not a pass.
+- _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ `summary.json` gains the per-step marks and the `passed-with-changes` verdict, compatible with schema v1.

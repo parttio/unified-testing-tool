@@ -156,6 +156,14 @@ _Avoid_: Rerun, recording, debug mode, time travel
 Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: a page next to the browser for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
 _Avoid_: Replay Console, Replay CLI, debugger, REPL
 
+**Simulate**:
+Running a held step of a Replay so that the page sees nothing: finding and checking an action's target without acting on it, or evaluating an assertion.
+_Avoid_: Dry run, preview, try
+
+**Bypass**:
+Moving a Replay past a step that failed while held, without running it.
+_Avoid_: Skip, ignore
+
 **Findable View**:
 A text view of what a Unified UI Test can find in a page or a container: one line per component, with its kind, name and state and the lookup that singles it out, written on failure on every Testing Tool and returned by `describe()`.
 _Avoid_: Snapshot, ARIA snapshot, component tree, page dump
