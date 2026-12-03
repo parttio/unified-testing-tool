@@ -55,6 +55,7 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 .st .ic{text-align:center;font-weight:var(--aura-font-weight-semibold)}
 .st.ran .ic{color:var(--aura-green-text)}
 .st.failed .ic{color:var(--aura-red-text)}
+.st.bypassed .ic{color:var(--aura-orange-text)}
 .st.toCome{color:var(--vaadin-text-color-disabled)}
 .st.held{background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-weight:var(--aura-font-weight-semibold)}
 .st vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
@@ -68,6 +69,10 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 #held-step h3{margin:0 0 var(--vaadin-gap-xs);font-size:var(--aura-font-size-l);overflow-wrap:anywhere}
 #held-step p{margin:var(--vaadin-gap-xs) 0 0}
 #held-step .of{color:var(--aura-red-text);font-size:var(--aura-font-size-s)}
+#held-failed{margin-top:var(--vaadin-gap-s);padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);
+  background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color)}
+#held-failed p:first-child{margin-top:0}
+#held-failure{font-weight:var(--aura-font-weight-semibold)}
 #target.warn{color:var(--aura-red-text)}
 #held-step .acts{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center;margin-top:var(--vaadin-gap-s)}
 #ended{padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m)}
@@ -134,12 +139,18 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       <h2 id="held-kind">Held step</h2>
       <h3 id="held-words"></h3>
       <p class="of" id="held-of" hidden></p>
-      <p class="of" id="held-failure" hidden></p>
+      <!-- #900: held after a failure, until it passes or is bypassed -->
+      <div id="held-failed" class="aura-accent-red" role="status" hidden>
+        <p class="of" id="held-failure"></p>
+        <p id="held-failed-hint"></p>
+        <p class="muted" id="held-failed-page">The page is as the failed attempt left it: running the step again doesn’t roll it back.</p>
+      </div>
       <p class="muted" id="target" hidden></p>
-      <!-- #899 fills the card: the step's code, Run step, Simulate, Bypass -->
+      <!-- #899 fills the card: the step's code, Run step, Simulate -->
       <div id="held-step-code"></div>
       <div class="acts">
         <vaadin-button data-cmd="step" id="step" theme="primary" title="Run the held step and hold before the next one">step</vaadin-button>
+        <vaadin-button data-cmd="bypass" id="bypass" hidden title="Move past the failed step without running it again; the Replay records it bypassed">Bypass</vaadin-button>
       </div>
       <p id="ended" class="aura-accent-red aura-accent-surface" hidden></p>
     </section>
@@ -213,6 +224,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   var KIND = { action: 'action', assertion: 'assertion', backend: 'Backend Step' };
   var ICON = { ran: '✓', held: '▶', failed: '✗', toCome: '' };
+  /** The Replay's marks a row shows (#900): what it did to the step that the test doesn't have. */
+  var TAGS = ['edited', 'bypassed'];
 
   function heldLine(s) {
     if (s.held === false) return 'Running…';
@@ -233,14 +246,16 @@ pre.view .change.changed{color:var(--aura-orange-text)}
           list.appendChild(header);
         }
       }
-      var li = el('li', 'st ' + row.state);
+      var marks = row.marks || [];
+      var bypassed = marks.indexOf('bypassed') >= 0;
+      var li = el('li', 'st ' + row.state + (bypassed ? ' bypassed' : ''));
       li.dataset.index = row.index;
       li.style.marginInlineStart = indent(row.taskIndex, 1);
-      li.appendChild(el('span', 'ic', ICON[row.state] || ''));
+      li.appendChild(el('span', 'ic', bypassed && row.state === 'ran' ? '↷' : ICON[row.state] || ''));
       var words = el('span', null, (i + 1) + '. ' + row.words);
       if (row.kind === 'backend') words.appendChild(badge('backend'));
       if (row.originalFailure) words.appendChild(badge('failed before', 'error'));
-      // #899: edited, bypassed
+      TAGS.forEach(function (mark) { if (marks.indexOf(mark) >= 0) words.appendChild(badge(mark, 'warning')); });
       li.appendChild(words);
       if (row.originalFailure) li.appendChild(el('span', 'of', row.originalFailure));
       list.appendChild(li);
@@ -269,14 +284,27 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     }
     $('held-of').hidden = !(row && row.originalFailure);
     $('held-of').textContent = row && row.originalFailure ? 'Failed here before: ' + row.originalFailure : '';
-    $('held-failure').hidden = !s.failure;
-    $('held-failure').textContent = s.failure ? 'Failed now: ' + s.failure : '';
+    showFailure(s);
     target.hidden = !s.target;
     if (s.target) {
       var found = /^(spotlighted|marked)/.test(s.target);
       target.textContent = found ? 'The held step’s target is ' + s.target : s.target;
       target.className = found ? 'muted' : 'muted warn';
     }
+  }
+
+  /** Held after a failure (#900): the failure, what to do next, and Bypass step N when the step can be bypassed. */
+  function showFailure(s) {
+    var failed = s.held !== false && !!s.failure;
+    var step = s.heldStep ? 'step ' + s.heldStep : 'the step';
+    $('held-failed').hidden = !failed;
+    $('bypass').hidden = !(failed && s.bypassable);
+    if (!failed) return;
+    $('held-failure').textContent = 'Failed now: ' + s.failure;
+    $('held-failed-hint').textContent = 'The Replay stays held before ' + step + '. ' + (s.bypassable
+      ? 'Edit and run again until it is green, or bypass it.'
+      : 'Edit and run again until it is green, or end: it returns a value the test uses, so it can’t be bypassed.');
+    $('bypass').textContent = s.heldStep ? 'Bypass step ' + s.heldStep : 'Bypass';
   }
 
   function showStatus(s) {
