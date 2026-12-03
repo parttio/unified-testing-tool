@@ -110,6 +110,10 @@ class ReplayTest {
         step("see notification “Saved”");
     }
 
+    /** What a pick picks from (#903): the page's rows, and their components; null: the Replay reads its page. */
+    private java.util.function.Function<List<com.vaadin.testing.unified.UnifiedElement>,
+            com.vaadin.testing.unified.internal.FindableView.Rows> pickTargets;
+
     /** The original run's {@code user-steps.json}; null: none on this machine. */
     private String replayOriginal;
 
@@ -144,6 +148,9 @@ class ReplayTest {
         }
         if (window != null) {
             replay.window(window);
+        }
+        if (pickTargets != null) {
+            replay.pickTargets(pickTargets);
         }
         if (replayOriginal != null) {
             replay.originalRun(replayOriginal);
@@ -654,7 +661,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, describe, find, status, pick, resume and end\"}",
                 send("jump 3"));
         send("end");
     }
@@ -781,6 +788,32 @@ class ReplayTest {
         @Override
         public void clearSpotlight() {
             calls.add("clear spotlight");
+        }
+
+        /** Whether it has a page to pick in (#903): not on Browserless. */
+        volatile boolean canPick;
+        /** Where the person's pick is, as the page answers it. */
+        volatile int picked = com.vaadin.testing.unified.spi.Pick.PICKING;
+
+        @Override
+        public boolean canPick() {
+            return canPick;
+        }
+
+        @Override
+        public boolean startPick(List<com.vaadin.testing.unified.UnifiedElement> targets, List<String> labels) {
+            calls.add("start pick " + targets + " " + labels);
+            return true;
+        }
+
+        @Override
+        public int picked() {
+            return picked;
+        }
+
+        @Override
+        public void stopPick() {
+            calls.add("stop pick");
         }
     }
 
@@ -1086,5 +1119,145 @@ class ReplayTest {
             states.add(m.group(1) + " " + m.group(2));
         }
         return states;
+    }
+
+    // ---------------------------------------------------------------- Pick in browser (#903)
+
+    /** The page as a pick sees it: a button, then the Last name field inside a form, which has no component. */
+    private void pickablePage() {
+        pickTargets = elements -> {
+            elements.add(element("button Save"));
+            elements.add(null);
+            elements.add(element("text field Last name"));
+            return new com.vaadin.testing.unified.internal.FindableView.Rows("Findable view of “/people”", List.of(
+                    new com.vaadin.testing.unified.internal.FindableView.Row("button", "Save", "",
+                            "page.find(UnifiedButton.class).withText(\"Save\")", 0, true, false),
+                    new com.vaadin.testing.unified.internal.FindableView.Row("form layout", null, "", "not unique: 2 alike",
+                            0, false, false),
+                    new com.vaadin.testing.unified.internal.FindableView.Row("text field", "Last name", "value “Lovelace”",
+                            "page.find(UnifiedTextField.class).withLabel(\"Last name\")", 1, true, false)),
+                    List.of());
+        };
+    }
+
+    private CompletableFuture<String> sendLater(String command) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return send(command);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private void awaitCall(String prefix) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (window.calls.stream().noneMatch(c -> c.startsWith(prefix))) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("never called “" + prefix + "”: " + window.calls);
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    @Test
+    void pickAnswersWithTheRowOfTheComponentThePersonClicks() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        pickablePage();
+        start("1", false);
+        awaitHeld();
+
+        CompletableFuture<String> pick = sendLater("pick");
+        awaitCall("start pick");
+        assertTrue(window.calls.contains("start pick [button Save, null, text field Last name] [button “Save”, "
+                + "form layout, text field “Last name”]"), window.calls.toString());
+        assertFalse(pick.isDone(), "waits for the person's click");
+        assertTrue(send("status").startsWith("{\"held\": \"before User Step 1"), "other commands are answered meanwhile");
+        window.picked = 2;
+
+        assertEquals("{\"picked\": {\"kind\": \"text field\", \"name\": \"Last name\", \"state\": \"value “Lovelace”\", "
+                + "\"lookup\": \"page.find(UnifiedTextField.class).withLabel(\\\"Last name\\\")\", \"depth\": 1, "
+                + "\"interactive\": true, \"held\": false}, \"row\": 2}", pick.get(10, TimeUnit.SECONDS));
+        assertEquals("stop pick", window.calls.get(window.calls.size() - 1));
+        assertTrue(replay.held(), "picking runs nothing");
+        assertEquals(List.of(), List.copyOf(ran), "nothing ran");
+        send("end");
+    }
+
+    @Test
+    void escInThePageOrPickCancelStopsThePick() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        pickablePage();
+        start("1", false);
+        awaitHeld();
+
+        CompletableFuture<String> escaped = sendLater("pick");
+        awaitCall("start pick");
+        window.picked = com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        assertEquals("{\"pick\": \"cancelled\"}", escaped.get(10, TimeUnit.SECONDS));
+
+        window.picked = com.vaadin.testing.unified.spi.Pick.PICKING;
+        window.calls.clear();
+        CompletableFuture<String> pressedAgain = sendLater("pick");
+        awaitCall("start pick");
+        assertEquals("{\"pick\": \"cancelled\"}", send("pick cancel"));
+        assertEquals("{\"pick\": \"cancelled\"}", pressedAgain.get(10, TimeUnit.SECONDS));
+        assertTrue(window.calls.contains("stop pick"), window.calls.toString());
+        assertEquals("{\"pick\": \"nothing to cancel\"}", send("pick cancel"));
+        send("end");
+    }
+
+    @Test
+    void aCommandThatActsStopsThePickBeforeItRuns() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        pickablePage();
+        start("1", false);
+        awaitHeld();
+
+        CompletableFuture<String> pick = sendLater("pick");
+        awaitCall("start pick");
+        String stepped = send("step");
+
+        assertEquals("{\"pick\": \"cancelled\"}", pick.get(10, TimeUnit.SECONDS));
+        assertTrue(stepped.contains("\"ran\": \"1\", \"result\": \"passed\""), stepped);
+        send("end");
+    }
+
+    @Test
+    void theStatusOffersPickOnlyWhereThereIsABrowserToPickIn() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        start("1", false);
+        awaitHeld();
+
+        assertTrue(where(send("status")).contains("\"pick\": true"), send("status"));
+        send("end");
+    }
+
+    @Test
+    void onBrowserlessPickIsRefused() throws Exception {
+        window = new FakeWindow();
+        window.canOpen = false;
+        start("1", false);
+        awaitHeld();
+
+        assertFalse(where(send("status")).contains("\"pick\""), send("status"));
+        assertEquals("{\"error\": \"pick needs a browser to pick in: Browserless has none; use the Page now grid\"}",
+                send("pick"));
+        assertFalse(window.calls.stream().anyMatch(c -> c.startsWith("start pick")), window.calls.toString());
+        send("end");
+    }
+
+    @Test
+    void anAiAgentsReplayHasNoPick() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"pick needs a person's window: this Replay has none "
+                + "(vaadin.testing.replay.headless)\"}", send("pick"));
+        send("end");
     }
 }

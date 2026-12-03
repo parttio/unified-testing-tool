@@ -109,6 +109,13 @@ vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-rad
 #page-grid::part(held-target){background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
 #page-grid::part(offered){cursor:pointer}
 
+/* Pick in browser (#903): the button beside the filters, the picked row, and what the pick did */
+#pick svg{width:1em;height:1em;fill:currentColor}
+#pick[aria-pressed="true"]{outline:2px solid var(--aura-accent-color);outline-offset:1px}
+#page-grid::part(picked-row){background:var(--aura-accent-surface)}
+#page-grid::part(picked-row first-column-cell){box-shadow:inset 3px 0 0 var(--aura-accent-color)}
+#pick-note{margin:0 0 var(--vaadin-gap-s)}
+
 /* answers: the Findable View, and the History's entries (#901) */
 pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
 pre.view .line{display:block;padding:0 4px;border-radius:3px}
@@ -203,7 +210,13 @@ pre.view .change.changed{color:var(--aura-orange-text)}
           <vaadin-text-field id="page-filter" placeholder="Filter by kind, name or state" aria-label="Filter the page's components" clear-button-visible></vaadin-text-field>
           <vaadin-multi-select-combo-box id="page-kinds" placeholder="All kinds" aria-label="Kinds"></vaadin-multi-select-combo-box>
           <vaadin-checkbox id="page-interactive" label="Interactive only"></vaadin-checkbox>
+          <!-- #903: pick a component in the replayed browser; hidden on Browserless, which has none -->
+          <vaadin-button id="pick" hidden aria-pressed="false" title="Click a component in the replayed browser to find its row here. Esc or a second press cancels.">
+            <svg slot="prefix" viewBox="0 0 16 16" aria-hidden="true"><path d="M7.5 0h1v4l-.5 2-.5-2zm1 16h-1v-4l.5-2 .5 2zM16 7.5v1h-4l-2-.5 2-.5zM0 8.5v-1h4l2 .5-2 .5zM8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zm0-1a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z"/></svg>
+            <span id="pick-label">Pick in browser</span>
+          </vaadin-button>
         </div>
+        <p class="muted" id="pick-note" role="status" hidden></p>
         <p class="muted" id="page-count">Reading the page…</p>
         <vaadin-grid id="page-grid" theme="row-stripes wrap-cell-content" aria-label="The page's components">
           <vaadin-grid-column id="page-kind" header="Kind" auto-width flex-grow="0"></vaadin-grid-column>
@@ -232,7 +245,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   var token = new URLSearchParams(location.search).get('token') || '';
   var $ = function (id) { return document.getElementById(id); };
   var where = $('where'), target = $('target');
-  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history)'));
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history):not(#pick)'));
   var busy = false, over = false;
   /** The last status read: the held step's number and code, for the History's lines. */
   var lastStatus = {};
@@ -248,7 +261,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     b.setAttribute('theme', 'small' + (theme ? ' ' + theme : ''));
     return b;
   }
-  function setBusy(b) { busy = b; buttons.forEach(function (x) { x.disabled = b || over; }); }
+  function setBusy(b) { busy = b; buttons.forEach(function (x) { x.disabled = b || over; }); pickState(); }
 
   // the sidebar sits under the sticky top bar, whatever its height
   function measureTop() { document.documentElement.style.setProperty('--top-height', $('top').offsetHeight + 'px'); }
@@ -360,6 +373,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     if (s.held !== false && (s.tool || s.browser)) line += ' · ' + [s.tool, s.browser].filter(Boolean).join(' · ');
     where.textContent = line;
     $('end-all').hidden = !s.endAll;
+    showPick(s);
     showSteps(s);
     showHeldStep(s);
     measureTop();
@@ -945,7 +959,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     root.appendChild(el(offered(model.item) ? 'code' : 'span', offered(model.item) ? null : 'muted', model.item.lookup));
   };
   grid.cellPartNameGenerator = function (column, model) {
-    return [model.item.held ? 'held-target' : '', offered(model.item) ? 'offered' : ''].join(' ').trim();
+    return [model.item.held ? 'held-target' : '', offered(model.item) ? 'offered' : '',
+      model.item === pickedRow ? 'picked-row' : ''].join(' ').trim();
   };
 
   /** Whether a row's lookup is code the held step can use, not what tells it apart ("not unique: 2 alike"). */
@@ -1019,6 +1034,96 @@ pre.view .change.changed{color:var(--aura-orange-text)}
         });
       });
     });
+  });
+
+  // ---------------------------------------------------------------- Pick in browser (#903)
+  // The button arms pick mode in the replayed browser: hovering outlines a component, and a click selects its row
+  // here and offers its lookup, as clicking the row does. The click never reaches the application. Esc, in either
+  // window, or a second press cancels. One History line per pick, with what was picked.
+
+  var pickButton = $('pick'), pickNote = $('pick-note'), picking = false, pickedRow = null;
+
+  /** Enabled while it picks, to cancel; otherwise as the other buttons are. */
+  function pickState() {
+    pickButton.disabled = over || (busy && !picking);
+    pickButton.setAttribute('aria-pressed', picking ? 'true' : 'false');
+    pickButton.setAttribute('theme', picking ? 'primary' : '');
+    $('pick-label').textContent = picking ? 'Picking… (Esc cancels)' : 'Pick in browser';
+  }
+
+  /** Shown only where there is a browser to pick in: not on Browserless. */
+  function showPick(s) {
+    pickButton.hidden = !(s.held !== false && s.pick);
+  }
+
+  function say(text) {
+    pickNote.hidden = !text;
+    pickNote.textContent = text || '';
+  }
+
+  function startPick() {
+    if (busy || over || picking) return;
+    picking = true;
+    say('Hover the replayed browser and click a component. Esc or a second press cancels.');
+    send('pick').then(function (answer) {
+      picking = false;
+      pickState();
+      if (!answer) return;
+      if (answer.picked) picked(answer.picked, answer.row);
+      else say(answer.error || 'Pick cancelled.');
+    });
+    pickState();
+  }
+
+  function cancelPick() {
+    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'pick cancel', cache: 'no-store' })
+      .catch(function () { /* the pick's own answer says the Replay is gone */ });
+  }
+
+  /**
+   * The grid's row of a picked component: the row at its place, when the grid still shows the rows it was picked
+   * from; else the first with the same lookup, kind and name.
+   */
+  function rowOf(p, at) {
+    var same = function (r) { return r && r.lookup === p.lookup && r.kind === p.kind && r.name === p.name; };
+    return same(pageRows[at]) ? pageRows[at] : pageRows.filter(same)[0];
+  }
+
+  /** Selects the picked component's row, shown and scrolled to, and offers its lookup to the held step. */
+  function picked(p, at) {
+    var name = p.kind + (p.name ? ' “' + p.name + '”' : '');
+    var row = rowOf(p, at);
+    // read before the pick, the page may have changed since: read it again once
+    var ready = row ? Promise.resolve() : describe();
+    ready.then(function () {
+      row = rowOf(p, at);
+      if (!row) { say('Picked ' + name + ', which the page no longer lists.'); return; }
+      if (grid.items.indexOf(row) < 0) {
+        // the filters hide it: let it through
+        filter.value = '';
+        kinds.selectedItems = [];
+        interactive.checked = false;
+        showRows();
+      }
+      $('tabs').selected = 0;
+      pickedRow = row;
+      grid.selectedItems = [row];
+      grid.generateCellPartNames();
+      grid.scrollToIndex(grid.items.indexOf(row));
+      if (offered(row)) {
+        say('Picked ' + name + ': its lookup is offered to the held step.');
+        offerLookup(row.lookup);
+      } else {
+        say('Picked ' + name + '. Its lookup is not offered: ' + row.lookup + '.');
+      }
+    });
+  }
+
+  pickButton.addEventListener('click', function () {
+    if (picking) cancelPick(); else startPick();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && picking) { e.preventDefault(); cancelPick(); }
   });
 
   status().then(function () { if (!over) describe(); });
