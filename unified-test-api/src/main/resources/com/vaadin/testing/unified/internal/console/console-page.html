@@ -293,17 +293,20 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
 
   var heldAt = null;
 
-  function status() {
+  /** {@code afterCommand}: the command's own handler reads the page, so a move is only recorded. */
+  function status(afterCommand) {
     if (over) return Promise.resolve();
     return fetch('/status?token=' + encodeURIComponent(token), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (s) {
         showStatus(s);
         // held somewhere else than the page last read: a step ran from elsewhere, such as the build's console program
+        // (while a command runs, the page is read once it answers; until then this is seen again)
         var at = s.held === false ? null : String(s.held) + '|' + (s.failure || '');
-        var moved = heldAt !== null && at !== null && at !== heldAt;
-        if (at !== null) heldAt = at;
-        if (moved && !busy) describe();
+        if (at === null || busy) return;
+        var moved = heldAt !== null && at !== heldAt;
+        heldAt = at;
+        if (moved && !afterCommand) describe();
       })
       .catch(function () { ended(); });
   }
@@ -381,7 +384,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
           ended('The test runs to its end without holding.');
           return null;
         }
-        return status().then(function () { return answer; });
+        return status(true).then(function () { return answer; });
       })
       .catch(function () { setBusy(false); ended(); return null; });
   }
@@ -460,13 +463,13 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
 
   /**
    * Offers a clicked row's lookup to the held step: a listener of "console-offer-lookup" that takes it (the held step's
-   * code, #899) cancels the event; otherwise it is tried with find.
+   * code, #899) cancels the event; otherwise it fills find, to try it.
    */
   function offerLookup(code) {
     var offer = new CustomEvent('console-offer-lookup', { detail: { lookup: code }, cancelable: true });
     if (!document.dispatchEvent(offer)) return;
     lookup.value = code;
-    $('find').requestSubmit();
+    lookup.focus();
   }
 
   grid.addEventListener('click', function (e) {

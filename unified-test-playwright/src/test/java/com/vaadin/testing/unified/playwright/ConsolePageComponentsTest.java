@@ -197,12 +197,12 @@ class ConsolePageComponentsTest {
         assertEquals(List.of("text field", "text field", "button", "button", "grid"), shown(page, "kind"));
         page.click("#page-interactive");
 
-        // a row's lookup is offered to the held step: tried with find until the held step's code takes it (#899)
+        // a row's lookup is offered to the held step: it fills find until the held step's code takes it (#899)
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Cancel")).first().click();
-        page.waitForCondition(() -> page.locator(".entry .cmd").count() > 0);
         assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
-        assertEquals("> find page.find(UnifiedButton.class).withText(\"Cancel\")",
-                page.locator(".entry .cmd").first().textContent());
+        // a lookup that singles out nothing is not offered
+        page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Last saved")).first().click();
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
 
         // after step, the grid shows the page as it is now, with no Refresh
         page.click("#step");

@@ -126,7 +126,11 @@ public final class FindableView {
     static final Set<String> CLICKABLE_ROLES = Set.of("button", "link", "tab", "menuitem", "menuitemcheckbox",
             "menuitemradio", "checkbox", "radio", "switch", "option");
 
-    /** The listed Wrapper types a user acts on (#898): the built-in ones but those that hold or show what is acted on. */
+    /**
+     * The listed Wrapper types a user acts on (#898): the built-in ones but those that hold or show what is acted on.
+     * Not {@code LayoutMeasurement}'s set, which asks whether an overlap counts: a login form is acted on here, though
+     * as an overlay over the page it is no overlap.
+     */
     static final List<Class<?>> INTERACTIVE = BUILT_IN.stream().filter(type -> !List.of(UnifiedDialog.class,
             UnifiedConfirmDialog.class, UnifiedNotification.class, UnifiedMessageList.class, UnifiedAppLayout.class,
             UnifiedSideNav.class).contains(type)).toList();
@@ -280,7 +284,7 @@ public final class FindableView {
             if (p != null) {
                 for (ElementFacts.Node n : p.ancestors()) {
                     Integer c = byNode.get(n);
-                    if (c != null && c != i && !n.equals(p.node())) {
+                    if (c != null && c != i) {
                         container = c;
                         break;
                     }
@@ -957,7 +961,7 @@ public final class FindableView {
                     String lookup = lookups.get(r);
                     lines.add(new Line(description(t, r, reach.get(r)), lookup != null ? lookup
                             : apart(run, t, r, scope, inTemplate, prefix, containers), r.element(),
-                            new Parts(kind(t), name(t, r), String.join("; ", state(t, r, reach.get(r))),
+                            new Parts(kind(t), name(t, r), String.join("; ", rowState(t, r, reach.get(r))),
                                     interactive(t, r), r.facts().node(), r.facts().ancestors())));
                 }
             }
@@ -1225,7 +1229,7 @@ public final class FindableView {
      */
     private static String description(OfType t, Read r, String reach) {
         StringBuilder sb = new StringBuilder(words(t, r));
-        List<String> state = states(t, r, reach);
+        List<String> state = bracketed(t, r, reach);
         String value = value(r);
         if (value != null) {
             sb.append(" = ").append(quote(value));
@@ -1246,7 +1250,7 @@ public final class FindableView {
      * What a line prints in brackets after the kind, name, value and summary: {@code no name; test id “close”},
      * its states, why a plain one is clickable, and its Reach.
      */
-    private static List<String> states(OfType t, Read r, String reach) {
+    private static List<String> bracketed(OfType t, Read r, String reach) {
         List<String> state = new ArrayList<>();
         if (name(t, r) == null && (LabelFilter.class.isAssignableFrom(t.type())
                 || TextFilter.class.isAssignableFrom(t.type()))) {
@@ -1273,7 +1277,7 @@ public final class FindableView {
      * A line's state for the console page's grid: everything its description says after the kind and name, {@code
      * value “Alan”; required}, {@code 3 rows: Name, Email}; empty when it says nothing.
      */
-    private static List<String> state(OfType t, Read r, String reach) {
+    private static List<String> rowState(OfType t, Read r, String reach) {
         List<String> state = new ArrayList<>();
         String value = value(r);
         if (value != null) {
@@ -1285,7 +1289,7 @@ public final class FindableView {
         if (r.summary() != null) {
             state.add(r.summary());
         }
-        state.addAll(states(t, r, reach));
+        state.addAll(bracketed(t, r, reach));
         return state;
     }
 
