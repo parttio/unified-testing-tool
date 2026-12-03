@@ -318,6 +318,24 @@ class ConsoleRunSimulateTest {
     }
 
     @Test
+    void findTakesAStepsCodeAndAnswersForItsLookup() throws Exception {
+        start("2");
+
+        // the console page's live Found line under the held step's code (#899)
+        String found = "{\"matches\": 1, \"found\": [\"button “Save”  " + json(SAVE) + "\"]}";
+        assertEquals(found, send("find " + SAVE + ".click()"));
+        assertEquals(found, send("find " + SAVE));
+        assertEquals("{\"matches\": 1, \"found\": [\"text field “Name” = “Ada”  " + json(NAME) + "\"]}",
+                send("find assertThat(" + NAME + ").hasValue(\"Ada\")"));
+        assertTrue(send("find page.find(UnifiedButton.class).withText(\"Sav\").click()")
+                .startsWith("{\"matches\": 0, \"didYouMean\": [\"" + json(SAVE) + "\"]"));
+        // nothing was clicked
+        assertFalse(clicked(), fake.actions.toString());
+        // code it can't read: the lookup's own answer
+        assertTrue(send("find page.find(UnifiedButton.class).withText(").startsWith("{\"error\""));
+    }
+
+    @Test
     void severalMatchesAreEachListed() throws Exception {
         fake.add("vaadin-button", "text", "Save");
         start("2");
