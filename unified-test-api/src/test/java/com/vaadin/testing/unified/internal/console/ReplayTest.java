@@ -474,6 +474,74 @@ class ReplayTest {
         send("end");
     }
 
+    // ---------------------------------------------------------------- run-to (#904)
+
+    @Test
+    void runToRunsEveryStepBeforeItAndHoldsBeforeIt() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"3\", "
+                + "\"next\": \"Backend Step 3: backend: person is stored\"}", send("run-to 3"));
+        assertEquals(List.of("open PeopleView", "click row “Alan Turing”", "click button “Save”"), List.copyOf(ran));
+        assertTrue(where(send("status")).startsWith("{\"held\": \"before Backend Step 3: "), send("status"));
+        send("end");
+    }
+
+    @Test
+    void runToStopsHeldAtTheFirstFailure() throws Exception {
+        start("1", true);
+        awaitHeld();
+
+        String answer = send("run-to 4");
+
+        assertTrue(answer.startsWith("{\"ran\": \"1\", \"result\": \"failed\", \"failure\": \"AssertionError: "
+                + "Expected exactly one button “Save”, found none\", \"heldBefore\": \"2.2\", \"held\": true"), answer);
+        assertFalse(ran.contains("backend: person is stored"), ran.toString());
+        assertTrue(replay.held());
+        assertEquals("{\"held\": \"before User Step 2.2: click button “Save”\", \"failure\": \"AssertionError: Expected "
+                + "exactly one button “Save”, found none\", \"bypassable\": true}", where(send("status")));
+        send("end");
+    }
+
+    @Test
+    void runToAStepThatRanOrIsHeldIsRefusedAndStaysHeld() throws Exception {
+        start("2.2", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"step 2.1 has run: run-to only goes forward; going back to it is a new Replay "
+                + "(-Dvaadin.testing.replay.step=2.1)\"}", send("run-to 2.1"));
+        assertEquals("{\"error\": \"the Replay is held before step 2.2: step runs it\"}", send("run-to 2.2"));
+        assertEquals("{\"error\": \"run-to takes the index of a step still to come, such as run-to 4\"}",
+                send("run-to"));
+        assertEquals("{\"error\": \"“four” is no step index: run-to takes one, such as run-to 4 or run-to 2.1\"}",
+                send("run-to four"));
+        assertTrue(replay.held());
+        assertEquals(List.of("open PeopleView", "click row “Alan Turing”"), List.copyOf(ran));
+        send("end");
+    }
+
+    @Test
+    void runToAStepInsideABackendStepHoldsBeforeTheBackendStep() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertTrue(send("run-to 3.1").contains("\"heldBefore\": \"3\""));
+        assertFalse(ran.contains("backend: person is stored"), ran.toString());
+        assertEquals("{\"error\": \"step 3.1 is inside Backend Step 3, which runs as one unit: step runs it\"}",
+                send("run-to 3.1"));
+        send("end");
+    }
+
+    @Test
+    void runToPastTheLastStepRunsTheTestToItsEnd() throws Exception {
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"ended\": \"passed\"}", send("run-to 9"));
+        assertNull(test.get(10, TimeUnit.SECONDS));
+    }
+
     @Test
     void resumeAfterAFailureRunsTheStepAgainAndTheRestWithoutHolding() throws Exception {
         start("2.2", true);
@@ -567,7 +635,7 @@ class ReplayTest {
         start("1", false, Duration.ofMinutes(15), true);
         awaitHeld();
 
-        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end, end all)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, run-to <index>, describe, find '<lookup>', status, resume, end, end all)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", where(replay.status()));
         send("end");
     }
@@ -621,7 +689,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, run-to <index>, describe, find '<lookup>', status, resume, end)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", where(replay.status()));
         send("end");
     }
@@ -654,7 +722,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, resume and end\"}",
                 send("jump 3"));
         send("end");
     }

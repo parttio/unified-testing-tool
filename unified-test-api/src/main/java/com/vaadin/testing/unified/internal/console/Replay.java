@@ -27,6 +27,8 @@ import java.util.function.Supplier;
  * <ul>
  * <li>{@code step} runs the held entry and holds again before the next one; a Backend Step runs as one unit.</li>
  * <li>{@code finish} runs to the end of the innermost User Task the held entry is in.</li>
+ * <li>{@code run-to <index>} runs every entry before the given one and holds before it (#904); a step inside a
+ * Backend Step holds before the Backend Step, which runs as one unit.</li>
  * <li>{@code describe} answers the Findable View of the page; {@code describe rows} answers it as rows, for the
  * console page's grid (#898).</li>
  * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
@@ -43,9 +45,9 @@ import java.util.function.Supplier;
  * </ul>
  * A step that fails once the Replay let it go keeps the Replay held before that same step, on the page as the failed
  * attempt left it (#908): it can be run again, edited or not, which takes the failed attempt's place in the
- * recorder, or bypassed. {@code end}, and anything else that ends the Replay there, lets the step's failure go on, so
- * the test is reported as it was. Without a command for the idle timeout, it ends as {@code end} does. The endpoint
- * and its files exist only while the Replay can be held.
+ * recorder, or bypassed; {@code finish} and {@code run-to} stop there too. {@code end}, and anything else that
+ * ends the Replay there, lets the step's failure go on, so the test is reported as it was. Without a command for the
+ * idle timeout, it ends as {@code end} does. The endpoint and its files exist only while the Replay can be held.
  * <p>
  * Held before a User Step, it runs the step's lookup without acting (#763): one match is spotlighted on the live
  * page, or marked in the Findable View where there is no page to draw on (Browserless); otherwise the console says
@@ -66,6 +68,8 @@ public final class Replay implements StepRecorder.Holds {
         STEP,
         /** Holds before the next entry after the User Task {@link #finishing} ends. */
         FINISH,
+        /** Holds before {@link #runTo}, or the first entry after it, or the Backend Step it is in. */
+        RUN_TO,
         /** Runs the rest without holding. */
         RESUMED,
         /** Was told to end: unwinds the test. */
@@ -119,6 +123,8 @@ public final class Replay implements StepRecorder.Holds {
     private UnifiedPage page;
     private Mode mode = Mode.TO_TARGET;
     private StepRecorder.Group finishing;
+    /** The index {@code run-to} runs to (#904). */
+    private String runTo;
     /** The entry the last {@code step} or {@code finish} released, and the command waiting for what it did. */
     private String released;
     private CompletableFuture<String> waiting;
@@ -262,6 +268,7 @@ public final class Replay implements StepRecorder.Holds {
             case TO_TARGET -> index.equals(target);
             case STEP -> true;
             case FINISH -> !open.contains(finishing);
+            case RUN_TO -> reaches(index, runTo);
             case RESUMED, ENDED -> false;
         };
         if (!hold) {
@@ -470,7 +477,7 @@ public final class Replay implements StepRecorder.Holds {
             out.println("  The Replay is still held: run the step again (step, run ['<code>']), bypass it, or end");
         }
         out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, run ['<code>'], simulate "
-                + "['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end"
+                + "['<code>'], bypass, finish, run-to <index>, describe, find '<lookup>', status, resume, end"
                 + (oneOfSeveral ? ", end all)" : ")"));
         if (window != null) {
             out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
@@ -603,6 +610,9 @@ public final class Replay implements StepRecorder.Holds {
                 release(command, Mode.FINISH, heldBefore);
                 return true;
             }
+            case "run-to" -> {
+                return runTo(command, words.length > 1 ? words[1].strip() : "", heldBefore);
+            }
             case "resume" -> {
                 mode = Mode.RESUMED;
                 clearFailure();
@@ -647,11 +657,50 @@ public final class Replay implements StepRecorder.Holds {
             }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end")
+                        + "”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, resume and end")
                         .toString());
                 return false;
             }
         }
+    }
+
+    /** An index as the recorder numbers entries: {@code 4}, {@code 2.1}. */
+    private static final java.util.regex.Pattern INDEX = java.util.regex.Pattern.compile("\\d+(\\.\\d+)*");
+
+    /**
+     * {@code run-to <index>} (#904): lets every entry before the given one run, then holds before it; a failure stops
+     * it held before the step that failed, as {@code finish}. Only forward: an entry that ran, or the held one, is
+     * refused, since going back is a new Replay. True when it lets the test thread go.
+     */
+    private boolean runTo(Command command, String given, String heldBefore) {
+        String refused = null;
+        if (given.isEmpty()) {
+            refused = "run-to takes the index of a step still to come, such as run-to 4";
+        } else if (!INDEX.matcher(given).matches()) {
+            refused = "“" + given + "” is no step index: run-to takes one, such as run-to 4 or run-to 2.1";
+        } else if (given.equals(heldBefore)) {
+            refused = "the Replay is held before step " + given + ": step runs it";
+        } else if (given.startsWith(heldBefore + ".")) {
+            refused = "step " + given + " is inside Backend Step " + heldBefore + ", which runs as one unit: step runs it";
+        } else if (ScenarioSteps.compareIndexes(given, heldBefore) < 0) {
+            refused = "step " + given + " has run: run-to only goes forward; going back to it is a new Replay "
+                    + "(-Dvaadin.testing.replay.step=" + given + ")";
+        }
+        if (refused != null) {
+            command.answer().complete(Json.object().with("error", refused).toString());
+            return false;
+        }
+        runTo = given;
+        release(command, Mode.RUN_TO, heldBefore);
+        return true;
+    }
+
+    /**
+     * Whether {@code run-to target} holds before {@code index}: it is the target, comes after it (the target was
+     * not reached, such as a User Task's index), or is the Backend Step the target is in.
+     */
+    private static boolean reaches(String index, String target) {
+        return ScenarioSteps.compareIndexes(index, target) >= 0 || target.startsWith(index + ".");
     }
 
     private void release(Command command, Mode next, String heldBefore) {
