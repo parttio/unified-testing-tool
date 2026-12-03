@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.playwright;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,8 @@ class ConsolePageComponentsTest {
     private Replay replay;
     private Playwright playwright;
     private volatile String consoleUrl;
+    /** How many more times “click button “Save”” fails. */
+    private final AtomicInteger saveFailuresLeft = new AtomicInteger();
 
     @AfterEach
     void close() {
@@ -193,6 +196,60 @@ class ConsolePageComponentsTest {
     }
 
     @Test
+    void aFailedStepIsShownHeldWithBypassAndTheStepListMarksItBypassed() throws Exception {
+        saveFailuresLeft.set(2);
+        CompletableFuture<Void> test = holdBefore("2.2", null);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        page.setViewportSize(1300, 900);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
+        assertFalse(page.locator("#held-failed").isVisible(), "no failure yet");
+        assertFalse(page.locator("#bypass").isVisible(), "no Bypass before a failure");
+
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#held-failed").isVisible());
+        assertEquals("Held before step 3 · Playwright · chromium", page.locator("#where").textContent(),
+                "held before the same step");
+        assertEquals("Failed now: AssertionError: Expected one button “Save”, found none",
+                page.locator("#held-failure").textContent());
+        assertEquals("The Replay stays held before step 3. Edit and run again until it is green, or bypass it.",
+                page.locator("#held-failed-hint").textContent());
+        assertTrue(page.locator("#held-failed-page").textContent().contains("as the failed attempt left it"));
+        assertTrue(page.locator("#bypass").isVisible(), "Bypass after a failure");
+        assertEquals("Bypass step 3", page.locator("#bypass").textContent().strip());
+        assertEquals(List.of("ran", "ran", "held"), states(page));
+        screenshot(page, "held-failure-1300");
+        page.setViewportSize(700, 900);
+        assertEquals("stacked", layout(page));
+        screenshot(page, "held-failure-700");
+        page.setViewportSize(1300, 900);
+
+        // run again: it fails again and stays held
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#history .h-entry").count() == 2
+                && !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
+        page.waitForCondition(() -> page.locator("#bypass").isVisible());
+        assertTrue(page.locator("#where").textContent().startsWith("Held before step 3 "));
+
+        page.click("#bypass");
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 4"));
+        assertFalse(page.locator("#held-failed").isVisible(), "the next step hasn't failed");
+        assertFalse(page.locator("#bypass").isVisible());
+        assertEquals("↷", page.locator("#steps .st").nth(2).locator(".ic").textContent(), "bypassed, not ran");
+        assertEquals("bypassed", page.locator("#steps .st").nth(2).locator("vaadin-badge").textContent());
+        screenshot(page, "bypassed-1300");
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
     void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
         CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
         String url = awaitConsoleUrl(test);
@@ -284,6 +341,14 @@ class ConsolePageComponentsTest {
              "notListed": []}
             """;
 
+    /** With {@code -Dconsole.screenshots=<dir>}: a screenshot of the page there, for a pull request. */
+    private static void screenshot(Page page, String name) {
+        String dir = System.getProperty("console.screenshots");
+        if (dir != null) {
+            page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(Path.of(dir, name + ".png")));
+        }
+    }
+
     private static List<String> summaries(Page page) {
         @SuppressWarnings("unchecked")
         List<String> lines = (List<String>) page.evaluate(
@@ -369,6 +434,9 @@ class ConsolePageComponentsTest {
                     steps.action(() -> Phrase.of("click row “Alan Turing”", null), null, () -> {
                     });
                     steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
+                        if (saveFailuresLeft.getAndDecrement() > 0) {
+                            throw new AssertionError("Expected one button “Save”, found none");
+                        }
                     });
                 });
                 steps.action(() -> Phrase.of("see notification “Saved”", null), null, () -> {

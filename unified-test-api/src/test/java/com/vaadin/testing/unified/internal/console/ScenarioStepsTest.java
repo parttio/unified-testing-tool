@@ -191,6 +191,49 @@ class ScenarioStepsTest {
     }
 
     @Test
+    void aStepRunAgainAfterItFailedIsRetriedAndEditedWhenOtherCodeRanInItsPlace() {
+        ScenarioSteps steps = ScenarioSteps.of(PASSED);
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.failed("1");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.held("1");
+        steps.retried("1");
+        steps.edited("1");
+        steps.held(null);
+
+        assertEquals("{\"index\": \"1\", \"words\": \"open PeopleView\", \"kind\": \"action\", \"state\": \"ran\", "
+                + "\"marks\": [\"edited\", \"retried\"]}", between(steps.json().toString(), "{\"index\": \"1\"", "}"));
+    }
+
+    @Test
+    void aRetryWithTheStepsOwnCodeTakesTheEditedAttemptsPlace() {
+        ScenarioSteps steps = ScenarioSteps.of(PASSED);
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.edited("1");
+        steps.failed("1");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.retried("1");
+
+        assertEquals(java.util.List.of("retried"), marks(steps, "1"));
+    }
+
+    @Test
+    void aBypassedStepIsBypassedAndKeepsTheMarksOfItsFailedAttempt() {
+        ScenarioSteps steps = ScenarioSteps.of(PASSED);
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.failed("1");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.retried("1");
+        steps.edited("1");
+        steps.failed("1");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.bypassed("1");
+
+        assertEquals(java.util.List.of("edited", "retried", "bypassed"), marks(steps, "1"));
+        assertEquals(java.util.List.of(), marks(steps, "2.1"), "a step with no mark has none");
+    }
+
+    @Test
     void indexesAreOrderedByTheirNumbersNotAsText() {
         ScenarioSteps steps = ScenarioSteps.of(null);
         for (int i = 1; i <= 10; i++) {
@@ -207,6 +250,17 @@ class ScenarioStepsTest {
     void anUnreadableOriginalRunCountsAsNone() {
         assertEquals("{\"steps\": [], \"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.UNKNOWN + "\"}",
                 ScenarioSteps.of("not json").json().toString());
+    }
+
+    /** The row's {@code marks}; empty when it has none. */
+    private static java.util.List<String> marks(ScenarioSteps steps, String index) {
+        String json = steps.json().toString();
+        String row = between(json, "{\"index\": \"" + index + "\"", "}");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"marks\": \\[([^\\]]*)]").matcher(row);
+        if (!m.find()) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(m.group(1).split(", ")).map(w -> w.replace("\"", "")).toList();
     }
 
     private static java.util.List<String> states(ScenarioSteps steps) {

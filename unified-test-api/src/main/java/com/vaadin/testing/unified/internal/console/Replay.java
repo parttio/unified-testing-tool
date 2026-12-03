@@ -169,7 +169,7 @@ public final class Replay implements StepRecorder.Holds {
     /** The held step's failure in one line, for the console page; null while it has none. */
     private volatile String failureLine;
     /** Whether the failed step can be bypassed: a step that returns a value the test uses can't. */
-    private boolean bypassable;
+    private volatile boolean bypassable;
     /** Whether the last command runs a step again after it failed while held, for its answer. */
     private boolean retrying;
     /** The step the last {@code bypass} moved past, for its answer; null otherwise. */
@@ -352,8 +352,9 @@ public final class Replay implements StepRecorder.Holds {
 
     private void heldFailure(Throwable error, boolean canBypass) {
         failure = error;
-        failureLine = firstLine(error);
+        // before the line: the console's status reads the line, then whether it can be bypassed
         bypassable = canBypass;
+        failureLine = firstLine(error);
     }
 
     /**
@@ -553,7 +554,8 @@ public final class Replay implements StepRecorder.Holds {
         if (where != null) {
             String failed = failureLine;
             if (failed != null) {
-                status.with("failure", failed);
+                // the console page shows Bypass only after a failure, and only when the step can be bypassed (#900)
+                status.with("failure", failed).with("bypassable", bypassable);
             }
             String code = heldCode;
             if (code != null) {
@@ -660,6 +662,9 @@ public final class Replay implements StepRecorder.Holds {
         editedCode = null;
         // held before a step that failed, whatever runs it now runs it again
         retrying = failure != null;
+        if (retrying && heldBefore != null) {
+            scenarioSteps.retried(heldBefore);
+        }
         clearFailure();
         waiting = command.answer();
     }
@@ -687,6 +692,7 @@ public final class Replay implements StepRecorder.Holds {
         release(command, Mode.STEP, null);
         retrying = false;
         bypassedStep = heldBefore;
+        scenarioSteps.bypassed(heldBefore);
         replaced = true;
         return true;
     }
@@ -801,6 +807,7 @@ public final class Replay implements StepRecorder.Holds {
     }
 
     private void markEdited(String index, String code) {
+        scenarioSteps.edited(index);
         if (page instanceof UnifiedPageImpl impl) {
             impl.run().steps().edited(index, code);
         }
