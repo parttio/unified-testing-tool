@@ -561,7 +561,7 @@ public final class Replay implements StepRecorder.Holds {
      * Replay stays held.
      */
     private String simulate(String given, String heldBefore) {
-        if (heldBefore != null && heldBackend && given.isEmpty()) {
+        if (heldBefore != null && heldBackend) {
             return Json.object().with("error", "a Backend Step can't be simulated: it runs as one unit").toString();
         }
         String code = given.isEmpty() ? heldCode : given;
@@ -617,6 +617,12 @@ public final class Replay implements StepRecorder.Holds {
             command.answer().complete(Json.object().with("error", e.getMessage()).toString());
             return false;
         }
+        if (heldCode == null) {
+            // a navigation, a window, or a call the console can't write: nothing may run in its place
+            command.answer().complete(Json.object().with("error", "the held step's code isn't code the console "
+                    + "reads, so nothing can run in its place; run or step runs it as the test has it").toString());
+            return false;
+        }
         String code = parsed.toString();
         if (code.equals(heldCode)) {
             // the step's own code: the step runs as the test has it
@@ -637,6 +643,9 @@ public final class Replay implements StepRecorder.Holds {
         editedCode = code;
         clearSpotlight();
         runningCode = true;
+        // running, not held: status says so until it holds again
+        heldWhere = null;
+        heldCode = null;
         try {
             prepared.run();
         } catch (Throwable t) {

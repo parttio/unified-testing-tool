@@ -162,7 +162,7 @@ Replay of the last run's 1 failed scenario, one after another: ProfileViewTest#s
 Replay of the failed scenario ProfileViewTest#savesName, held before step 3
 Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
   held step's lookup finds no match
-  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, finish, describe, find '<lookup>', resume, end, end all)
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end, end all)
 ```
 
 `end` or `resume` goes on to the next failed scenario, which holds with its own `UnifiedConsole.java`; `end all` skips the rest, and the console page has an *end all* button. The selection happens inside the JUnit run, so it works the same under Surefire, Failsafe and Gradle (with the snippet). A Replay writes no `summary.json` of the run, so the list stays the last run's until the next ordinary run. A failed scenario that failed before its first step has nothing to hold before, and is skipped too.

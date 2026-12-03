@@ -226,14 +226,13 @@ final class HeldCode {
 
     private static Resolved resolve(TestRun run, Code code) throws NotRunnable {
         List<Call> calls = code.calls();
-        {
-            if (code.assertion() != null) {
+        if (code.assertion() != null) {
                 List<Segment> segments = Find.segments(run, calls);
                 Class<?> type = segments.get(segments.size() - 1).type();
                 Method assertThat = assertThat(type);
                 Class<?> asserts = assertThat.getReturnType();
                 Call assertion = code.assertion();
-                return method(asserts, assertion, m -> !m.getDeclaringClass().equals(Object.class), "assertion")
+                return method(asserts, assertion, m -> !m.getDeclaringClass().equals(Object.class))
                         .map(found -> new Resolved(Kind.ASSERTION, segments, found.method(), found.args()))
                         .orElseThrow(() -> noSuch(asserts, assertion, "assertion",
                                 m -> !m.getDeclaringClass().equals(Object.class)));
@@ -248,8 +247,7 @@ final class HeldCode {
                     return action(lookup, type, last);
                 }
             }
-            return new Resolved(Kind.LOOKUP, Find.segments(run, calls), null, null);
-        }
+        return new Resolved(Kind.LOOKUP, Find.segments(run, calls), null, null);
     }
 
     /** An action: a public Wrapper method that is no filter and no read, such as {@code click()}. */
@@ -257,7 +255,7 @@ final class HeldCode {
         Predicate<Method> action = m -> !Find.isFilter(type, m) && !Find.FINDS.contains(m.getName())
                 && m.getReturnType() == void.class && !Phrases.isGetterName(m.getName())
                 && !m.getDeclaringClass().equals(Object.class);
-        Optional<Found> found = method(type, call, action, "action");
+        Optional<Found> found = method(type, call, action);
         if (found.isPresent()) {
             return new Resolved(Kind.ACTION, lookup, found.get().method(), found.get().args());
         }
@@ -274,7 +272,7 @@ final class HeldCode {
     }
 
     /** The public method of {@code type} named as the call, of this kind, that takes its arguments. */
-    private static Optional<Found> method(Class<?> type, Call call, Predicate<Method> kind, String what)
+    private static Optional<Found> method(Class<?> type, Call call, Predicate<Method> kind)
             throws NotRunnable {
         List<Method> named = Arrays.stream(type.getMethods())
                 .filter(m -> m.getName().equals(call.method()) && !Modifier.isStatic(m.getModifiers()) && !m.isBridge()

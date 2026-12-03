@@ -60,18 +60,18 @@ final class LookupParser {
     }
 
     private final String text;
-    /** What is read, as its errors name it: {@code the lookup}, or {@code this code}. */
-    private final String what;
+    /** Whether code is read ({@link #parseCode}) rather than a lookup, as its errors say. */
+    private final boolean code;
     private int at;
 
-    private LookupParser(String text, String what) {
+    private LookupParser(String text, boolean code) {
         this.text = text;
-        this.what = what;
+        this.code = code;
     }
 
     /** The calls of the lookup, {@code page.} left out; at least one. */
     static List<Call> parse(String lookup) throws Unreadable {
-        return new LookupParser(lookup, "the lookup").lookup();
+        return new LookupParser(lookup, false).lookup();
     }
 
     /**
@@ -79,7 +79,7 @@ final class LookupParser {
      * {@code assertThat(<lookup>).<assertion>(..)}. Anything else is answered {@code can't read this code}.
      */
     static Code parseCode(String code) throws Unreadable {
-        return new LookupParser(code, "this code").code();
+        return new LookupParser(code, true).code();
     }
 
     private Code code() throws Unreadable {
@@ -126,7 +126,7 @@ final class LookupParser {
             skipSpace();
         }
         if (at < text.length()) {
-            throw unreadable("expected “.” and a call, or the end of " + what);
+            throw unreadable("expected “.” and a call, or the end of " + (code ? "this code" : "the lookup"));
         }
     }
 
@@ -138,7 +138,7 @@ final class LookupParser {
                 throw unreadable("expected a lookup in assertThat(..), such as "
                         + "assertThat(page.find(UnifiedTextField.class).withLabel(\"Email\"))");
             }
-            throw new Unreadable(what.equals("the lookup") ? "give a lookup, as the Findable View prints it, such as "
+            throw new Unreadable(!code ? "give a lookup, as the Findable View prints it, such as "
                     + "page.find(UnifiedTextField.class).withLabel(\"Email\")"
                     : "give code: a lookup, an action on one, such as "
                             + "page.find(UnifiedButton.class).withText(\"Save\").click(), or an assertion, such as "
@@ -326,7 +326,7 @@ final class LookupParser {
         String rest = text.substring(at);
         String shown = rest.isEmpty() ? "the end" : "“" + (rest.length() > 40 ? rest.substring(0, 40) + "…" : rest)
                 + "”";
-        return new Unreadable((this.what.equals("the lookup") ? "the lookup can't be read" : "can't read this code")
+        return new Unreadable((code ? "can't read this code" : "the lookup can't be read")
                 + " at character " + (at + 1) + ", " + shown + ": " + what);
     }
 

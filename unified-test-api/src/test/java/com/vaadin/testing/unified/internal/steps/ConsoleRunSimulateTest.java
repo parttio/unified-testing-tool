@@ -65,6 +65,7 @@ class ConsoleRunSimulateTest {
      * 2  click button “Save”
      * 3  see text field “Name” with value “Ada” ({@link #expectedName})
      * 4  backend: person is stored
+     * 5  open AuditView               (returns a value, has no code)
      * </pre>
      */
     private void scenario() {
@@ -72,6 +73,7 @@ class ConsoleRunSimulateTest {
         fake.page.find(UnifiedButton.class).withText("Save").click();
         assertThat(fake.page.find(UnifiedTextField.class).withLabel("Name")).hasValue(expectedName);
         fake.steps.backend("person is stored", null, () -> { });
+        fake.steps.action(() -> Phrase.of("open AuditView", null), null, () -> "a value the test uses");
     }
 
     private void start(String target) throws Exception {
@@ -182,11 +184,23 @@ class ConsoleRunSimulateTest {
         start("4");
 
         assertEquals("{\"error\": \"a Backend Step can't be simulated: it runs as one unit\"}", send("simulate"));
+        assertEquals("{\"error\": \"a Backend Step can't be simulated: it runs as one unit\"}",
+                send("simulate " + SAVE + ".click()"));
         assertEquals("{\"error\": \"a Backend Step runs as one unit: its code can't be given; run or step runs it as "
                 + "the test has it\"}", send("run " + SAVE + ".click()"));
     }
 
     // ---------------------------------------------------------------- run
+
+    @Test
+    void nothingRunsInPlaceOfAStepWithoutCode() throws Exception {
+        start("5");
+
+        assertEquals("{\"error\": \"the held step's code isn't code the console reads, so nothing can run in its "
+                + "place; run or step runs it as the test has it\"}", send("run " + SAVE + ".click()"));
+        assertTrue(send("run").startsWith("{\"ran\": \"5\", \"result\": \"passed\", \"ended\": \"passed\""));
+        assertNull(test.get(10, TimeUnit.SECONDS));
+    }
 
     @Test
     void runWithAnEditedExpectedValueThatPassesMovesOnAndIsRecordedEdited() throws Exception {
