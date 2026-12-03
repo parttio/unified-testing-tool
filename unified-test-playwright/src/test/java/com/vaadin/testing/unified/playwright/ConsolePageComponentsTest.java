@@ -53,6 +53,8 @@ class ConsolePageComponentsTest {
     private Replay replay;
     private Playwright playwright;
     private volatile String consoleUrl;
+    /** Whether the replayed page can be picked in (#903): not on Browserless. */
+    private volatile boolean canPick;
     /** How many more times “click button “Save”” fails. */
     private final AtomicInteger saveFailuresLeft = new AtomicInteger();
 
@@ -410,6 +412,117 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @Test
+    void pickInBrowserSelectsThePickedRowAndOffersItsLookup() throws Exception {
+        canPick = true;
+        CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        // at twice the pixels when screenshots are taken, for a pull request
+        Page page = playwright.chromium().launch().newPage(new Browser.NewPageOptions()
+                .setDeviceScaleFactor(System.getProperty("console.screenshots") == null ? 1 : 2));
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        // the rows as describe rows answers them, and a pick that waits for the person until the test answers it
+        List<Route> picks = new ArrayList<>();
+        page.route("**/command?*", route -> {
+            String command = route.request().postData();
+            if ("describe rows".equals(command)) {
+                route.fulfill(json(ROWS));
+            } else if ("pick".equals(command)) {
+                picks.add(route);
+            } else if ("pick cancel".equals(command)) {
+                picks.remove(0).fulfill(json("{\"pick\": \"cancelled\"}"));
+                route.fulfill(json("{\"pick\": \"cancelled\"}"));
+            } else {
+                route.resume();
+            }
+        });
+        page.setViewportSize(1300, 900);
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
+        page.waitForCondition(() -> page.locator("#pick").isVisible());
+
+        // armed: the button says how to cancel, and nothing else can be sent meanwhile
+        page.click("#pick");
+        page.waitForCondition(() -> picks.size() == 1);
+        assertEquals("Picking… (Esc cancels)", page.locator("#pick-label").textContent());
+        assertEquals("true", page.locator("#pick").getAttribute("aria-pressed"));
+        assertTrue(page.locator("#step").isDisabled());
+        assertFalse(page.locator("#pick").isDisabled(), "a second press cancels");
+        screenshot(page, "pick-picking-1300");
+
+        // a second press cancels
+        page.click("#pick");
+        page.waitForCondition(() -> "Pick in browser".equals(page.locator("#pick-label").textContent()));
+        assertEquals("Pick cancelled.", page.locator("#pick-note").textContent());
+        assertFalse(page.locator("#step").isDisabled());
+
+        // Esc in the console page cancels too
+        page.click("#pick");
+        page.waitForCondition(() -> picks.size() == 1);
+        page.keyboard().press("Escape");
+        page.waitForCondition(() -> "Pick in browser".equals(page.locator("#pick-label").textContent()));
+
+        // a picked component the filters hide: they are cleared, its row selected, and its lookup offered
+        page.click("#page-interactive");
+        page.evaluate("() => document.getElementById('page-kinds').selectedItems = ['button']");
+        page.click("#pick");
+        page.waitForCondition(() -> picks.size() == 1);
+        picks.remove(0).fulfill(json("{\"picked\": {\"kind\": \"text field\", \"name\": \"Email\", \"state\": \"\", "
+                + "\"lookup\": \"page.find(UnifiedTextField.class).withLabel(\\\"Email\\\")\", \"depth\": 1, "
+                + "\"interactive\": true, \"held\": false}, \"row\": 2}"));
+        page.waitForCondition(() -> page.locator("#pick-note").textContent().startsWith("Picked"));
+        assertEquals("Picked text field “Email”: its lookup is offered to the held step.",
+                page.locator("#pick-note").textContent());
+        assertEquals(8, shown(page, "kind").size(), "the filters no longer hide it");
+        assertEquals(List.of("Email"),
+                page.evaluate("() => document.getElementById('page-grid').selectedItems.map(r => r.name)"));
+        assertEquals(4, ((Number) page.evaluate("() => document.getElementById('page-grid').shadowRoot"
+                + ".querySelectorAll('[part~=\"picked-row\"]').length")).intValue(), "its row's four cells");
+        // offered as a row click offers it: into the held step's code, and simulated (#899)
+        page.waitForCondition(() -> page.inputValue("#code textarea").contains("withLabel(\"Email\")"));
+        page.waitForCondition(() -> summaries(page).get(0).startsWith("✓ simulate")
+                || summaries(page).get(0).startsWith("✗ simulate"));
+        assertTrue(summaries(page).get(1).startsWith("✓ pick"), summaries(page).toString());
+        screenshot(page, "pick-picked-1300");
+        page.setViewportSize(700, 900);
+        screenshot(page, "pick-picked-700");
+
+        // a component whose lookup singles out nothing: selected, not offered
+        page.click("#pick");
+        page.waitForCondition(() -> picks.size() == 1);
+        picks.remove(0).fulfill(json("{\"picked\": {\"kind\": \"span\", \"name\": \"Last saved 12:04\", \"state\": \"\", "
+                + "\"lookup\": \"not unique: 2 alike\", \"depth\": 0, \"interactive\": false, \"held\": false}, \"row\": 6}"));
+        page.waitForCondition(() -> page.locator("#pick-note").textContent().contains("Last saved"));
+        assertEquals("Picked span “Last saved 12:04”. Its lookup is not offered: not unique: 2 alike.",
+                page.locator("#pick-note").textContent());
+        assertTrue(page.inputValue("#code textarea").contains("withLabel(\"Email\")"), "not offered");
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void pickInBrowserIsHiddenWithoutABrowserToPickIn() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
+
+        assertFalse(page.locator("#pick").isVisible());
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    private static Route.FulfillOptions json(String body) {
+        return new Route.FulfillOptions().setContentType("application/json").setBody(body);
+    }
+
     /** The field {@code key} of each row the Page now grid shows, in its order. */
     @SuppressWarnings("unchecked")
     private static <T> List<T> shown(Page page, String key) {
@@ -519,6 +632,11 @@ class ConsolePageComponentsTest {
 
             @Override
             public void clearSpotlight() {
+            }
+
+            @Override
+            public boolean canPick() {
+                return canPick;
             }
         });
         steps.holds(replay);
