@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The console page is built from Vaadin web components, bundled in the jar
