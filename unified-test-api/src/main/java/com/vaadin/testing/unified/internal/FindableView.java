@@ -244,6 +244,14 @@ public final class FindableView {
      * are masked.
      */
     public static Rows rowsOfPage(TestRun run, UnifiedElement marked) {
+        return rowsOfPage(run, marked, null);
+    }
+
+    /**
+     * {@link #rowsOfPage(TestRun, UnifiedElement)}, and each row's component into {@code elements}, in the same order:
+     * what a person can pick in the browser (#903); null for a row whose component isn't known.
+     */
+    public static Rows rowsOfPage(TestRun run, UnifiedElement marked, List<UnifiedElement> elements) {
         return run.steps().unrecorded(() -> {
             Header header = header(run);
             Listing listing = components(run, null, false, "page.");
@@ -256,6 +264,9 @@ public final class FindableView {
                 rows.add(new Row(mask.apply(p.kind()), mask.apply(p.name()), mask.apply(p.state()),
                         mask.apply(l.lookup()), n.depth(), p.interactive(),
                         marked != null && l.element() != null && same(l.element(), marked)));
+                if (elements != null) {
+                    elements.add(l.element());
+                }
             }
             return new Rows(mask.apply(header.text()), rows, listing.notListed().stream().map(mask).toList());
         });

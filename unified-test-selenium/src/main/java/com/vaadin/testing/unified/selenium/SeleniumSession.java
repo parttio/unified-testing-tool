@@ -782,4 +782,39 @@ final class SeleniumSession implements AdapterSession {
             // the window is gone, or navigating: no spotlight left to take away
         }
     }
+
+    @Override
+    public boolean startPick(List<UnifiedElement> targets, List<String> labels) {
+        List<WebElement> elements = new ArrayList<>();
+        for (UnifiedElement target : targets) {
+            elements.add(target instanceof SeleniumElement element ? element.webElement() : null);
+        }
+        try {
+            js("(" + com.vaadin.testing.unified.spi.Pick.START + ")({targets: arguments[0], labels: arguments[1]})",
+                    elements, labels);
+            return true;
+        } catch (org.openqa.selenium.WebDriverException | StaleElementException e) {
+            stopPick();
+            return false;
+        }
+    }
+
+    @Override
+    public int picked() {
+        try {
+            Object state = js("return (" + com.vaadin.testing.unified.spi.Pick.STATE + ")()");
+            return state instanceof Number n ? n.intValue() : com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        } catch (org.openqa.selenium.WebDriverException | StaleElementException e) {
+            return com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        }
+    }
+
+    @Override
+    public void stopPick() {
+        try {
+            js("(" + com.vaadin.testing.unified.spi.Pick.STOP + ")()");
+        } catch (org.openqa.selenium.WebDriverException | StaleElementException e) {
+            // the window is gone, or navigating: nothing left to stop
+        }
+    }
 }

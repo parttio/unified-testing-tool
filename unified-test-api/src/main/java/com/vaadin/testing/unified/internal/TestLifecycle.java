@@ -325,7 +325,7 @@ public final class TestLifecycle {
         }
         Replay replay = replay(test, steps);
         if (replay != null && !settings.replayHeadless()) {
-            replay.window(new SessionWindow(session));
+            replay.window(new SessionWindow(session, tool.hasRealBrowser()));
         }
         if (tool.hasRealBrowser() && settings.layoutChecks()) {
             Path layoutScreenshots = null;
@@ -1018,10 +1018,13 @@ public final class TestLifecycle {
     /** What a person sees of a Replay, on the session's Testing Tool: its browser window, and the console page. */
     private static final class SessionWindow implements Replay.Window {
         private final AdapterSession session;
+        /** Whether it has a page to pick in (#903): not on Browserless. */
+        private final boolean realBrowser;
         private java.util.function.BooleanSupplier consolePage;
 
-        SessionWindow(AdapterSession session) {
+        SessionWindow(AdapterSession session, boolean realBrowser) {
             this.session = session;
+            this.realBrowser = realBrowser;
         }
 
         @Override
@@ -1048,6 +1051,26 @@ public final class TestLifecycle {
         @Override
         public void clearSpotlight() {
             session.clearSpotlight();
+        }
+
+        @Override
+        public boolean canPick() {
+            return realBrowser;
+        }
+
+        @Override
+        public boolean startPick(List<com.vaadin.testing.unified.UnifiedElement> targets, List<String> labels) {
+            return session.startPick(targets, labels);
+        }
+
+        @Override
+        public int picked() {
+            return session.picked();
+        }
+
+        @Override
+        public void stopPick() {
+            session.stopPick();
         }
     }
 

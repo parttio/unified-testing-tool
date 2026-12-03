@@ -945,6 +945,63 @@ final class PlaywrightSession implements AdapterSession {
         }
     }
 
+    /** The targets' handles while a pick goes on (#903), disposed when it stops. */
+    private final List<com.microsoft.playwright.ElementHandle> pickHandles = new ArrayList<>();
+
+    @Override
+    public boolean startPick(List<UnifiedElement> targets, List<String> labels) {
+        stopPick();
+        List<Object> handles = new ArrayList<>();
+        for (UnifiedElement target : targets) {
+            com.microsoft.playwright.ElementHandle handle = null;
+            if (target instanceof PlaywrightElement element) {
+                try {
+                    handle = element.locator().elementHandle(new Locator.ElementHandleOptions().setTimeout(500));
+                    pickHandles.add(handle);
+                } catch (com.microsoft.playwright.PlaywrightException e) {
+                    // gone since it was listed: it can't be picked
+                }
+            }
+            handles.add(handle);
+        }
+        try {
+            Map<String, Object> argument = new java.util.HashMap<>();
+            argument.put("targets", handles);
+            argument.put("labels", labels);
+            page.evaluate(com.vaadin.testing.unified.spi.Pick.START, argument);
+            return true;
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            stopPick();
+            return false;
+        }
+    }
+
+    @Override
+    public int picked() {
+        try {
+            return ((Number) page.evaluate(com.vaadin.testing.unified.spi.Pick.STATE)).intValue();
+        } catch (com.microsoft.playwright.PlaywrightException | ClassCastException | NullPointerException e) {
+            return com.vaadin.testing.unified.spi.Pick.CANCELLED;
+        }
+    }
+
+    @Override
+    public void stopPick() {
+        try {
+            page.evaluate(com.vaadin.testing.unified.spi.Pick.STOP);
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            // the page is gone, or navigating: nothing left to stop
+        }
+        for (com.microsoft.playwright.ElementHandle handle : pickHandles) {
+            try {
+                handle.dispose();
+            } catch (com.microsoft.playwright.PlaywrightException e) {
+                // its page is gone
+            }
+        }
+        pickHandles.clear();
+    }
+
     /** Exactly this text, surrounding whitespace aside. Escaped by hand: Playwright runs it as a JS regex. */
     static Pattern exactText(String text) {
         return Pattern.compile("^\\s*" + text.replaceAll("[\\\\^$.|?*+()\\[\\]{}]", "\\\\$0") + "\\s*$");

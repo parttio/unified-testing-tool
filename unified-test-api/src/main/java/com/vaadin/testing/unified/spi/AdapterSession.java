@@ -252,6 +252,32 @@ public interface AdapterSession extends AutoCloseable {
     default void clearSpotlight() {
     }
 
+    /**
+     * Pick in browser (#903): lets a person pick one of {@code targets} by clicking it on the live page, with
+     * {@link Pick#START}. Hovering outlines the target under the pointer, named by its label; the click never
+     * reaches the application. {@link #picked} says what was picked, and {@link #stopPick} takes the layer away.
+     * Called on the test thread while a Replay holds it, and returns at once.
+     *
+     * @param targets the components that can be picked, in the console grid's order; null for a row with none
+     * @param labels what the outline names each, in the same order
+     * @return whether picking started; false when the Testing Tool has no page to pick in, as the default says
+     */
+    default boolean startPick(List<UnifiedElement> targets, List<String> labels) {
+        return false;
+    }
+
+    /**
+     * Where {@link #startPick}'s pick is, with {@link Pick#STATE}: {@link Pick#PICKING}, {@link Pick#CANCELLED}
+     * (Esc, or the page is gone or navigated), or the index of the target picked. One round trip, never throwing.
+     */
+    default int picked() {
+        return Pick.CANCELLED;
+    }
+
+    /** Stops {@link #startPick}'s pick, with {@link Pick#STOP}. The default does nothing. */
+    default void stopPick() {
+    }
+
     /** Another window of the same user and session. This session closes it when it closes. */
     AdapterSession openWindow();
 
