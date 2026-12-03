@@ -386,7 +386,7 @@ class ReplayTest {
         start("1", false, Duration.ofMinutes(15), true);
         awaitHeld();
 
-        assertTrue(output().contains("(step, finish, describe, find '<lookup>', resume, end, end all)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end, end all)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", replay.status());
         send("end");
     }
@@ -440,7 +440,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertTrue(output().contains("(step, finish, describe, find '<lookup>', resume, end)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", replay.status());
         send("end");
     }
@@ -473,7 +473,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, finish, describe, find, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, finish, describe, find, status, resume and end\"}",
                 send("jump 3"));
         send("end");
     }

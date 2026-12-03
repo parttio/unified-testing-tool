@@ -29,6 +29,12 @@ import java.util.function.Supplier;
  * <li>{@code finish} runs to the end of the innermost User Task the held entry is in.</li>
  * <li>{@code describe} answers the Findable View of the page.</li>
  * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
+ * <li>{@code run [code]} runs the held step, or the given code in its place: on a pass it holds before the next
+ * entry, as {@code step} does, and code that differs from the step's own is recorded as <em>edited</em>
+ * ({@link HeldCode}, #907).</li>
+ * <li>{@code simulate [code]} runs the held step's code, or the given code, so that the page sees nothing: an
+ * action's target is found and checked, an assertion is evaluated; it stays held.</li>
+ * <li>{@code status} answers where it is held, with the held step's own code.</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
  * <li>{@code end all}, in a Replay of one of the last run's failed scenarios (#782), stops it and skips the rest.</li>
  * </ul>
@@ -133,6 +139,16 @@ public final class Replay implements StepRecorder.Holds {
     private boolean endedAll;
     /** Where it held before the entry it was set to hold before; null until it held there. */
     private ReplayReport.Held heldAtTarget;
+    /** The held step's own code, as {@code run} and {@code simulate} read it; null when it can't be written so. */
+    private volatile String heldCode;
+    /** Whether the held entry is a Backend Step, which runs as one unit. */
+    private boolean heldBackend;
+    /** Whether {@code run} is running code in the held step's place: its step neither holds nor is held after. */
+    private boolean runningCode;
+    /** Whether that code ran, in place of the step the Replay is held before, which then doesn't run. */
+    private boolean replaced;
+    /** The code the last {@code run} ran in the step's place, for its answer; null when the step's own ran. */
+    private String editedCode;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -184,10 +200,10 @@ public final class Replay implements StepRecorder.Holds {
     // ---------------------------------------------------------------- the recorder's hooks
 
     @Override
-    public void before(String index, Supplier<String> text, boolean backend,
-            Supplier<List<UnifiedElement>> lookup) {
-        if (insideBackendStep()) {
-            return;
+    public boolean before(String index, Supplier<String> text, boolean backend,
+            Supplier<List<UnifiedElement>> lookup, Supplier<String> code) {
+        if (insideBackendStep() || runningCode) {
+            return false;
         }
         boolean hold = switch (mode) {
             case TO_TARGET -> index.equals(target);
@@ -196,18 +212,41 @@ public final class Replay implements StepRecorder.Holds {
             case RESUMED, ENDED -> false;
         };
         if (!hold) {
-            return;
+            return false;
         }
         String said = text.get();
         String what = (backend ? "Backend Step " : "User Step ") + index + ": " + said;
         aimAt(lookup);
+        heldBackend = backend;
+        heldCode = readable(code == null ? null : code.get());
         Json answer = ranAnswer().with("heldBefore", index).with("next", what);
+        if (heldCode != null) {
+            answer.with("code", heldCode);
+        }
         if (targetNote != null) {
             answer.with("target", targetNote);
         }
         answerWaiting(answer);
-        hold("before " + what, index,
-                mode == Mode.TO_TARGET ? new ReplayReport.Held(index, backend, said == null ? "" : said) : null);
+        try {
+            hold("before " + what, index,
+                    mode == Mode.TO_TARGET ? new ReplayReport.Held(index, backend, said == null ? "" : said) : null);
+            return replaced;
+        } finally {
+            replaced = false;
+            heldCode = null;
+        }
+    }
+
+    /** The code as {@code run} and {@code simulate} read it, spaced the same way always; null when they can't. */
+    private static String readable(String code) {
+        if (code == null) {
+            return null;
+        }
+        try {
+            return LookupParser.parseCode(code).toString();
+        } catch (LookupParser.Unreadable e) {
+            return null;
+        }
     }
 
     @Override
@@ -222,7 +261,7 @@ public final class Replay implements StepRecorder.Holds {
 
     @Override
     public void failed(String index, Throwable error) {
-        if (insideBackendStep() || mode == Mode.ENDED) {
+        if (insideBackendStep() || mode == Mode.ENDED || runningCode) {
             return;
         }
         failedSinceRelease = true;
@@ -297,8 +336,11 @@ public final class Replay implements StepRecorder.Holds {
         if (targetNote != null) {
             out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
         }
-        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, finish, describe, find '<lookup>', resume, end"
-                + (oneOfSeveral ? ", end all)" : ")"));
+        if (heldBefore != null && heldCode != null) {
+            out.println("  The held step's code: " + heldCode);
+        }
+        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, run ['<code>'], simulate "
+                + "['<code>'], finish, describe, find '<lookup>', status, resume, end" + (oneOfSeveral ? ", end all)" : ")"));
         if (window != null) {
             out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
         }
@@ -413,6 +455,10 @@ public final class Replay implements StepRecorder.Holds {
             return Json.object().with("held", false).toString();
         }
         Json status = Json.object().with("held", where);
+        String code = heldCode;
+        if (code != null) {
+            status.with("code", code);
+        }
         String note = targetNote;
         if (note != null) {
             status.with("target", note);
@@ -479,9 +525,21 @@ public final class Replay implements StepRecorder.Holds {
                 command.answer().complete(Find.answer(page, words.length > 1 ? words[1] : ""));
                 return false;
             }
+            case "status" -> {
+                command.answer().complete(status());
+                return false;
+            }
+            case "simulate" -> {
+                command.answer().complete(simulate(words.length > 1 ? words[1].strip() : "", heldBefore));
+                return false;
+            }
+            case "run" -> {
+                return runCode(command, words.length > 1 ? words[1].strip() : "", heldBefore);
+            }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, finish, describe, find, resume and end").toString());
+                        + "”; the commands are step, run, simulate, finish, describe, find, status, resume and end")
+                        .toString());
                 return false;
             }
         }
@@ -492,7 +550,127 @@ public final class Replay implements StepRecorder.Holds {
         released = heldBefore;
         releasedOne = next == Mode.STEP;
         failedSinceRelease = false;
+        editedCode = null;
         waiting = command.answer();
+    }
+
+    // ---------------------------------------------------------------- run and simulate (#907)
+
+    /**
+     * {@code simulate [code]}: the held step's code, or the given code, run so that the page sees nothing. The
+     * Replay stays held.
+     */
+    private String simulate(String given, String heldBefore) {
+        if (heldBefore != null && heldBackend) {
+            return Json.object().with("error", "a Backend Step can't be simulated: it runs as one unit").toString();
+        }
+        String code = given.isEmpty() ? heldCode : given;
+        if (code == null) {
+            return Json.object().with("error", heldBefore == null
+                    ? "give the code to simulate, such as simulate page.find(UnifiedButton.class).withText(\"Save\").click()"
+                    : "the held step's code can't be written as code the console reads; give it, such as "
+                            + "simulate page.find(UnifiedButton.class).withText(\"Save\").click()").toString();
+        }
+        LookupParser.Code parsed;
+        try {
+            parsed = LookupParser.parseCode(code);
+        } catch (LookupParser.Unreadable e) {
+            return Json.object().with("error", e.getMessage()).toString();
+        }
+        return HeldCode.simulate(page, parsed, this::spotlightSimulated);
+    }
+
+    /** Spotlights a simulated action's target, in place of the held step's. */
+    private boolean spotlightSimulated(UnifiedElement target) {
+        if (window == null) {
+            return false;
+        }
+        clearSpotlight();
+        spotlighted = window.spotlight(target);
+        return spotlighted;
+    }
+
+    /**
+     * {@code run [code]}: the held step as the test has it, as {@code step} runs it; or the given code in its place,
+     * on the test thread, recorded as the held step and marked edited when it differs from the step's own code.
+     * True when it lets the test thread go.
+     */
+    private boolean runCode(Command command, String given, String heldBefore) {
+        if (given.isEmpty()) {
+            release(command, Mode.STEP, heldBefore);
+            return true;
+        }
+        if (heldBefore == null) {
+            command.answer().complete(Json.object().with("error", "the held step has failed: step goes on with the "
+                    + "failure, end stops the Replay; simulate still takes code").toString());
+            return false;
+        }
+        if (heldBackend) {
+            command.answer().complete(Json.object().with("error", "a Backend Step runs as one unit: its code can't be "
+                    + "given; run or step runs it as the test has it").toString());
+            return false;
+        }
+        LookupParser.Code parsed;
+        try {
+            parsed = LookupParser.parseCode(given);
+        } catch (LookupParser.Unreadable e) {
+            command.answer().complete(Json.object().with("error", e.getMessage()).toString());
+            return false;
+        }
+        if (heldCode == null) {
+            // a navigation, a window, or a call the console can't write: nothing may run in its place
+            command.answer().complete(Json.object().with("error", "the held step's code isn't code the console "
+                    + "reads, so nothing can run in its place; run or step runs it as the test has it").toString());
+            return false;
+        }
+        String code = parsed.toString();
+        if (code.equals(heldCode)) {
+            // the step's own code: the step runs as the test has it
+            release(command, Mode.STEP, heldBefore);
+            return true;
+        }
+        HeldCode.Prepared prepared;
+        try {
+            prepared = HeldCode.prepare(page, parsed);
+        } catch (Find.NotRunnable e) {
+            command.answer().complete(Json.object().with("error", "can't run this code: " + e.getMessage()).toString());
+            return false;
+        } catch (RuntimeException e) {
+            command.answer().complete(Json.object().with("error", "can't run this code: " + Find.oneLine(e)).toString());
+            return false;
+        }
+        release(command, Mode.STEP, heldBefore);
+        editedCode = code;
+        clearSpotlight();
+        runningCode = true;
+        // running, not held: status says so until it holds again
+        heldWhere = null;
+        heldCode = null;
+        try {
+            prepared.run();
+        } catch (Throwable t) {
+            runningCode = false;
+            markEdited(heldBefore, code);
+            // a failed step, as when step runs it: held after it, then its failure goes on
+            failed(heldBefore, t);
+            throw sneaky(t);
+        } finally {
+            runningCode = false;
+        }
+        markEdited(heldBefore, code);
+        replaced = true;
+        return true;
+    }
+
+    private void markEdited(String index, String code) {
+        if (page instanceof UnifiedPageImpl impl) {
+            impl.run().steps().edited(index, code);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException sneaky(Throwable t) throws T {
+        throw (T) t;
     }
 
     /**
@@ -535,6 +713,10 @@ public final class Replay implements StepRecorder.Holds {
         Json answer = Json.object();
         if (released != null) {
             answer.with("ran", released).with("result", failedSinceRelease ? "failed" : "passed");
+            if (editedCode != null) {
+                // the line to copy into the test: an edit is never written to its source (ADR 0026)
+                answer.with("edited", editedCode);
+            }
             java.util.function.Function<String, List<String>> changesOf = viewChanges;
             List<String> changes = releasedOne && !failedSinceRelease && changesOf != null
                     ? changesOf.apply(released) : null;
@@ -550,6 +732,7 @@ public final class Replay implements StepRecorder.Holds {
             waiting.complete(answer.toString());
             waiting = null;
             released = null;
+            editedCode = null;
         }
     }
 
