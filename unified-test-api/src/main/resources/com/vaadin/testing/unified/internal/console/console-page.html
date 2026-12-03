@@ -717,7 +717,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   function render(answer) {
     if (answer.view) return view(answer.view, true);
-    if (answer.found) {
+    // a lookup's lines; a simulated check's found is one word, such as "found none"
+    if (Array.isArray(answer.found)) {
       var box = el('div');
       box.appendChild(el('p', null, answer.matches === 1 ? '1 match' : answer.matches + ' matches'));
       box.appendChild(view(answer.found, false));
