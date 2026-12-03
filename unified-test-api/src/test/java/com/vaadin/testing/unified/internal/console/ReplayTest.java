@@ -57,6 +57,11 @@ class ReplayTest {
     /** What step 2.2 throws when it fails. */
     volatile java.util.function.Supplier<AssertionError> saveFailure =
             () -> new AssertionError("Expected exactly one button “Save”, found none");
+    /** How many more times step 2.2 fails, when it fails at all. */
+    final java.util.concurrent.atomic.AtomicInteger saveFailuresLeft = new java.util.concurrent.atomic.AtomicInteger(
+            Integer.MAX_VALUE);
+    /** How many more times Backend Step 3 fails. */
+    final java.util.concurrent.atomic.AtomicInteger backendFailuresLeft = new java.util.concurrent.atomic.AtomicInteger();
 
     @AfterEach
     void closeTheReplay() {
@@ -87,7 +92,9 @@ class ReplayTest {
             if (saveFails) {
                 steps.action(() -> Phrase.of("click button “Save”", null), null, () -> {
                     ran.add("click button “Save”");
-                    throw saveFailure.get();
+                    if (saveFailuresLeft.getAndDecrement() > 0) {
+                        throw saveFailure.get();
+                    }
                 });
             } else {
                 step("click button “Save”");
@@ -96,6 +103,9 @@ class ReplayTest {
         steps.backend("person is stored", null, () -> {
             ran.add("backend: person is stored");
             step("open AuditView");
+            if (backendFailuresLeft.getAndDecrement() > 0) {
+                throw new IllegalStateException("the person was not stored");
+            }
         });
         step("see notification “Saved”");
     }
@@ -298,17 +308,28 @@ class ReplayTest {
     }
 
     @Test
-    void aFailedStepIsHeldAfterSoThePageCanBeLookedAt() throws Exception {
+    void aFailedStepStaysHeldBeforeItSoThePageCanBeLookedAt() throws Exception {
         start("2.2", true);
         awaitHeld();
 
-        assertEquals("{\"ran\": \"2.2\", \"result\": \"failed\", \"heldAfter\": \"2.2\", "
-                + "\"failure\": \"AssertionError: Expected exactly one button “Save”, found none\"}", send("step"));
+        assertEquals("{\"ran\": \"2.2\", \"result\": \"failed\", \"failure\": \"AssertionError: Expected exactly one "
+                + "button “Save”, found none\", \"heldBefore\": \"2.2\", \"held\": true, \"next\": \"User Step 2.2: click "
+                + "button “Save”\"}", send("step"));
         assertTrue(send("describe").startsWith("{\"view\": "));
+        assertEquals("{\"held\": \"before User Step 2.2: click button “Save”\", \"failure\": \"AssertionError: Expected "
+                + "exactly one button “Save”, found none\"}", send("status"));
+        assertTrue(output().contains("Replay held before User Step 2.2: click button “Save”, which failed: "
+                + "AssertionError: Expected exactly one button “Save”, found none"), output());
+        assertTrue(output().contains("bypass"), output());
 
-        assertEquals("{\"ended\": \"failed\"}", send("step"));
+        assertEquals("{\"ended\": true}", send("end"));
         Throwable failure = test.get(10, TimeUnit.SECONDS);
-        assertInstanceOf(AssertionError.class, failure, "the test's own failure goes on");
+        assertInstanceOf(AssertionError.class, failure, "the test is reported as it was: its own failure");
+        assertEquals("Expected exactly one button “Save”, found none", failure.getMessage());
+        String json = userSteps("failed");
+        assertEquals(1, json.split("\"text\": \"click button “Save”\"").length - 1, json);
+        assertTrue(json.contains("\"status\": \"failed\""), json);
+        assertFalse(json.contains("\"retried\""), json);
     }
 
     @Test
@@ -322,13 +343,131 @@ class ReplayTest {
         start("2.2", true);
         awaitHeld();
 
-        assertEquals("{\"ran\": \"2.2\", \"result\": \"failed\", \"heldAfter\": \"2.2\", \"failure\": "
-                + "\"UnifiedAssertionError: Expected exactly one button “Save”, found none\"}", send("step"));
-        assertTrue(output().contains("Replay held after the failed step 2.2: UnifiedAssertionError: Expected exactly"
-                + " one button “Save”, found none"), output());
-        assertEquals("{\"held\": \"after the failed step 2.2: UnifiedAssertionError: Expected exactly one button"
-                + " “Save”, found none\"}", replay.status(), "the console page says it too");
+        assertTrue(send("step").startsWith("{\"ran\": \"2.2\", \"result\": \"failed\", \"failure\": "
+                + "\"UnifiedAssertionError: Expected exactly one button “Save”, found none\", \"heldBefore\": \"2.2\""));
+        assertTrue(output().contains("which failed: UnifiedAssertionError: Expected exactly one button “Save”, found "
+                + "none"), output());
         send("end");
+    }
+
+    @Test
+    void aRetryThatPassesMovesOnAndTheStepIsMarkedRetried() throws Exception {
+        saveFailuresLeft.set(1);
+        start("2.2", true);
+        awaitHeld();
+        send("step");
+
+        assertEquals("{\"ran\": \"2.2\", \"result\": \"passed\", \"retried\": true, \"note\": \"the page is as the "
+                + "failed attempt left it: a retry doesn't roll it back\", \"heldBefore\": \"3\", \"next\": \"Backend Step "
+                + "3: backend: person is stored\"}", send("step"));
+
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        assertEquals(2, ran.stream().filter("click button “Save”"::equals).count(), ran.toString());
+        String json = userSteps("passed");
+        assertEquals(1, json.split("\"text\": \"click button “Save”\"").length - 1, "one entry, the retry: " + json);
+        assertTrue(json.contains("\"index\": \"2.2\""), json);
+        assertFalse(json.contains("\"index\": \"2.3\""), json);
+        assertFalse(json.contains("\"status\": \"failed\""), json);
+        assertEquals(1, json.split("\"retried\": true").length - 1, json);
+    }
+
+    @Test
+    void aRetryThatFailsAgainStaysHeldBeforeTheSameStep() throws Exception {
+        start("2.2", true);
+        awaitHeld();
+        send("step");
+
+        String answer = send("run");
+
+        assertTrue(answer.startsWith("{\"ran\": \"2.2\", \"result\": \"failed\", \"retried\": true, \"note\": "),
+                answer);
+        assertTrue(answer.contains("\"heldBefore\": \"2.2\", \"held\": true"), answer);
+        send("end");
+        assertInstanceOf(AssertionError.class, test.get(10, TimeUnit.SECONDS));
+        String json = userSteps("failed");
+        assertEquals(1, json.split("\"text\": \"click button “Save”\"").length - 1, json);
+        assertTrue(json.contains("\"retried\": true"), json);
+    }
+
+    @Test
+    void bypassBeforeTheHeldStepFailedIsRefused() throws Exception {
+        start("2.2", true);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"bypass moves past a step only after it failed while held; step runs it\"}",
+                send("bypass"));
+        assertTrue(send("status").startsWith("{\"held\": \"before User Step 2.2"));
+        assertEquals(List.of("open PeopleView", "click row “Alan Turing”"), List.copyOf(ran));
+        send("end");
+    }
+
+    @Test
+    void bypassAfterAFailureMovesOnWithoutRunningTheStepAndMarksItBypassed() throws Exception {
+        start("2.2", true);
+        awaitHeld();
+        send("step");
+
+        assertEquals("{\"bypassed\": \"2.2\", \"heldBefore\": \"3\", \"next\": \"Backend Step 3: backend: person is "
+                + "stored\"}", send("bypass"));
+
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS), "a bypassed step's failure doesn't fail the test");
+        assertEquals(1, ran.stream().filter("click button “Save”"::equals).count(), ran.toString());
+        String json = userSteps("passed");
+        assertEquals(1, json.split("\"bypassed\": true").length - 1, json);
+        assertTrue(json.contains("\"index\": \"3\""), json);
+    }
+
+    @Test
+    void finishStopsHeldAtTheFirstFailure() throws Exception {
+        start("2.1", true);
+        awaitHeld();
+
+        String answer = send("finish");
+
+        assertTrue(answer.startsWith("{\"ran\": \"2.1\", \"result\": \"failed\", \"failure\": "), answer);
+        assertTrue(answer.contains("\"heldBefore\": \"2.2\", \"held\": true"), answer);
+        assertFalse(ran.contains("backend: person is stored"), ran.toString());
+        send("end");
+    }
+
+    @Test
+    void resumeAfterAFailureRunsTheStepAgainAndTheRestWithoutHolding() throws Exception {
+        start("2.2", true);
+        awaitHeld();
+        send("step");
+
+        assertEquals("{\"resumed\": true}", send("resume"));
+
+        assertInstanceOf(AssertionError.class, test.get(10, TimeUnit.SECONDS), "it failed again, and nothing held");
+        assertEquals(2, ran.stream().filter("click button “Save”"::equals).count(), ran.toString());
+    }
+
+    @Test
+    void aFailedBackendStepStaysHeldBeforeItAndRunsAgainAsOneUnit() throws Exception {
+        backendFailuresLeft.set(1);
+        start("3", false);
+        awaitHeld();
+
+        String answer = send("step");
+
+        assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"failed\", \"failure\": \"IllegalStateException: "
+                + "the person was not stored\", \"heldBefore\": \"3\", \"held\": true"), answer);
+        assertTrue(send("step").startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"retried\": true"));
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        String json = userSteps("passed");
+        assertEquals(1, json.split("\"name\": \"person is stored\"").length - 1, json);
+        assertEquals(1, json.split("\"text\": \"open AuditView\"").length - 1, json);
+        assertTrue(json.contains("\"index\": \"3.1\""), json);
+        assertFalse(json.contains("\"index\": \"5\""), json);
+    }
+
+    /** The scenario's {@code user-steps.json}, as the recorder has it now. */
+    private String userSteps(String status) {
+        return new com.vaadin.testing.unified.internal.steps.UserStepsReport("demo.EditPersonTest", "renamesAPerson",
+                "renames a person", "browserless", status, null, steps).json();
     }
 
     @Test
@@ -386,7 +525,7 @@ class ReplayTest {
         start("1", false, Duration.ofMinutes(15), true);
         awaitHeld();
 
-        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end, end all)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end, end all)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", replay.status());
         send("end");
     }
@@ -440,7 +579,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end)"), output());
+        assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end)"), output());
         assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", replay.status());
         send("end");
     }
@@ -473,7 +612,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, finish, describe, find, status, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end\"}",
                 send("jump 3"));
         send("end");
     }

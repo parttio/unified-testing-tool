@@ -35,11 +35,15 @@ import java.util.function.Supplier;
  * <li>{@code simulate [code]} runs the held step's code, or the given code, so that the page sees nothing: an
  * action's target is found and checked, an assertion is evaluated; it stays held.</li>
  * <li>{@code status} answers where it is held, with the held step's own code.</li>
+ * <li>{@code bypass}, held before a step that failed, moves past it without running it again (#908).</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
  * <li>{@code end all}, in a Replay of one of the last run's failed scenarios (#782), stops it and skips the rest.</li>
  * </ul>
- * After a failed entry it holds once more, so the page after the failure can be looked at. Without a command for the
- * idle timeout, it ends as {@code end} does. The endpoint and its files exist only while the Replay can be held.
+ * A step that fails once the Replay let it go keeps the Replay held before that same step, on the page as the failed
+ * attempt left it (#908): it can be run again, edited or not, which takes the failed attempt's place in the
+ * recorder, or bypassed. {@code end}, and anything else that ends the Replay there, lets the step's failure go on, so
+ * the test is reported as it was. Without a command for the idle timeout, it ends as {@code end} does. The endpoint
+ * and its files exist only while the Replay can be held.
  * <p>
  * Held before a User Step, it runs the step's lookup without acting (#763): one match is spotlighted on the live
  * page, or marked in the Findable View where there is no page to draw on (Browserless); otherwise the console says
@@ -149,6 +153,20 @@ public final class Replay implements StepRecorder.Holds {
     private boolean replaced;
     /** The code the last {@code run} ran in the step's place, for its answer; null when the step's own ran. */
     private String editedCode;
+    /** Held before a step that failed (#908): its failure, which goes on if the Replay ends there; null otherwise. */
+    private Throwable failure;
+    /** The held step's failure in one line, for the console page; null while it has none. */
+    private volatile String failureLine;
+    /** Whether the failed step can be bypassed: a step that returns a value the test uses can't. */
+    private boolean bypassable;
+    /** Whether the last command runs a step again after it failed while held, for its answer. */
+    private boolean retrying;
+    /** The step the last {@code bypass} moved past, for its answer; null otherwise. */
+    private String bypassedStep;
+    /** The held entry, in words, as the answers name it: {@code User Step 3: click button “Save”}. */
+    private String heldNext;
+    /** The held step's lookup, which the spotlight is aimed with again after an edit failed; null without one. */
+    private Supplier<List<UnifiedElement>> heldLookup;
 
     /**
      * @param target the index of the entry to hold before, {@code "3"}
@@ -216,17 +234,12 @@ public final class Replay implements StepRecorder.Holds {
         }
         String said = text.get();
         String what = (backend ? "Backend Step " : "User Step ") + index + ": " + said;
+        heldLookup = lookup;
         aimAt(lookup);
         heldBackend = backend;
+        heldNext = what;
         heldCode = readable(code == null ? null : code.get());
-        Json answer = ranAnswer().with("heldBefore", index).with("next", what);
-        if (heldCode != null) {
-            answer.with("code", heldCode);
-        }
-        if (targetNote != null) {
-            answer.with("target", targetNote);
-        }
-        answerWaiting(answer);
+        answerWaiting(heldAnswer(index));
         try {
             hold("before " + what, index,
                     mode == Mode.TO_TARGET ? new ReplayReport.Held(index, backend, said == null ? "" : said) : null);
@@ -234,7 +247,31 @@ public final class Replay implements StepRecorder.Holds {
         } finally {
             replaced = false;
             heldCode = null;
+            heldLookup = null;
         }
+    }
+
+    /**
+     * The answer of a command that let the test thread go, once it holds before {@code index}: what that command
+     * ran, and where it holds; after a failure, the failure and {@code held: true}, since the Replay goes on.
+     */
+    private Json heldAnswer(String index) {
+        Json answer = ranAnswer();
+        if (failure != null) {
+            answer.with("failure", failureLine);
+        }
+        answer.with("heldBefore", index);
+        if (failure != null) {
+            answer.with("held", true);
+        }
+        answer.with("next", heldNext);
+        if (heldCode != null) {
+            answer.with("code", heldCode);
+        }
+        if (targetNote != null) {
+            answer.with("target", targetNote);
+        }
+        return answer;
     }
 
     /** The code as {@code run} and {@code simulate} read it, spaced the same way always; null when they can't. */
@@ -260,19 +297,28 @@ public final class Replay implements StepRecorder.Holds {
     }
 
     @Override
-    public void failed(String index, Throwable error) {
-        if (insideBackendStep() || mode == Mode.ENDED || runningCode) {
-            return;
+    public StepRecorder.AfterFailure failed(String index, Throwable error, boolean bypassable) {
+        if (runningCode) {
+            // code run in the held step's place: runCode stays held before it
+            return StepRecorder.AfterFailure.FAILS_TO_THE_REPLAY;
+        }
+        if (insideBackendStep() || mode == Mode.ENDED) {
+            return StepRecorder.AfterFailure.FAILS;
         }
         failedSinceRelease = true;
         if (mode == Mode.TO_TARGET || mode == Mode.RESUMED) {
-            return;
+            return StepRecorder.AfterFailure.FAILS;
         }
-        // held after it: the page as the failure left it; the failure propagates once the Replay lets go
-        heldTarget = null;
-        targetNote = null;
-        answerWaiting(ranAnswer().with("heldAfter", index).with("failure", firstLine(error)));
-        hold("after the failed step " + index + ": " + firstLine(error), null, null);
+        // held before it again (#908): the page as the failure left it; finish stops here too
+        heldFailure(error, bypassable);
+        mode = Mode.STEP;
+        return StepRecorder.AfterFailure.HELD_BEFORE_IT;
+    }
+
+    private void heldFailure(Throwable error, boolean canBypass) {
+        failure = error;
+        failureLine = firstLine(error);
+        bypassable = canBypass;
     }
 
     /**
@@ -332,19 +378,7 @@ public final class Replay implements StepRecorder.Holds {
             heldAtTarget = target;
         }
         heldWhere = where;
-        out.println("Replay held " + where);
-        if (targetNote != null) {
-            out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
-        }
-        if (heldBefore != null && heldCode != null) {
-            out.println("  The held step's code: " + heldCode);
-        }
-        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, run ['<code>'], simulate "
-                + "['<code>'], finish, describe, find '<lookup>', status, resume, end" + (oneOfSeveral ? ", end all)" : ")"));
-        if (window != null) {
-            out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
-        }
-        out.flush();
+        announce();
         // held once it has said where, and how to send commands
         held = true;
         try {
@@ -357,7 +391,7 @@ public final class Replay implements StepRecorder.Holds {
                             : commands.poll(window == null ? idle : Math.min(idle, WATCH.toNanos()), TimeUnit.NANOSECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    end("the test thread was interrupted", heldBefore == null);
+                    end("the test thread was interrupted");
                     return;
                 }
                 if (command != null) {
@@ -369,11 +403,11 @@ public final class Replay implements StepRecorder.Holds {
                     // no one is there: the next failed scenarios would wait as long
                     endedAll = oneOfSeveral;
                     end("no command for " + minutes(idleTimeout)
-                            + (oneOfSeveral ? "; the remaining failed scenarios are skipped" : ""), heldBefore == null);
+                            + (oneOfSeveral ? "; the remaining failed scenarios are skipped" : ""));
                     return;
                 } else if (watchWindows()) {
                     browserClosed = true;
-                    end("the browser was closed", heldBefore == null);
+                    end("the browser was closed");
                     return;
                 }
             }
@@ -382,6 +416,27 @@ public final class Replay implements StepRecorder.Holds {
             heldWhere = null;
             clearSpotlight();
         }
+    }
+
+    /** Says in the build's output where the Replay is held, and how to send commands. */
+    private void announce() {
+        out.println("Replay held " + heldWhere + (failure == null ? "" : ", which failed: " + failureLine));
+        if (targetNote != null) {
+            out.println("  " + (heldTarget == null ? targetNote : "The held step's target is " + targetNote));
+        }
+        if (heldCode != null) {
+            out.println("  The held step's code: " + heldCode);
+        }
+        if (failure != null) {
+            out.println("  The Replay is still held: run the step again (step, run ['<code>']), bypass it, or end");
+        }
+        out.println("  Send commands: java " + endpoint.consoleFile() + " <command>   (step, run ['<code>'], simulate "
+                + "['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end"
+                + (oneOfSeveral ? ", end all)" : ")"));
+        if (window != null) {
+            out.println("  Console page: " + endpoint.pageUrl() + (consolePageOpen ? "" : "   (open it in a browser)"));
+        }
+        out.flush();
     }
 
     /**
@@ -455,6 +510,10 @@ public final class Replay implements StepRecorder.Holds {
             return Json.object().with("held", false).toString();
         }
         Json status = Json.object().with("held", where);
+        String failed = failureLine;
+        if (failed != null) {
+            status.with("failure", failed);
+        }
         String code = heldCode;
         if (code != null) {
             status.with("code", code);
@@ -484,11 +543,6 @@ public final class Replay implements StepRecorder.Holds {
             }
             case "finish" -> {
                 StepRecorder.Group task = innermostUserTask();
-                if (heldBefore == null) {
-                    // held after a failure: nothing is left to run but the failure itself
-                    release(command, Mode.STEP, null);
-                    return true;
-                }
                 if (task == null) {
                     command.answer().complete(Json.object()
                             .with("error", "the held step is in no User Task; use step or resume").toString());
@@ -500,6 +554,7 @@ public final class Replay implements StepRecorder.Holds {
             }
             case "resume" -> {
                 mode = Mode.RESUMED;
+                clearFailure();
                 command.answer().complete(Json.object().with("resumed", true).toString());
                 out.println("Replay of " + scenario + " resumed: the test runs to its end");
                 return true;
@@ -518,8 +573,11 @@ public final class Replay implements StepRecorder.Holds {
                 }
                 command.answer().complete(answer.toString());
                 end(all ? "ended by the end all command" + (oneOfSeveral ? ": the remaining failed scenarios are skipped" : "")
-                        : "ended by the end command", heldBefore == null);
+                        : "ended by the end command");
                 return true;
+            }
+            case "bypass" -> {
+                return bypass(command, heldBefore);
             }
             case "find" -> {
                 command.answer().complete(Find.answer(page, words.length > 1 ? words[1] : ""));
@@ -538,7 +596,7 @@ public final class Replay implements StepRecorder.Holds {
             }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, run, simulate, finish, describe, find, status, resume and end")
+                        + "”; the commands are step, run, simulate, bypass, finish, describe, find, status, resume and end")
                         .toString());
                 return false;
             }
@@ -551,7 +609,37 @@ public final class Replay implements StepRecorder.Holds {
         releasedOne = next == Mode.STEP;
         failedSinceRelease = false;
         editedCode = null;
+        // held before a step that failed, whatever runs it now runs it again
+        retrying = failure != null;
+        clearFailure();
         waiting = command.answer();
+    }
+
+    private void clearFailure() {
+        failure = null;
+        failureLine = null;
+    }
+
+    /**
+     * {@code bypass}: held before a step that failed, moves past it without running it again; the recorder marks it
+     * bypassed (#908). Before a failure, refused. True when it lets the test thread go.
+     */
+    private boolean bypass(Command command, String heldBefore) {
+        if (failure == null) {
+            command.answer().complete(Json.object().with("error", "bypass moves past a step only after it failed while "
+                    + "held; step runs it").toString());
+            return false;
+        }
+        if (!bypassable) {
+            command.answer().complete(Json.object().with("error", "this step returns a value the test uses, so it "
+                    + "can't be bypassed; run it again, or end").toString());
+            return false;
+        }
+        release(command, Mode.STEP, null);
+        retrying = false;
+        bypassedStep = heldBefore;
+        replaced = true;
+        return true;
     }
 
     // ---------------------------------------------------------------- run and simulate (#907)
@@ -561,15 +649,13 @@ public final class Replay implements StepRecorder.Holds {
      * Replay stays held.
      */
     private String simulate(String given, String heldBefore) {
-        if (heldBefore != null && heldBackend) {
+        if (heldBackend) {
             return Json.object().with("error", "a Backend Step can't be simulated: it runs as one unit").toString();
         }
         String code = given.isEmpty() ? heldCode : given;
         if (code == null) {
-            return Json.object().with("error", heldBefore == null
-                    ? "give the code to simulate, such as simulate page.find(UnifiedButton.class).withText(\"Save\").click()"
-                    : "the held step's code can't be written as code the console reads; give it, such as "
-                            + "simulate page.find(UnifiedButton.class).withText(\"Save\").click()").toString();
+            return Json.object().with("error", "the held step's code can't be written as code the console reads; give "
+                    + "it, such as simulate page.find(UnifiedButton.class).withText(\"Save\").click()").toString();
         }
         LookupParser.Code parsed;
         try {
@@ -599,11 +685,6 @@ public final class Replay implements StepRecorder.Holds {
         if (given.isEmpty()) {
             release(command, Mode.STEP, heldBefore);
             return true;
-        }
-        if (heldBefore == null) {
-            command.answer().complete(Json.object().with("error", "the held step has failed: step goes on with the "
-                    + "failure, end stops the Replay; simulate still takes code").toString());
-            return false;
         }
         if (heldBackend) {
             command.answer().complete(Json.object().with("error", "a Backend Step runs as one unit: its code can't be "
@@ -644,6 +725,8 @@ public final class Replay implements StepRecorder.Holds {
         clearSpotlight();
         runningCode = true;
         // running, not held: status says so until it holds again
+        String where = heldWhere;
+        String ownCode = heldCode;
         heldWhere = null;
         heldCode = null;
         try {
@@ -651,9 +734,15 @@ public final class Replay implements StepRecorder.Holds {
         } catch (Throwable t) {
             runningCode = false;
             markEdited(heldBefore, code);
-            // a failed step, as when step runs it: held after it, then its failure goes on
-            failed(heldBefore, t);
-            throw sneaky(t);
+            // the edit failed: held before the same step again (#908), its failed attempt kept by the recorder
+            failedSinceRelease = true;
+            heldFailure(t, true);
+            heldCode = ownCode;
+            aimAt(heldLookup);
+            answerWaiting(heldAnswer(heldBefore));
+            heldWhere = where;
+            announce();
+            return false;
         } finally {
             runningCode = false;
         }
@@ -674,17 +763,20 @@ public final class Replay implements StepRecorder.Holds {
     }
 
     /**
-     * Ends the Replay before the test ends. Held before an entry, the test thread unwinds with {@link Ended}; held
-     * after a failure, the failure itself goes on.
+     * Ends the Replay before the test ends: the test thread unwinds with {@link Ended}; held before a step that
+     * failed, with that step's failure, so the test is reported as it was (#908).
      */
-    private void end(String why, boolean afterFailure) {
+    private void end(String why) {
         mode = Mode.ENDED;
         out.println("Replay of " + scenario + " ended: " + why);
         answerWaiting(Json.object().with("ended", true));
         close();
-        if (!afterFailure) {
-            throw new Ended("Replay ended: " + why);
+        Throwable failed = failure;
+        clearFailure();
+        if (failed != null) {
+            throw sneaky(failed);
         }
+        throw new Ended("Replay ended: " + why);
     }
 
     private StepRecorder.Group innermostUserTask() {
@@ -711,11 +803,18 @@ public final class Replay implements StepRecorder.Holds {
      */
     private Json ranAnswer() {
         Json answer = Json.object();
+        if (bypassedStep != null) {
+            answer.with("bypassed", bypassedStep);
+        }
         if (released != null) {
             answer.with("ran", released).with("result", failedSinceRelease ? "failed" : "passed");
             if (editedCode != null) {
                 // the line to copy into the test: an edit is never written to its source (ADR 0026)
                 answer.with("edited", editedCode);
+            }
+            if (retrying) {
+                answer.with("retried", true).with("note", "the page is as the failed attempt left it: a retry "
+                        + "doesn't roll it back");
             }
             java.util.function.Function<String, List<String>> changesOf = viewChanges;
             List<String> changes = releasedOne && !failedSinceRelease && changesOf != null
@@ -733,6 +832,8 @@ public final class Replay implements StepRecorder.Holds {
             waiting = null;
             released = null;
             editedCode = null;
+            retrying = false;
+            bypassedStep = null;
         }
     }
 

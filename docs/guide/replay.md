@@ -29,7 +29,7 @@ Replay of a Browserless failure in a visible Playwright browser (chromium)
 Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
   held step's lookup finds no match
   The held step's code: page.find(UnifiedTextField.class).withLabel("E-mail").setValue("alice@example.com")
-  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end)
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end)
   Console page: http://127.0.0.1:42459/?token=1f18…
 ```
 
@@ -83,11 +83,12 @@ The console page has a button for each. From a terminal, run the `Send commands`
 |---|---|---|
 | `describe` | the Findable View of the page as it is now, each component with the lookup that finds it; the held step's target marked `← held step` when it isn't spotlighted | `{"view": [lines]}` |
 | `find '<lookup>'` | runs a lookup as the Findable View prints it (`page.find(UnifiedTextField.class).withLabel("Email")`) on the page as it is now: no action, no waiting, no User Step | `{"matches": 1, "found": [lines]}`, or `{"matches": 0, "didYouMean": [lookups]}` |
-| `step` | runs the held step, and holds before the next one; after a failed step, holds once more on the page as the failure left it | `{"ran": "3", "result": "passed", "changes": ["+ notification “Saved Alan M. Turing”"], "heldBefore": "4", "next": …}`, or `"result": "failed"` with `heldAfter` and `failure`. `changes` is what an action changed, as `user-steps.txt` lists it under the step ([What each action changed](reports-and-failures.md#what-each-action-changed)): `[]` when it changed nothing, left out after an assertion or a Backend Step |
+| `step` | runs the held step, and holds before the next one; when it fails, the Replay stays held before that same step, on the page as the failure left it *(unreleased)* ([below](#when-a-step-fails)) | `{"ran": "3", "result": "passed", "changes": ["+ notification “Saved Alan M. Turing”"], "heldBefore": "4", "next": …}`, or `"result": "failed"` with `failure`, `"heldBefore": "3"` and `"held": true`. `changes` is what an action changed, as `user-steps.txt` lists it under the step ([What each action changed](reports-and-failures.md#what-each-action-changed)): `[]` when it changed nothing, left out after an assertion or a Backend Step |
 | `run ['<code>']` *(unreleased)* | without code, as `step`. With code, runs it in the held step's place, as the test would, and records it as that step, marked `edited` when it differs from the step's own code (below) | as `step`, with `edited`: the line to copy into the test |
 | `simulate ['<code>']` *(unreleased)* | runs the held step's code, or the given code, so that the page sees nothing, and stays held (below) | `{"simulated": "…", "kind": "action", "lookup": {…}, "checks": […]}`, or for an assertion `"result": "passed"`, or `"failed"` with `expected` and `actual` |
+| `bypass` *(unreleased)* | only after the held step failed: moves past it without running it again, and holds before the next one; the step is recorded `bypassed` ([below](#when-a-step-fails)) | `{"bypassed": "3", "heldBefore": "4", "next": …}`; before a failure, an `error` |
 | `status` *(unreleased)* | where the Replay is held, with the held step's own code | `{"held": "before User Step 3: …", "code": "page.find(…).setValue(\"alice@example.com\")"}` |
-| `finish` | runs to the end of the User Task the held step is in | as `step`, without `changes` |
+| `finish` | runs to the end of the User Task the held step is in; stops held at the first failure *(unreleased)* | as `step`, without `changes` |
 | `resume` | runs the rest of the test without holding | `{"resumed": true}` |
 | `end` | stops the test now | `{"ended": true}` |
 | `end all` | only for [the last run's failed scenarios](#the-last-runs-failed-scenarios): stops this one and skips the rest | `{"ended": true, "endedAll": true}` |
@@ -104,7 +105,7 @@ $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel
 $ java …/UnifiedConsole.java find 'page.find(UnifiedTextField.class).withLabel("Email")'
 {"matches": 1, "found": ["text field “Email” (required)  page.find(UnifiedTextField.class).withLabel(\"Email\")"]}
 $ java …/UnifiedConsole.java step
-{"ran": "3", "result": "failed", "heldAfter": "3", "failure": "UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none"}
+{"ran": "3", "result": "failed", "failure": "UnifiedAssertionError: Expected exactly one text field labelled “E-mail”, found none", "heldBefore": "3", "held": true, "next": "User Step 3: fill text field “E-mail” with “alice@example.com”", …}
 $ java …/UnifiedConsole.java end
 {"ended": true}
 ```
@@ -127,6 +128,18 @@ $ java …/UnifiedConsole.java run 'page.find(UnifiedTextField.class).withLabel(
 ```
 
 An edit that passes says what the test would need, not what it does: change the test, then run it as usual.
+
+### When a step fails
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+A step that fails during a Replay, by `step`, `run` or `finish`, doesn't end it: the Replay stays held before that same step, on the page as the failed attempt left it ([#908](https://github.com/parttio/unified-testing-tool/issues/908)). The answer has the failure and `"held": true`, and the build prints `Replay held before User Step 3: …, which failed: …`. `describe`, `find` and `simulate` still answer. Then:
+
+- **Run it again**, as it is (`step`, `run`) or edited (`run '<code>'`). The page isn't rolled back first, so the answer says `"retried": true` and that the page is as the failed attempt left it. A retry that passes moves on; one that fails stays held before the step again. The step is recorded once, marked `retried` (and `edited` when its code changed).
+- **`bypass`** moves past it without running it again, and marks it `bypassed`. It is refused until the held step has failed.
+- **`end`** reports the test as it was: it fails with that step's failure. `resume` runs the step again and the rest without holding.
+
+None of these makes the test pass: a Replay with an edited, retried or bypassed step has the verdict `passed-with-changes`, never `flaky` or `passes-locally` ([The evidence and the verdict](#the-evidence-and-the-verdict)).
 
 A mistake gets an `error` answer and leaves the Replay held:
 
@@ -162,14 +175,14 @@ Replay of the last run's 1 failed scenario, one after another: ProfileViewTest#s
 Replay of the failed scenario ProfileViewTest#savesName, held before step 3
 Replay held before User Step 3: fill text field “E-mail” with “alice@example.com”
   held step's lookup finds no match
-  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], finish, describe, find '<lookup>', status, resume, end, end all)
+  Send commands: java …/replay/ProfileViewTest.savesName/UnifiedConsole.java <command>   (step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end, end all)
 ```
 
 `end` or `resume` goes on to the next failed scenario, which holds with its own `UnifiedConsole.java`; `end all` skips the rest, and the console page has an *end all* button. The selection happens inside the JUnit run, so it works the same under Surefire, Failsafe and Gradle (with the snippet). A Replay writes no `summary.json` of the run, so the list stays the last run's until the next ordinary run. A failed scenario that failed before its first step has nothing to hold before, and is skipped too.
 
 ## How a Replay ends
 
-- **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held after a failed step, `end` lets the original failure go on instead. The header still says where it held, though that step never ran: `…, held before User Step 3 of 3`.
+- **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held before a step that failed, `end` lets that step's failure go on instead *(unreleased)*. The header still says where it held, though that step never ran: `…, held before User Step 3 of 3`.
 - **`resume`**: the test runs to its end, and the build passes or fails as the test does. A failure in a Replay prints its own Replay line, with the Testing Tool it ran on.
 - **The idle timeout**: with no command for 15 minutes (`vaadin.testing.replay.idle-timeout`), it ends as `end` does: `Replay of ProfileViewTest#savesName ended: no command for 15 min`. Among the last run's failed scenarios, it also skips the rest.
 - **The browser closed**, in a person's Replay; or the build stopped (Ctrl+C). `console.json` and `UnifiedConsole.java`, which hold the token, are deleted in every case.
@@ -205,6 +218,7 @@ Replay of ProfileViewTest › The user saves a name and an email and sees a conf
 | `passes-locally` | CI failed, and it passes here: CI's data, machine or timing differ |
 | `passed-elsewhere` | it passed on another Testing Tool or browser: replay on the run's own to tell |
 | `passed` | the replayed scenario had passed |
+| `passed-with-changes` *(unreleased)* | it passed only because a step was edited, retried or bypassed (`edited`, `retried`, `bypassed` in the `replay` object of its `summary.json`). Not a pass: report the edit as a change the test needs, or the failure as a bug |
 
 There is no verdict after `end` or the idle timeout (`Verdict: none — the Replay was ended before the test's end`). The table's full wording is in [A Replay's report](reports-and-failures.md#a-replays-report), and the `replay` object of its `summary.json` in the spec, [14. Replay](../spec/14-replay.md).
 

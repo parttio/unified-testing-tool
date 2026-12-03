@@ -501,6 +501,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     common(json, step.window(), step.status(), step.durationNanos(), step.callSite(), step.error());
                     // in a Replay, the code that ran in place of the test's own (#907)
                     json.optional("edited", step.edited() == null ? null : steps.mask(step.edited()));
+                    replayMarks(json, step.retried(), step.bypassed());
                     json.optional("snapshot", step.snapshot());
                     json.optional("view", step.view());
                     highlight(json, step.highlight());
@@ -518,6 +519,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     }
                     common(json, group.window(), group.status(), group.durationNanos(), group.callSite(),
                             group.error());
+                    replayMarks(json, group.retried(), group.bypassed());
                     readsAfter(json, group);
                     json.key("steps");
                     entries(json, group.children());
@@ -700,6 +702,16 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.close('}');
         }
         json.close(']');
+    }
+
+    /** In a Replay, a step that ran again after it failed while held, or was moved past (#908); nothing otherwise. */
+    private static void replayMarks(Json json, boolean retried, boolean bypassed) {
+        if (retried) {
+            json.bool("retried", true);
+        }
+        if (bypassed) {
+            json.bool("bypassed", true);
+        }
     }
 
     private void common(Json json, String window, Status status, long durationNanos, CallSite callSite,

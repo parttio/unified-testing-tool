@@ -278,6 +278,8 @@ A reader checks `schemaVersion` first. Version 1 only adds fields in a compatibl
 | `logs` | all, optional | array | the lines logged during the entry or after it, before the next one starts: `{ "source": "server", "level": "ERROR", "logger": "demo.PersonService", "message": "Could not save Alan", "error": "IllegalStateException: no id", "text": "server ERROR PersonService: Could not save Alan (IllegalStateException: no id)" }`. `source` is `server` (the application's log) or `console` (an error in the browser's console, `logger` left out); `level` is `ERROR` or `WARN`, and in a [Replay](#what-a-replay-keeps) also `INFO` and `DEBUG`, which `user-steps.txt` marks `·` instead of `⚠`; `error` is the logged exception's class and first line; `text` is the line as `user-steps.txt` shows it |
 | `readsAfter` | all, optional | number | how many values the test read after this entry and before the next one, outside any User Step: a Unified Element's getter, a Wrapper's getter, a grid row's cell. For a group: after it started and before its first entry. Left out when none. The reads are listed nowhere; the count tells a scenario that reads a value after its last action from one that checks nothing |
 | `edited` | step, optional | string | *(unreleased)* in a [Replay](#what-a-replay-keeps): the code the Unified Console's `run` ran in place of the test's own ([14. Replay](14-replay.md#run-and-simulate)): the step is edited. Left out when the test's own code ran |
+| `retried` | step, backend, optional | boolean | *(unreleased)* in a Replay: `true` when the step ran again after it failed while held ([14. Replay](14-replay.md#when-a-step-fails)); its failed attempts are not kept. Left out otherwise |
+| `bypassed` | step, backend, optional | boolean | *(unreleased)* in a Replay: `true` when the step failed while held and the Replay moved past it without running it again; the step keeps `status` `failed` and its `error`, which no longer fail the test. Left out otherwise |
 | `snapshot` | step, optional | string | with `vaadin.testing.user-steps.snapshots` on: the page right after the step, relative to the test's evidence directory: `steps/003.png` (browsers) or `steps/003.tree.txt` (Browserless) |
 | `view` | step, optional | string | in a [Replay](#what-a-replay-keeps): the Findable View of the test's first window right after the step, relative to the test's evidence directory: `steps/003.view.txt` |
 | `highlight` | step, optional | with a screenshot: where it shows the step's Step Target, as fractions of the image (0 to 1, clipped to it), `{ "x": 0.12, "y": 0.4, "width": 0.2, "height": 0.05 }`; or why it shows none, `{ "missing": "gone" }` (no longer on the page, or not shown) or `{ "missing": "outside" }` (outside the picture). Measured when the screenshot is taken. Left out when the step singled out no component, and on Browserless |
@@ -422,6 +424,7 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `fails-at-same-step` | both failed at the same User Step (`failure.stepIndex`, or both outside one) | `fails at User Step 3 again`, or on another tool `fails at User Step 3 on playwright (firefox) too: not specific to selenium (chrome)` |
   | `fails-at-other-step` | both failed, at different User Steps | `fails at User Step 4; the run failed at User Step 3` |
   | `passed` | the replayed scenario had passed (a Replay of a passing test's step) | `the replayed scenario had passed; the Replay passed` (or `fails at User Step 4`) |
+| `passed-with-changes` *(unreleased)* | the run failed; the Replay passed with a step edited, retried or bypassed ([#908](https://github.com/parttio/unified-testing-tool/issues/908)), wherever it ran: never `flaky`, `passes-locally` or `passed-elsewhere` | `passed only with changes the test doesn't have: User Step 3 edited and retried, User Step 4 bypassed. Not a pass of the test as it is` |
 
   There is none (`null`, `Verdict: none — …`) when the origin is not known, or when the test didn't run to its end: `end`, the idle timeout, or an aborted test.
 - **The `replay` object** of its `summary.json`:
@@ -430,7 +433,8 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
     "of": "EditPersonTest#renamesAPerson[2]", "heldBefore": "3",
     "tool": "selenium", "browser": "chrome",
     "origin": { "report": "../../summary.json", "commit": "3f2a9c1", "ci": false },
-    "verdict": "flaky"
+    "verdict": "flaky",
+    "edited": [], "retried": [], "bypassed": []
   }
   ```
 
@@ -443,6 +447,7 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `origin.commit` | string or null | the commit the run tested, 7 digits; `null` when not known |
   | `origin.ci` | boolean | whether the run was CI's |
   | `verdict` | string or null | one of the verdicts above |
+  | `edited`, `retried`, `bypassed` | array of strings | *(unreleased)* the indexes of the steps the Replay edited, ran again after they failed while held, or moved past, as `index` and the marks of the same names in its `user-steps.json`; `[]` for none. Any of them makes a pass `passed-with-changes` |
 
 ## Findable View
 
