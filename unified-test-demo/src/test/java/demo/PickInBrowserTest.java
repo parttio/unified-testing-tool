@@ -19,6 +19,7 @@ import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import demo.perf.LongFormView;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 class PickInBrowserTest {
 
     @Test
+    @DisplayName("The user picks the Last name field in the browser and finds its text field row")
     void clickingTheLastNameFieldPicksItsTextFieldRow(UnifiedPage page) {
         page.navigate(LongFormView.class);
         List<FindableView.Row> rows = startPick(page);
@@ -46,6 +48,7 @@ class PickInBrowserTest {
     }
 
     @Test
+    @DisplayName("The user picks the Save button, and the application never receives the click")
     void theApplicationsClickListenersDontFireDuringAPick(UnifiedPage page) {
         page.navigate(LongFormView.class);
         List<FindableView.Row> rows = startPick(page);
@@ -67,6 +70,7 @@ class PickInBrowserTest {
     }
 
     @Test
+    @DisplayName("The user picks beside an open dialog, and the dialog stays open")
     void aClickOutsideAnOpenDialogDoesntCloseItDuringAPick(UnifiedPage page) {
         page.navigate(ProfileView.class);
         page.find(UnifiedButton.class).withText("Change email").click();
@@ -82,6 +86,7 @@ class PickInBrowserTest {
     }
 
     @Test
+    @DisplayName("The user presses Esc to stop picking")
     void escCancelsThePick(UnifiedPage page) {
         page.navigate(LongFormView.class);
         startPick(page);
@@ -120,7 +125,7 @@ class PickInBrowserTest {
     /** A person's mouse click at a point of the viewport, through the Escape Hatch of either browser tool. */
     private static void clickAt(UnifiedPage page, int x, int y) {
         page.tryUnwrap(com.microsoft.playwright.Page.class).ifPresentOrElse(playwright -> playwright.mouse().click(x, y),
-                () -> new org.openqa.selenium.interactions.Actions(page.unwrap(org.openqa.selenium.WebDriver.class))
+                () -> new org.openqa.selenium.interactions.Actions(page.tryUnwrap(org.openqa.selenium.WebDriver.class).orElseThrow())
                         .moveToLocation(x, y).click().perform());
     }
 
@@ -135,13 +140,12 @@ class PickInBrowserTest {
             if (screenshots != null) {
                 // the outline as a person sees it while hovering, for a pull request
                 playwright.mouse().move(x, y);
-                playwright.waitForTimeout(100);
                 playwright.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions()
                         .setPath(java.nio.file.Path.of(screenshots, "pick-hover-" + text + ".png")));
             }
             playwright.mouse().click(x, y);
         }, () -> {
-            org.openqa.selenium.WebDriver driver = page.unwrap(org.openqa.selenium.WebDriver.class);
+            org.openqa.selenium.WebDriver driver = page.tryUnwrap(org.openqa.selenium.WebDriver.class).orElseThrow();
             List<?> at = (List<?>) ((org.openqa.selenium.JavascriptExecutor) driver)
                     .executeScript("return (" + MIDDLE + ")(arguments[0], arguments[1])", tag, text);
             new org.openqa.selenium.interactions.Actions(driver)

@@ -97,18 +97,17 @@ class ConsolePageComponentsTest {
         page.waitForFunction("() => customElements.get('vaadin-button') !== undefined");
 
         String button = (String) page.evaluate("""
-                () => { const b = document.getElementById('find-button');
+                () => { const b = document.getElementById('step');
                         return b.shadowRoot ? b.textContent.trim() : null; }""");
-        assertEquals("find", button, "the find button is a rendered vaadin-button");
+        assertEquals("Run step", button, "the Run step button is a rendered vaadin-button");
         // the page's own style keeps its font; the theme is there all the same
         String theme = (String) page.evaluate(
-                "() => getComputedStyle(document.getElementById('find-button')).getPropertyValue('--aura-font-family')");
+                "() => getComputedStyle(document.getElementById('step')).getPropertyValue('--aura-font-family')");
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
-        // it still sends find, as the button it replaces did
-        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Save\")");
-        page.click("#find-button");
-        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("find"));
+        // it sends step, as the button it replaces did
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("step"));
         assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
         assertEquals(List.of(), errors);
 
@@ -170,13 +169,15 @@ class ConsolePageComponentsTest {
         assertEquals("0", page.locator("#history-count").textContent().trim(), "nothing yet");
         page.click("#step");
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
-        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Nope\")");
-        page.click("#find-button");
+        // simulate, with code this fake page can't run
+        page.fill("#code textarea", "page.find(UnifiedButton.class).withText(\"Nope\").click()");
+        page.click("#simulate");
+        page.click("#step");
         page.waitForCondition(() -> page.locator("#history .h-entry").count() == 2
                 && !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
 
         // newest first, one line each, none open
-        assertEquals(List.of("✗ find · page.find(UnifiedButton.class).withText(\"Nope\")", "✓ step · step 1"), summaries(page));
+        assertEquals(List.of("✗ simulate · step 2 · page.find(UnifiedButton.class).withText(\"Nope\").click()", "✓ step · step 1"), summaries(page));
         assertEquals(0, page.locator("#history vaadin-details[opened]").count(), "nothing is open by default");
         assertEquals("2", page.locator("#history-count").textContent().trim());
 
@@ -299,12 +300,17 @@ class ConsolePageComponentsTest {
         assertEquals(List.of("text field", "text field", "button", "button", "grid"), shown(page, "kind"));
         page.click("#page-interactive");
 
-        // a row's lookup is offered to the held step: it fills find until the held step's code takes it (#899)
+        // a row's lookup goes into the held step's code, and is simulated (#899)
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Cancel")).first().click();
-        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").count() == 1);
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#code textarea"));
+        assertEquals("simulate", page.locator("#history .h-entry .h-cmd").first().textContent());
         // a lookup that singles out nothing is not offered
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Last saved")).first().click();
-        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#code textarea"));
+        // back to the test's own code, and Run step
+        page.click("#reset-code");
+        page.click("#simulate");
 
         // after step, the grid shows the page as it is now, with no Refresh
         page.click("#step");
@@ -385,8 +391,11 @@ class ConsolePageComponentsTest {
                 page.evaluate("() => document.getElementById('page-grid').selectedItems.map(r => r.name)"));
         assertEquals(4, ((Number) page.evaluate("() => document.getElementById('page-grid').shadowRoot"
                 + ".querySelectorAll('[part~=\"picked-row\"]').length")).intValue(), "its row's four cells");
-        assertEquals("page.find(UnifiedTextField.class).withLabel(\"Email\")", page.inputValue("#lookup input"));
-        assertTrue(summaries(page).get(0).startsWith("✓ pick"), summaries(page).toString());
+        // offered as a row click offers it: into the held step's code, and simulated (#899)
+        page.waitForCondition(() -> page.inputValue("#code textarea").contains("withLabel(\"Email\")"));
+        page.waitForCondition(() -> summaries(page).get(0).startsWith("✓ simulate")
+                || summaries(page).get(0).startsWith("✗ simulate"));
+        assertTrue(summaries(page).get(1).startsWith("✓ pick"), summaries(page).toString());
         screenshot(page, "pick-picked-1300");
         page.setViewportSize(700, 900);
         screenshot(page, "pick-picked-700");
@@ -399,7 +408,7 @@ class ConsolePageComponentsTest {
         page.waitForCondition(() -> page.locator("#pick-note").textContent().contains("Last saved"));
         assertEquals("Picked span “Last saved 12:04”. Its lookup is not offered: not unique: 2 alike.",
                 page.locator("#pick-note").textContent());
-        assertEquals("page.find(UnifiedTextField.class).withLabel(\"Email\")", page.inputValue("#lookup input"));
+        assertTrue(page.inputValue("#code textarea").contains("withLabel(\"Email\")"), "not offered");
         assertEquals(List.of(), errors);
 
         send(url, "end");

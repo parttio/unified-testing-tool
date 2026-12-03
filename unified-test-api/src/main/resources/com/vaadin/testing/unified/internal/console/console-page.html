@@ -77,6 +77,23 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 #held-step .acts{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center;margin-top:var(--vaadin-gap-s)}
 #ended{padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m)}
 
+/* the held step's code (#899): editable, Found: N under it; edited, Copy line, Reset; the result of Run step or Simulate */
+#held-step-code{margin-top:var(--vaadin-gap-s)}
+#code{width:100%;min-width:0}
+#code textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--aura-font-size-s)}
+#held-step .edited{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center}
+.res{margin-top:var(--vaadin-gap-s);padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);
+  background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-size:var(--aura-font-size-s);overflow-wrap:anywhere}
+.res strong{color:var(--aura-accent-text-color)}
+#held-step .res p{margin:var(--vaadin-gap-xs) 0 0}
+.res dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--vaadin-gap-xs) var(--vaadin-gap-m);margin:var(--vaadin-gap-xs) 0 0}
+.res dt{color:var(--vaadin-text-color-secondary)}.res dd{margin:0}
+.res .checks,.res .dym{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-xs);margin-top:var(--vaadin-gap-xs)}
+.res .dym vaadin-button{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-width:100%}
+.res code{font-size:var(--aura-font-size-xs)}
+#unsaved .unsaved-edit{display:block;font-size:var(--aura-font-size-xs);overflow-wrap:anywhere;margin:var(--vaadin-gap-xs) 0}
+#unsaved p{margin:0}
+
 vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-radius:var(--vaadin-radius-l);background:var(--aura-surface-color-solid,var(--vaadin-background-color));min-width:0}
 .tools{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:end;margin-bottom:var(--vaadin-gap-s)}
 .tools vaadin-text-field{flex:1 1 14rem;min-width:0}
@@ -142,7 +159,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     <vaadin-button data-cmd="resume" title="Run the rest of the test without holding">resume</vaadin-button>
     <vaadin-button data-cmd="end" theme="error" title="Stop the test now">end</vaadin-button>
     <vaadin-button data-cmd="end all" id="end-all" theme="error" hidden title="Stop the test now and skip the remaining failed scenarios">end all</vaadin-button>
-    <!-- #899: Copy prompt -->
+    <vaadin-button id="copy-prompt" theme="tertiary" title="Copy the held step, its failure, the current code and the page view, as a prompt for an AI Agent">Copy prompt</vaadin-button>
   </div>
 </header>
 <div class="workbench">
@@ -163,12 +180,23 @@ pre.view .change.changed{color:var(--aura-orange-text)}
         <p class="muted" id="held-failed-page">The page is as the failed attempt left it: running the step again doesn’t roll it back.</p>
       </div>
       <p class="muted" id="target" hidden></p>
-      <!-- #899 fills the card: the step's code, Run step, Simulate -->
-      <div id="held-step-code"></div>
+      <!-- #899: the step's own code, editable; Found: N; edited, Copy line, Reset -->
+      <div id="held-step-code">
+        <vaadin-text-area id="code" aria-label="The held step's code" spellcheck="false" autocapitalize="off"
+          title="The step's own Java code. Edit it, then Run step or Simulate (Ctrl+Enter). Nothing is written to the test."></vaadin-text-area>
+        <div class="edited" id="edited" hidden>
+          <vaadin-badge theme="warning small">edited, differs from the test</vaadin-badge>
+          <vaadin-button theme="tertiary small" id="copy-line" title="Copy the edited line, to paste into the test">Copy line</vaadin-button>
+          <vaadin-button theme="tertiary small" id="reset-code">Reset to the test's code</vaadin-button>
+        </div>
+      </div>
       <div class="acts">
-        <vaadin-button data-cmd="step" id="step" theme="primary" title="Run the held step and hold before the next one">step</vaadin-button>
+        <vaadin-button id="step" theme="primary" title="Run the held step's code as it stands, edited or not; on a pass, hold before the next step">Run step</vaadin-button>
+        <vaadin-switch id="simulate" label="Simulate"></vaadin-switch>
+        <span class="muted" id="simulate-hint"></span>
         <vaadin-button data-cmd="bypass" id="bypass" hidden title="Move past the failed step without running it again; the Replay records it bypassed">Bypass</vaadin-button>
       </div>
+      <div id="held-result" aria-live="polite"></div>
       <p id="ended" class="aura-accent-red aura-accent-surface" hidden></p>
     </section>
     <vaadin-tabsheet id="tabs">
@@ -197,12 +225,6 @@ pre.view .change.changed{color:var(--aura-orange-text)}
           <vaadin-grid-column id="page-lookup" header="Lookup (click a row to try it)" flex-grow="2"></vaadin-grid-column>
         </vaadin-grid>
         <p class="muted" id="page-header"></p>
-        <!-- #899 replaces it with the held step's code: a clicked row's lookup goes there -->
-        <form id="find" class="tools">
-          <vaadin-text-field id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false" clear-button-visible></vaadin-text-field>
-          <vaadin-button id="find-button">find</vaadin-button>
-        </form>
-        <div id="found"></div>
       </div>
       <!-- #901: one collapsed line per command, newest first; kept until Clear history, for the life of this page -->
       <div tab="history-tab" id="history-panel">
@@ -215,12 +237,14 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     </vaadin-tabsheet>
   </main>
 </div>
+<vaadin-confirm-dialog id="unsaved" header="Your edit is not in the test" cancel-button-visible reject-button-visible reject-text="Copy it first"
+  confirm-theme="error primary"><div id="unsaved-message"></div></vaadin-confirm-dialog>
 <script>
 (function () {
   'use strict';
   var token = new URLSearchParams(location.search).get('token') || '';
   var $ = function (id) { return document.getElementById(id); };
-  var where = $('where'), target = $('target'), lookup = $('lookup');
+  var where = $('where'), target = $('target');
   var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history):not(#pick)'));
   var busy = false, over = false;
   /** The last status read: the held step's number and code, for the History's lines. */
@@ -250,6 +274,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     setBusy(false);
     where.textContent = 'The Replay has ended.';
     target.hidden = true;
+    cardEnded();
     $('ended').hidden = false;
     $('ended').textContent = why || 'No Replay is held here any more (it ended or was killed). This page can be closed.';
   }
@@ -325,6 +350,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       target.textContent = found ? 'The held step’s target is ' + s.target : s.target;
       target.className = found ? 'muted' : 'muted warn';
     }
+    showCard(s, row);
   }
 
   /** Held after a failure (#900): the failure, what to do next, and Bypass step N when the step can be bypassed. */
@@ -373,6 +399,387 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       .catch(function () { ended(); });
   }
 
+  // ---------------------------------------------------------------- the held step's card (#899)
+  // Its own code, editable; Run step or Simulate; a live Found: N under the code; the result, with Did you mean;
+  // edited, Copy line, Reset; a warning before end / resume while an edit isn't copied; Copy prompt.
+
+  var code = $('code'), simulate = $('simulate');
+  var card = {
+    index: null,      // the held step's index, while held before one
+    own: '',          // its own code, as the test has it ('' when the console can't write it)
+    kind: null,       // action, assertion or backend
+    copied: {},       // the code copied, normalised, as keys
+    uncopied: {},     // edits that ran and passed, by step index, not copied yet
+    foundTimer: 0,
+    foundSeq: 0
+  };
+  var HINT = { action: 'locate and spotlight, don’t act', assertion: 'evaluate it, stay held',
+    backend: 'a Backend Step runs as one unit' };
+
+  /** The code as one line, as the commands take it: no line breaks, no closing semicolon. */
+  function oneLine(c) { return (c || '').trim().replace(/;\s*$/, '').replace(/\s*\n\s*/g, ' '); }
+
+  /** The code without the spaces outside its strings: an edit is a change of anything else. */
+  function norm(c) {
+    c = oneLine(c);
+    var out = '', quoted = false;
+    for (var i = 0; i < c.length; i++) {
+      var ch = c.charAt(i);
+      if (quoted) {
+        out += ch;
+        if (ch === '\\') out += c.charAt(++i);
+        else if (ch === '"') quoted = false;
+      } else if (ch === '"') {
+        quoted = true;
+        out += ch;
+      } else if (!/\s/.test(ch)) {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function isEdited() {
+    return card.index != null && card.kind !== 'backend' && norm(code.value) !== '' && norm(code.value) !== norm(card.own);
+  }
+
+  /** Edits not copied yet: those that ran, and the one in the editor. */
+  function uncopiedEdits() {
+    var edits = Object.keys(card.uncopied).map(function (i) { return card.uncopied[i]; });
+    if (isEdited() && !card.copied[norm(code.value)]
+        && edits.every(function (e) { return norm(e) !== norm(code.value); })) edits.push(oneLine(code.value));
+    return edits;
+  }
+
+  function showCard(s, row) {
+    var held = s.held !== false && !over && !!row;
+    var index = row ? row.index : null;
+    // a new held step: its own code in the editor. Held again before the same one (it failed), the edit stays
+    if (index != null && (index !== card.index || (s.code || '') !== card.own)) {
+      card.index = index;
+      card.own = s.code || '';
+      card.kind = row.kind;
+      code.value = card.own;
+      code.helperText = '';
+      found();
+    }
+    var backend = card.kind === 'backend';
+    code.readonly = !held || backend;
+    code.placeholder = backend ? 'A Backend Step runs as one unit: run it as the test has it'
+      : 'This step’s code can’t be written as code the console reads: write it, such as '
+        + 'page.find(UnifiedButton.class).withText("Save").click()';
+    // not offered for a Backend Step
+    if (backend) simulate.checked = false;
+    simulate.hidden = backend;
+    simulate.disabled = !held;
+    $('simulate-hint').textContent = held ? HINT[card.kind] || '' : '';
+    showEdited();
+  }
+
+  function cardEnded() {
+    code.readonly = true;
+    simulate.disabled = true;
+    code.helperText = '';
+  }
+
+  function showEdited() {
+    $('edited').hidden = !isEdited();
+    var sim = simulate.checked && card.kind !== 'backend';
+    $('step').textContent = sim ? 'Simulate' : 'Run step';
+    $('step').setAttribute('theme', sim ? 'secondary' : 'primary');
+  }
+
+  // ---- Found: N, live under the code
+
+  function scheduleFound() {
+    clearTimeout(card.foundTimer);
+    card.foundTimer = setTimeout(found, 300);
+  }
+
+  function found() {
+    var c = oneLine(code.value);
+    if (over || card.index == null || card.kind === 'backend' || !c) { code.helperText = ''; return; }
+    if (busy) { scheduleFound(); return; }
+    var seq = ++card.foundSeq;
+    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'find ' + c, cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (answer) { if (seq === card.foundSeq) code.helperText = foundLine(answer); })
+      .catch(function () { /* the status poll notices an ended Replay */ });
+  }
+
+  /** "Found: 1 · button “Save”", "Found: 3", "No match on the page", or "Can't read this lookup yet". */
+  function foundLine(lookup) {
+    if (!lookup || lookup.error) return 'Can’t read this lookup yet';
+    if (!lookup.matches) return 'No match on the page' + (lookup.scope ? ': ' + lookup.scope : '');
+    if (lookup.matches === 1 && lookup.found && lookup.found.length) return 'Found: 1 · ' + lookup.found[0].split(/\s{2,}/)[0];
+    return 'Found: ' + lookup.matches;
+  }
+
+  // ---- Run step, Simulate
+
+  function runHeld() {
+    if (busy || over || card.index == null) return;
+    var sim = simulate.checked && card.kind !== 'backend';
+    var edited = isEdited();
+    // unedited, run is step: the History says step
+    var command = sim ? 'simulate' + (edited ? ' ' + oneLine(code.value) : '') : edited ? 'run ' + oneLine(code.value) : 'step';
+    send(command).then(function (answer) {
+      if (!answer) return;
+      if (!sim && answer.result === 'passed' && answer.edited && !card.copied[norm(answer.edited)]) {
+        card.uncopied[answer.ran] = answer.edited;
+      }
+      showResult(answer);
+      if (!sim && (answer.heldBefore !== undefined || answer.heldAfter !== undefined)) describe();
+    });
+  }
+
+  function result(ok, title) {
+    var box = el('div', 'res ' + (ok ? 'aura-accent-green' : 'aura-accent-red'));
+    box.appendChild(el('strong', null, title));
+    return box;
+  }
+
+  function showResult(answer) {
+    var into = $('held-result');
+    into.textContent = '';
+    var box;
+    if (answer.error) {
+      box = result(false, answer.error);
+    } else if (answer.simulated !== undefined) {
+      box = simulated(answer);
+    } else if (answer.ran !== undefined) {
+      var passed = answer.result === 'passed';
+      // a failure shows in the card's failure section (#900)
+      if (!passed) return;
+      box = result(passed, passed ? 'The step passed' + (answer.edited ? ' with your edit' : '') : 'The step failed');
+      if (answer.failure) box.appendChild(el('p', null, answer.failure));
+      if (passed && answer.edited) {
+        box.appendChild(el('p', null, 'Copy it into the test: the Replay records this step as edited.'));
+        var line = el('p');
+        line.appendChild(el('code', null, answer.edited + ';'));
+        box.appendChild(line);
+        var copy = el('vaadin-button', null, 'Copy line');
+        copy.setAttribute('theme', 'tertiary small');
+        copy.addEventListener('click', function () { copyLine(answer.edited, answer.ran); });
+        box.appendChild(copy);
+      }
+    } else {
+      return;
+    }
+    into.appendChild(box);
+  }
+
+  function simulated(answer) {
+    var lookup = answer.lookup || {};
+    var box;
+    if (answer.kind === 'assertion') {
+      var passed = answer.result === 'passed';
+      box = result(passed, passed ? 'The check passes' : 'The check fails');
+      if (answer.expected !== undefined || answer.actual !== undefined) {
+        var dl = el('dl');
+        dl.appendChild(el('dt', null, 'expected'));
+        dl.appendChild(el('dd', null, answer.expected));
+        dl.appendChild(el('dt', null, 'actual'));
+        dl.appendChild(el('dd', null, answer.actual));
+        box.appendChild(dl);
+      }
+      if (answer.failure) box.appendChild(el('p', null, answer.failure));
+      box.appendChild(el('p', 'muted', 'Simulated: the Replay stays held before this step.'));
+    } else if (answer.kind === 'action') {
+      var checks = answer.checks || [];
+      var ok = checks.every(function (c) { return c.result !== 'failed'; });
+      box = result(ok, ok ? 'It would act on ' + foundLine(lookup).replace(/^Found: 1 · /, '') : 'It would fail: '
+        + checks.filter(function (c) { return c.result === 'failed'; }).map(function (c) {
+          return c.check + (c.found ? ' (' + c.found + ')' : '');
+        }).join(', '));
+      var row = el('div', 'checks');
+      checks.forEach(function (c) {
+        var b = badge((c.result === 'passed' ? '✓ ' : c.result === 'failed' ? '✗ ' : '– ') + c.check,
+          c.result === 'passed' ? 'success' : c.result === 'failed' ? 'error' : null);
+        b.title = c.found || c.why || c.result;
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+      box.appendChild(el('p', 'muted', answer.spotlighted ? 'Spotlighted on the page. Nothing was done to it.'
+        : 'Nothing was done to the page' + (answer.spotlight ? '; the spotlight was ' + answer.spotlight : '') + '.'));
+    } else {
+      box = result(lookup.matches === 1, foundLine(lookup));
+    }
+    if (lookup.matches !== 1 && answer.kind !== 'lookup') {
+      box.appendChild(el('p', null, foundLine(lookup)));
+    }
+    if (lookup.didYouMean && lookup.didYouMean.length) {
+      box.appendChild(el('p', null, 'Did you mean:'));
+      var dym = el('div', 'dym');
+      lookup.didYouMean.forEach(function (nearMiss) {
+        var b = el('vaadin-button', null, nearMiss);
+        b.setAttribute('theme', 'tertiary small');
+        b.title = 'Put it in the code and simulate it';
+        b.addEventListener('click', function () { tryNearMiss(answer.simulated, answer.kind, nearMiss); });
+        dym.appendChild(b);
+      });
+      box.appendChild(dym);
+    }
+    return box;
+  }
+
+  /** One click on a Near Miss under Did you mean: it goes into the code in place of the lookup, and is simulated. */
+  function tryNearMiss(simulatedCode, kind, nearMiss) {
+    var at = lookupIn(simulatedCode, kind);
+    code.value = simulatedCode.substring(0, at[0]) + nearMiss + simulatedCode.substring(at[1]);
+    simulate.checked = true;
+    showEdited();
+    runHeld();
+  }
+
+  /** Where the lookup is in the code the console wrote back: [start, end]. */
+  function lookupIn(c, kind) {
+    if (kind === 'assertion') return [c.indexOf('(') + 1, closing(c, c.indexOf('('))];
+    if (kind === 'action') return [0, lastCall(c)];
+    return [0, c.length];
+  }
+
+  /** The index of the parenthesis that closes the one at {@code open}, skipping strings. */
+  function closing(c, open) {
+    var depth = 0, quoted = false;
+    for (var i = open; i < c.length; i++) {
+      var ch = c.charAt(i);
+      if (quoted) { if (ch === '\\') i++; else if (ch === '"') quoted = false; }
+      else if (ch === '"') quoted = true;
+      else if (ch === '(') depth++;
+      else if (ch === ')' && --depth === 0) return i;
+    }
+    return c.length;
+  }
+
+  /** The index of the dot before the code's last call, outside parentheses and strings. */
+  function lastCall(c) {
+    var depth = 0, quoted = false, dot = c.length;
+    for (var i = 0; i < c.length; i++) {
+      var ch = c.charAt(i);
+      if (quoted) { if (ch === '\\') i++; else if (ch === '"') quoted = false; }
+      else if (ch === '"') quoted = true;
+      else if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === '.' && depth === 0) dot = i;
+    }
+    return dot;
+  }
+
+  // ---- a Page now row's lookup (#898): into the held step's code, in place of its lookup, and simulated
+
+  document.addEventListener('console-offer-lookup', function (e) {
+    if (over || busy || card.index == null || card.kind === 'backend') return;
+    e.preventDefault();
+    var c = oneLine(code.value);
+    var at = c ? lookupIn(c, card.kind) : [0, 0];
+    code.value = c.substring(0, at[0]) + e.detail.lookup + c.substring(at[1]);
+    simulate.checked = true;
+    showEdited();
+    runHeld();
+  });
+
+  // ---- Copy line, Reset, the unsaved-edit warning
+
+  function copyText(text) {
+    var done = navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text) : Promise.reject();
+    return done.catch(function () {
+      var area = el('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = document.execCommand('copy');
+      area.remove();
+      if (!ok) throw new Error('copy');
+    });
+  }
+
+  function notify(text, theme) {
+    var Notification = customElements.get('vaadin-notification');
+    if (Notification) Notification.show(text, { position: 'bottom-end', duration: 3000, theme: theme || '' });
+  }
+
+  /** Copies an edited line, to paste into the test, and counts it as copied. */
+  function copyLine(c, index) {
+    var line = oneLine(c) + ';';
+    return copyText(line).then(function () {
+      card.copied[norm(c)] = true;
+      if (index != null) delete card.uncopied[index];
+      Object.keys(card.uncopied).forEach(function (i) { if (card.copied[norm(card.uncopied[i])]) delete card.uncopied[i]; });
+      notify('Copied: ' + line);
+    }, function () { notify('Could not copy: select the code and copy it', 'error'); });
+  }
+
+  /** Before end or resume, while an edit isn't copied: ask first. */
+  function guardEdits(command, go) {
+    var edits = /^(end|resume)\b/.test(command) ? uncopiedEdits() : [];
+    if (!edits.length) { go(); return; }
+    var dialog = $('unsaved'), message = $('unsaved-message');
+    message.textContent = '';
+    message.appendChild(el('p', null, edits.length === 1 ? 'This edit isn’t in the test yet:' : 'These edits aren’t in the test yet:'));
+    edits.forEach(function (e) { message.appendChild(el('code', 'unsaved-edit', oneLine(e) + ';')); });
+    message.appendChild(el('p', null, 'Nothing is ever written to the test: copy it there yourself. '
+      + (command === 'resume' ? 'Resume' : 'End') + ' anyway?'));
+    dialog.confirmText = (command === 'resume' ? 'Resume' : 'End') + ' anyway';
+    dialog.pending = go;
+    dialog.opened = true;
+  }
+  $('unsaved').addEventListener('confirm', function () { var go = $('unsaved').pending; $('unsaved').pending = null; if (go) go(); });
+  // Escape and Cancel only close it; Copy it first copies, and ends nothing
+  $('unsaved').addEventListener('reject', function () {
+    var edits = uncopiedEdits();
+    copyText(edits.map(function (e) { return oneLine(e) + ';'; }).join('\n')).then(function () {
+      edits.forEach(function (e) { card.copied[norm(e)] = true; });
+      card.uncopied = {};
+      notify(edits.length === 1 ? 'Copied the edited line' : 'Copied the ' + edits.length + ' edited lines');
+    }, function () { notify('Could not copy: select the code and copy it', 'error'); });
+  });
+
+  code.addEventListener('value-changed', function () { showEdited(); scheduleFound(); });
+  code.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runHeld(); }
+  });
+  simulate.addEventListener('checked-changed', showEdited);
+  $('step').addEventListener('click', runHeld);
+  $('copy-line').addEventListener('click', function () { copyLine(code.value, null); });
+  $('reset-code').addEventListener('click', function () { code.value = card.own; });
+
+  // ---- Copy prompt
+
+  function promptText(view) {
+    var row = $('steps').querySelector('.st.held');
+    var lines = ['A Unified UI Test’s Replay is held before a step. Suggest the line the test needs, or say why the step fails.', '',
+      'Scenario: ' + document.querySelector('#top h1').textContent,
+      'Held: ' + where.textContent,
+      'Step: ' + $('held-words').textContent + ' (' + $('held-kind').textContent + ')'];
+    if (!$('held-of').hidden) lines.push($('held-of').textContent);
+    if (!$('held-failed').hidden) lines.push($('held-failure').textContent);
+    if (!target.hidden && target.textContent) lines.push(target.textContent);
+    if (card.kind === 'backend') {
+      lines.push('It is a Backend Step: it runs as one unit, and its code isn’t shown.');
+    } else {
+      lines.push('The test’s code: ' + (card.own || '(the console can’t write it)'));
+      if (isEdited()) lines.push('The code now, edited: ' + oneLine(code.value));
+    }
+    var res = $('held-result').textContent.trim();
+    if (res) lines.push('The last result: ' + res);
+    if (row == null && !card.index) lines.push('No step is held now.');
+    lines.push('', 'The page now (its Findable View, each component with the lookup that finds it):');
+    return lines.concat(view && view.length ? view : ['(not available)']).join('\n');
+  }
+
+  $('copy-prompt').addEventListener('click', function () {
+    if (over) return;
+    fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return {}; })
+      .then(function (answer) { return copyText(promptText(answer.view)); })
+      .then(function () { notify('Copied: the step, its failure, the code and the page view, as a prompt for an AI Agent'); },
+        function () { notify('Could not copy the prompt', 'error'); });
+  });
+
   // ---------------------------------------------------------------- answers
 
   function view(lines, header) {
@@ -382,12 +789,12 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       var m = !(header && i === 0) && /^(.*?\s{2,})((?:page\.)?find\(.*)$/.exec(line);
       if (m) {
         row.appendChild(document.createTextNode(m[1]));
-        var code = m[2].replace(/\s+← held step.*$/, '');
-        var a = el('span', 'lookup', code);
-        a.title = 'Try it with find';
-        a.addEventListener('click', function () { lookup.value = code; lookup.focus(); });
+        var found = m[2].replace(/\s+← held step.*$/, '');
+        var a = el('span', 'lookup', found);
+        a.title = 'Put it in the held step’s code and simulate it';
+        a.addEventListener('click', function () { if (!busy && !over) offerLookup(found); });
         row.appendChild(a);
-        if (code !== m[2]) row.appendChild(document.createTextNode(m[2].substring(code.length)));
+        if (found !== m[2]) row.appendChild(document.createTextNode(m[2].substring(found.length)));
       } else {
         row.textContent = line;
       }
@@ -398,7 +805,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   function render(answer) {
     if (answer.view) return view(answer.view, true);
-    if (answer.found) {
+    // a lookup's lines; a simulated check's found is one word, such as "found none"
+    if (Array.isArray(answer.found)) {
       var box = el('div');
       box.appendChild(el('p', null, answer.matches === 1 ? '1 match' : answer.matches + ' matches'));
       box.appendChild(view(answer.found, false));
@@ -604,13 +1012,10 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   /**
    * Offers a clicked row's lookup to the held step: a listener of "console-offer-lookup" that takes it (the held step's
-   * code, #899) cancels the event; otherwise it fills find, to try it.
+   * code, #899) cancels the event; a Backend Step takes none.
    */
   function offerLookup(code) {
-    var offer = new CustomEvent('console-offer-lookup', { detail: { lookup: code }, cancelable: true });
-    if (!document.dispatchEvent(offer)) return;
-    lookup.value = code;
-    lookup.focus();
+    document.dispatchEvent(new CustomEvent('console-offer-lookup', { detail: { lookup: code }, cancelable: true }));
   }
 
   grid.addEventListener('click', function (e) {
@@ -623,19 +1028,12 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   buttons.forEach(function (b) {
     if (b.dataset.cmd) b.addEventListener('click', function () {
-      send(b.dataset.cmd).then(function (answer) {
-        if (answer && (answer.heldBefore !== undefined || answer.heldAfter !== undefined)) describe();
+      guardEdits(b.dataset.cmd, function () {
+        send(b.dataset.cmd).then(function (answer) {
+          if (answer && (answer.heldBefore !== undefined || answer.heldAfter !== undefined)) describe();
+        });
       });
     });
-  });
-  // a Vaadin button submits no form by itself
-  $('find-button').addEventListener('click', function () { $('find').requestSubmit(); });
-  $('find').addEventListener('submit', function (e) {
-    e.preventDefault();
-    if (lookup.value && lookup.value.trim()) send('find ' + lookup.value.trim(), $('found'));
-  });
-  lookup.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); $('find').requestSubmit(); }
   });
 
   // ---------------------------------------------------------------- Pick in browser (#903)
