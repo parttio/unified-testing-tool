@@ -18,6 +18,12 @@ import java.util.TreeMap;
  */
 final class ScenarioSteps {
 
+    private static final String EDITED = "edited";
+    private static final String RETRIED = "retried";
+    private static final String BYPASSED = "bypassed";
+    /** The marks in the order the list names them, as the Replay's {@code summary.json} does. */
+    private static final List<String> MARKS = List.of(EDITED, RETRIED, BYPASSED);
+
     /** What the list says when the original run's steps aren't known. */
     static final String UNKNOWN = "Only the steps run so far are known: there is no earlier run of this scenario"
             + " on this machine to tell the steps still to come";
@@ -54,6 +60,8 @@ final class ScenarioSteps {
     private final java.util.Set<String> failed = new java.util.HashSet<>();
     /** The row the Replay is held before; null when it isn't held before one. */
     private String held;
+    /** The Replay's marks on a row, by index (#900): {@code edited}, {@code retried}, {@code bypassed}. */
+    private final Map<String, java.util.Set<String>> marks = new java.util.HashMap<>();
 
     private ScenarioSteps(String unknownWhy, String originalFailedAt, String originalFailure) {
         this.known = unknownWhy == null;
@@ -156,6 +164,24 @@ final class ScenarioSteps {
         failed.add(index);
     }
 
+    /**
+     * The step runs again after it failed while held: a retry, whose attempt takes the failed one's place, as the
+     * recorder's entry does; an edit of the failed attempt is no longer the step's.
+     */
+    synchronized void retried(String index) {
+        marks.put(index, new java.util.HashSet<>(List.of(RETRIED)));
+    }
+
+    /** Code other than the step's own ran in its place ({@code run '<code>'}). */
+    synchronized void edited(String index) {
+        marks.computeIfAbsent(index, i -> new java.util.HashSet<>()).add(EDITED);
+    }
+
+    /** The Replay moved past the step after it failed, without running it again. */
+    synchronized void bypassed(String index) {
+        marks.computeIfAbsent(index, i -> new java.util.HashSet<>()).add(BYPASSED);
+    }
+
     /** Held before this step; null: not held before one (running, or held after a failure). */
     synchronized void held(String index) {
         held = index;
@@ -182,7 +208,8 @@ final class ScenarioSteps {
      * The list as the console answers it: {@code steps}, one object per row with its {@code index}, {@code words},
      * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed} or {@code toCome}), its User Task as
      * {@code taskIndex} and {@code task}, and the original run's failure as {@code originalFailure} on the row it
-     * failed at; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
+     * failed at, and the Replay's {@code marks} on it ({@code edited}, {@code retried}, {@code bypassed}), when it has
+     * any; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
      * {@code heldStep} when held before one, and {@code stepCount} when every step is known.
      */
     synchronized Json json() {
@@ -197,6 +224,10 @@ final class ScenarioSteps {
             }
             if (row.index().equals(failedRow)) {
                 item.with("originalFailure", originalFailure);
+            }
+            java.util.Set<String> marked = marks.get(row.index());
+            if (marked != null && !marked.isEmpty()) {
+                item.with("marks", MARKS.stream().filter(marked::contains).toList());
             }
             list.add(item);
         }

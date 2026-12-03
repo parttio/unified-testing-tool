@@ -234,6 +234,8 @@ class ConsoleRunSimulateTest {
         assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"edited\": \"" + json(edited)
                 + "\", \"retried\": true, \"note\": "), answer);
         assertTrue(answer.contains("\"heldBefore\": \"4\""), answer);
+        assertTrue(send("status").contains("\"marks\": [\"edited\", \"retried\"]"),
+                "the step list marks it edited and retried (#900)");
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
         String json = userSteps("passed");
