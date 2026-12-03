@@ -77,16 +77,27 @@ vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-rad
 .tools vaadin-text-field{flex:1 1 14rem;min-width:0}
 #found{margin-bottom:var(--vaadin-gap-s)}
 
-/* answers: the Findable View, and the History's entries */
+/* answers: the Findable View, and the History's entries (#901) */
 pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
 pre.view .line{display:block;padding:0 4px;border-radius:3px}
 pre.view .line.marked{background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
 pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lookup:hover{text-decoration:underline}
-.entry{border:1px solid var(--vaadin-border-color-secondary);border-radius:var(--vaadin-radius-m);margin:0 0 var(--vaadin-gap-s);overflow:hidden}
-.entry .cmd{padding:var(--vaadin-padding-xs) var(--vaadin-padding-s);border-bottom:1px solid var(--vaadin-border-color-secondary);
-  font-size:var(--aura-font-size-xs);color:var(--vaadin-text-color-secondary);background:var(--vaadin-background-container)}
-.entry .body{padding:var(--vaadin-padding-s)}
-.entry.error .body{color:var(--aura-red-text)}
+#history-panel .tools{justify-content:space-between;align-items:center}
+#history-empty{margin:0}
+#history{display:grid;gap:2px}
+.h-entry{border-bottom:1px solid var(--vaadin-border-color-secondary);min-width:0}
+.h-entry vaadin-details-summary{font-size:var(--aura-font-size-s);min-width:0}
+.h-line{display:flex;gap:var(--vaadin-gap-xs);min-width:0;white-space:nowrap}
+.h-line .h-code{overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--vaadin-text-color-secondary)}
+.h-ic{width:1.1rem;text-align:center;font-weight:var(--aura-font-weight-semibold)}
+.h-entry.h-passed .h-ic{color:var(--aura-green-text)}
+.h-entry.h-failed .h-ic,.h-entry.h-failed .h-body>.h-error{color:var(--aura-red-text)}
+.h-entry.pending .h-ic{color:var(--vaadin-text-color-secondary)}
+.h-body{padding:0 0 var(--vaadin-padding-s) calc(1.1rem + var(--vaadin-gap-xs));min-width:0}
+.h-body .h-error{margin:0}
+pre.view .change.added{color:var(--aura-green-text)}
+pre.view .change.removed{color:var(--aura-red-text)}
+pre.view .change.changed{color:var(--aura-orange-text)}
 .kv{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px var(--vaadin-gap-m)}.kv dt{color:var(--vaadin-text-color-secondary)}.kv dd{margin:0;overflow-wrap:anywhere}
 .failed{color:var(--aura-red-text)}.passed{color:var(--aura-green-text)}
 
@@ -135,7 +146,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
     <vaadin-tabsheet id="tabs">
       <vaadin-tabs slot="tabs">
         <vaadin-tab id="page-now-tab">Page now</vaadin-tab>
-        <vaadin-tab id="history-tab">History</vaadin-tab>
+        <vaadin-tab id="history-tab">History <vaadin-badge theme="small" id="history-count">0</vaadin-badge></vaadin-tab>
       </vaadin-tabs>
       <!-- #898 replaces it with the filterable grid -->
       <div tab="page-now-tab" id="page-now">
@@ -148,8 +159,14 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
         <div id="view"><p class="muted">The Findable View of the page appears here.</p></div>
         <p class="muted">Click a lookup in the Findable View to try it with find.</p>
       </div>
-      <!-- #901 replaces it with the collapsed History -->
-      <div tab="history-tab" id="log"></div>
+      <!-- #901: one collapsed line per command, newest first; kept until Clear history, for the life of this page -->
+      <div tab="history-tab" id="history-panel">
+        <div class="tools">
+          <p class="muted" id="history-empty">Nothing yet: every command you send adds a line here.</p>
+          <vaadin-button theme="tertiary small" id="clear-history" disabled>Clear history</vaadin-button>
+        </div>
+        <div id="history"></div>
+      </div>
     </vaadin-tabsheet>
   </main>
 </div>
@@ -158,9 +175,11 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
   'use strict';
   var token = new URLSearchParams(location.search).get('token') || '';
   var $ = function (id) { return document.getElementById(id); };
-  var log = $('log'), where = $('where'), target = $('target'), lookup = $('lookup');
-  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button'));
+  var where = $('where'), target = $('target'), lookup = $('lookup');
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('vaadin-button:not(#clear-history)'));
   var busy = false, over = false;
+  /** The last status read: the held step's number and code, for the History's lines. */
+  var lastStatus = {};
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -261,6 +280,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
   }
 
   function showStatus(s) {
+    lastStatus = s;
     var line = heldLine(s);
     if (s.held !== false && (s.tool || s.browser)) line += ' · ' + [s.tool, s.browser].filter(Boolean).join(' · ');
     where.textContent = line;
@@ -314,30 +334,108 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
       var v = answer[k];
       dl.appendChild(el('dt', null, k));
       var dd = el('dd', k === 'result' ? String(v) : null);
-      if (k === 'changes' && Array.isArray(v) && v.length === 0) { dd.textContent = '(changed nothing)'; }
-      else if (Array.isArray(v)) { dd.appendChild(view(v, false)); } else { dd.textContent = String(v); }
+      if (k === 'changes' && Array.isArray(v)) { dd.appendChild(v.length ? changes(v) : document.createTextNode('(changed nothing)')); }
+      else if (Array.isArray(v) && v.length && typeof v[0] === 'object') { v.forEach(function (o) { dd.appendChild(render(o)); }); }
+      else if (Array.isArray(v)) { dd.appendChild(view(v, false)); }
+      else if (v && typeof v === 'object') { dd.appendChild(render(v)); } else { dd.textContent = String(v); }
       dl.appendChild(dd);
     });
     return dl;
   }
 
+  var CHANGE = { '+': 'added', '-': 'removed', '~': 'changed' };
+  /** A step's View Changes, one line each: {@code +} appeared, {@code -} vanished, {@code ~} changed. */
+  function changes(lines) {
+    var pre = el('pre', 'view');
+    lines.forEach(function (line) {
+      pre.appendChild(el('span', 'line change ' + (CHANGE[String(line).charAt(0)] || 'same'), line));
+    });
+    return pre;
+  }
+
+  // ---------------------------------------------------------------- History (#901)
+  // One collapsed line per command, newest first. Kept in this page only, until Clear history: nothing is written
+  // anywhere, so neither is the console token.
+
+  var historyList = $('history'), historyCount = $('history-count'), clearHistory = $('clear-history');
+  /** The commands that act on the held step: their line names it, and its code unless the command gives its own. */
+  var STEP_COMMANDS = { step: { code: true }, run: { code: true }, simulate: { code: true }, bypass: { code: true }, finish: { code: false } };
+
+  function countHistory() {
+    var n = historyList.children.length;
+    historyCount.textContent = String(n);
+    $('history-empty').hidden = n > 0;
+    clearHistory.disabled = n === 0;
+  }
+
+  /** A new, collapsed line for {@code command}, sent while held as {@code s} says; answered later by {@link answered}. */
+  function historyEntry(command, s) {
+    var words = command.trim().split(/\s+/), verb = words[0];
+    var given = command.trim().substring(verb.length).trim();
+    var held = STEP_COMMANDS[verb];
+    var code = given || (held && held.code ? s.code || '' : '');
+    var details = el('vaadin-details', 'h-entry pending');
+    details.setAttribute('theme', 'small');
+    var summary = el('vaadin-details-summary');
+    summary.setAttribute('slot', 'summary');
+    var line = el('span', 'h-line');
+    var icon = el('span', 'h-ic', '…');
+    line.appendChild(icon);
+    line.appendChild(el('code', 'h-cmd', verb));
+    if (held && s.heldStep) line.appendChild(el('span', 'h-step', '· step ' + s.heldStep));
+    if (code) {
+      var c = el('code', 'h-code', '· ' + code);
+      c.title = code;
+      line.appendChild(c);
+    }
+    summary.appendChild(line);
+    details.appendChild(summary);
+    var body = el('div', 'h-body muted', 'Waiting for the test thread…');
+    details.appendChild(body);
+    historyList.prepend(details);
+    countHistory();
+    var done = false;
+    return {
+      /** Its answer, once: a later call (the page lost the Replay after answering) changes nothing. */
+      answered: function (answer) {
+        if (done) return;
+        done = true;
+        var ok = passed(answer);
+        details.classList.remove('pending');
+        details.classList.add(ok ? 'h-passed' : 'h-failed');
+        icon.textContent = ok ? '✓' : '✗';
+        body.className = 'h-body';
+        body.textContent = '';
+        body.appendChild(answer.error ? el('p', 'h-error', answer.error) : render(answer));
+      }
+    };
+  }
+
+  /** ✓ or ✗: an error, a step or check that failed, a find that found nothing, or a step held again after failing. */
+  function passed(answer) {
+    if (answer.error || answer.result === 'failed' || answer.held === true || answer.matches === 0) return false;
+    return !(answer.checks || []).some(function (c) { return c && c.result === 'failed'; });
+  }
+
+  // a command still waiting for its answer keeps its line
+  clearHistory.addEventListener('click', function () {
+    Array.prototype.slice.call(historyList.children).forEach(function (line) {
+      if (!line.classList.contains('pending')) line.remove();
+    });
+    countHistory();
+  });
+
   /** Sends one command; its answer goes to the History, and to {@code into} too when given. */
   function send(command, into) {
     if (busy || over) return Promise.resolve();
     setBusy(true);
-    var entry = el('div', 'entry');
-    entry.appendChild(el('div', 'cmd', '> ' + command));
-    var body = el('div', 'body', 'Waiting for the test thread…');
-    entry.appendChild(body);
-    log.prepend(entry);
+    var entry = historyEntry(command, lastStatus);
     return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: command, cache: 'no-store' })
       .then(function (r) { return r.text(); })
       .then(function (text) {
         var answer;
         try { answer = JSON.parse(text); } catch (e) { answer = { error: text }; }
-        if (answer.error) entry.classList.add('error');
-        body.textContent = '';
-        body.appendChild(answer.error ? el('span', null, answer.error) : render(answer));
+        entry.answered(answer);
         if (into) {
           into.textContent = '';
           into.appendChild(answer.error ? el('p', 'failed', answer.error) : render(answer));
@@ -353,7 +451,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
         }
         return status().then(function () { return answer; });
       })
-      .catch(function () { setBusy(false); ended(); return null; });
+      .catch(function () { entry.answered({ error: 'No answer: the Replay is gone.' }); setBusy(false); ended(); return null; });
   }
 
   /** The Page now tab: the Findable View of the page as it is now. Not in the History: it refreshes after every step. */
