@@ -98,18 +98,17 @@ class ConsolePageComponentsTest {
         page.waitForFunction("() => customElements.get('vaadin-button') !== undefined");
 
         String button = (String) page.evaluate("""
-                () => { const b = document.getElementById('find-button');
+                () => { const b = document.getElementById('step');
                         return b.shadowRoot ? b.textContent.trim() : null; }""");
-        assertEquals("find", button, "the find button is a rendered vaadin-button");
+        assertEquals("Run step", button, "the Run step button is a rendered vaadin-button");
         // the page's own style keeps its font; the theme is there all the same
         String theme = (String) page.evaluate(
-                "() => getComputedStyle(document.getElementById('find-button')).getPropertyValue('--aura-font-family')");
+                "() => getComputedStyle(document.getElementById('step')).getPropertyValue('--aura-font-family')");
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
-        // it still sends find, as the button it replaces did
-        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Save\")");
-        page.click("#find-button");
-        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("find"));
+        // it sends step, as the button it replaces did
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("step"));
         assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
         assertEquals(List.of(), errors);
 
@@ -171,13 +170,15 @@ class ConsolePageComponentsTest {
         assertEquals("0", page.locator("#history-count").textContent().trim(), "nothing yet");
         page.click("#step");
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
-        page.fill("#lookup input", "page.find(UnifiedButton.class).withText(\"Nope\")");
-        page.click("#find-button");
+        // simulate, with code this fake page can't run
+        page.fill("#code textarea", "page.find(UnifiedButton.class).withText(\"Nope\").click()");
+        page.click("#simulate");
+        page.click("#step");
         page.waitForCondition(() -> page.locator("#history .h-entry").count() == 2
                 && !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
 
         // newest first, one line each, none open
-        assertEquals(List.of("✗ find · page.find(UnifiedButton.class).withText(\"Nope\")", "✓ step · step 1"), summaries(page));
+        assertEquals(List.of("✗ simulate · step 2 · page.find(UnifiedButton.class).withText(\"Nope\").click()", "✓ step · step 1"), summaries(page));
         assertEquals(0, page.locator("#history vaadin-details[opened]").count(), "nothing is open by default");
         assertEquals("2", page.locator("#history-count").textContent().trim());
 
@@ -300,12 +301,17 @@ class ConsolePageComponentsTest {
         assertEquals(List.of("text field", "text field", "button", "button", "grid"), shown(page, "kind"));
         page.click("#page-interactive");
 
-        // a row's lookup is offered to the held step: it fills find until the held step's code takes it (#899)
+        // a row's lookup goes into the held step's code, and is simulated (#899)
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Cancel")).first().click();
-        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+        page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").count() == 1);
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#code textarea"));
+        assertEquals("simulate", page.locator("#history .h-entry .h-cmd").first().textContent());
         // a lookup that singles out nothing is not offered
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Last saved")).first().click();
-        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#code textarea"));
+        // back to the test's own code, and Run step
+        page.click("#reset-code");
+        page.click("#simulate");
 
         // after step, the grid shows the page as it is now, with no Refresh
         page.click("#step");
@@ -386,16 +392,29 @@ class ConsolePageComponentsTest {
         assertEquals(List.of("Name"), shown(page, "name"));
         page.fill("#page-filter input", "");
         // a row of a snapshot is not offered to the held step: its lookup is the past page's
+        String code = page.inputValue("#code textarea");
         page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Edit person")).first().click();
-        assertEquals("", page.inputValue("#lookup input"));
-        assertEquals(List.of("describe rows", "describe rows after 1", "describe rows after 2.1"), List.copyOf(sent));
+        assertEquals(code, page.inputValue("#code textarea"));
+        assertEquals(List.of("describe rows", "describe rows after 1", "describe rows after 2.1"),
+                sent.stream().filter(c -> c.startsWith("describe")).toList());
+        assertFalse(sent.stream().anyMatch(c -> c.startsWith("simulate")), sent.toString());
+
+        // Simulate while the snapshot is shown goes to the live page: the plain command, and the snapshot stays
+        page.click("#simulate");
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#history .h-entry:not(.pending) .h-cmd").count() == 1);
+        assertEquals("simulate", page.locator("#history .h-entry .h-cmd").first().textContent());
+        assertTrue(sent.contains("simulate"), sent.toString());
+        assertTrue(page.locator("#where").textContent().startsWith("Held before step 3"), "still held");
+        assertEquals(List.of("Edit person", "Name"), shown(page, "name"), "still the snapshot");
+        page.click("#simulate");
 
         // a command while the snapshot is shown acts on the live page, and the snapshot stays until Back
         page.setViewportSize(700, 900);
         screenshot(page, "snapshot-700");
         page.click("#step");
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 4"));
-        assertTrue(sent.contains("step"), sent.toString());
+        assertTrue(sent.contains("step"), "run as the test has it, on the live page: " + sent);
         page.waitForCondition(() -> described.get() == 2);
         assertEquals(List.of("Edit person", "Name"), shown(page, "name"), "still the snapshot");
         page.click("#snapshot-back");

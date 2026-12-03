@@ -62,6 +62,40 @@ final class HeldCode {
         }
     }
 
+    // ---------------------------------------------------------------- find
+
+    /**
+     * The answer to {@code find}: what a lookup finds, as {@link Find#answer(UnifiedPage, String)} answers it; given a
+     * step's code instead (an action on a lookup, or {@code assertThat(<lookup>).…}), what its lookup finds, for the
+     * console page's live Found line under the held step's code (#899). Code that can't be read gets the lookup's
+     * own answer.
+     */
+    static String find(UnifiedPage page, String text) {
+        String answer = Find.answer(page, text);
+        if (!answer.startsWith("{\"error\"") || !(page instanceof UnifiedPageImpl held)) {
+            return answer;
+        }
+        Code code;
+        try {
+            code = LookupParser.parseCode(text.strip());
+        } catch (LookupParser.Unreadable e) {
+            return answer;
+        }
+        // no Auto-Wait: the page as it is now
+        TestRun run = held.run().withTimeout(Duration.ZERO);
+        try {
+            return run.steps().unrecorded(() -> {
+                try {
+                    return Find.lookupAnswer(resolve(run, code).segments()).toString();
+                } catch (NotRunnable e) {
+                    return answer;
+                }
+            });
+        } catch (RuntimeException | AssertionError e) {
+            return answer;
+        }
+    }
+
     // ---------------------------------------------------------------- simulate
 
     /**
