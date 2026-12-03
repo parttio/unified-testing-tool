@@ -113,9 +113,6 @@ class ReplayTest {
     /** The original run's {@code user-steps.json}; null: none on this machine. */
     private String replayOriginal;
 
-    /** The page's view after each step, as the recorder keeps it (#902); null: none kept. */
-    private Replay.ViewsAfter viewsAfter;
-
     /** What an action changed, by its index, as the recorder answers it; null: no View Diffs. */
     private java.util.function.Function<String, List<String>> viewChanges;
 
@@ -170,8 +167,8 @@ class ReplayTest {
         if (viewChanges != null) {
             replay.viewChanges(viewChanges);
         }
-        if (viewsAfter != null) {
-            replay.viewsAfter(viewsAfter);
+        if (kept != null) {
+            replay.viewsAfter(kept::get, kept::containsKey);
         }
         if (window != null) {
             replay.window(window);
@@ -296,17 +293,6 @@ class ReplayTest {
     /** Keeps, after each step, the page with a text field “Name” whose value is the step's index (#902). */
     private void keepViewsAfter() {
         kept = new java.util.concurrent.ConcurrentHashMap<>();
-        viewsAfter = new Replay.ViewsAfter() {
-            @Override
-            public com.vaadin.testing.unified.internal.FindableView.Rows after(String index) {
-                return kept.get(index);
-            }
-
-            @Override
-            public boolean has(String index) {
-                return kept.containsKey(index);
-            }
-        };
     }
 
     @Test

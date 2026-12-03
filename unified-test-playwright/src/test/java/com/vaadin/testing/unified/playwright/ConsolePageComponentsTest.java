@@ -53,7 +53,7 @@ class ConsolePageComponentsTest {
     private Playwright playwright;
     private volatile String consoleUrl;
     /** The views of the page after each step, for the snapshots (#902); null: none kept. */
-    private Replay.ViewsAfter viewsAfter;
+    private java.util.Map<String, FindableView.Rows> viewsAfter;
     /** How many more times “click button “Save”” fails. */
     private final AtomicInteger saveFailuresLeft = new AtomicInteger();
 
@@ -332,17 +332,7 @@ class ConsolePageComponentsTest {
                         "page.find(UnifiedDialog.class).withHeaderTitle(\"Edit person\")", 0, false, false),
                 new FindableView.Row("text field", "Name", "value “Alan”",
                         "page.find(UnifiedTextField.class).withLabel(\"Name\")", 1, true, false)), List.of()));
-        viewsAfter = new Replay.ViewsAfter() {
-            @Override
-            public FindableView.Rows after(String index) {
-                return kept.get(index);
-            }
-
-            @Override
-            public boolean has(String index) {
-                return kept.containsKey(index);
-            }
-        };
+        viewsAfter = kept;
         CompletableFuture<Void> test = holdBefore("2.2", ORIGINAL);
         String url = awaitConsoleUrl(test);
         playwright = Playwright.create();
@@ -389,6 +379,9 @@ class ConsolePageComponentsTest {
         assertEquals(List.of("Edit person", "Name"), shown(page, "name"));
         assertEquals(List.of(false, true), page.evaluate(
                 "() => [...document.querySelectorAll('#steps .st.viewable')].map(li => li.classList.contains('viewing'))"));
+        // the step keeps the keyboard's focus when the 2 s status draws the list again
+        page.waitForTimeout(2500);
+        assertEquals("2.1", page.evaluate("() => document.activeElement.dataset.index"));
         page.fill("#page-filter input", "alan");
         assertEquals(List.of("Name"), shown(page, "name"));
         page.fill("#page-filter input", "");
@@ -500,7 +493,7 @@ class ConsolePageComponentsTest {
         replay.ranOn("Playwright", "chromium");
         replay.page(page());
         if (viewsAfter != null) {
-            replay.viewsAfter(viewsAfter);
+            replay.viewsAfter(viewsAfter::get, viewsAfter::containsKey);
         }
         replay.window(new Replay.Window() {
             @Override

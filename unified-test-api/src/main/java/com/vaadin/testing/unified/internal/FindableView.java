@@ -237,8 +237,8 @@ public final class FindableView {
         }
 
         /**
-         * The rows with the test's secrets masked as they are now: rows kept from before a value was declared
-         * secret hold it in clear.
+         * The rows with the test's secrets masked: as they are when read, and again as they are when rows kept
+         * from before a value was declared secret are answered.
          */
         public Rows masked(java.util.function.UnaryOperator<String> mask) {
             java.util.function.UnaryOperator<String> m = v -> v == null ? null : mask.apply(v);
@@ -278,17 +278,15 @@ public final class FindableView {
     }
 
     private static Rows rows(TestRun run, Header header, Listing listing, UnifiedElement marked) {
-        java.util.function.UnaryOperator<String> mask = v -> v == null ? null : run.steps().mask(v);
         List<Row> rows = new ArrayList<>();
         for (Nested n : nested(listing.lines())) {
             Line l = n.line();
             Parts p = l.parts() != null ? l.parts()
                     : new Parts(l.description(), null, "", false, null, List.of());
-            rows.add(new Row(mask.apply(p.kind()), mask.apply(p.name()), mask.apply(p.state()),
-                    mask.apply(l.lookup()), n.depth(), p.interactive(),
+            rows.add(new Row(p.kind(), p.name(), p.state(), l.lookup(), n.depth(), p.interactive(),
                     marked != null && l.element() != null && same(l.element(), marked)));
         }
-        return new Rows(mask.apply(header.text()), rows, listing.notListed().stream().map(mask).toList());
+        return new Rows(header.text(), rows, listing.notListed()).masked(run.steps()::mask);
     }
 
     /** A line, and how many listed components it is inside. */

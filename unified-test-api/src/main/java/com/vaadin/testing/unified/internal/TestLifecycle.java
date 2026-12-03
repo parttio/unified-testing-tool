@@ -359,17 +359,7 @@ public final class TestLifecycle {
         if (replay != null) {
             replay.page(page);
             replay.viewChanges(steps::viewChangesSoFar);
-            replay.viewsAfter(new Replay.ViewsAfter() {
-                @Override
-                public FindableView.Rows after(String index) {
-                    return steps.viewAfter(index);
-                }
-
-                @Override
-                public boolean has(String index) {
-                    return steps.hasViewAfter(index);
-                }
-            });
+            replay.viewsAfter(steps::viewAfter, steps::hasViewAfter);
             String toolName = tool.name().toLowerCase(Locale.ROOT);
             replay.ranOn(Character.toUpperCase(toolName.charAt(0)) + toolName.substring(1),
                     tool.hasRealBrowser() ? steps.browser() : null);

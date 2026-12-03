@@ -275,6 +275,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   function showSteps(s) {
     var list = $('steps');
+    // a step focused from the keyboard keeps its focus when the list is drawn again (#902)
+    var focused = list.contains(document.activeElement) ? document.activeElement.dataset.index : null;
     list.textContent = '';
     var task = null;
     (s.steps || []).forEach(function (row, i) {
@@ -302,7 +304,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     });
     $('steps-note').hidden = s.stepsKnown !== false;
     $('steps-note').textContent = s.stepsNote || '';
-    snapshotSteps(s);
+    snapshotSteps(s, focused);
   }
 
   /** A row's indent: one step per User Task it is in. */
@@ -660,8 +662,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   var snapshot = null;
   var stepsList = $('steps');
 
-  /** Makes each step that ran with a view kept after it clickable, and outlines the one shown. */
-  function snapshotSteps(s) {
+  /** Makes each step that ran with a view kept after it clickable, outlines the one shown, and focuses {@code focused}. */
+  function snapshotSteps(s, focused) {
     var number = {}, viewed = {};
     (s.steps || []).forEach(function (row, i) { number[row.index] = i + 1; viewed[row.index] = !!row.view; });
     Array.prototype.forEach.call(stepsList.querySelectorAll('li.st'), function (li) {
@@ -675,6 +677,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       li.setAttribute('aria-pressed', String(shown));
       li.dataset.number = number[index];
       li.title = 'Show the page right after step ' + number[index] + ' in this Replay';
+      if (index === focused) li.focus();
     });
   }
 
@@ -692,6 +695,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
           : 'Snapshot: the page after step ' + number + ' in this Replay. Not the live page.';
         $('tabs').selected = 0;
         showPage(answer.error ? { rows: [], header: '' } : answer);
+        if (answer.error) $('page-count').textContent = '';
         snapshotSteps(lastStatus);
       })
       .catch(function () { setBusy(false); ended(); });
