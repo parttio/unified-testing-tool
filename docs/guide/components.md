@@ -92,13 +92,11 @@ Items are named by the **label the user sees** (the item label generator's resul
 | read | `getSelectedItem()`, `getItems()` | `getSelectedItems()`, `getItems()` |
 | assert | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 
-`getSelectedItems()` lists a multi-select combo box's items in the order the user picked them, as its chips show them, on every Testing Tool: picking `Olives`, then `Cheese` reads `[Olives, Cheese]` *(unreleased)*. `hasSelectedItems(..)` takes them in any order.
+`getSelectedItems()` lists a multi-select combo box's items in the order the user picked them, as its chips show them, on every Testing Tool: picking `Olives`, then `Cheese` reads `[Olives, Cheese]`. `hasSelectedItems(..)` takes them in any order.
 
 Selecting an item that doesn't exist fails with the list of items there are, e.g. `… [Finland, Germany, France]`.
 
 ## Custom fields
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha6`. See [what is unreleased](../releases/unreleased.md).
 
 An application's own field built from other fields, a `CustomField`, is a `UnifiedCustomField`. `withLabel(..)` matches the custom field's own label, and `find(..)` on it reaches the fields inside it, which often have no label of their own:
 
@@ -274,7 +272,7 @@ A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or
 
 `reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)` and `hasTextContaining(..)` check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
 
-While the dialog is open, its buttons are buttons too, on every Testing Tool *(unreleased)*: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
+While the dialog is open, its buttons are buttons too, on every Testing Tool: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
 
 ## Login
 

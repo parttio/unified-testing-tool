@@ -24,7 +24,7 @@ How each Unified API call maps onto the three Testing Tools: Browserless Test 25
 | `.withTestId("x")` | `withTestId` | `withTestId` | `withTestId` (25.4+) or `data-testid` attribute |
 | each use of the Wrapper, `assertThat(w).exists()` / `doesNotExist()` / `hasCount(n)`, `.all()` | every match in the component tree, then the core counts (adapter) | every match of a locator, filters checked in the page in one call, then the core counts (adapter) | every match of an element query in one script call, then the core counts (adapter) |
 | `dialog.find(…)` | `inside(dialog)` | `dialog.find(…)` | `dialog.$(…)` |
-| `customField.find(…)` *(unreleased)* | `inside(customField)` | `customField.getField(…)` | `customField.$(…)` |
+| `customField.find(…)` | `inside(customField)` | `customField.getField(…)` | `customField.$(…)` |
 | `findComponent(Rating.class)` | `find(Rating.class)` | locator on `@Tag` | `$("tag")` |
 
 ## Actions, waiting, assertions
