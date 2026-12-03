@@ -689,6 +689,81 @@ public class FindableViewTest {
         assertEquals("… and 5 more: describe a container to see them", lines.get(100));
     }
 
+    // ---------------------------------------------------------------- rows, for the console page's grid (#898)
+
+    @Test
+    void theRowsOfThePageHaveTheKindNameStateAndLookupOfEachComponent() {
+        fake.add("vaadin-text-field", "label", "Name", "value", "Alan Turing", "required", "true")
+                .add("vaadin-button", "text", "Save", "enabled", "false")
+                .add("vaadin-checkbox", "label", "Active", "checked", "true");
+
+        FindableView.Rows rows = FindableView.rowsOfPage(fake.page.run(), null);
+
+        assertEquals("Findable view of “/people” on browserless", rows.header());
+        assertEquals(List.of(
+                new FindableView.Row("text field", "Name", "value “Alan Turing”; required",
+                        "page.find(UnifiedTextField.class).withLabel(\"Name\")", 0, true, false),
+                new FindableView.Row("checkbox", "Active", "checked",
+                        "page.find(UnifiedCheckbox.class).withLabel(\"Active\")", 0, true, false),
+                new FindableView.Row("button", "Save", "disabled",
+                        "page.find(UnifiedButton.class).withText(\"Save\")", 0, true, false)), rows.rows());
+    }
+
+    @Test
+    void aComponentsRowFollowsItsContainersOneLevelDeeper() {
+        fake.add("vaadin-dialog", "headerTitle", "Edit person", "node", "1:3")
+                .add("vaadin-text-field", "label", "Name", "node", "1:7", "ancestors", "1:5,1:3")
+                .add("vaadin-button", "text", "Close", "node", "1:2")
+                .add("vaadin-button", "text", "Save", "node", "1:9", "ancestors", "1:3");
+
+        List<FindableView.Row> rows = FindableView.rowsOfPage(fake.page.run(), null).rows();
+
+        assertEquals(List.of("dialog Edit person 0", "text field Name 1", "button Save 1", "button Close 0"),
+                rows.stream().map(r -> r.kind() + " " + r.name() + " " + r.depth()).toList());
+        // the text view keeps its order
+        assertEquals(List.of("dialog", "text", "button “Close”", "button “Save”"), lines(page.describe()).stream()
+                .map(l -> l.startsWith("button") ? l.substring(0, l.indexOf('”') + 1) : l.split(" ")[0]).toList());
+    }
+
+    @Test
+    void containersAndPlainTextAreNotInteractiveButPlainHtmlThatSaysItIsClickableIs() {
+        page.find(com.vaadin.testing.unified.component.UnifiedSpan.class).withText("Last saved");
+        fake.add("vaadin-dialog", "headerTitle", "Edit person")
+                .add("vaadin-notification", "text", "Saved")
+                .add("vaadin-button", "text", "Save")
+                .add("span", "text", "Last saved")
+                .add("div", "text", "Mon", "role", "tab");
+
+        List<String> interactive = FindableView.rowsOfPage(fake.page.run(), null).rows().stream()
+                .map(r -> r.kind() + (r.interactive() ? " interactive" : "")).toList();
+
+        assertTrue(interactive.contains("dialog"), interactive.toString());
+        assertTrue(interactive.contains("notification"), interactive.toString());
+        assertTrue(interactive.contains("button interactive"), interactive.toString());
+        assertTrue(interactive.contains("span"), interactive.toString());
+        assertTrue(interactive.contains("div interactive"), interactive.toString());
+    }
+
+    @Test
+    void theRowOfAReplaysHeldStepsTargetIsMarked() {
+        fake.add("vaadin-text-field", "label", "Name").add("vaadin-button", "text", "Save");
+        com.vaadin.testing.unified.UnifiedElement save = com.vaadin.testing.unified.internal.Wrappers.lazyElementOf(
+                page.find(com.vaadin.testing.unified.component.UnifiedButton.class).withText("Save")).tryConcrete()
+                .orElseThrow();
+
+        assertEquals(List.of(false, true), FindableView.rowsOfPage(fake.page.run(), save).rows().stream()
+                .map(FindableView.Row::held).toList());
+    }
+
+    @Test
+    void theRowsAreNotCutAsTheTextViewIs() {
+        for (int i = 0; i < 105; i++) {
+            fake.add("vaadin-button", "text", "Button " + i);
+        }
+
+        assertEquals(105, FindableView.rowsOfPage(fake.page.run(), null).rows().size());
+    }
+
     /** The view without its header line. */
     private static List<String> lines(String view) {
         List<String> lines = List.of(view.split("\n"));

@@ -51,6 +51,7 @@ Standard input is not a channel: in a forked test JVM it belongs to Surefire's o
 | Command | Does | Answer |
 |---|---|---|
 | `describe` | the Findable View of the page as it is now, the held step's target marked | `{"view": ["…", …]}` |
+| `describe rows` *(unreleased)* | the same view as rows, for the console page's **Page now** grid ([#898](https://github.com/parttio/unified-testing-tool/issues/898)): every component it lists, not cut at 100, in tree order, each after the nearest listed component around it and one `depth` deeper; `interactive` is false for a dialog, confirm dialog, notification, message list, app layout, side nav, Template, plain HTML listed in full and a custom Wrapper of none of the other types, true for plain HTML that says it is clickable; `held` marks the held step's target | `{"header": "Findable view of “/people” on …", "rows": [{"kind": "button", "name": "Save", "state": "disabled", "lookup": "page.find(…)", "depth": 1, "interactive": true, "held": true}, …], "notListed": ["…"]}` |
 | `find <lookup>` | runs the lookup on the page as it is now (below) | `{"matches": n, "found": ["…"]}`, or `{"matches": 0, "didYouMean": ["…"]}` |
 | `step` | lets the held entry run, and holds before the next one; when it fails, before the same one *(unreleased)* | when it holds again (below) |
 | `run [code]` *(unreleased)* | without code, or with the held step's own, as `step`; with other code, runs it in the held step's place ([below](#run-and-simulate)) | as `step`, with `edited` |

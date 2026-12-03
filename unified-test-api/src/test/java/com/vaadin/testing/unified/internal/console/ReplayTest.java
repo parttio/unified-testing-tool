@@ -250,6 +250,16 @@ class ReplayTest {
     }
 
     @Test
+    void describeRowsOfAPageThatIsNoUnifiedPageSaysToDescribeItAsText() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"this page can't be described as rows; describe answers it as text\"}",
+                send("describe rows"));
+        send("end");
+    }
+
+    @Test
     void stepRunsTheHeldStepAndHoldsBeforeTheNextOne() throws Exception {
         start("1", false);
         awaitHeld();
