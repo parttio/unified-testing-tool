@@ -329,7 +329,7 @@ class ReplayTest {
                 + "button “Save”\"}", send("step"));
         assertTrue(send("describe").startsWith("{\"view\": "));
         assertEquals("{\"held\": \"before User Step 2.2: click button “Save”\", \"failure\": \"AssertionError: Expected "
-                + "exactly one button “Save”, found none\"}", where(send("status")));
+                + "exactly one button “Save”, found none\", \"bypassable\": true}", where(send("status")));
         assertTrue(output().contains("Replay held before User Step 2.2: click button “Save”, which failed: "
                 + "AssertionError: Expected exactly one button “Save”, found none"), output());
         assertTrue(output().contains("bypass"), output());
@@ -385,6 +385,8 @@ class ReplayTest {
         assertEquals("{\"ran\": \"2.2\", \"result\": \"passed\", \"retried\": true, \"note\": \"the page is as the "
                 + "failed attempt left it: a retry doesn't roll it back\", \"heldBefore\": \"3\", \"next\": \"Backend Step "
                 + "3: backend: person is stored\"}", send("step"));
+        assertTrue(send("status").contains("\"task\": \"Edit Alan Turing's name\", \"marks\": [\"retried\"]}"),
+                "the step list marks it retried (#900)");
 
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
@@ -422,7 +424,9 @@ class ReplayTest {
 
         assertEquals("{\"error\": \"bypass moves past a step only after it failed while held; step runs it\"}",
                 send("bypass"));
-        assertTrue(send("status").startsWith("{\"held\": \"before User Step 2.2"));
+        String status = send("status");
+        assertTrue(status.startsWith("{\"held\": \"before User Step 2.2"));
+        assertFalse(status.contains("bypassable"), "the console page shows no Bypass before a failure: " + status);
         assertEquals(List.of("open PeopleView", "click row “Alan Turing”"), List.copyOf(ran));
         send("end");
     }
@@ -435,11 +439,9 @@ class ReplayTest {
 
         assertEquals("{\"bypassed\": \"2.2\", \"heldBefore\": \"3\", \"next\": \"Backend Step 3: backend: person is "
                 + "stored\"}", send("bypass"));
-        // the console page's sidebar tags it (#899)
-        String status = send("status");
-        assertTrue(status.contains("\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
-                + "\"state\": \"ran\", \"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\", \"bypassed\": true}"),
-                status);
+        assertTrue(send("status").contains("{\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
+                + "\"state\": \"ran\", \"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\", \"marks\": [\"bypassed\"]}"),
+                "the step list marks it bypassed (#900)");
 
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS), "a bypassed step's failure doesn't fail the test");

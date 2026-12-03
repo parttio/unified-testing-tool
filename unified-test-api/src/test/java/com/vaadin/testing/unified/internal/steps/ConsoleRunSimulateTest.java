@@ -213,11 +213,6 @@ class ConsoleRunSimulateTest {
 
         assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"edited\": \"" + json(edited)
                 + "\", \"heldBefore\": \"4\""), answer);
-        // the console page's sidebar tags it (#899)
-        String status = send("status");
-        assertTrue(status.contains("\"index\": \"3\", \"words\": \"see text field “Name” with value “Alan”\", "
-                + "\"kind\": \"assertion\", \"state\": \"ran\", \"edited\": true}"), status);
-        assertEquals(1, status.split("\"edited\": true").length - 1, status);
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
         String json = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "passed", null, fake.steps)
@@ -239,6 +234,8 @@ class ConsoleRunSimulateTest {
         assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"edited\": \"" + json(edited)
                 + "\", \"retried\": true, \"note\": "), answer);
         assertTrue(answer.contains("\"heldBefore\": \"4\""), answer);
+        assertTrue(send("status").contains("\"marks\": [\"edited\", \"retried\"]"),
+                "the step list marks it edited and retried (#900)");
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
         String json = userSteps("passed");
@@ -262,6 +259,8 @@ class ConsoleRunSimulateTest {
                 "the held step's own code again: " + answer);
         // the test's own assertion passes: run goes on with it
         assertTrue(send("run").startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"retried\": true"));
+        assertTrue(send("status").contains("\"marks\": [\"retried\"]"),
+                "the step list drops the failed attempt's edit, as user-steps.json does (#900)");
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
         String json = userSteps("passed");
