@@ -1,0 +1,21 @@
+# method	file	id	sentence
+findByLastName	owners-find	owners.find-by-last-name	Searching by last name lists the matching owners
+findNobody	owners-find	owners.find-nobody	Searching for a last name nobody has shows no owners
++	see notification “has not been found”   [source only] OwnersFindView.showMessage(messageKey) exists, but nothing calls it
+addOwnerButton	owners-find	owners.add-owner-button	Add Owner on the search page opens the new owner form
+note	owners-find	[seen only] On every page, the tabs show “Home” as selected, whatever the route. Is that intended?
+note	owners-find	[seen only] Five links have no name (the sweep lists “link (no name)”). Probably icons in the menu. An accessibility finding.
+note	owners-find	[seen only] Typing in “Last Name” already filters the grid. The View Diff of “click button “Find Owner”” is empty: the button changes nothing.
+note	owners-find	[source only] The owners grid's Name column is a RouterLink per row; a check by Name can't read it (spike finding), so these scenarios check the Address column.
+addOwner	owners-new	owners.add	Adding an owner opens the new owner's page
+addOwnerRequired	owners-new	owners.add-required	Adding an owner without filling the form marks the required fields
++	see text field “Last Name” invalid   [source only] Binder: required
++	see text field “Address” invalid   [source only] Binder: required
++	see text field “City” invalid   [source only] Binder: required
+telephoneRule	owners-new	owners.telephone-rule	A telephone with letters is refused with a message
+ownerDetails	owner-details	owner.details	The owner's page shows the owner and their pets
+note	owner-details	[seen only] The owner's and the pet's “Name” fields share a label, so neither can be found by it alone.
+editOwner	owner-details	owner.edit-city	Editing an owner's city shows the new city on their page
+addPet	owner-details	pet.add	Adding a pet shows it on the owner's page
+addVisit	owner-details	visit.add	Adding a visit lists it under the pet's previous visits
+vets	vets	vets.list	The Veterinarians page lists the vets and their specialties
