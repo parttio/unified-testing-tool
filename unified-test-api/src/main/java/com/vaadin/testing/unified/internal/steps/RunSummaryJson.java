@@ -121,6 +121,10 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.bool("ci", r.origin().ci());
         json.close('}');
         json.field("verdict", r.verdict());
+        // the steps it changed (#908): a pass with any of them is passed-with-changes
+        json.key("edited").any(r.changes().edited());
+        json.key("retried").any(r.changes().retried());
+        json.key("bypassed").any(r.changes().bypassed());
         json.close('}');
     }
 

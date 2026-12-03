@@ -223,6 +223,52 @@ class ConsoleRunSimulateTest {
     }
 
     @Test
+    void anEditAfterAFailureThatPassesMovesOnMarkedEditedAndRetried() throws Exception {
+        expectedName = "Bob";
+        start("3");
+        assertTrue(send("step").contains("\"heldBefore\": \"3\", \"held\": true"));
+
+        String edited = "assertThat(" + NAME + ").hasValue(\"Ada\")";
+        String answer = send("run " + edited);
+
+        assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"edited\": \"" + json(edited)
+                + "\", \"retried\": true, \"note\": "), answer);
+        assertTrue(answer.contains("\"heldBefore\": \"4\""), answer);
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        String json = userSteps("passed");
+        assertEquals(1, json.split("\"text\": \"see text field").length - 1, json);
+        assertTrue(json.contains("\"edited\": \"" + json(edited) + "\""), json);
+        assertTrue(json.contains("\"retried\": true"), json);
+        assertFalse(json.contains("\"status\": \"failed\""), json);
+    }
+
+    @Test
+    void anEditThatFailsStaysHeldBeforeTheSameStep() throws Exception {
+        start("3");
+
+        String edited = "assertThat(" + NAME + ").hasValue(\"Zed\")";
+        String answer = send("run " + edited);
+
+        assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"failed\", \"edited\": \"" + json(edited)
+                + "\", \"failure\": \"UnifiedAssertionError: "), answer);
+        assertTrue(answer.contains("\"heldBefore\": \"3\", \"held\": true"), answer);
+        assertTrue(answer.contains("\"code\": \"assertThat(" + json(NAME) + ").hasValue(\\\"Ada\\\")\""),
+                "the held step's own code again: " + answer);
+        // the test's own assertion passes: run goes on with it
+        assertTrue(send("run").startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"retried\": true"));
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        String json = userSteps("passed");
+        assertEquals(1, json.split("\"text\": \"see text field").length - 1, json);
+        assertFalse(json.contains("\"edited\""), "the step that passed is the test's own: " + json);
+    }
+
+    private String userSteps(String status) {
+        return new UserStepsReport("demo.FakeTest", "test", "test", "browserless", status, null, fake.steps).json();
+    }
+
+    @Test
     void runWithoutCodeOrWithTheStepsOwnRunsItAsTheTestHasIt() throws Exception {
         start("2");
 

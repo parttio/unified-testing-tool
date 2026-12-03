@@ -147,9 +147,11 @@ final class ScenarioSteps {
                         : said.startsWith("see ") ? "assertion" : "action";
         reached.put(index, new Row(index, said.isEmpty() && before != null ? before.words() : said, kind, taskIndex,
                 task));
+        // a step that failed while held is held before again, to run again (#908)
+        failed.remove(index);
     }
 
-    /** The step failed in the Replay. */
+    /** The step failed in the Replay; until it starts again. */
     synchronized void failed(String index) {
         failed.add(index);
     }

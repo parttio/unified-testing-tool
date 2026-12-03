@@ -114,6 +114,17 @@ class ScenarioStepsTest {
     }
 
     @Test
+    void aStepThatFailedAndIsHeldBeforeAgainIsHeld() {
+        ScenarioSteps steps = ScenarioSteps.of(PASSED);
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.failed("1");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.held("1");
+
+        assertEquals(java.util.List.of("1 held", "2.1 toCome", "2.2 toCome", "3 toCome", "4 toCome"), states(steps));
+    }
+
+    @Test
     void aFailureInsideABackendStepMarksTheBackendStep() {
         String failed = FAILED.strip().replace("\"stepIndex\": \"2.2\"", "\"stepIndex\": \"3.1\"");
         String failedInside = failed.substring(0, failed.length() - 2) + ", {\"type\": \"backend\", \"index\": \"3\", "

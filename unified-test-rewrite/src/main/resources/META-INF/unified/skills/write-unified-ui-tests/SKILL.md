@@ -278,25 +278,32 @@ scenario again and holds it before the failing step, on the live page.
    - `find '<lookup>'`: a `page.find(..)` lookup as `describe` prints it, run on the page as it is now: `found`,
      or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
      can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
-   - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"` and
-     holds on the page the failure left (`heldAfter`), with the failure in one line (`"failure": "…: Expected …,
-     found …"`). The whole failure is in the build's output, and its files in the Replay's own evidence directory,
-     `<evidence-dir>/replay/<Class>.<method>/<Class>/<method>/`. `finish` runs to the end of the User Task.
+   - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"`, with
+     the failure in one line (`"failure": "…: Expected …, found …"`) and `"held": true`: the Replay stays held before
+     that same step, on the page the failure left. The whole failure is in the build's output, and its files in the
+     Replay's own evidence directory, `<evidence-dir>/replay/<Class>.<method>/<Class>/<method>/`. `finish` runs to
+     the end of the User Task, and stops held at the first failure.
    - `status` gives the held step's own code (`"code"`), and the scenario's `steps`, each with its `state`
      (`ran`, `held`, `failed`, `toCome`) and, on the step the original run failed at, its `originalFailure`.
      `simulate` runs it, or `simulate '<code>'` your version,
      so that the page sees nothing: an action's four checks (found and unique, visible, enabled, not covered), or
-     an assertion's `expected` and `actual`. Simulate before you run. `run '<code>'` then runs your version in the
-     step's place, recorded `edited`; the answer's `edited` is the line to copy. An edit never makes the test
-     green by itself: report it as a proposed change to the test, or the failure as a bug in the application.
-4. **End** it with `end`, every time, or with `resume` to run the rest; the build then finishes. After a failed
-   `step`, the test fails as in the run. Ended before that, it is reported as an error, `Replay ended: …`: that is
-   the Replay, not a new failure.
+     an assertion's `expected` and `actual`. **Simulate before you run.** `run '<code>'` then runs your version in
+     the step's place, recorded `edited`; the answer's `edited` is the line to copy.
+   - After a failure, `step` or `run` runs the step again, `retried`, on the page as the failed attempt left it
+     (a retry doesn't roll it back); `bypass` moves past it without running it, `bypassed`.
+   - An edit, a retry or a bypass never makes the test green: report an edit as a proposed change to the test, or
+     the failure as a bug in the application.
+4. **End** it with `end`, every time, or with `resume` to run the rest (after a failure, the step runs again first);
+   the build then finishes. Ended held before a step that failed, the test fails with that failure, as in the run.
+   Ended before that, it is reported as an error, `Replay ended: …`: that is the Replay, not a new failure.
 5. **Fix** the test, then prove it as above: a normal run, and its `user-steps.txt`.
 
 A step that fails in the run and passes in the Replay (`"result": "passed"`, `Verdict: flaky` when the build ends)
 is a **flaky** test: report it to the person who asked, with the Replay's `report.html` path, and leave the test
 as it is. `Verdict: passed-elsewhere` means the Replay ran on another Testing Tool: replay on the line's own to tell.
+`Verdict: passed-with-changes` is **not a pass**: the Replay passed only because a step was edited, retried or
+bypassed (`edited`, `retried`, `bypassed` in the `replay` object of its `summary.json`). Report what it would take,
+and leave the test as it is.
 
 ## Configuration
 
@@ -325,7 +332,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.replay.step` | unset; a step's index (`3`, `2.1`): a Replay holds each test before that User Step or Backend Step (see Replay a failure). On Gradle, a Replay that runs to the end without `Replay held` means `build.gradle` lacks the snippet that forwards `-D` to the tests (CI guide, *Replaying a CI failure*) |
 | `vaadin.testing.replay.invocation` | unset; with `replay.step`, hold only in run `[n]` of a parameterized test |
 | `vaadin.testing.replay.commit` | unset; in a failure's Replay line from CI: the commit CI ran. On another checkout the Replay warns and carries on, and may stop at another step |
-| `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, in the `replay` object of its `summary.json`) compares with it |
+| `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, `passed-with-changes`, in the `replay` object of its `summary.json`) compares with it |
 | `vaadin.testing.replay.headless` | `false`; `true` when you (an AI Agent) replay: no window, commands through `UnifiedConsole.java` only |
 | `vaadin.testing.replay.idle-timeout` | `15m`: with no command for this long, the Replay ends as `end` does |
 | `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios (its `summary.json`) one after another, each held before its Replay line's step, every other test skipped; `end` or `resume` goes on to the next, `end all` skips the rest. Rerun with the run's own settings |

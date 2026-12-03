@@ -123,6 +123,7 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
       <h2 id="held-kind">Held step</h2>
       <h3 id="held-words"></h3>
       <p class="of" id="held-of" hidden></p>
+      <p class="of" id="held-failure" hidden></p>
       <p class="muted" id="target" hidden></p>
       <!-- #899 fills the card: the step's code, Run step, Simulate, Bypass -->
       <div id="held-step-code"></div>
@@ -249,6 +250,8 @@ pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lo
     }
     $('held-of').hidden = !(row && row.originalFailure);
     $('held-of').textContent = row && row.originalFailure ? 'Failed here before: ' + row.originalFailure : '';
+    $('held-failure').hidden = !s.failure;
+    $('held-failure').textContent = s.failure ? 'Failed now: ' + s.failure : '';
     target.hidden = !s.target;
     if (s.target) {
       var found = /^(spotlighted|marked)/.test(s.target);

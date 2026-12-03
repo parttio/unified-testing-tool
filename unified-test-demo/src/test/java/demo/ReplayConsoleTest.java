@@ -36,6 +36,8 @@ import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
  * an AI Agent's Replay, driven through its endpoint as {@code UnifiedConsole.java} drives it. A click is simulated
  * without clicking, a failing assertion is evaluated and stays held, a misspelt label answers Did you mean, code
  * the console can't read is refused, and an edited assertion that passes moves on and is recorded {@code edited}.
+ * A step that fails stays held before it (#908): {@code bypass} is refused until then, and the edited retry that
+ * passes makes the Replay's verdict {@code passed-with-changes}.
  */
 class ReplayConsoleTest {
 
@@ -70,11 +72,15 @@ class ReplayConsoleTest {
                 .configurationParameter("vaadin.testing.evidence-dir", dir.toString())
                 .configurationParameter("vaadin.testing.replay.step", "4")
                 .configurationParameter("vaadin.testing.replay.headless", "true")
+                // the failed attempt at step 5 waits this long: well within the notification's 5 s, which keep
+                // running while held
+                .configurationParameter("vaadin.testing.timeout", "1s")
                 .configurationParameter("vaadin.testing.playwright.trace", "off")
                 .build();
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         CompletableFuture<Void> run = CompletableFuture.runAsync(() -> LauncherFactory.create().execute(request, listener));
         Path replay = dir.resolve("replay").resolve("ReplayConsoleTest$Replayed.savesAName");
+        originalRun(dir, tool);
         console = replay.resolve("console.json");
         try {
             awaitHeld(run);
@@ -114,11 +120,20 @@ class ReplayConsoleTest {
             assertTrue(failing.contains("\"result\": \"failed\", \"expected\": \""), failing);
             assertTrue(failing.contains("to have text “Saved Bob”\", \"actual\": \"“Saved Alice”\"}"), failing);
             assertTrue(send("status").startsWith("{\"held\": \"before User Step 5"));
+            assertTrue(send("bypass").startsWith("{\"error\": \"bypass moves past a step only after it failed"));
+
+            // the assertion as the test has it fails: still held before it, on the same page
+            String failed = send("step");
+            assertTrue(failed.startsWith("{\"ran\": \"5\", \"result\": \"failed\", \"failure\": \"UnifiedAssertionError: "),
+                    failed);
+            assertTrue(failed.contains("\"heldBefore\": \"5\", \"held\": true"), failed);
+            assertTrue(send("describe").startsWith("{\"view\": "), "describe still answers");
 
             // an edited expected value that passes moves on: here, to the test's end
             String edited = send("run assertThat(" + NOTIFICATION + ").hasText(\"Saved Alice\")");
             assertTrue(edited.startsWith("{\"ran\": \"5\", \"result\": \"passed\", \"edited\": \"assertThat("
-                    + NOTIFICATION + ").hasText(\\\"Saved Alice\\\")\", \"ended\": \"passed\"}"), edited);
+                    + NOTIFICATION + ").hasText(\\\"Saved Alice\\\")\", \"retried\": true, \"note\": \"the page is as "
+                    + "the failed attempt left it: a retry doesn't roll it back\", \"ended\": \"passed\"}"), edited);
         } finally {
             if (Files.exists(console)) {
                 send("end");
@@ -130,6 +145,21 @@ class ReplayConsoleTest {
                 .resolve("user-steps.json"));
         assertTrue(json.contains("\"edited\": \"assertThat(" + NOTIFICATION + ").hasText(\\\"Saved Alice\\\")\""),
                 json);
+        assertTrue(json.contains("\"retried\": true"), json);
+        String summary = Files.readString(replay.resolve("summary.json"));
+        assertTrue(Pattern.compile("\"edited\": \\[\\s*\"5\"\\s*]").matcher(summary).find(), summary);
+        assertTrue(Pattern.compile("\"retried\": \\[\\s*\"5\"\\s*]").matcher(summary).find(), summary);
+        assertTrue(summary.contains("\"verdict\": \"passed-with-changes\""), "never flaky: " + summary);
+    }
+
+    /** The run being replayed, failed at the assertion, as its evidence on this machine tells it. */
+    private static void originalRun(Path dir, TestingTool tool) throws Exception {
+        Path original = dir.resolve("ReplayConsoleTest$Replayed").resolve("savesAName");
+        Files.createDirectories(original);
+        Files.writeString(original.resolve("user-steps.json"), "{\"schemaVersion\": 1, \"testClass\": "
+                + "\"demo.ReplayConsoleTest$Replayed\", \"testMethod\": \"savesAName\", \"tool\": \""
+                + tool.name().toLowerCase() + "\", \"status\": \"failed\", \"failure\": {\"type\": "
+                + "\"com.vaadin.testing.unified.UnifiedAssertionError\", \"stepIndex\": \"5\"}, \"steps\": []}");
     }
 
     private void awaitHeld(CompletableFuture<Void> run) throws Exception {
