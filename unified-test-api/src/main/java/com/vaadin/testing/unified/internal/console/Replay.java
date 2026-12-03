@@ -646,7 +646,7 @@ public final class Replay implements StepRecorder.Holds {
                 return bypass(command, heldBefore);
             }
             case "find" -> {
-                command.answer().complete(Find.answer(page, words.length > 1 ? words[1] : ""));
+                command.answer().complete(HeldCode.find(page, words.length > 1 ? words[1] : ""));
                 return false;
             }
             case "status" -> {
