@@ -37,7 +37,8 @@ import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
  * without clicking, a failing assertion is evaluated and stays held, a misspelt label answers Did you mean, code
  * the console can't read is refused, and an edited assertion that passes moves on and is recorded {@code edited}.
  * A step that fails stays held before it (#908): {@code bypass} is refused until then, and the edited retry that
- * passes makes the Replay's verdict {@code passed-with-changes}.
+ * passes makes the Replay's verdict {@code passed-with-changes}. The page as it was right after an earlier step is
+ * answered from the view this Replay kept then (#902).
  */
 class ReplayConsoleTest {
 
@@ -99,6 +100,19 @@ class ReplayConsoleTest {
                     .find(), rows);
             assertTrue(Pattern.compile("\"name\": \"Name\", \"state\": \"value “Alice”\", [^}]*\"held\": false}")
                     .matcher(rows).find(), rows);
+
+            // the page right after step 2, as this Replay kept it (#902): the name typed, the email not yet
+            assertTrue(status.contains("{\"index\": \"2\", \"words\": "), status);
+            assertTrue(Pattern.compile("\"index\": \"2\", [^}]*\"state\": \"ran\", \"view\": true}").matcher(status)
+                    .find(), status);
+            String afterTwo = send("describe rows after 2");
+            assertTrue(afterTwo.startsWith("{\"after\": \"2\", \"header\": \"Findable view of "), afterTwo);
+            assertTrue(Pattern.compile("\"name\": \"Name\", \"state\": \"value “Alice”\"").matcher(afterTwo).find(),
+                    afterTwo);
+            assertTrue(afterTwo.contains("\"name\": \"Email\"") && !afterTwo.contains("alice@example.com"), afterTwo);
+            assertTrue(!afterTwo.contains("\"held\": true"), "a snapshot marks no held target: " + afterTwo);
+            assertTrue(send("describe rows after 3").contains("value “alice@example.com”"));
+            assertTrue(rows.contains("value “alice@example.com”"), "the live page: " + rows);
 
             // simulated: four checks, and nothing clicked
             String simulated = send("simulate");

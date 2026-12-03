@@ -353,11 +353,13 @@ public final class TestLifecycle {
             steps.viewDiffs(com.vaadin.testing.unified.internal.steps.ViewDiff.viewer(run));
         }
         if (replay != null) {
-            steps.viewsInto(testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR), () -> FindableView.ofPage(run));
+            steps.viewsInto(testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR),
+                    () -> FindableView.textAndRowsOfPage(run));
         }
         if (replay != null) {
             replay.page(page);
             replay.viewChanges(steps::viewChangesSoFar);
+            replay.viewsAfter(steps::viewAfter, steps::hasViewAfter);
             String toolName = tool.name().toLowerCase(Locale.ROOT);
             replay.ranOn(Character.toUpperCase(toolName.charAt(0)) + toolName.substring(1),
                     tool.hasRealBrowser() ? steps.browser() : null);

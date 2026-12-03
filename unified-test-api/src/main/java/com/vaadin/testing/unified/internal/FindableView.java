@@ -235,6 +235,17 @@ public final class FindableView {
             rows = List.copyOf(rows);
             notListed = List.copyOf(notListed);
         }
+
+        /**
+         * The rows with the test's secrets masked: as they are when read, and again as they are when rows kept
+         * from before a value was declared secret are answered.
+         */
+        public Rows masked(java.util.function.UnaryOperator<String> mask) {
+            java.util.function.UnaryOperator<String> m = v -> v == null ? null : mask.apply(v);
+            return new Rows(m.apply(header), rows.stream().map(r -> new Row(m.apply(r.kind()), m.apply(r.name()),
+                    m.apply(r.state()), m.apply(r.lookup()), r.depth(), r.interactive(), r.held())).toList(),
+                    notListed.stream().map(m).toList());
+        }
     }
 
     /**
@@ -254,22 +265,41 @@ public final class FindableView {
     public static Rows rowsOfPage(TestRun run, UnifiedElement marked, List<UnifiedElement> elements) {
         return run.steps().unrecorded(() -> {
             Header header = header(run);
-            Listing listing = components(run, null, false, "page.");
-            java.util.function.UnaryOperator<String> mask = v -> v == null ? null : run.steps().mask(v);
-            List<Row> rows = new ArrayList<>();
-            for (Nested n : nested(listing.lines())) {
-                Line l = n.line();
-                Parts p = l.parts() != null ? l.parts()
-                        : new Parts(l.description(), null, "", false, null, List.of());
-                rows.add(new Row(mask.apply(p.kind()), mask.apply(p.name()), mask.apply(p.state()),
-                        mask.apply(l.lookup()), n.depth(), p.interactive(),
-                        marked != null && l.element() != null && same(l.element(), marked)));
-                if (elements != null) {
-                    elements.add(l.element());
-                }
-            }
-            return new Rows(mask.apply(header.text()), rows, listing.notListed().stream().map(mask).toList());
+            return rows(run, header, components(run, null, false, "page."), marked, elements);
         });
+    }
+
+    /**
+     * The page's view as a Replay keeps it after each step (#902): the text {@link #ofPage(TestRun)} prints, for
+     * {@code steps/<number>.view.txt}, and the rows {@link #rowsOfPage} answers, which the console page shows as the
+     * page right after that step. Both from one read of the page.
+     */
+    public record TextAndRows(String text, Rows rows) {}
+
+    /** The page's view as text and as rows, read once. Reads only; secrets are masked. */
+    public static TextAndRows textAndRowsOfPage(TestRun run) {
+        return run.steps().unrecorded(() -> {
+            Header header = header(run);
+            Listing listing = components(run, null, false, "page.");
+            return new TextAndRows(run.steps().mask(render(header.text(), listing)), rows(run, header, listing, null, null));
+        });
+    }
+
+    /** The listing's rows; each row's component into {@code elements}, in the same order, unless it is null. */
+    private static Rows rows(TestRun run, Header header, Listing listing, UnifiedElement marked,
+            List<UnifiedElement> elements) {
+        List<Row> rows = new ArrayList<>();
+        for (Nested n : nested(listing.lines())) {
+            Line l = n.line();
+            Parts p = l.parts() != null ? l.parts()
+                    : new Parts(l.description(), null, "", false, null, List.of());
+            rows.add(new Row(p.kind(), p.name(), p.state(), l.lookup(), n.depth(), p.interactive(),
+                    marked != null && l.element() != null && same(l.element(), marked)));
+            if (elements != null) {
+                elements.add(l.element());
+            }
+        }
+        return new Rows(header.text(), rows, listing.notListed()).masked(run.steps()::mask);
     }
 
     /** A line, and how many listed components it is inside. */

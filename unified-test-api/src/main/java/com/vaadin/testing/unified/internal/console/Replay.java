@@ -28,7 +28,8 @@ import java.util.function.Supplier;
  * <li>{@code step} runs the held entry and holds again before the next one; a Backend Step runs as one unit.</li>
  * <li>{@code finish} runs to the end of the innermost User Task the held entry is in.</li>
  * <li>{@code describe} answers the Findable View of the page; {@code describe rows} answers it as rows, for the
- * console page's grid (#898).</li>
+ * console page's grid (#898); {@code describe rows after <index>} answers the page as it was right after that step
+ * ran in this Replay, from the view the Replay kept then, not the live page (#902).</li>
  * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
  * <li>{@code run [code]} runs the held step, or the given code in its place: on a pass it holds before the next
  * entry, as {@code step} does, and code that differs from the step's own is recorded as <em>edited</em>
@@ -283,6 +284,28 @@ public final class Replay implements StepRecorder.Holds {
     public void ranOn(String tool, String browser) {
         this.tool = tool;
         this.browser = browser;
+    }
+
+    /**
+     * The page's view right after each User Step that ran in this Replay, as the recorder keeps it (#902): what
+     * {@code describe rows after <index>} answers, and which steps the console page offers.
+     */
+    private record ViewsAfter(java.util.function.Function<String, FindableView.Rows> after,
+            java.util.function.Predicate<String> has) {
+    }
+
+    /** Where the views after each step come from; null: none are kept. */
+    private volatile ViewsAfter viewsAfter;
+
+    /**
+     * The views of the page after each step that ran, for {@code describe rows after <index>} (#902).
+     *
+     * @param after the rows of the page right after the step with this index; null when no view was kept
+     * @param has whether a view was kept after the step with this index; called from any thread, holding no lock
+     */
+    public void viewsAfter(java.util.function.Function<String, FindableView.Rows> after,
+            java.util.function.Predicate<String> has) {
+        this.viewsAfter = new ViewsAfter(after, has);
     }
 
     /** The page {@code describe} and {@code find} answer about. */
@@ -625,7 +648,8 @@ public final class Replay implements StepRecorder.Holds {
         if (browser != null) {
             status.with("browser", browser);
         }
-        return status.withAll(scenarioSteps.json()).toString();
+        ViewsAfter views = viewsAfter;
+        return status.withAll(views == null ? scenarioSteps.json() : scenarioSteps.json(views.has())).toString();
     }
 
     /** Runs one command while held; true when it lets the test thread go. */
@@ -638,8 +662,7 @@ public final class Replay implements StepRecorder.Holds {
         }
         switch (verb) {
             case "describe" -> {
-                command.answer().complete(words.length > 1 && words[1].strip().equalsIgnoreCase("rows")
-                        ? describeRows() : describe());
+                command.answer().complete(describeCommand(words.length > 1 ? words[1].strip() : ""));
                 return false;
             }
             case "step" -> {
@@ -996,6 +1019,22 @@ public final class Replay implements StepRecorder.Holds {
         return open.stream().filter(g -> !g.backend()).findFirst().orElse(null);
     }
 
+    /** {@code describe}, {@code describe rows} or {@code describe rows after <index>}. */
+    private String describeCommand(String how) {
+        String[] parts = how.split("\\s+");
+        if (!parts[0].equalsIgnoreCase("rows")) {
+            return describe();
+        }
+        if (parts.length == 1) {
+            return describeRows();
+        }
+        if (parts.length == 3 && parts[1].equalsIgnoreCase("after")) {
+            return describeRowsAfter(parts[2]);
+        }
+        return Json.object().with("error", "describe rows answers the page now; describe rows after <index>, such as "
+                + "describe rows after 2.1, the page right after that step").toString();
+    }
+
     private String describe() {
         if (page == null) {
             return Json.object().with("error", "no page to describe").toString();
@@ -1021,10 +1060,7 @@ public final class Replay implements StepRecorder.Holds {
                     : "this page can't be described as rows; describe answers it as text").toString();
         }
         try {
-            FindableView.Rows rows = FindableView.rowsOfPage(impl.run(), heldTarget);
-            return Json.object().with("header", rows.header())
-                    .with("rows", rows.rows().stream().map(Replay::rowJson).toList())
-                    .with("notListed", rows.notListed()).toString();
+            return rows(Json.object(), FindableView.rowsOfPage(impl.run(), heldTarget)).toString();
         } catch (RuntimeException e) {
             return Json.object().with("error", "the page could not be described: " + e).toString();
         }
@@ -1040,6 +1076,27 @@ public final class Replay implements StepRecorder.Holds {
     /** The page's rows for a pick, their components into {@code elements}; null when the page can't be read so. */
     private FindableView.Rows rowsWithElements(List<UnifiedElement> elements) {
         return page instanceof UnifiedPageImpl impl ? FindableView.rowsOfPage(impl.run(), heldTarget, elements) : null;
+    }
+
+    /**
+     * {@code describe rows after <index>}: the page as it was right after that step ran in this Replay, from the view
+     * the Replay kept then (#902), as {@code describe rows} answers the page now, with {@code after}: {@code {"after":
+     * "2.1", "header": …, "rows": […], "notListed": […]}}. No row is the held step's target: it is not the live page.
+     */
+    private String describeRowsAfter(String index) {
+        ViewsAfter views = viewsAfter;
+        FindableView.Rows rows = views == null ? null : views.after().apply(index);
+        if (rows == null) {
+            return Json.object().with("error", "no view of the page was kept after step " + index + ": only a User "
+                    + "Step that ran in this Replay has one, not a Backend Step").toString();
+        }
+        return rows(Json.object().with("after", index), rows).toString();
+    }
+
+    private static Json rows(Json answer, FindableView.Rows rows) {
+        return answer.with("header", rows.header())
+                .with("rows", rows.rows().stream().map(Replay::rowJson).toList())
+                .with("notListed", rows.notListed());
     }
 
     /**
