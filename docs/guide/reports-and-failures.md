@@ -564,7 +564,7 @@ A Replay of a CI failure has nothing local to link to: `Original run: CI at 3f2a
 | `fails-at-same-step` | it fails where the run failed: on another Testing Tool too, the failure is not specific to the first |
 | `fails-at-other-step` | it fails, at another User Step than the run |
 | `passed` | the replayed scenario had passed: the header just says how the Replay ended |
-| `passed-with-changes` *(unreleased)* | the run failed, and the Replay passed only because a step was edited, retried or bypassed: `passed only with changes the test doesn't have: User Step 3 edited and retried. Not a pass of the test as it is` |
+| `passed-with-changes` *(unreleased)* | the Replay passed only because a step was edited, retried or bypassed: `passed only with changes the test doesn't have: User Step 3 edited and retried. Not a pass of the test as it is` |
 
 There is no verdict when the Replay was ended before the test's end (`end`, the idle timeout), or when the run it replays left no evidence here and the line names no CI run. The fields of the `replay` object are in the spec, [A Replay's report](../spec/12-readable-tests.md#a-replays-report).
 

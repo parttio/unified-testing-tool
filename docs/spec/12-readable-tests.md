@@ -424,9 +424,9 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `fails-at-same-step` | both failed at the same User Step (`failure.stepIndex`, or both outside one) | `fails at User Step 3 again`, or on another tool `fails at User Step 3 on playwright (firefox) too: not specific to selenium (chrome)` |
   | `fails-at-other-step` | both failed, at different User Steps | `fails at User Step 4; the run failed at User Step 3` |
   | `passed` | the replayed scenario had passed (a Replay of a passing test's step) | `the replayed scenario had passed; the Replay passed` (or `fails at User Step 4`) |
-| `passed-with-changes` *(unreleased)* | the run failed; the Replay passed with a step edited, retried or bypassed ([#908](https://github.com/parttio/unified-testing-tool/issues/908)), wherever it ran: never `flaky`, `passes-locally` or `passed-elsewhere` | `passed only with changes the test doesn't have: User Step 3 edited and retried, User Step 4 bypassed. Not a pass of the test as it is` |
+| `passed-with-changes` *(unreleased)* | the Replay passed with a step edited, retried or bypassed ([#908](https://github.com/parttio/unified-testing-tool/issues/908)), wherever it ran and however the run ended: never `flaky`, `passes-locally`, `passed-elsewhere` or `passed` | `passed only with changes the test doesn't have: User Step 3 edited and retried, User Step 4 bypassed. Not a pass of the test as it is` |
 
-  There is none (`null`, `Verdict: none — …`) when the origin is not known, or when the test didn't run to its end: `end`, the idle timeout, or an aborted test.
+  There is none (`null`, `Verdict: none — …`) when the origin is not known, or when the test didn't run to its end: `end`, the idle timeout, or an aborted test. Ended held before a step that failed *(unreleased)*, the test fails with that step's failure, and the verdict compares it as any failure.
 - **The `replay` object** of its `summary.json`:
   ```json
   "replay": {

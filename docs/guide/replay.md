@@ -220,7 +220,7 @@ Replay of ProfileViewTest › The user saves a name and an email and sees a conf
 | `passed` | the replayed scenario had passed |
 | `passed-with-changes` *(unreleased)* | it passed only because a step was edited, retried or bypassed (`edited`, `retried`, `bypassed` in the `replay` object of its `summary.json`). Not a pass: report the edit as a change the test needs, or the failure as a bug |
 
-There is no verdict after `end` or the idle timeout (`Verdict: none — the Replay was ended before the test's end`). The table's full wording is in [A Replay's report](reports-and-failures.md#a-replays-report), and the `replay` object of its `summary.json` in the spec, [14. Replay](../spec/14-replay.md).
+There is no verdict after `end` or the idle timeout (`Verdict: none — the Replay was ended before the test's end`), except held before a step that failed *(unreleased)*: the test then fails with that step's failure, compared as any failure. The table's full wording is in [A Replay's report](reports-and-failures.md#a-replays-report), and the `replay` object of its `summary.json` in the spec, [14. Replay](../spec/14-replay.md).
 
 ## Settings
 

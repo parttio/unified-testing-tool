@@ -42,30 +42,41 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
 
         /** The marks of the Replay's own {@code user-steps.json}. */
         static Changes of(ScenarioResult replay) {
-            List<String> edited = new ArrayList<>();
-            List<String> retried = new ArrayList<>();
-            List<String> bypassed = new ArrayList<>();
-            collect(replay.steps(), edited, retried, bypassed);
-            return new Changes(List.copyOf(edited), List.copyOf(retried), List.copyOf(bypassed));
+            Map<String, List<String>> marks = marks(replay);
+            return new Changes(having(marks, "edited"), having(marks, "retried"), having(marks, "bypassed"));
         }
 
-        private static void collect(List<Map<String, Object>> entries, List<String> edited, List<String> retried,
-                List<String> bypassed) {
+        /** Each marked step's marks, by index, in the order of the steps: {@code 3 → [edited, retried]}. */
+        private static Map<String, List<String>> marks(ScenarioResult replay) {
+            Map<String, List<String>> marks = new java.util.LinkedHashMap<>();
+            collect(replay.steps(), marks);
+            return marks;
+        }
+
+        private static void collect(List<Map<String, Object>> entries, Map<String, List<String>> marks) {
             for (Map<String, Object> entry : entries) {
                 String index = ScenarioResult.string(entry, "index");
                 if (index != null) {
+                    List<String> what = new ArrayList<>();
                     if (entry.get("edited") instanceof String) {
-                        edited.add(index);
+                        what.add("edited");
                     }
                     if (Boolean.TRUE.equals(entry.get("retried"))) {
-                        retried.add(index);
+                        what.add("retried");
                     }
                     if (Boolean.TRUE.equals(entry.get("bypassed"))) {
-                        bypassed.add(index);
+                        what.add("bypassed");
+                    }
+                    if (!what.isEmpty()) {
+                        marks.put(index, what);
                     }
                 }
-                collect(ScenarioResult.entries(entry.get("steps")), edited, retried, bypassed);
+                collect(ScenarioResult.entries(entry.get("steps")), marks);
             }
+        }
+
+        private static List<String> having(Map<String, List<String>> marks, String mark) {
+            return marks.entrySet().stream().filter(e -> e.getValue().contains(mark)).map(Map.Entry::getKey).toList();
         }
 
         /** Whether the Replay changed nothing. */
@@ -74,38 +85,14 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         }
 
         /** {@code User Step 3 edited and retried, User Step 4 bypassed}, in the order of the steps. */
-        String words(ScenarioResult replay) {
-            Map<String, List<String>> marks = new java.util.LinkedHashMap<>();
-            collectOrder(replay.steps(), marks);
+        static String words(ScenarioResult replay) {
             List<String> parts = new ArrayList<>();
-            marks.forEach((index, what) -> {
+            marks(replay).forEach((index, what) -> {
                 String kind = replay.entry(index).map(e -> "backend".equals(e.get("type"))).orElse(false)
                         ? "Backend Step " : "User Step ";
                 parts.add(kind + index + " " + String.join(" and ", what));
             });
             return String.join(", ", parts);
-        }
-
-        private void collectOrder(List<Map<String, Object>> entries, Map<String, List<String>> marks) {
-            for (Map<String, Object> entry : entries) {
-                String index = ScenarioResult.string(entry, "index");
-                if (index != null) {
-                    List<String> what = new ArrayList<>();
-                    if (edited.contains(index)) {
-                        what.add("edited");
-                    }
-                    if (retried.contains(index)) {
-                        what.add("retried");
-                    }
-                    if (bypassed.contains(index)) {
-                        what.add("bypassed");
-                    }
-                    if (!what.isEmpty()) {
-                        marks.put(index, what);
-                    }
-                }
-                collectOrder(ScenarioResult.entries(entry.get("steps")), marks);
-            }
         }
     }
 
@@ -280,12 +267,12 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         if (origin.status() == null || endedEarly(replay)) {
             return null;
         }
-        if (!"failed".equals(origin.status())) {
-            return "passed";
-        }
         if (replay.passed() && !changes.none()) {
             // its pass says what the test would need, not what the test does (#908)
             return "passed-with-changes";
+        }
+        if (!"failed".equals(origin.status())) {
+            return "passed";
         }
         if (replay.passed()) {
             return !sameToolAndBrowser(replay, origin) ? "passed-elsewhere" : origin.ci() ? "passes-locally" : "flaky";
@@ -309,7 +296,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
             case "fails-at-same-step" -> "fails" + at(failedAt(replay))
                     + (sameToolAndBrowser(replay, origin) ? " again" : " on " + here + " too: not specific to " + there);
             case "fails-at-other-step" -> "fails" + at(failedAt(replay)) + "; the run failed" + at(origin.failedAt());
-            case "passed-with-changes" -> "passed only with changes the test doesn't have: " + changes.words(replay)
+            case "passed-with-changes" -> "passed only with changes the test doesn't have: " + Changes.words(replay)
                     + ". Not a pass of the test as it is";
             default -> "the replayed scenario had passed; the Replay "
                     + (replay.passed() ? "passed" : replay.failed() ? "fails" + at(failedAt(replay)) : replay.status());

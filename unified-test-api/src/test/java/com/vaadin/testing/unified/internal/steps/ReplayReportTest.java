@@ -161,6 +161,14 @@ class ReplayReportTest {
     }
 
     @Test
+    void aPassWithChangesIsPassedWithChangesEvenWhenTheReplayedScenarioHadPassed() {
+        ReplayReport report = report(replayed("selenium", "chrome", null, CHANGED), local("passed", null, "selenium",
+                "chrome"));
+
+        assertEquals("passed-with-changes", report.verdict());
+    }
+
+    @Test
     void aReplayThatFailsWithChangesStillFails() {
         ReplayReport report = report(replayed("selenium", "chrome", "5", CHANGED), local("failed", "3", "selenium",
                 "chrome"));

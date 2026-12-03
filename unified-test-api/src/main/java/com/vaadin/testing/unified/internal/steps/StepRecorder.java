@@ -81,9 +81,9 @@ public final class StepRecorder {
         /** In a Replay, the code that ran in place of the test's own (#907); null when the test's ran. */
         private volatile String edited;
         /** In a Replay, whether it ran again after it failed while held (#908). */
-        private boolean retried;
+        private volatile boolean retried;
         /** In a Replay, whether it was moved past after it failed while held, without running again (#908). */
-        private boolean bypassed;
+        private volatile boolean bypassed;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
         private transient com.vaadin.testing.unified.UnifiedElement target;
 
@@ -169,8 +169,8 @@ public final class StepRecorder {
         private Status status = Status.PASSED;
         private long durationNanos;
         private Throwable error;
-        private boolean retried;
-        private boolean bypassed;
+        private volatile boolean retried;
+        private volatile boolean bypassed;
 
         Group(String index, String name, String window, CallSite callSite, boolean backend) {
             this.index = index;

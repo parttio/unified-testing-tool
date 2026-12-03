@@ -107,7 +107,7 @@ A User Step or Backend Step that fails once the Replay let it go (`step`, `run`,
 | What ends it | The build prints | The test |
 |---|---|---|
 | `end`, held before an entry | `Replay of <Class>#<method> ended: ended by the end command` | ends with an error, `Replay ended: …`; it gets no Replay line |
-| `end`, held before a step that failed *(unreleased)* | the same | fails with that step's failure: reported as it was |
+| `end`, held before a step that failed *(unreleased)* | the same | fails with that step's last failure: reported as it was. When the last attempt was an edit, that is the edit's failure, and its entry is marked `edited` |
 | `resume` | `… resumed: the test runs to its end`, then `… ended: the test passed` (or `failed`) | as it ends |
 | the idle timeout, `vaadin.testing.replay.idle-timeout` (15 minutes) with no command | `… ended: no command for 15 min` | as `end` |
 | the visible browser closed (a person's Replay) | `… ended: the browser was closed` | as `end` |

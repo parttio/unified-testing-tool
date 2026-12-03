@@ -333,6 +333,19 @@ class ReplayTest {
     }
 
     @Test
+    void theIdleTimeoutAfterAFailureEndsTheTestWithThatFailure() throws Exception {
+        start("2.2", true, Duration.ofMillis(500));
+        awaitHeld();
+        send("step");
+
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+
+        assertInstanceOf(AssertionError.class, failure);
+        assertEquals("Expected exactly one button “Save”, found none", failure.getMessage());
+        assertTrue(output().contains("ended: no command for"), output());
+    }
+
+    @Test
     void aUnifiedFailureIsAnsweredWithItsSummaryNotItsScenario() throws Exception {
         saveFailure = () -> {
             com.vaadin.testing.unified.internal.failures.FailureParts parts =

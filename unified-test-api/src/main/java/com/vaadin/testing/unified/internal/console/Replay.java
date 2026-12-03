@@ -147,14 +147,17 @@ public final class Replay implements StepRecorder.Holds {
     private volatile String heldCode;
     /** Whether the held entry is a Backend Step, which runs as one unit. */
     private boolean heldBackend;
-    /** Whether {@code run} is running code in the held step's place: its step neither holds nor is held after. */
+    /**
+     * Whether {@code run} is running code in the held step's place: its step doesn't hold, and its failure goes back
+     * to {@code run}, which stays held.
+     */
     private boolean runningCode;
     /** Whether that code ran, in place of the step the Replay is held before, which then doesn't run. */
     private boolean replaced;
     /** The code the last {@code run} ran in the step's place, for its answer; null when the step's own ran. */
     private String editedCode;
     /** Held before a step that failed (#908): its failure, which goes on if the Replay ends there; null otherwise. */
-    private Throwable failure;
+    private Throwable failure; // read and written on the test thread only
     /** The held step's failure in one line, for the console page; null while it has none. */
     private volatile String failureLine;
     /** Whether the failed step can be bypassed: a step that returns a value the test uses can't. */
