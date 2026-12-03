@@ -20,6 +20,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One test's Replay (ADR 0026): runs it until the chosen User Step or Backend Step, then holds the test thread there
@@ -68,7 +71,7 @@ public final class Replay implements StepRecorder.Holds {
         STEP,
         /** Holds before the next entry after the User Task {@link #finishing} ends. */
         FINISH,
-        /** Holds before {@link #runTo}, or the first entry after it, or the Backend Step it is in. */
+        /** Holds before {@link #runToTarget}, or the first entry after it, or the Backend Step it is in. */
         RUN_TO,
         /** Runs the rest without holding. */
         RESUMED,
@@ -99,6 +102,8 @@ public final class Replay implements StepRecorder.Holds {
 
     /** How often a held Replay looks whether the person closed a window. */
     private static final Duration WATCH = Duration.ofMillis(250);
+    /** An index as the recorder numbers entries: {@code 4}, {@code 2.1}. */
+    private static final Pattern INDEX = Pattern.compile("\\d+(\\.\\d+)*");
 
     /** A command from the Unified Console, answered on the test thread. */
     record Command(String line, CompletableFuture<String> answer) {
@@ -124,8 +129,8 @@ public final class Replay implements StepRecorder.Holds {
     private Mode mode = Mode.TO_TARGET;
     private StepRecorder.Group finishing;
     /** The index {@code run-to} runs to (#904). */
-    private String runTo;
-    /** The entry the last {@code step} or {@code finish} released, and the command waiting for what it did. */
+    private String runToTarget;
+    /** The entry the last {@code step}, {@code finish} or {@code run-to} released, and the command waiting for what it did. */
     private String released;
     private CompletableFuture<String> waiting;
     /** Whether {@code step} released it, one entry; {@code finish} runs several, and says none's changes. */
@@ -268,7 +273,7 @@ public final class Replay implements StepRecorder.Holds {
             case TO_TARGET -> index.equals(target);
             case STEP -> true;
             case FINISH -> !open.contains(finishing);
-            case RUN_TO -> reaches(index, runTo);
+            case RUN_TO -> reaches(index, runToTarget);
             case RESUMED, ENDED -> false;
         };
         if (!hold) {
@@ -664,16 +669,16 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
-    /** An index as the recorder numbers entries: {@code 4}, {@code 2.1}. */
-    private static final java.util.regex.Pattern INDEX = java.util.regex.Pattern.compile("\\d+(\\.\\d+)*");
-
     /**
      * {@code run-to <index>} (#904): lets every entry before the given one run, then holds before it; a failure stops
      * it held before the step that failed, as {@code finish}. Only forward: an entry that ran, or the held one, is
      * refused, since going back is a new Replay. True when it lets the test thread go.
      */
-    private boolean runTo(Command command, String given, String heldBefore) {
+    private boolean runTo(Command command, String typed, String heldBefore) {
         String refused = null;
+        // 07 is step 7, as the recorder numbers it
+        String given = INDEX.matcher(typed).matches() ? normalised(typed) : typed;
+        String last = scenarioSteps.lastIndex();
         if (given.isEmpty()) {
             refused = "run-to takes the index of a step still to come, such as run-to 4";
         } else if (!INDEX.matcher(given).matches()) {
@@ -685,14 +690,27 @@ public final class Replay implements StepRecorder.Holds {
         } else if (ScenarioSteps.compareIndexes(given, heldBefore) < 0) {
             refused = "step " + given + " has run: run-to only goes forward; going back to it is a new Replay "
                     + "(-Dvaadin.testing.replay.step=" + given + ")";
+        } else if (last != null && ScenarioSteps.compareIndexes(given, last) > 0 && !last.startsWith(given + ".")
+                && !given.startsWith(last + ".")) {
+            refused = "there is no step " + given + ": the last one is " + last + "; resume runs the rest";
         }
         if (refused != null) {
             command.answer().complete(Json.object().with("error", refused).toString());
             return false;
         }
-        runTo = given;
+        runToTarget = given;
         release(command, Mode.RUN_TO, heldBefore);
         return true;
+    }
+
+    /** {@code 07.1} as {@code 7.1}; an index too long to be a number is left as it is. */
+    private static String normalised(String index) {
+        try {
+            return Stream.of(index.split("\\.")).map(part -> String.valueOf(Long.parseLong(part)))
+                    .collect(Collectors.joining("."));
+        } catch (NumberFormatException e) {
+            return index;
+        }
     }
 
     /**

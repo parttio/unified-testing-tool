@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.playwright;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -314,8 +316,7 @@ class ConsolePageComponentsTest {
         assertEquals(List.of(), errors);
 
         send(url, "end");
-        java.util.concurrent.ExecutionException ended = org.junit.jupiter.api.Assertions.assertThrows(
-                java.util.concurrent.ExecutionException.class, () -> test.get(10, TimeUnit.SECONDS));
+        ExecutionException ended = assertThrows(ExecutionException.class, () -> test.get(10, TimeUnit.SECONDS));
         assertTrue(ended.getCause() instanceof AssertionError, "ended held after a failure: the test fails with it");
     }
 

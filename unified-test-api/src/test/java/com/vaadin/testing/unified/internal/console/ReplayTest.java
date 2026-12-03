@@ -534,7 +534,32 @@ class ReplayTest {
     }
 
     @Test
-    void runToPastTheLastStepRunsTheTestToItsEnd() throws Exception {
+    void runToTheHeldStepWrittenWithALeadingZeroIsRefusedToo() throws Exception {
+        start("2.2", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"the Replay is held before step 2.2: step runs it\"}", send("run-to 02.02"));
+        assertTrue(send("run-to 04").contains("\"heldBefore\": \"4\""));
+        send("end");
+    }
+
+    @Test
+    void withEveryStepKnownRunToPastTheLastStepIsRefused() throws Exception {
+        replayOriginal = """
+                {"status": "passed", "steps": [
+                  {"type": "step", "index": "1", "text": "open PeopleView", "verb": "open"},
+                  {"type": "step", "index": "4", "text": "see notification “Saved”", "verb": "see"}]}
+                """;
+        start("1", false);
+        awaitHeld();
+
+        assertEquals("{\"error\": \"there is no step 9: the last one is 4; resume runs the rest\"}", send("run-to 9"));
+        assertTrue(replay.held());
+        send("end");
+    }
+
+    @Test
+    void withoutTheStepsKnownRunToPastTheLastStepRunsTheTestToItsEnd() throws Exception {
         start("1", false);
         awaitHeld();
 

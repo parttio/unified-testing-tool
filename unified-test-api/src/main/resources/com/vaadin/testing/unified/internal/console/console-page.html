@@ -432,7 +432,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   var historyList = $('history'), historyCount = $('history-count'), clearHistory = $('clear-history');
   /** The commands that act on the held step: their line names it, and its code unless the command gives its own. */
   var STEP_COMMANDS = { step: { code: true }, run: { code: true }, simulate: { code: true }, bypass: { code: true }, finish: { code: false },
-    'run-to': { code: false, to: true } };
+    'run-to': { code: false, namesTarget: true } };
 
   function countHistory() {
     var n = historyList.children.length;
@@ -457,7 +457,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     line.appendChild(el('code', 'h-cmd', verb));
     if (held && s.heldStep) line.appendChild(el('span', 'h-step', '· step ' + s.heldStep));
     // run-to's line names the step it runs to by its number, as the sidebar does, not its index (#904)
-    if (held && held.to) {
+    if (held && held.namesTarget) {
       line.appendChild(el('span', 'h-step', '→ step ' + stepNumber(s, given)));
       code = '';
     }

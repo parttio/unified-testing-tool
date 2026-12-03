@@ -192,6 +192,15 @@ final class ScenarioSteps {
 
     // ---------------------------------------------------------------- what the console shows
 
+    /** The last step's index when every step is known, for {@code run-to} (#904); null when they aren't. */
+    synchronized String lastIndex() {
+        if (!known) {
+            return null;
+        }
+        TreeMap<String, Row> rows = rows();
+        return rows.isEmpty() ? null : rows.lastKey();
+    }
+
     /** The held step's place in the list, from 1; 0 when it isn't held before one. */
     synchronized int heldStep() {
         if (held == null) {
@@ -259,8 +268,8 @@ final class ScenarioSteps {
     }
 
     /** Every row: the original run's, with the Replay's own words where it reached them, and any it added. */
-    private Map<String, Row> rows() {
-        Map<String, Row> rows = new TreeMap<>(ScenarioSteps::compareIndexes);
+    private TreeMap<String, Row> rows() {
+        TreeMap<String, Row> rows = new TreeMap<>(ScenarioSteps::compareIndexes);
         rows.putAll(original);
         rows.putAll(reached);
         return rows;
