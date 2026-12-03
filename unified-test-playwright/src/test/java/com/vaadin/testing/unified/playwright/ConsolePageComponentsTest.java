@@ -9,6 +9,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.console.Replay;
@@ -247,6 +248,98 @@ class ConsolePageComponentsTest {
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);
     }
+
+    @Test
+    void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
+        CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        // the rows of a page as describe rows answers them; this test's page has no Findable View of its own
+        AtomicInteger described = new AtomicInteger();
+        page.route("**/command?*", route -> {
+            if ("describe rows".equals(route.request().postData())) {
+                route.fulfill(new Route.FulfillOptions().setContentType("application/json")
+                        .setBody(described.incrementAndGet() == 1 ? ROWS : ROWS_AFTER_STEP));
+            } else {
+                route.resume();
+            }
+        });
+        page.setViewportSize(1300, 900);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
+        assertEquals(List.of("dialog", "text field", "text field", "button", "button", "grid", "span", "notification"),
+                shown(page, "kind"));
+        assertEquals(List.of(0, 1, 1, 1, 1, 0, 0, 0), shown(page, "depth"));
+        // the held step's target: highlighted, with a badge
+        page.waitForCondition(() -> page.locator("#page-grid vaadin-badge").count() == 1);
+        assertEquals("held step’s target", page.locator("#page-grid vaadin-badge").textContent());
+        assertEquals(4, ((Number) page.evaluate("() => document.getElementById('page-grid').shadowRoot"
+                + ".querySelectorAll('[part~=\"held-target\"]').length")).intValue(), "its row's four cells");
+        assertEquals(List.of("button", "dialog", "grid", "notification", "span", "text field"),
+                page.evaluate("() => [...document.getElementById('page-kinds').items].sort()"),
+                "the kinds on the page");
+
+        // the Button kind, then "Save"
+        page.evaluate("() => document.getElementById('page-kinds').selectedItems = ['button']");
+        assertEquals(List.of("Save", "Cancel"), shown(page, "name"));
+        page.fill("#page-filter input", "save");
+        assertEquals(List.of("Save"), shown(page, "name"));
+        assertEquals("1 of 8 components · refreshed after every step", page.locator("#page-count").textContent());
+        page.evaluate("() => document.getElementById('page-kinds').selectedItems = []");
+        page.fill("#page-filter input", "");
+
+        // interactive only: no dialog, span or notification
+        page.click("#page-interactive");
+        assertEquals(List.of("text field", "text field", "button", "button", "grid"), shown(page, "kind"));
+        page.click("#page-interactive");
+
+        // a row's lookup is offered to the held step: it fills find until the held step's code takes it (#899)
+        page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Cancel")).first().click();
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+        // a lookup that singles out nothing is not offered
+        page.locator("#page-grid vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Last saved")).first().click();
+        assertEquals("page.find(UnifiedButton.class).withText(\"Cancel\")", page.inputValue("#lookup input"));
+
+        // after step, the grid shows the page as it is now, with no Refresh
+        page.click("#step");
+        page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("2 of 2"));
+        assertEquals(List.of("Persons", "Saved"), shown(page, "name"));
+        assertEquals(2, described.get());
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    /** The field {@code key} of each row the Page now grid shows, in its order. */
+    @SuppressWarnings("unchecked")
+    private static <T> List<T> shown(Page page, String key) {
+        return (List<T>) page.evaluate("key => document.getElementById('page-grid').items.map(r => r[key])", key);
+    }
+
+    private static final String ROWS = """
+            {"header": "Findable view of “/people” on playwright at Viewport desktop 1280 × 800", "rows": [
+             {"kind": "dialog", "name": "Edit person", "state": "opened", "lookup": "page.find(UnifiedDialog.class).withHeaderTitle(\\"Edit person\\")", "depth": 0, "interactive": false, "held": false},
+             {"kind": "text field", "name": "Name", "state": "value “Alan Turing”; required", "lookup": "page.find(UnifiedTextField.class).withLabel(\\"Name\\")", "depth": 1, "interactive": true, "held": false},
+             {"kind": "text field", "name": "Email", "state": "", "lookup": "page.find(UnifiedTextField.class).withLabel(\\"Email\\")", "depth": 1, "interactive": true, "held": false},
+             {"kind": "button", "name": "Save", "state": "", "lookup": "page.find(UnifiedButton.class).withText(\\"Save\\")", "depth": 1, "interactive": true, "held": true},
+             {"kind": "button", "name": "Cancel", "state": "", "lookup": "page.find(UnifiedButton.class).withText(\\"Cancel\\")", "depth": 1, "interactive": true, "held": false},
+             {"kind": "grid", "name": "Persons", "state": "24 rows: Name, Email", "lookup": "page.find(UnifiedGrid.class).withLabel(\\"Persons\\")", "depth": 0, "interactive": true, "held": false},
+             {"kind": "span", "name": "Last saved 12:04", "state": "", "lookup": "not unique: 2 alike", "depth": 0, "interactive": false, "held": false},
+             {"kind": "notification", "name": "Welcome", "state": "opened", "lookup": "page.find(UnifiedNotification.class)", "depth": 0, "interactive": false, "held": false}],
+             "notListed": []}
+            """;
+
+    private static final String ROWS_AFTER_STEP = """
+            {"header": "Findable view of “/people” on playwright", "rows": [
+             {"kind": "grid", "name": "Persons", "state": "24 rows: Name, Email", "lookup": "page.find(UnifiedGrid.class).withLabel(\\"Persons\\")", "depth": 0, "interactive": true, "held": false},
+             {"kind": "notification", "name": "Saved", "state": "opened", "lookup": "page.find(UnifiedNotification.class)", "depth": 0, "interactive": false, "held": false}],
+             "notListed": []}
+            """;
 
     /** With {@code -Dconsole.screenshots=<dir>}: a screenshot of the page there, for a pull request. */
     private static void screenshot(Page page, String name) {

@@ -27,7 +27,8 @@ import java.util.function.Supplier;
  * <ul>
  * <li>{@code step} runs the held entry and holds again before the next one; a Backend Step runs as one unit.</li>
  * <li>{@code finish} runs to the end of the innermost User Task the held entry is in.</li>
- * <li>{@code describe} answers the Findable View of the page.</li>
+ * <li>{@code describe} answers the Findable View of the page; {@code describe rows} answers it as rows, for the
+ * console page's grid (#898).</li>
  * <li>{@code find <lookup>} runs a lookup as the Findable View prints it on the page as it is now ({@link Find}).</li>
  * <li>{@code run [code]} runs the held step, or the given code in its place: on a pass it holds before the next
  * entry, as {@code step} does, and code that differs from the step's own is recorded as <em>edited</em>
@@ -583,7 +584,8 @@ public final class Replay implements StepRecorder.Holds {
         String verb = words[0].toLowerCase(Locale.ROOT);
         switch (verb) {
             case "describe" -> {
-                command.answer().complete(describe());
+                command.answer().complete(words.length > 1 && words[1].strip().equalsIgnoreCase("rows")
+                        ? describeRows() : describe());
                 return false;
             }
             case "step" -> {
@@ -846,6 +848,29 @@ public final class Replay implements StepRecorder.Holds {
             String view = marked != null && page instanceof UnifiedPageImpl impl
                     ? FindableView.ofPage(impl.run(), marked) : page.describe();
             return Json.object().with("view", view.lines().toList()).toString();
+        } catch (RuntimeException e) {
+            return Json.object().with("error", "the page could not be described: " + e).toString();
+        }
+    }
+
+    /**
+     * {@code describe rows}: the page's Findable View as rows, for the console page's grid (#898): {@code {"header":
+     * …, "rows": [{"kind", "name", "state", "lookup", "depth", "interactive", "held"}, …], "notListed": […]}}, the
+     * held step's target's row {@code held}. Every component, not cut as the text is.
+     */
+    private String describeRows() {
+        if (!(page instanceof UnifiedPageImpl impl)) {
+            return Json.object().with("error", page == null ? "no page to describe"
+                    : "this page can't be described as rows; describe answers it as text").toString();
+        }
+        try {
+            FindableView.Rows rows = FindableView.rowsOfPage(impl.run(), heldTarget);
+            return Json.object().with("header", rows.header())
+                    .with("rows", rows.rows().stream().map(r -> Json.object().with("kind", r.kind())
+                            .with("name", r.name()).with("state", r.state()).with("lookup", r.lookup())
+                            .with("depth", r.depth()).with("interactive", r.interactive()).with("held", r.held()))
+                            .toList())
+                    .with("notListed", rows.notListed()).toString();
         } catch (RuntimeException e) {
             return Json.object().with("error", "the page could not be described: " + e).toString();
         }

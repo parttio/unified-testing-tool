@@ -82,6 +82,16 @@ vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-rad
 .tools vaadin-text-field{flex:1 1 14rem;min-width:0}
 #found{margin-bottom:var(--vaadin-gap-s)}
 
+/* Page now (#898): the page's components in a grid, the held step's target highlighted */
+#page-now .tools vaadin-multi-select-combo-box{flex:1 1 12rem;min-width:0}
+#page-count,#page-header{margin:0 0 var(--vaadin-gap-s)}
+#page-header:empty{display:none}
+#page-grid{height:26rem;margin-bottom:var(--vaadin-gap-m)}
+#page-grid code{font-size:var(--aura-font-size-s);overflow-wrap:anywhere;white-space:normal}
+#page-grid vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
+#page-grid::part(held-target){background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
+#page-grid::part(offered){cursor:pointer}
+
 /* answers: the Findable View, and the History's entries (#901) */
 pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
 pre.view .line{display:block;padding:0 4px;border-radius:3px}
@@ -159,16 +169,27 @@ pre.view .change.changed{color:var(--aura-orange-text)}
         <vaadin-tab id="page-now-tab">Page now</vaadin-tab>
         <vaadin-tab id="history-tab">History <vaadin-badge theme="small" id="history-count">0</vaadin-badge></vaadin-tab>
       </vaadin-tabs>
-      <!-- #898 replaces it with the filterable grid -->
+      <!-- #898: the page's components, from the Findable View, refreshed after every step -->
       <div tab="page-now-tab" id="page-now">
+        <div class="tools">
+          <vaadin-text-field id="page-filter" placeholder="Filter by kind, name or state" aria-label="Filter the page's components" clear-button-visible></vaadin-text-field>
+          <vaadin-multi-select-combo-box id="page-kinds" placeholder="All kinds" aria-label="Kinds"></vaadin-multi-select-combo-box>
+          <vaadin-checkbox id="page-interactive" label="Interactive only"></vaadin-checkbox>
+        </div>
+        <p class="muted" id="page-count">Reading the page…</p>
+        <vaadin-grid id="page-grid" theme="row-stripes wrap-cell-content" aria-label="The page's components">
+          <vaadin-grid-column id="page-kind" header="Kind" auto-width flex-grow="0"></vaadin-grid-column>
+          <vaadin-grid-column id="page-name" header="Name"></vaadin-grid-column>
+          <vaadin-grid-column id="page-state" header="State"></vaadin-grid-column>
+          <vaadin-grid-column id="page-lookup" header="Lookup (click a row to try it)" flex-grow="2"></vaadin-grid-column>
+        </vaadin-grid>
+        <p class="muted" id="page-header"></p>
+        <!-- #899 replaces it with the held step's code: a clicked row's lookup goes there -->
         <form id="find" class="tools">
           <vaadin-text-field id="lookup" placeholder='page.find(UnifiedButton.class).withText("Save")' aria-label="Lookup to find" autocomplete="off" spellcheck="false" clear-button-visible></vaadin-text-field>
           <vaadin-button id="find-button">find</vaadin-button>
-          <vaadin-button id="describe" theme="tertiary" title="The Findable View of the page as it is now">Refresh</vaadin-button>
         </form>
         <div id="found"></div>
-        <div id="view"><p class="muted">The Findable View of the page appears here.</p></div>
-        <p class="muted">Click a lookup in the Findable View to try it with find.</p>
       </div>
       <!-- #901: one collapsed line per command, newest first; kept until Clear history, for the life of this page -->
       <div tab="history-tab" id="history-panel">
@@ -318,11 +339,23 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     measureTop();
   }
 
-  function status() {
+  var heldAt = null;
+
+  /** {@code afterCommand}: the command's own handler reads the page, so a move is only recorded. */
+  function status(afterCommand) {
     if (over) return Promise.resolve();
     return fetch('/status?token=' + encodeURIComponent(token), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(showStatus)
+      .then(function (s) {
+        showStatus(s);
+        // held somewhere else than the page last read: a step ran from elsewhere, such as the build's console program
+        // (while a command runs, the page is read once it answers; until then this is seen again)
+        var at = s.held === false ? null : String(s.held) + '|' + (s.failure || '');
+        if (at === null || busy) return;
+        var moved = heldAt !== null && at !== heldAt;
+        heldAt = at;
+        if (moved && !afterCommand) describe();
+      })
       .catch(function () { ended(); });
   }
 
@@ -477,25 +510,101 @@ pre.view .change.changed{color:var(--aura-orange-text)}
           ended('The test runs to its end without holding.');
           return null;
         }
-        return status().then(function () { return answer; });
+        return status(true).then(function () { return answer; });
       })
       .catch(function () { entry.answered({ error: 'No answer: the Replay is gone.' }); setBusy(false); ended(); return null; });
   }
 
-  /** The Page now tab: the Findable View of the page as it is now. Not in the History: it refreshes after every step. */
+  // ---------------------------------------------------------------- Page now (#898)
+
+  var grid = $('page-grid'), filter = $('page-filter'), kinds = $('page-kinds'), interactive = $('page-interactive');
+  var pageRows = [];
+
+  $('page-kind').renderer = function (root, column, model) {
+    // indented inside the cell's own padding, one step per listed component it is inside
+    root.textContent = '';
+    var kind = el('span', null, model.item.kind);
+    kind.style.marginInlineStart = 'calc(var(--vaadin-gap-m) * ' + (model.item.depth || 0) + ')';
+    root.appendChild(kind);
+  };
+  $('page-name').renderer = function (root, column, model) {
+    root.textContent = model.item.name || '';
+    if (model.item.held) root.appendChild(badge('held step’s target', 'warning'));
+  };
+  $('page-state').renderer = function (root, column, model) { root.textContent = model.item.state || ''; };
+  $('page-lookup').renderer = function (root, column, model) {
+    root.textContent = '';
+    root.appendChild(el(offered(model.item) ? 'code' : 'span', offered(model.item) ? null : 'muted', model.item.lookup));
+  };
+  grid.cellPartNameGenerator = function (column, model) {
+    return [model.item.held ? 'held-target' : '', offered(model.item) ? 'offered' : ''].join(' ').trim();
+  };
+
+  /** Whether a row's lookup is code the held step can use, not what tells it apart ("not unique: 2 alike"). */
+  function offered(row) { return /^page\./.test(row.lookup || ''); }
+
+  /** The rows the filters let through: text over kind, name and state; the kinds picked; interactive only. */
+  function showRows() {
+    var q = (filter.value || '').trim().toLowerCase();
+    var picked = (kinds.selectedItems || []);
+    var only = interactive.checked;
+    var shown = pageRows.filter(function (r) {
+      return (!picked.length || picked.indexOf(r.kind) >= 0) && (!only || r.interactive)
+        && (!q || [r.kind, r.name || '', r.state || ''].join(' ').toLowerCase().indexOf(q) >= 0);
+    });
+    grid.items = shown;
+    $('page-count').textContent = shown.length + ' of ' + pageRows.length
+      + (pageRows.length === 1 ? ' component' : ' components') + ' · refreshed after every step';
+  }
+
+  function showPage(answer) {
+    if (answer.error) {
+      pageRows = [];
+      grid.items = [];
+      $('page-count').textContent = '';
+      $('page-header').textContent = '';
+      $('page-header').appendChild(el('span', 'failed', answer.error));
+      return;
+    }
+    pageRows = answer.rows || [];
+    var seen = {}, all = [];
+    pageRows.forEach(function (r) { if (!seen[r.kind]) { seen[r.kind] = true; all.push(r.kind); } });
+    var still = (kinds.selectedItems || []).filter(function (k) { return seen[k]; });
+    kinds.items = all;
+    kinds.selectedItems = still;
+    $('page-header').textContent = (answer.header || '')
+      + (answer.notListed && answer.notListed.length ? ' · not listed: ' + answer.notListed.join(', ') : '');
+    showRows();
+  }
+
+  /** The Page now tab: the Findable View of the page as rows. Not in the History: it refreshes after every step. */
   function describe() {
     if (busy || over) return Promise.resolve();
     setBusy(true);
-    return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe', cache: 'no-store' })
+    return fetch('/command?token=' + encodeURIComponent(token), { method: 'POST', body: 'describe rows', cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (answer) {
-        setBusy(false);
-        var into = $('view');
-        into.textContent = '';
-        into.appendChild(answer.error ? el('p', 'failed', answer.error) : render(answer));
-      })
+      .then(function (answer) { setBusy(false); showPage(answer); })
       .catch(function () { setBusy(false); ended(); });
   }
+
+  /**
+   * Offers a clicked row's lookup to the held step: a listener of "console-offer-lookup" that takes it (the held step's
+   * code, #899) cancels the event; otherwise it fills find, to try it.
+   */
+  function offerLookup(code) {
+    var offer = new CustomEvent('console-offer-lookup', { detail: { lookup: code }, cancelable: true });
+    if (!document.dispatchEvent(offer)) return;
+    lookup.value = code;
+    lookup.focus();
+  }
+
+  grid.addEventListener('click', function (e) {
+    var row = grid.getEventContext(e).item;
+    if (row && offered(row) && !busy && !over) offerLookup(row.lookup);
+  });
+  filter.addEventListener('value-changed', showRows);
+  kinds.addEventListener('selected-items-changed', showRows);
+  interactive.addEventListener('checked-changed', showRows);
 
   buttons.forEach(function (b) {
     if (b.dataset.cmd) b.addEventListener('click', function () {
@@ -504,7 +613,6 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       });
     });
   });
-  $('describe').addEventListener('click', describe);
   // a Vaadin button submits no form by itself
   $('find-button').addEventListener('click', function () { $('find').requestSubmit(); });
   $('find').addEventListener('submit', function (e) {

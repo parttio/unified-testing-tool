@@ -90,6 +90,16 @@ class ReplayConsoleTest {
             assertTrue(status.startsWith("{\"held\": \"before User Step 4: click button “Save”\", \"code\": \"" + SAVE
                     + ".click()\""), status);
 
+            // the page as rows for the console page's grid (#898): the held step's target marked
+            String rows = send("describe rows");
+            assertTrue(rows.startsWith("{\"header\": \"Findable view of "), rows);
+            assertTrue(rows.contains("{\"kind\": \"button\", \"name\": \"Save\", \"state\": \"\", \"lookup\": \""
+                    + SAVE + "\", \"depth\": "), rows);
+            assertTrue(Pattern.compile("\"name\": \"Save\", [^}]*\"interactive\": true, \"held\": true}").matcher(rows)
+                    .find(), rows);
+            assertTrue(Pattern.compile("\"name\": \"Name\", \"state\": \"value “Alice”\", [^}]*\"held\": false}")
+                    .matcher(rows).find(), rows);
+
             // simulated: four checks, and nothing clicked
             String simulated = send("simulate");
             assertTrue(simulated.contains("\"kind\": \"action\", \"lookup\": {\"matches\": 1, \"found\": [\"button “Save”"),
