@@ -213,6 +213,11 @@ class ConsoleRunSimulateTest {
 
         assertTrue(answer.startsWith("{\"ran\": \"3\", \"result\": \"passed\", \"edited\": \"" + json(edited)
                 + "\", \"heldBefore\": \"4\""), answer);
+        // the console page's sidebar tags it (#899)
+        String status = send("status");
+        assertTrue(status.contains("\"index\": \"3\", \"words\": \"see text field “Name” with value “Alan”\", "
+                + "\"kind\": \"assertion\", \"state\": \"ran\", \"edited\": true}"), status);
+        assertEquals(1, status.split("\"edited\": true").length - 1, status);
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS));
         String json = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "passed", null, fake.steps)
@@ -311,6 +316,24 @@ class ConsoleRunSimulateTest {
                 answer);
         // a candidate is offered, never run in the code's place
         assertTrue(send("status").contains("before User Step 2"));
+    }
+
+    @Test
+    void findTakesAStepsCodeAndAnswersForItsLookup() throws Exception {
+        start("2");
+
+        // the console page's live Found line under the held step's code (#899)
+        String found = "{\"matches\": 1, \"found\": [\"button “Save”  " + json(SAVE) + "\"]}";
+        assertEquals(found, send("find " + SAVE + ".click()"));
+        assertEquals(found, send("find " + SAVE));
+        assertEquals("{\"matches\": 1, \"found\": [\"text field “Name” = “Ada”  " + json(NAME) + "\"]}",
+                send("find assertThat(" + NAME + ").hasValue(\"Ada\")"));
+        assertTrue(send("find page.find(UnifiedButton.class).withText(\"Sav\").click()")
+                .startsWith("{\"matches\": 0, \"didYouMean\": [\"" + json(SAVE) + "\"]"));
+        // nothing was clicked
+        assertFalse(clicked(), fake.actions.toString());
+        // code it can't read: the lookup's own answer
+        assertTrue(send("find page.find(UnifiedButton.class).withText(").startsWith("{\"error\""));
     }
 
     @Test

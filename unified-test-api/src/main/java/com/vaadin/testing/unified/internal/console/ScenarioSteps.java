@@ -52,6 +52,10 @@ final class ScenarioSteps {
     private final Map<String, Row> reached = new TreeMap<>(ScenarioSteps::compareIndexes);
     /** The rows that failed in the Replay. */
     private final java.util.Set<String> failed = new java.util.HashSet<>();
+    /** The rows an edit ran in place of, and passed (#899). */
+    private final java.util.Set<String> edited = new java.util.HashSet<>();
+    /** The rows moved past without running after they failed (#899). */
+    private final java.util.Set<String> bypassed = new java.util.HashSet<>();
     /** The row the Replay is held before; null when it isn't held before one. */
     private String held;
 
@@ -156,6 +160,16 @@ final class ScenarioSteps {
         failed.add(index);
     }
 
+    /** An edit ran in this step's place and passed: the list tags it {@code edited}. */
+    synchronized void edited(String index) {
+        edited.add(index);
+    }
+
+    /** The step was moved past without running after it failed: the list tags it {@code bypassed}. */
+    synchronized void bypassed(String index) {
+        bypassed.add(index);
+    }
+
     /** Held before this step; null: not held before one (running, or held after a failure). */
     synchronized void held(String index) {
         held = index;
@@ -182,7 +196,8 @@ final class ScenarioSteps {
      * The list as the console answers it: {@code steps}, one object per row with its {@code index}, {@code words},
      * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed} or {@code toCome}), its User Task as
      * {@code taskIndex} and {@code task}, and the original run's failure as {@code originalFailure} on the row it
-     * failed at; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
+     * failed at, and {@code edited} or {@code bypassed} when an edit ran in its place or it was bypassed; then
+     * {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
      * {@code heldStep} when held before one, and {@code stepCount} when every step is known.
      */
     synchronized Json json() {
@@ -197,6 +212,12 @@ final class ScenarioSteps {
             }
             if (row.index().equals(failedRow)) {
                 item.with("originalFailure", originalFailure);
+            }
+            if (edited.contains(row.index())) {
+                item.with("edited", true);
+            }
+            if (bypassed.contains(row.index())) {
+                item.with("bypassed", true);
             }
             list.add(item);
         }

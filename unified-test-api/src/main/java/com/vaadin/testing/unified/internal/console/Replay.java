@@ -627,7 +627,7 @@ public final class Replay implements StepRecorder.Holds {
                 return bypass(command, heldBefore);
             }
             case "find" -> {
-                command.answer().complete(Find.answer(page, words.length > 1 ? words[1] : ""));
+                command.answer().complete(HeldCode.find(page, words.length > 1 ? words[1] : ""));
                 return false;
             }
             case "status" -> {
@@ -685,6 +685,7 @@ public final class Replay implements StepRecorder.Holds {
         release(command, Mode.STEP, null);
         retrying = false;
         bypassedStep = heldBefore;
+        scenarioSteps.bypassed(heldBefore);
         replaced = true;
         return true;
     }
@@ -794,6 +795,7 @@ public final class Replay implements StepRecorder.Holds {
             runningCode = false;
         }
         markEdited(heldBefore, code);
+        scenarioSteps.edited(heldBefore);
         replaced = true;
         return true;
     }

@@ -435,6 +435,11 @@ class ReplayTest {
 
         assertEquals("{\"bypassed\": \"2.2\", \"heldBefore\": \"3\", \"next\": \"Backend Step 3: backend: person is "
                 + "stored\"}", send("bypass"));
+        // the console page's sidebar tags it (#899)
+        String status = send("status");
+        assertTrue(status.contains("\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
+                + "\"state\": \"ran\", \"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\", \"bypassed\": true}"),
+                status);
 
         send("resume");
         assertNull(test.get(10, TimeUnit.SECONDS), "a bypassed step's failure doesn't fail the test");
