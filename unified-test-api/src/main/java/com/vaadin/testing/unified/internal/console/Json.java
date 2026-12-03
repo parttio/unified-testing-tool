@@ -19,6 +19,12 @@ final class Json {
         return this;
     }
 
+    /** Adds every field of {@code other}, in its order. */
+    Json withAll(Json other) {
+        fields.putAll(other.fields);
+        return this;
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("{");

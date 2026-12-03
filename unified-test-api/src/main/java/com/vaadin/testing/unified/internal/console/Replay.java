@@ -34,7 +34,8 @@ import java.util.function.Supplier;
  * ({@link HeldCode}, #907).</li>
  * <li>{@code simulate [code]} runs the held step's code, or the given code, so that the page sees nothing: an
  * action's target is found and checked, an assertion is evaluated; it stays held.</li>
- * <li>{@code status} answers where it is held, with the held step's own code.</li>
+ * <li>{@code status} answers where it is held, with the held step's own code, and the scenario's steps:
+ * which ran, which is held, which are still to come (#897).</li>
  * <li>{@code bypass}, held before a step that failed, moves past it without running it again (#908).</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
  * <li>{@code end all}, in a Replay of one of the last run's failed scenarios (#782), stops it and skips the rest.</li>
@@ -143,6 +144,12 @@ public final class Replay implements StepRecorder.Holds {
     private boolean endedAll;
     /** Where it held before the entry it was set to hold before; null until it held there. */
     private ReplayReport.Held heldAtTarget;
+    /** The scenario's steps, and where the Replay is among them (#897). */
+    private volatile ScenarioSteps scenarioSteps = ScenarioSteps.of(null);
+    /** The Testing Tool it runs on, as the console names it ({@code Playwright}); null when not known. */
+    private volatile String tool;
+    /** The browser it runs in ({@code chromium}); null without one, or when not known. */
+    private volatile String browser;
     /** The held step's own code, as {@code run} and {@code simulate} read it; null when it can't be written so. */
     private volatile String heldCode;
     /** Whether the held entry is a Backend Step, which runs as one unit. */
@@ -213,6 +220,27 @@ public final class Replay implements StepRecorder.Holds {
         this.viewChanges = viewChanges;
     }
 
+    /**
+     * The original run of the scenario: its {@code user-steps.json}, which tells the steps still to come (#897).
+     * Without it, the console lists only the steps run so far. Before the test runs.
+     *
+     * @param userSteps the original run's {@code user-steps.json}; null when it isn't on this machine
+     */
+    public void originalRun(String userSteps) {
+        this.scenarioSteps = ScenarioSteps.of(userSteps);
+    }
+
+    /**
+     * The Testing Tool and browser it runs on, as the console's top bar names them.
+     *
+     * @param tool the Testing Tool, {@code Playwright}
+     * @param browser the browser, {@code chromium}; null without one
+     */
+    public void ranOn(String tool, String browser) {
+        this.tool = tool;
+        this.browser = browser;
+    }
+
     /** The page {@code describe} and {@code find} answer about. */
     public void page(UnifiedPage page) {
         this.page = page;
@@ -226,6 +254,9 @@ public final class Replay implements StepRecorder.Holds {
         if (insideBackendStep() || runningCode) {
             return false;
         }
+        String said = text.get();
+        StepRecorder.Group task = innermostUserTask();
+        scenarioSteps.before(index, said, backend, task == null ? null : task.index(), task == null ? null : task.name());
         boolean hold = switch (mode) {
             case TO_TARGET -> index.equals(target);
             case STEP -> true;
@@ -235,7 +266,6 @@ public final class Replay implements StepRecorder.Holds {
         if (!hold) {
             return false;
         }
-        String said = text.get();
         String what = (backend ? "Backend Step " : "User Step ") + index + ": " + said;
         heldLookup = lookup;
         aimAt(lookup);
@@ -308,6 +338,7 @@ public final class Replay implements StepRecorder.Holds {
         if (insideBackendStep() || mode == Mode.ENDED) {
             return StepRecorder.AfterFailure.FAILS;
         }
+        scenarioSteps.failed(index);
         failedSinceRelease = true;
         if (mode == Mode.TO_TARGET || mode == Mode.RESUMED) {
             return StepRecorder.AfterFailure.FAILS;
@@ -380,6 +411,8 @@ public final class Replay implements StepRecorder.Holds {
         if (target != null) {
             heldAtTarget = target;
         }
+        // the steps first: a status read in between says where it is held only once its step is held too
+        scenarioSteps.held(heldBefore);
         heldWhere = where;
         announce();
         // held once it has said where, and how to send commands
@@ -417,6 +450,7 @@ public final class Replay implements StepRecorder.Holds {
         } finally {
             held = false;
             heldWhere = null;
+            scenarioSteps.held(null);
             clearSpotlight();
         }
     }
@@ -506,29 +540,39 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
-    /** Where the Replay is held, for the console page: {@code {"held": "before User Step 3: …", "target": …}}. */
+    /**
+     * Where the Replay is held, for the console page and the {@code status} command: {@code {"held": "before User
+     * Step 3: …", "failure": …, "code": …, "target": …}}, what it runs on ({@code tool}, {@code browser}), and the scenario's steps
+     * ({@link ScenarioSteps#json()}, #897): one row per User Step and Backend Step, with its User Task and its state,
+     * and the original run's failure on the row it failed at.
+     */
     String status() {
         String where = heldWhere;
-        if (where == null) {
-            return Json.object().with("held", false).toString();
+        Json status = Json.object().with("held", where == null ? false : where);
+        if (where != null) {
+            String failed = failureLine;
+            if (failed != null) {
+                status.with("failure", failed);
+            }
+            String code = heldCode;
+            if (code != null) {
+                status.with("code", code);
+            }
+            String note = targetNote;
+            if (note != null) {
+                status.with("target", note);
+            }
+            if (oneOfSeveral) {
+                status.with("endAll", true);
+            }
         }
-        Json status = Json.object().with("held", where);
-        String failed = failureLine;
-        if (failed != null) {
-            status.with("failure", failed);
+        if (tool != null) {
+            status.with("tool", tool);
         }
-        String code = heldCode;
-        if (code != null) {
-            status.with("code", code);
+        if (browser != null) {
+            status.with("browser", browser);
         }
-        String note = targetNote;
-        if (note != null) {
-            status.with("target", note);
-        }
-        if (oneOfSeveral) {
-            status.with("endAll", true);
-        }
-        return status.toString();
+        return status.withAll(scenarioSteps.json()).toString();
     }
 
     /** Runs one command while held; true when it lets the test thread go. */

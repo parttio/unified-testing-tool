@@ -358,6 +358,9 @@ public final class TestLifecycle {
         if (replay != null) {
             replay.page(page);
             replay.viewChanges(steps::viewChangesSoFar);
+            String toolName = tool.name().toLowerCase(Locale.ROOT);
+            replay.ranOn(Character.toUpperCase(toolName.charAt(0)) + toolName.substring(1),
+                    tool.hasRealBrowser() ? steps.browser() : null);
         }
         return new OpenTest(context, session, steps, page, logs, skipReason, replay);
     }
@@ -816,6 +819,7 @@ public final class TestLifecycle {
         if (settings.replayFailed()) {
             replay.oneOfSeveral();
         }
+        replay.originalRun(originalUserSteps(test));
         steps.holds(replay);
         return replay;
     }
@@ -872,6 +876,23 @@ public final class TestLifecycle {
         } catch (java.io.IOException | RuntimeException e) {
             System.err.println("The run being replayed could not be read from " + userSteps + ": " + e);
             return ReplayReport.Origin.unknown();
+        }
+    }
+
+    /**
+     * The scenario's {@code user-steps.json} from the run a Replay replays, which tells the console the steps still
+     * to come (#897); null when it isn't on this machine, or the Replay replays a run in CI.
+     */
+    private String originalUserSteps(TestId test) {
+        if (settings.replayCommit().isPresent()) {
+            return null;
+        }
+        Path userSteps = settings.evidenceDir().resolve(relativeEvidenceDir(test)).resolve(UserStepsReport.JSON_FILE);
+        try {
+            return Files.isRegularFile(userSteps) ? Files.readString(userSteps) : null;
+        } catch (java.io.IOException e) {
+            System.err.println("The steps of the run being replayed could not be read from " + userSteps + ": " + e);
+            return null;
         }
     }
 

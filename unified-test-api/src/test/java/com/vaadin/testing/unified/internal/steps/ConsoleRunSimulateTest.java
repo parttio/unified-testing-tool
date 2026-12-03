@@ -108,7 +108,8 @@ class ConsoleRunSimulateTest {
         start("2");
 
         assertEquals("{\"held\": \"before User Step 2: click button “Save”\", \"code\": \"" + json(SAVE)
-                + ".click()\", \"target\": \"marked in the Findable View (describe)\"}", send("status"));
+                + ".click()\", \"target\": \"marked in the Findable View (describe)\", \"steps\": ",
+                send("status").replaceFirst("\\[.*", ""), "where it is held, then the scenario's steps (#897)");
         assertTrue(output().contains("The held step's code: " + SAVE + ".click()"), output());
 
         String answer = send("step");

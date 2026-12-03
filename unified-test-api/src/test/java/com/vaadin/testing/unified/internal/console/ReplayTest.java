@@ -110,6 +110,9 @@ class ReplayTest {
         step("see notification “Saved”");
     }
 
+    /** The original run's {@code user-steps.json}; null: none on this machine. */
+    private String replayOriginal;
+
     /** What an action changed, by its index, as the recorder answers it; null: no View Diffs. */
     private java.util.function.Function<String, List<String>> viewChanges;
 
@@ -141,6 +144,9 @@ class ReplayTest {
         }
         if (window != null) {
             replay.window(window);
+        }
+        if (replayOriginal != null) {
+            replay.originalRun(replayOriginal);
         }
         steps.holds(replay);
         test = CompletableFuture.supplyAsync(() -> {
@@ -211,6 +217,12 @@ class ReplayTest {
 
     private String output() {
         return output.toString(StandardCharsets.UTF_8);
+    }
+
+    /** A status without the scenario's steps: where the Replay is held. */
+    private static String where(String status) {
+        int steps = status.indexOf(", \"steps\": ");
+        return steps < 0 ? status : status.substring(0, steps) + "}";
     }
 
     // ---------------------------------------------------------------- holding
@@ -317,7 +329,7 @@ class ReplayTest {
                 + "button “Save”\"}", send("step"));
         assertTrue(send("describe").startsWith("{\"view\": "));
         assertEquals("{\"held\": \"before User Step 2.2: click button “Save”\", \"failure\": \"AssertionError: Expected "
-                + "exactly one button “Save”, found none\"}", send("status"));
+                + "exactly one button “Save”, found none\"}", where(send("status")));
         assertTrue(output().contains("Replay held before User Step 2.2: click button “Save”, which failed: "
                 + "AssertionError: Expected exactly one button “Save”, found none"), output());
         assertTrue(output().contains("bypass"), output());
@@ -539,7 +551,7 @@ class ReplayTest {
         awaitHeld();
 
         assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end, end all)"), output());
-        assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", replay.status());
+        assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"endAll\": true}", where(replay.status()));
         send("end");
     }
 
@@ -593,7 +605,7 @@ class ReplayTest {
         awaitHeld();
 
         assertTrue(output().contains("(step, run ['<code>'], simulate ['<code>'], bypass, finish, describe, find '<lookup>', status, resume, end)"), output());
-        assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", replay.status());
+        assertEquals("{\"held\": \"before User Step 1: open PeopleView\"}", where(replay.status()));
         send("end");
     }
 
@@ -888,7 +900,7 @@ class ReplayTest {
         awaitHeld();
 
         assertEquals("{\"held\": \"before User Step 2.1: click row “Alan Turing”\"}",
-                get("/status?token=" + token()).body().strip());
+                where(get("/status?token=" + token()).body().strip()));
         send("end");
     }
 
@@ -940,7 +952,7 @@ class ReplayTest {
         assertTrue(window.calls.contains("spotlight row “Alan Turing”"), window.calls.toString());
         assertTrue(output().contains("  The held step's target is spotlighted on the page"), output());
         assertEquals("{\"held\": \"before User Step 2.1: click row “Alan Turing”\", "
-                + "\"target\": \"spotlighted on the page\"}", get("/status?token=" + token()).body().strip());
+                + "\"target\": \"spotlighted on the page\"}", where(get("/status?token=" + token()).body().strip()));
 
         send("step");
         assertEquals("clear spotlight", window.calls.get(window.calls.size() - 1), "gone before the step runs");
@@ -983,5 +995,79 @@ class ReplayTest {
 
         assertTrue(output().contains("  The held step's target is marked in the Findable View (describe)"), output());
         send("end");
+    }
+
+    // ---------------------------------------------------------------- the scenario's steps (#897)
+
+    @Test
+    void theStatusListsTheOriginalRunsStepsAndWhereTheReplayIsAndUpdatesAfterStep() throws Exception {
+        window = new FakeWindow();
+        replayOriginal = ScenarioStepsTest.FAILED;
+        start("2.2", false);
+        awaitHeld();
+
+        String status = get("/status?token=" + token()).body().strip();
+        assertEquals(List.of("1 ran", "2.1 ran", "2.2 held"), states(status));
+        assertTrue(status.contains("{\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", "
+                + "\"state\": \"held\", \"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\", "
+                + "\"originalFailure\": \"Expected exactly one button “Save”, found none\"}"), status);
+        assertTrue(status.endsWith("\"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.AFTER_FAILURE
+                + "\", \"heldStep\": 3}"), status);
+
+        send("step");
+        status = get("/status?token=" + token()).body().strip();
+        assertEquals(List.of("1 ran", "2.1 ran", "2.2 ran", "3 held"), states(status), "known once reached");
+        assertTrue(status.startsWith("{\"held\": \"before Backend Step 3: backend: person is stored\""), status);
+        assertTrue(status.endsWith("\"heldStep\": 4}"), status);
+        send("end");
+    }
+
+    @Test
+    void withoutAnEarlierRunTheStatusListsTheStepsRunSoFarAndSaysSo() throws Exception {
+        window = new FakeWindow();
+        start("2.1", false);
+        awaitHeld();
+
+        String status = get("/status?token=" + token()).body().strip();
+        assertEquals(List.of("1 ran", "2.1 held"), states(status));
+        assertTrue(status.endsWith("\"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.UNKNOWN
+                + "\", \"heldStep\": 2}"), status);
+        send("end");
+    }
+
+    @Test
+    void theStatusNamesTheTestingToolAndBrowser() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+        replay.ranOn("Playwright", "chromium");
+
+        assertEquals("{\"held\": \"before User Step 1: open PeopleView\", \"tool\": \"Playwright\", "
+                + "\"browser\": \"chromium\"}", where(get("/status?token=" + token()).body().strip()));
+        send("end");
+    }
+
+    @Test
+    void anAiAgentGetsTheSameStepsWithTheStatusCommand() throws Exception {
+        replayOriginal = ScenarioStepsTest.PASSED;
+        start("2.1", false);
+        awaitHeld();
+
+        String steps = send("status");
+        assertTrue(steps.startsWith("{\"held\": \"before User Step 2.1: click row “Alan Turing”\""), steps);
+        assertEquals(List.of("1 ran", "2.1 held", "2.2 toCome", "3 toCome", "4 toCome"), states(steps));
+        assertTrue(steps.endsWith("\"stepsKnown\": true, \"heldStep\": 2, \"stepCount\": 5}"), steps);
+        assertTrue(replay.held(), "status leaves it held");
+        send("end");
+    }
+
+    /** {@code "2.1 held"}: each row's index and state, in order. */
+    private static List<String> states(String json) {
+        Matcher m = Pattern.compile("\"index\": \"([^\"]+)\".*?\"state\": \"(\\w+)\"").matcher(json);
+        List<String> states = new ArrayList<>();
+        while (m.find()) {
+            states.add(m.group(1) + " " + m.group(2));
+        }
+        return states;
     }
 }
