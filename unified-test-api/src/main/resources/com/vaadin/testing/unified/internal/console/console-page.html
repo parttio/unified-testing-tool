@@ -61,6 +61,11 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 .st vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
 .st .of{grid-column:2;color:var(--aura-red-text);font-weight:var(--aura-font-weight-regular);font-size:var(--aura-font-size-xs)}
 #steps-note{margin:var(--vaadin-gap-m) 0 0}
+/* Run to here (#904): a step still to come runs to it, once confirmed */
+.st.run-to{cursor:pointer}
+.st.run-to:hover,.st.run-to:focus-visible{background:var(--vaadin-background-container-strong);color:var(--vaadin-text-color-secondary)}
+.st.run-to:focus-visible{outline:2px solid var(--vaadin-focus-ring-color);outline-offset:-2px}
+#run-to-hint{margin:0 0 var(--vaadin-gap-s)}
 
 /* main: the held step's card over the tabs */
 #main{padding:var(--vaadin-padding-m) var(--vaadin-padding-l);display:flex;flex-direction:column;gap:var(--vaadin-gap-m);min-width:0}
@@ -176,8 +181,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 <div class="workbench">
   <aside id="scenario" aria-label="Scenario">
     <h2>Scenario</h2>
+    <p class="muted" id="run-to-hint" hidden>Click a step still to come to run to it.</p>
     <ol class="steps" id="steps"></ol>
     <p class="muted" id="steps-note" hidden></p>
+    <!-- #904: Run to here, asked on a click on a step still to come -->
+    <vaadin-confirm-dialog id="run-to" confirm-text="Run" cancel-button-visible></vaadin-confirm-dialog>
   </aside>
   <main id="main">
     <section id="held-step" class="aura-accent-yellow" aria-label="The held step">
@@ -330,6 +338,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       var bypassed = marks.indexOf('bypassed') >= 0;
       var li = el('li', 'st ' + row.state + (bypassed ? ' bypassed' : ''));
       li.dataset.index = row.index;
+      li.dataset.number = String(i + 1);
+      if (runToOffered(row, s)) offerRunTo(li, i + 1);
       li.style.marginInlineStart = indent(row.taskIndex, 1);
       li.appendChild(el('span', 'ic', bypassed && row.state === 'ran' ? '↷' : ICON[row.state] || ''));
       var words = el('span', null, (i + 1) + '. ' + row.words);
@@ -340,6 +350,10 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       if (row.originalFailure) li.appendChild(el('span', 'of', row.originalFailure));
       list.appendChild(li);
     });
+    $('run-to-hint').hidden = !list.querySelector('.run-to');
+    // a step still to come focused from the keyboard keeps its focus too (#904)
+    var runToFocused = focused && list.querySelector('.st.run-to[data-index="' + focused + '"]');
+    if (runToFocused) runToFocused.focus();
     $('steps-note').hidden = s.stepsKnown !== false;
     $('steps-note').textContent = s.stepsNote || '';
     snapshotSteps(s, focused);
@@ -864,7 +878,8 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 
   var historyList = $('history'), historyCount = $('history-count'), clearHistory = $('clear-history');
   /** The commands that act on the held step: their line names it, and its code unless the command gives its own. */
-  var STEP_COMMANDS = { step: { code: true }, run: { code: true }, simulate: { code: true }, bypass: { code: true }, finish: { code: false } };
+  var STEP_COMMANDS = { step: { code: true }, run: { code: true }, simulate: { code: true }, bypass: { code: true }, finish: { code: false },
+    'run-to': { code: false, namesTarget: true } };
 
   function countHistory() {
     var n = historyList.children.length;
@@ -888,6 +903,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     line.appendChild(icon);
     line.appendChild(el('code', 'h-cmd', verb));
     if (held && s.heldStep) line.appendChild(el('span', 'h-step', '· step ' + s.heldStep));
+    // run-to's line names the step it runs to by its number, as the sidebar does, not its index (#904)
+    if (held && held.namesTarget) {
+      line.appendChild(el('span', 'h-step', '→ step ' + stepNumber(s, given)));
+      code = '';
+    }
     if (code) {
       var c = el('code', 'h-code', '· ' + code);
       c.title = code;
@@ -958,6 +978,53 @@ pre.view .change.changed{color:var(--aura-orange-text)}
       })
       .catch(function () { entry.answered({ error: 'No answer: the Replay is gone.' }); setBusy(false); ended(); return null; });
   }
+
+  // ---------------------------------------------------------------- Run to here (#904)
+  // A step still to come, in the sidebar, asks "Run to step N?"; confirmed, run-to runs every step before it and holds
+  // before it, or stops held at the first failure. The steps that ran, and the held one, are not offered: going back
+  // is a new Replay. Steps after a failed original run's failure are not listed until reached, so they can't be.
+
+  var runToDialog = $('run-to');
+
+  /** Whether a row is offered Run to here: still to come, while the Replay is held. */
+  function runToOffered(row, s) { return row.state === 'toCome' && s.held !== false && !over; }
+
+  /** A row's number in the sidebar, from its index; the index itself when it isn't listed. */
+  function stepNumber(s, index) {
+    var steps = s.steps || [];
+    for (var i = 0; i < steps.length; i++) if (steps[i].index === index) return String(i + 1);
+    return index;
+  }
+
+  function offerRunTo(li, number) {
+    li.classList.add('run-to');
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    li.title = 'Run to here: run every step before step ' + number + ' and hold before it';
+  }
+
+  function askRunTo(li) {
+    if (!li || !li.classList.contains('run-to') || busy || over) return;
+    var n = li.dataset.number;
+    runToDialog.header = 'Run to step ' + n + '?';
+    runToDialog.message = 'Runs every step up to step ' + n + ' and holds before it. It stops at the first failure.';
+    runToDialog.dataset.index = li.dataset.index;
+    runToDialog.opened = true;
+  }
+
+  $('steps').addEventListener('click', function (e) { askRunTo(e.target.closest('.st')); });
+  $('steps').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var li = e.target.closest('.st.run-to');
+    if (!li) return;
+    e.preventDefault();
+    askRunTo(li);
+  });
+  runToDialog.addEventListener('confirm', function () {
+    send('run-to ' + runToDialog.dataset.index).then(function (answer) {
+      if (answer && answer.heldBefore !== undefined) describe();
+    });
+  });
 
   // ---------------------------------------------------------------- Page now (#898)
 

@@ -165,7 +165,7 @@ final class ConsoleEndpoint {
             String line = body(exchange.getRequestBody());
             if (line == null || line.isBlank()) {
                 send(exchange, 400, Json.object()
-                        .with("error", "give a command: step, run, simulate, bypass, finish, describe, find, status, resume or end"));
+                        .with("error", "give a command: step, run, simulate, bypass, finish, run-to, describe, find, status, resume or end"));
                 return;
             }
             CompletableFuture<String> answer = new CompletableFuture<>();
@@ -288,7 +288,7 @@ final class ConsoleEndpoint {
                 //   java UnifiedConsole.java step
                 //   java UnifiedConsole.java simulate
                 //   java UnifiedConsole.java run 'assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("a@b.c")'
-                // Commands: step, run [code], simulate [code], bypass, finish, describe, find <lookup>, status, resume, end.
+                // Commands: step, run [code], simulate [code], bypass, finish, run-to <index>, describe, find <lookup>, status, resume, end.
                 // After a step fails, the Replay stays held before it: run it again, bypass it, or end.
                 // Written by the Unified API for this Replay only.
                 import java.net.URI;
@@ -301,7 +301,7 @@ final class ConsoleEndpoint {
                     public static void main(String[] args) throws InterruptedException {
                         String command = String.join(" ", args).strip();
                         if (command.isEmpty()) {
-                            System.out.println("{\\"error\\": \\"give a command: step, run, simulate, bypass, finish, describe, find, status, resume or end\\"}");
+                            System.out.println("{\\"error\\": \\"give a command: step, run, simulate, bypass, finish, run-to, describe, find, status, resume or end\\"}");
                             System.exit(2);
                         }
                         HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)

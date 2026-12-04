@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.playwright;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -254,6 +256,101 @@ class ConsolePageComponentsTest {
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);
     }
+
+    @Test
+    void runToHereOnAStepStillToComeRunsToItAfterConfirmingAndHoldsBeforeIt() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", ORIGINAL_PASSED);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        page.setViewportSize(1300, 900);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
+        assertEquals(List.of("2", "3", "4"), offeredRunTo(page), "only the steps still to come");
+        assertTrue(page.locator("#run-to-hint").isVisible());
+
+        page.locator("#steps .st").nth(2).click();
+        page.waitForCondition(() -> Boolean.TRUE.equals(page.evaluate("() => document.getElementById('run-to').opened")));
+        assertEquals("Run to step 3?", page.evaluate("() => document.getElementById('run-to').header"));
+        assertEquals("Runs every step up to step 3 and holds before it. It stops at the first failure.",
+                page.evaluate("() => document.getElementById('run-to').message"));
+        screenshot(page, "run-to-confirm-1300");
+        page.locator("#run-to vaadin-button[slot='confirm-button']").click();
+
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3 of 4"));
+        assertEquals(List.of("ran", "ran", "held", "toCome"), states(page));
+        assertEquals(List.of("4"), offeredRunTo(page), "the steps that ran, and the held one, are not offered");
+        page.waitForCondition(() -> !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
+        assertEquals(List.of("✓ run-to · step 1 → step 3"), summaries(page));
+        screenshot(page, "run-to-held-1300");
+        page.setViewportSize(700, 900);
+        assertEquals("stacked", layout(page));
+        screenshot(page, "run-to-held-700");
+
+        // from the keyboard: the focused step keeps its focus while the status is read again, and Enter asks
+        page.locator("#steps .st.run-to").first().focus();
+        page.waitForTimeout(2500);
+        assertEquals("3", page.evaluate("() => document.activeElement.dataset.index"), "still focused after a redraw");
+        page.keyboard().press("Enter");
+        page.waitForCondition(() -> Boolean.TRUE.equals(page.evaluate("() => document.getElementById('run-to').opened")));
+        assertEquals("Run to step 4?", page.evaluate("() => document.getElementById('run-to').header"));
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void runToHereStopsHeldAtTheFirstFailure() throws Exception {
+        saveFailuresLeft.set(1);
+        CompletableFuture<Void> test = holdBefore("1", ORIGINAL_PASSED);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        page.setViewportSize(1300, 900);
+
+        page.navigate(url);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
+        page.locator("#steps .st").nth(3).click();
+        page.locator("#run-to vaadin-button[slot='confirm-button']").click();
+
+        page.waitForCondition(() -> page.locator("#held-failed").isVisible());
+        assertTrue(page.locator("#where").textContent().startsWith("Held before step 3 of 4"), "stopped at the failure");
+        assertEquals("Failed now: AssertionError: Expected one button “Save”, found none",
+                page.locator("#held-failure").textContent());
+        assertEquals(List.of("ran", "ran", "held", "toCome"), states(page));
+        page.waitForCondition(() -> !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
+        assertEquals(List.of("✗ run-to · step 1 → step 4"), summaries(page));
+        screenshot(page, "run-to-failed-1300");
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        ExecutionException ended = assertThrows(ExecutionException.class, () -> test.get(10, TimeUnit.SECONDS));
+        assertTrue(ended.getCause() instanceof AssertionError, "ended held after a failure: the test fails with it");
+    }
+
+    /** The numbers of the sidebar's rows that offer Run to here. */
+    @SuppressWarnings("unchecked")
+    private static List<String> offeredRunTo(Page page) {
+        return (List<String>) page.evaluate(
+                "() => [...document.querySelectorAll('#steps .st.run-to')].map(li => li.dataset.number)");
+    }
+
+    /** An original run that passed: every step is known. */
+    private static final String ORIGINAL_PASSED = """
+            {"schemaVersion": 1, "status": "passed",
+             "steps": [
+               {"type": "step", "index": "1", "text": "open PeopleView", "verb": "open"},
+               {"type": "group", "index": "2", "name": "Edit Alan Turing's name", "steps": [
+                 {"type": "step", "index": "2.1", "text": "click row “Alan Turing”", "verb": "click"},
+                 {"type": "step", "index": "2.2", "text": "click button “Save”", "verb": "click"}]},
+               {"type": "step", "index": "3", "text": "see notification “Saved”", "verb": "see"}]}
+            """;
 
     @Test
     void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
@@ -571,6 +668,8 @@ class ConsolePageComponentsTest {
     private static void screenshot(Page page, String name) {
         String dir = System.getProperty("console.screenshots");
         if (dir != null) {
+            // past any opening animation, such as a dialog's
+            page.waitForTimeout(500);
             page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(Path.of(dir, name + ".png")));
         }
     }
