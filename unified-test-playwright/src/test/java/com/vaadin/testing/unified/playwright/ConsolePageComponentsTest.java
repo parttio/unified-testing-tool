@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The console page of a Replay, in a real browser with no network beyond the console's own loopback endpoint: it
- * loads the Vaadin components and the Aura theme bundled in the Unified API's jar (ADR 0029), and nothing else.
+ * The console page of a Replay, in a real browser: it loads the Vaadin components and the Aura theme from the CDN
+ * (ADR 0030), and asks nothing of any other site but the console's own loopback endpoint.
  */
 @Timeout(60)
 class ConsolePageComponentsTest {
@@ -72,28 +72,24 @@ class ConsolePageComponentsTest {
     }
 
     @Test
-    void theConsolePageShowsAVaadinButtonFromTheJarWithTheNetworkOff() throws Exception {
+    void theConsolePageLoadsItsComponentsFromTheCdnAndNothingFromElsewhere() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
         String url = awaitConsoleUrl(test);
 
         playwright = Playwright.create();
         Browser browser = playwright.chromium().launch();
         BrowserContext context = browser.newContext();
-        // the network is off: only the console's own endpoint answers
-        List<String> elsewhere = Collections.synchronizedList(new ArrayList<>());
-        context.route("**/*", route -> {
-            if (route.request().url().startsWith("http://127.0.0.1:")) {
-                route.resume();
-            } else {
-                elsewhere.add(route.request().url());
-                route.abort();
-            }
-        });
+        // every request the page makes, to tell where they go
+        List<String> requests = Collections.synchronizedList(new ArrayList<>());
+        context.onRequest(request -> requests.add(request.url()));
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        List<String> warnings = Collections.synchronizedList(new ArrayList<>());
         Page page = context.newPage();
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add(m.text());
+            } else {
+                warnings.add(m.text());
             }
         });
         page.onPageError(errors::add);
@@ -110,11 +106,44 @@ class ConsolePageComponentsTest {
                 "() => getComputedStyle(document.getElementById('step')).getPropertyValue('--aura-font-family')");
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
+        assertTrue(page.locator("#no-cdn").isHidden(), "the CDN was reached");
         // it sends step, as the button it replaces did
         page.click("#step");
         page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("step"));
-        assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
-        assertEquals(List.of(), errors);
+
+        String console = URI.create(url).resolve("/").toString();
+        List<String> elsewhere = requests.stream()
+                .filter(r -> !r.startsWith(console) && !r.startsWith("https://cdn.jsdelivr.net/npm/"))
+                .toList();
+        assertEquals(List.of(), elsewhere, "nothing is asked of anywhere but the console and the CDN");
+        assertTrue(requests.stream().noneMatch(r -> r.contains("vaadin.com")), "no usage statistics");
+        assertTrue(requests.stream().anyMatch(r -> r.contains("/npm/@vaadin/button@")), requests.toString());
+        assertTrue(requests.stream().anyMatch(r -> r.endsWith("/InstrumentSans.woff2")), "the theme's font");
+        assertEquals(List.of(), errors, "no custom element defined twice, nothing refused by the page's policy");
+        assertEquals(List.of(), warnings.stream().filter(w -> w.contains("defined")).toList());
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void withoutTheCdnThePageSaysItNeedsIt() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        String url = awaitConsoleUrl(test);
+
+        playwright = Playwright.create();
+        BrowserContext context = playwright.chromium().launch().newContext();
+        context.route("https://cdn.jsdelivr.net/**", Route::abort);
+        Page page = context.newPage();
+
+        page.navigate(url);
+        page.locator("#no-cdn").waitFor();
+
+        String message = page.locator("#no-cdn").textContent().replaceAll("\\s+", " ");
+        assertTrue(message.contains("The console page needs cdn.jsdelivr.net to load its components"), message);
+        assertTrue(message.contains("AI Agents' UnifiedConsole.java is unaffected"), message);
+        assertTrue(page.locator("#top").isHidden(), "nothing of the page that would render broken");
+        assertTrue(page.locator("#step").isHidden(), "nothing of the page that would render broken");
 
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);

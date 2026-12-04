@@ -1110,35 +1110,21 @@ class ReplayTest {
     }
 
     @Test
-    void theConsolePagesComponentsAreServedFromTheJarWithTheTokenInTheirUrl() throws Exception {
+    void theConsolePageMayLoadItsComponentsFromTheCdnAndConnectOnlyToItsEndpoint() throws Exception {
         window = new FakeWindow();
         start("1", false);
         awaitHeld();
 
-        HttpResponse<String> script = get("/console-components.js?token=" + token());
-        HttpResponse<String> theme = get("/console-components.css?token=" + token());
+        HttpResponse<String> page = get("/?token=" + token());
 
-        assertEquals(200, script.statusCode(), script.body());
-        assertEquals("text/javascript; charset=utf-8", script.headers().firstValue("Content-Type").orElse(""));
-        assertTrue(script.body().contains("vaadin-button"), "the bundle defines vaadin-button");
-        assertEquals(200, theme.statusCode(), theme.body());
-        assertEquals("text/css; charset=utf-8", theme.headers().firstValue("Content-Type").orElse(""));
-        assertEquals("nosniff", theme.headers().firstValue("X-Content-Type-Options").orElse(""));
-        assertTrue(theme.body().contains("data:font/woff2;base64,"), "the theme's font is in the stylesheet");
-        String page = get("/?token=" + token()).body();
-        assertTrue(page.contains("'console-components.js' + location.search"), page);
-        assertTrue(page.contains("'console-components.css' + location.search"), page);
-        assertEquals(403, get("/console-components.js").statusCode());
-        assertEquals(403, get("/console-components.css?token=not-the-token").statusCode());
-        send("end");
-    }
-
-    @Test
-    void anAiAgentsReplayServesNoConsoleComponents() throws Exception {
-        start("1", false);
-        awaitHeld();
-
-        assertEquals(403, get("/console-components.js?token=" + token()).statusCode());
+        assertEquals("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; "
+                + "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+                page.headers().firstValue("Content-Security-Policy").orElse(""));
+        assertEquals("no-referrer", page.headers().firstValue("Referrer-Policy").orElse(""),
+                "the CDN never sees the page's URL, which holds the token");
+        assertTrue(page.body().contains("<script type=\"importmap\">"), "the components come from the CDN");
+        assertEquals(404, get("/console-components.js?token=" + token()).statusCode(), "no bundle in the jar");
         send("end");
     }
 
