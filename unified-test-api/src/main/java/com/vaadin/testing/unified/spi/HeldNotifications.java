@@ -16,21 +16,24 @@ public final class HeldNotifications {
     private HeldNotifications() {
     }
 
-    /** The property that keeps a paused notification's own duration, which nothing of the application's uses. */
-    public static final String KEPT = "__unifiedHeldDuration";
+    /**
+     * The window's list of the notifications {@link #KEEP_OPEN} kept open, each with its own duration, which nothing
+     * of the application's uses. A list rather than a mark on each: one taken out of the page while held still gets
+     * its duration back, in case the application opens it again.
+     */
+    private static final String KEPT = "__unifiedHeldNotifications";
 
-    /** A function expression, taking nothing, that keeps every open notification open; returns how many it kept. */
+    /** A function expression, taking nothing, that keeps every open notification open. */
     public static final String KEEP_OPEN = """
             () => {
-              let kept = 0;
+              const kept = window['%1$s'] || (window['%1$s'] = []);
               for (const n of document.querySelectorAll('vaadin-notification')) {
-                if (n.opened && n.duration > 0 && !('%1$s' in n)) {
-                  n['%1$s'] = n.duration;
+                if (n.opened && n.duration > 0) {
+                  kept.push({ notification: n, duration: n.duration });
                   n.duration = 0;
-                  kept++;
                 }
               }
-              return kept;
+              return true;
             }
             """.formatted(KEPT);
 
@@ -41,13 +44,11 @@ public final class HeldNotifications {
      */
     public static final String LET_CLOSE = """
             () => {
-              for (const n of document.querySelectorAll('vaadin-notification')) {
-                if ('%1$s' in n) {
-                  const duration = n['%1$s'];
-                  delete n['%1$s'];
-                  if (n.duration === 0) {
-                    n.duration = duration;
-                  }
+              const kept = window['%1$s'] || [];
+              delete window['%1$s'];
+              for (const k of kept) {
+                if (k.notification.duration === 0) {
+                  k.notification.duration = k.duration;
                 }
               }
               return true;

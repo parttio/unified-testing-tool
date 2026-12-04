@@ -492,7 +492,7 @@ class ReplayTest {
         awaitHeld();
         assertEquals(List.of("open PeopleView", "notifications kept open"), ran);
 
-        // commands that don't let the test act keep them open
+        // commands that don't let the test act keep them open: bypass is refused before a failure
         send("status");
         send("describe");
         send("find page.find(UnifiedButton.class).withText(\"Save\")");

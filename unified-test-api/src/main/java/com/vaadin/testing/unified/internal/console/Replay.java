@@ -567,22 +567,20 @@ public final class Replay implements StepRecorder.Holds {
 
     /** Held: the page's open notifications stay open, however long it stays held (#890). */
     private void keepNotificationsOpen() {
-        if (notifications != null) {
-            try {
-                notifications.keepOpen();
-            } catch (RuntimeException e) {
-                // the page is gone, or changed: the Replay goes on
-            }
-        }
+        tellNotifications(Notifications::keepOpen);
     }
 
     /** Before the test thread acts again: each notification kept open closes its whole duration from now. */
     private void letNotificationsClose() {
+        tellNotifications(Notifications::letClose);
+    }
+
+    private void tellNotifications(java.util.function.Consumer<Notifications> what) {
         if (notifications != null) {
             try {
-                notifications.letClose();
+                what.accept(notifications);
             } catch (RuntimeException e) {
-                // the page is gone, or changed: the Replay goes on
+                // an adapter outside this repository may throw: the Replay goes on
             }
         }
     }
