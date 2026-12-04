@@ -29,6 +29,11 @@ public class ParityUI extends UI {
         navigator.addView("profile", ProfileView.class);
         navigator.addView("users", UsersView.class);
         navigator.addView("stand-ins", StandInsView.class);
+        navigator.addView("parity-fields", FieldsView.class);
+        navigator.addView("parity-widgets", WidgetsView.class);
+        navigator.addView("parity-upload", UploadView.class);
+        navigator.addView("parity-login", LoginView.class);
+        navigator.addView("name-map", NameMapView.class);
         navigator.addView("", ProfileView.class);
     }
 

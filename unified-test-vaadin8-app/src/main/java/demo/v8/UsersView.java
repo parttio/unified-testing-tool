@@ -4,6 +4,8 @@ import com.vaadin.data.provider.DataProvider;
 import com.vaadin.navigator.View;
 import com.vaadin.ui.Button;
 import com.vaadin.ui.Grid;
+import com.vaadin.ui.HorizontalLayout;
+import com.vaadin.ui.Label;
 import com.vaadin.ui.Notification;
 import com.vaadin.ui.VerticalLayout;
 import java.util.Arrays;
@@ -48,16 +50,26 @@ public class UsersView extends VerticalLayout implements View {
                 query -> all().skip(query.getOffset()).limit(query.getLimit()),
                 query -> (int) all().count()));
         users.setWidth("100%");
+        // row details, as the demo's: a click on the row opens them, the next closes them
+        users.setDetailsGenerator(u -> new HorizontalLayout(new Label("Details of " + u.getName()),
+                new Button("Reset password", e -> Notification.show("Password reset for " + u.getName()))));
         // as the demo's: a click on a row, a double click
-        users.addItemClickListener(e -> Notification.show(
-                (e.getMouseEventDetails().isDoubleClick() ? "Opened " : "Clicked ") + e.getItem().getName()));
+        users.addItemClickListener(e -> {
+            if (e.getMouseEventDetails().isDoubleClick()) {
+                Notification.show("Opened " + e.getItem().getName());
+                return;
+            }
+            users.setDetailsVisible(e.getItem(), !users.isDetailsVisible(e.getItem()));
+            Notification.show("Clicked " + e.getItem().getName());
+        });
 
         // small, multi-select; the last column has no header text, only an id
         Grid<User> roles = new Grid<>();
         roles.setId("roles");
         roles.setSelectionMode(Grid.SelectionMode.MULTI);
         roles.addColumn(User::getRole).setCaption("Role").setId("role");
-        roles.addColumn(User::getName).setCaption("").setId("owner");
+        // as the demo's: Role sorts, the column without header text doesn't
+        roles.addColumn(User::getName).setCaption("").setId("owner").setSortable(false);
         roles.setItems(Arrays.asList(new User("Ada", "", "Admin"), new User("Bob", "", "Editor"),
                 new User("Cy", "", "Viewer")));
         roles.setHeightByRows(3);
