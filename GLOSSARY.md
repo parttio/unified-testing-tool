@@ -164,6 +164,10 @@ _Avoid_: Dry run, preview, try
 Moving a Replay past a step that failed while held, without running it.
 _Avoid_: Skip, ignore
 
+**Take Over**:
+Ending a held Replay's test so a person can explore the application by hand in its browser, from the step it was held before, while evidence keeps being recorded; the test runs no more steps.
+_Avoid_: Manual mode, free play, detach, hand mode
+
 **Findable View**:
 A text view of what a Unified UI Test can find in a page or a container: one line per component, with its kind, name and state and the lookup that singles it out, written on failure on every Testing Tool and returned by `describe()`.
 _Avoid_: Snapshot, ARIA snapshot, component tree, page dump
