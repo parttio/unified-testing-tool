@@ -96,7 +96,7 @@ class ConsolePageComponentsTest {
         });
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForFunction("() => customElements.get('vaadin-button') !== undefined");
 
         String button = (String) page.evaluate("""
@@ -182,7 +182,7 @@ class ConsolePageComponentsTest {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#steps .st").count() == 3);
         assertEquals(List.of("ran", "held", "toCome"), states(page));
         assertEquals("User Task · Edit Alan Turing's name", page.locator("#steps .task").textContent());
@@ -222,7 +222,7 @@ class ConsolePageComponentsTest {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1"));
         assertEquals("0", page.locator("#history-count").textContent().trim(), "nothing yet");
         page.click("#step");
@@ -267,7 +267,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
         assertFalse(page.locator("#held-failed").isVisible(), "no failure yet");
         assertFalse(page.locator("#bypass").isVisible(), "no Bypass before a failure");
@@ -320,7 +320,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
         assertEquals(List.of("2", "3", "4"), offeredRunTo(page), "only the steps still to come");
         assertTrue(page.locator("#run-to-hint").isVisible());
@@ -367,7 +367,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
         page.locator("#steps .st").nth(3).click();
         page.locator("#run-to vaadin-button[slot='confirm-button']").click();
@@ -425,7 +425,7 @@ class ConsolePageComponentsTest {
         });
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         assertEquals(List.of("dialog", "text field", "text field", "button", "button", "grid", "span", "notification"),
                 shown(page, "kind"));
@@ -503,7 +503,7 @@ class ConsolePageComponentsTest {
             }
         });
         page.setViewportSize(1300, 900);
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         page.waitForCondition(() -> page.locator("#pick").isVisible());
 
@@ -574,7 +574,7 @@ class ConsolePageComponentsTest {
         String url = awaitConsoleUrl(test);
         playwright = Playwright.create();
         Page page = playwright.chromium().launch().newPage();
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
 
         assertFalse(page.locator("#pick").isVisible());
@@ -623,7 +623,7 @@ class ConsolePageComponentsTest {
         });
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         // the steps that ran are offered; the held step is not
         assertEquals(List.of(true, true, false), page.evaluate(
@@ -863,5 +863,14 @@ class ConsolePageComponentsTest {
         HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
         client.send(HttpRequest.newBuilder(page.resolve("/command?" + page.getRawQuery()))
                 .POST(HttpRequest.BodyPublishers.ofString(command)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Opens the console page and waits until it shows: it stays hidden until its components, from the CDN, are
+     * defined (ADR 0030).
+     */
+    static void open(Page page, String url) {
+        page.navigate(url);
+        page.locator("#top").waitFor();
     }
 }

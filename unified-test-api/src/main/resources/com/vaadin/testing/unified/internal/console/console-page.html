@@ -48,12 +48,15 @@
 }}
 </script>
 <script>
-// Before the page's own style, which wins where both style the same thing. Without the CDN, the page says so instead
-// of showing components that never render: at once when a file fails, after 20 s when the CDN doesn't answer.
+// Before the page's own style, which wins where both style the same thing. The page stays hidden until its components
+// are defined, so that nothing is clicked or read before it is one. Without the CDN, the page says so instead of
+// showing components that never render: at once when a file fails, after 20 s when the CDN doesn't answer.
 (function () {
   var loaded = false, failed = false;
+  document.documentElement.classList.add('loading');
   function noCdn(show) {
     function apply() {
+      document.documentElement.classList.remove('loading');
       document.body.classList.toggle('no-cdn', show);
       document.getElementById('no-cdn').hidden = !show;
     }
@@ -98,7 +101,8 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 .mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .muted{color:var(--vaadin-text-color-secondary);font-size:var(--aura-font-size-s)}
 [hidden]{display:none!important}
-/* without the CDN (ADR 0030), only the message saying so */
+/* until the components are defined (ADR 0030), nothing; without the CDN, only the message saying so */
+html.loading body{visibility:hidden}
 body.no-cdn>:not(#no-cdn){display:none!important}
 #no-cdn{margin:2rem auto;max-width:40rem;padding:0 1rem;font:16px/1.5 system-ui,sans-serif}
 
