@@ -11,8 +11,8 @@ import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedUITest;
 import com.vaadin.testing.unified.component.UnifiedButton;
-import com.vaadin.testing.unified.component.UnifiedCheckbox;
 import com.vaadin.testing.unified.component.UnifiedContainer;
+import com.vaadin.testing.unified.component.UnifiedDetails;
 import com.vaadin.testing.unified.component.UnifiedDiv;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedNotification;
@@ -93,10 +93,42 @@ class Vaadin8OnlyTest {
     void anUnsupportedWrapperFails(UnifiedPage page) {
         page.navigate("stand-ins");
 
-        String failure = failureOf(() -> page.find(UnifiedCheckbox.class).withLabel("Remember me").click());
+        String failure = failureOf(() -> page.find(UnifiedDetails.class).withSummaryText("More").open());
 
-        assertTrue(failure.contains(NOT_SUPPORTED) && failure.contains("Checkbox (<vaadin-checkbox>)"), failure);
+        assertTrue(failure.contains(NOT_SUPPORTED) && failure.contains("Details (<vaadin-details>)"), failure);
         assertTrue(failure.contains("@ParityCheck"), failure);
+    }
+
+    @Test
+    @DisplayName("The Name Map names a button by a container and a position, or by a CSS selector")
+    void namesButtonsFromTheNameMap(UnifiedPage page) {
+        page.navigate("name-map");
+
+        page.find(UnifiedButton.class).withAccessibleName("Settings").click();
+        assertThat(page.find(UnifiedNotification.class).withText("Settings opened")).isOpen();
+
+        page.find(UnifiedButton.class).withAccessibleName("Share").click();
+        assertThat(page.find(UnifiedNotification.class).withText("Shared")).isOpen();
+    }
+
+    @Test
+    @DisplayName("A name the Name Map has no entry for fails, naming the Name Map")
+    void aNameMissingFromTheNameMapFails(UnifiedPage page) {
+        page.navigate("name-map");
+
+        String failure = failureOf(() -> page.find(UnifiedButton.class).withAccessibleName("Help").click());
+
+        assertTrue(failure.contains("the Name Map (vaadin8-name-map.txt) has no entry \u201cHelp\u201d"), failure);
+    }
+
+    @Test
+    @DisplayName("The Findable View says which names come from the Name Map")
+    void theFindableViewSaysWhereANameCameFrom(UnifiedPage page) {
+        page.navigate("name-map");
+
+        String view = page.describe();
+
+        assertTrue(view.contains("Settings") && view.contains("name from the Name Map"), view);
     }
 
     @Test

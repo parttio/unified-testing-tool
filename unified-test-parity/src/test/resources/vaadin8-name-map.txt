@@ -1,0 +1,10 @@
+# The Name Map of the Parity Check (ADR 0034): names for the Vaadin 8 copy's buttons that render no name, no image
+# alt and no tooltip. Only the Vaadin 8 Testing Tool reads it; the demo's buttons carry these names themselves.
+#
+#   <name> = css: <CSS selector>
+#   <name> = in: <container id> <position, from 1>
+
+# the name-map view: the cog after Refresh in the actions layout
+Settings = in: actions 2
+# the name-map view: the share icon button, by its style name
+Share = css: .v-button.share
