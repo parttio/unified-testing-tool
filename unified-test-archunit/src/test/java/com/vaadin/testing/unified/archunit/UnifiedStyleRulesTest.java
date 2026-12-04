@@ -17,11 +17,17 @@ import com.vaadin.testing.unified.archunit.fixtures.MissingSentenceFixture;
 import com.vaadin.testing.unified.archunit.fixtures.NotUnifiedFixture;
 import com.vaadin.testing.unified.archunit.fixtures.OptionalCheckHelpersFixture;
 import com.vaadin.testing.unified.archunit.fixtures.PageParameterFixture;
+import com.vaadin.testing.unified.archunit.fixtures.ParityCheckEscapeHatchFixture;
+import com.vaadin.testing.unified.archunit.fixtures.ParityCheckFixture;
+import com.vaadin.testing.unified.archunit.fixtures.ParityCheckMethodsFixture;
+import com.vaadin.testing.unified.archunit.fixtures.ParityCheckSpringFixture;
+import com.vaadin.testing.unified.archunit.fixtures.ParityViewFixture;
 import com.vaadin.testing.unified.archunit.fixtures.RawWaitsFixture;
 import com.vaadin.testing.unified.archunit.fixtures.SentencesFixture;
 import com.vaadin.testing.unified.archunit.fixtures.ToolCodeDeclaredFixture;
 import com.vaadin.testing.unified.archunit.fixtures.ToolCodeFixture;
 import com.vaadin.testing.unified.archunit.fixtures.UndeclaredToolWaitsFixture;
+import com.vaadin.testing.unified.archunit.fixtures.WithoutParityCheckFixture;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -191,6 +197,105 @@ class UnifiedStyleRulesTest {
         assertTrue(violations.get(0).contains(".openInPlaywright(UnifiedPage)")
                 && violations.get(0).contains("runs for every test")
                 && violations.get(0).contains("on the class"), violations.get(0));
+    }
+
+    @Test
+    @DisplayName("A Parity Check test that names a view, by navigating, isAt or a helper, fails with the path to use")
+    void parityCheckViews() {
+        List<String> violations = violations(UnifiedStyleRules.PARITY_CHECK, ParityCheckFixture.class);
+        String all = String.join("\n", violations);
+
+        assertEquals(5, violations.size(), all);
+        assertTrue(violations.stream().allMatch(v -> v.startsWith("Parity Check: " + ParityCheckFixture.class.getName()
+                + ".") && v.contains(" is in the Parity Check (@ParityCheck) and ")), all);
+        String view = ParityViewFixture.class.getName();
+        assertTrue(violations.stream().anyMatch(v -> v.contains(".navigatesByViewClass(UnifiedPage) (")
+                && v.contains("navigates by view class with UnifiedPage.navigate(Class) (ParityCheckFixture.java:")
+                && v.contains("; navigate by the migrated application's path instead, e.g. "
+                        + "page.navigate(\"profile\")")),
+                all);
+        assertTrue(all.contains(".navigatesByViewClassWithAParameter(UnifiedPage) (ParityCheckFixture.java:")
+                && all.contains("UnifiedPage.navigate(Class, ..)"), all);
+        assertTrue(all.contains(".navigatesByViewClassWithAQuery(UnifiedPage)"), all);
+        assertTrue(violations.stream().anyMatch(v -> v.contains(".checksIsAt(UnifiedPage)")
+                && v.contains("checks the view with isAt(..)")
+                && v.contains("; check the path instead, with assertThat(page).hasPath(\"profile\") or "
+                        + "hasPathMatching(..)")), all);
+        // the class's own helper is checked too, as all of a @ParityCheck class is
+        assertTrue(violations.stream().anyMatch(v -> v.contains(".pathOf()")
+                && v.contains("uses the view class " + view)
+                && v.contains("; name the view by its path, with navigate(\"..\") and hasPath(..)")), all);
+        assertFalse(all.contains("staysOnPaths"), all);
+        // other Flow types, which the Wrappers name, are no view
+        assertFalse(all.contains("QueryParameters"), all);
+    }
+
+    @Test
+    @DisplayName("A Parity Check test that enters an Escape Hatch fails, also with tryUnwrap and @RequiresTestingTool")
+    void parityCheckEscapeHatches() {
+        List<String> violations = violations(UnifiedStyleRules.PARITY_CHECK, ParityCheckEscapeHatchFixture.class);
+        String all = String.join("\n", violations);
+
+        assertEquals(4, violations.size(), all);
+        assertTrue(violations.stream().allMatch(v -> v.endsWith("; stay in the Unified API: the Vaadin 8 Testing "
+                + "Tool has no Escape Hatch, so a test that needs one is not part of the Parity Check")), all);
+        assertTrue(all.contains(".unwraps(UnifiedPage)")
+                && all.contains("calls the Escape Hatch UnifiedButton.unwrap(..)"), all);
+        assertTrue(all.contains(".triesToUnwrap(UnifiedPage)")
+                && all.contains("calls the Escape Hatch UnifiedButton.tryUnwrap(..)"), all);
+        assertTrue(all.contains(".entersAnEscapeHatch(UnifiedPage)")
+                && all.contains("uses the Escape Hatch BrowserlessFakeEscapeHatch"), all);
+        assertTrue(all.contains(".selector()") && all.contains("uses com.microsoft.playwright.Locator"), all);
+    }
+
+    @Test
+    @DisplayName("The same code without @ParityCheck passes the Parity Check rule and ALL")
+    void withoutParityCheck() {
+        assertFalse(UnifiedStyleRules.isInParityCheck(FIXTURES.get(WithoutParityCheckFixture.class)));
+        assertEquals(List.of(), violations(UnifiedStyleRules.PARITY_CHECK, WithoutParityCheckFixture.class));
+        UnifiedStyleRules.ALL.check(fixture(WithoutParityCheckFixture.class));
+        for (Class<?> other : List.of(ToolCodeFixture.class, RawWaitsFixture.class, MissingSentenceFixture.class)) {
+            UnifiedStyleRules.PARITY_CHECK.check(fixture(other));
+        }
+    }
+
+    @Test
+    @DisplayName("Only the tests marked @ParityCheck are checked, through their helpers, and with the @BeforeEach")
+    void parityCheckMethods() {
+        List<String> violations = violations(UnifiedStyleRules.PARITY_CHECK, ParityCheckMethodsFixture.class);
+        String all = String.join("\n", violations);
+
+        assertEquals(3, violations.size(), all);
+        assertTrue(violations.stream().anyMatch(v -> v.contains("test " + ParityCheckMethodsFixture.class.getName()
+                + ".navigatesInAHelper(UnifiedPage)") && v.contains("UnifiedPage.navigate(Class) in "
+                        + ParityCheckMethodsFixture.class.getName() + ".openByClass(UnifiedPage)")), all);
+        assertTrue(all.contains(".checksIsAtInALambda(UnifiedPage)") && all.contains("isAt(..)"), all);
+        assertTrue(violations.stream().anyMatch(v -> v.contains(".openTheProfile(UnifiedPage)")
+                && v.contains("runs for every test, also those in the Parity Check (@ParityCheck), and navigates")),
+                all);
+        assertFalse(all.contains("navigatesByViewClassOutside"), all);
+        assertFalse(all.contains("staysOnPaths"), all);
+    }
+
+    @Test
+    @DisplayName("A Parity Check test that is a @UnifiedSpringBootTest fails once, naming @UnifiedUITest")
+    void parityCheckSpring() {
+        List<String> violations = violations(UnifiedStyleRules.PARITY_CHECK, ParityCheckSpringFixture.class);
+
+        assertEquals(1, violations.size(), violations::toString);
+        assertTrue(violations.get(0).startsWith("Parity Check: " + ParityCheckSpringFixture.class.getName() + " ")
+                && violations.get(0).contains("is a @UnifiedSpringBootTest")
+                && violations.get(0).endsWith("; use @UnifiedUITest, which reaches the running application "
+                        + "through its Base URL (vaadin.testing.base-url)"), violations.get(0));
+    }
+
+    @Test
+    @DisplayName("ALL leaves the Parity Check out")
+    void allLeavesTheParityCheckOut() {
+        UnifiedStyleRules.ALL.check(fixture(ParityCheckFixture.class));
+        UnifiedStyleRules.ALL.check(fixture(ParityCheckEscapeHatchFixture.class));
+        assertFalse(UnifiedStyleRules.ALL.getDescription().contains("Parity Check"),
+                UnifiedStyleRules.ALL.getDescription());
     }
 
     @Test
