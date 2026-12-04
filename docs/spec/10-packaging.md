@@ -80,7 +80,7 @@ TestBench 5.4 can't share a classpath with TestBench 25, so `unified-test-vaadin
     <vaadin.testing.base-url>http://localhost:8088</vaadin.testing.base-url>
   </properties>
   <dependencies>
-    <dependency><groupId>com.vaadin</groupId><artifactId>unified-test-vaadin8</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.vaadin.addons</groupId><artifactId>unified-test-vaadin8</artifactId><scope>test</scope></dependency>
   </dependencies>
 </profile>
 ```
