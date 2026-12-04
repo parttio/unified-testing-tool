@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.vaadin.addons</groupId>
+        <artifactId>unified-test-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>unified-test-vaadin8</artifactId>
+    <name>Unified API: the Vaadin 8 Testing Tool (TestBench 5)</name>
+    <description>
+        The Vaadin 8 Testing Tool, for a Parity Check: the tests marked @ParityCheck on a Vaadin 8 application, through
+        TestBench 5.4 (ADR 0033). Needs a TestBench license (Vaadin Commercial License): TestBench checks it when it
+        loads. Never on one classpath with unified-test-selenium (TestBench 25): run it from its own Maven profile.
+    </description>
+
+    <properties>
+        <!-- TestBench 5.4, which drives Vaadin 8, from the add-on repository below; its element API is versioned 8.x -->
+        <vaadin.testbench5.version>5.4.1</vaadin.testbench5.version>
+        <vaadin.testbench5.api.version>8.29.0</vaadin.testbench5.api.version>
+        <selenium4.13.version>4.13.0</selenium4.13.version>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>vaadin-addons</id>
+            <url>https://maven.vaadin.com/vaadin-addons</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <!-- The parent imports Vaadin 25's BOM, which manages TestBench 25 and a newer Selenium: TestBench 5.4 takes
+         its own versions here, for the artifacts it brings. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench</artifactId>
+                <version>${vaadin.testbench5.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench-core</artifactId>
+                <version>${vaadin.testbench5.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench-api</artifactId>
+                <version>${vaadin.testbench5.api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-bom</artifactId>
+                <version>${selenium4.13.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-testbench</artifactId>
+            <exclusions>
+                <!-- JUnit 4 is only for TestBench's own base classes, which the adapter doesn't use -->
+                <exclusion>
+                    <groupId>junit</groupId>
+                    <artifactId>junit</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- the Wrappers name Flow classes: a Vaadin 8 run has vaadin-core on its test classpath too -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-core</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- no JUnit imports in main code (ADR 0008) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -43,6 +43,7 @@
         <module>unified-test-browserless</module>
         <module>unified-test-playwright</module>
         <module>unified-test-selenium</module>
+        <module>unified-test-vaadin8</module>
         <module>unified-test-spring</module>
         <module>unified-test-archunit</module>
         <module>unified-test-demo</module>

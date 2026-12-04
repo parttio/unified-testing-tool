@@ -58,6 +58,11 @@
             </dependency>
             <dependency>
                 <groupId>org.vaadin.addons</groupId>
+                <artifactId>unified-test-vaadin8</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.vaadin.addons</groupId>
                 <artifactId>unified-test-spring</artifactId>
                 <version>${project.version}</version>
             </dependency>
