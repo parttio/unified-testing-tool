@@ -29,29 +29,21 @@ class ConsoleComponentsTest {
 
     @Test
     void everyVaadinPackageThePageLoadsIsTheVersionTheBomNames() throws IOException {
-        Map<String, String> bom = bomVersions();
         Map<String, Set<String>> loaded = cdnPackages(page());
         assertTrue(loaded.containsKey("@vaadin/button") && loaded.containsKey("@vaadin/aura"), loaded.toString());
 
-        Map<String, String> mismatched = new TreeMap<>();
-        loaded.forEach((name, versions) -> {
-            // the components' own dependencies (component-base, a11y-base, …) are released with them; usage
-            // statistics are a package of their own, at its own version
-            String expected = name.equals("@vaadin/vaadin-usage-statistics") || !name.startsWith("@vaadin/") ? null
-                    : bom.getOrDefault(name, bom.get("@vaadin/button"));
-            if (expected != null && !versions.equals(Set.of(expected))) {
-                mismatched.put(name, versions + ", the BOM has " + expected);
-            }
-        });
-        assertEquals(Map.of(), mismatched, "bump them as CONTRIBUTING.md says, under “Build and run”");
+        assertEquals(Map.of(), mismatched(page(), bomVersions()),
+                "bump them as CONTRIBUTING.md says, under “Build and run”");
     }
 
     @Test
-    void aVersionThatDiffersFromTheBomsIsFound() throws IOException {
-        String bumped = page().replace("@vaadin/component-base@" + bomVersions().get("@vaadin/button") + "/",
+    void aVersionThatDiffersFromTheBomsFails() throws IOException {
+        Map<String, String> bom = bomVersions();
+        String bumped = page().replace("@vaadin/component-base@" + vaadinVersion(bom) + "/",
                 "@vaadin/component-base@25.0.0/");
 
-        assertEquals(Set.of("25.0.0"), cdnPackages(bumped).get("@vaadin/component-base"));
+        assertEquals(Map.of("@vaadin/component-base", "[25.0.0], the BOM has " + vaadinVersion(bom)),
+                mismatched(bumped, bom));
     }
 
     @Test
@@ -77,9 +69,30 @@ class ConsoleComponentsTest {
 
     @Test
     void usageStatisticsAreTheOptOut() throws IOException {
-        assertTrue(page().contains("\"@vaadin/vaadin-usage-statistics/vaadin-usage-statistics.js\": \""
-                + ConsoleEndpoint.CDN + "/npm/@vaadin/vaadin-usage-statistics@"), "mapped to its opt-out");
-        assertTrue(page().contains("/vaadin-usage-statistics-optout.js\""), "mapped to its opt-out");
+        assertTrue(Pattern.compile("\"@vaadin/vaadin-usage-statistics/vaadin-usage-statistics\\.js\": \""
+                + Pattern.quote(ConsoleEndpoint.CDN)
+                + "/npm/@vaadin/vaadin-usage-statistics@[^/]+/vaadin-usage-statistics-optout\\.js\"")
+                .matcher(page()).find(), "mapped to its opt-out");
+    }
+
+    /** Each {@code @vaadin} package {@code page} loads at another version than the BOM's, and why. */
+    private static Map<String, String> mismatched(String page, Map<String, String> bom) {
+        Map<String, String> mismatched = new TreeMap<>();
+        cdnPackages(page).forEach((name, versions) -> {
+            // the components' own dependencies (component-base, a11y-base, …) are released with them; usage
+            // statistics are a package of their own, at its own version
+            String expected = name.equals("@vaadin/vaadin-usage-statistics") || !name.startsWith("@vaadin/") ? null
+                    : bom.getOrDefault(name, vaadinVersion(bom));
+            if (expected != null && !versions.equals(Set.of(expected))) {
+                mismatched.put(name, versions + ", the BOM has " + expected);
+            }
+        });
+        return mismatched;
+    }
+
+    /** The web components' version of the BOM's Vaadin, which every component shares. */
+    private static String vaadinVersion(Map<String, String> bom) {
+        return bom.get("@vaadin/button");
     }
 
     private static String page() throws IOException {

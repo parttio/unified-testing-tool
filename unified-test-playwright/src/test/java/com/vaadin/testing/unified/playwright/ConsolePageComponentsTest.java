@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.WaitUntilState;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.FindableView;
@@ -83,13 +85,13 @@ class ConsolePageComponentsTest {
         List<String> requests = Collections.synchronizedList(new ArrayList<>());
         context.onRequest(request -> requests.add(request.url()));
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
-        List<String> warnings = Collections.synchronizedList(new ArrayList<>());
+        List<String> otherMessages = Collections.synchronizedList(new ArrayList<>());
         Page page = context.newPage();
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add(m.text());
             } else {
-                warnings.add(m.text());
+                otherMessages.add(m.text());
             }
         });
         page.onPageError(errors::add);
@@ -120,7 +122,7 @@ class ConsolePageComponentsTest {
         assertTrue(requests.stream().anyMatch(r -> r.contains("/npm/@vaadin/button@")), requests.toString());
         assertTrue(requests.stream().anyMatch(r -> r.endsWith("/InstrumentSans.woff2")), "the theme's font");
         assertEquals(List.of(), errors, "no custom element defined twice, nothing refused by the page's policy");
-        assertEquals(List.of(), warnings.stream().filter(w -> w.contains("defined")).toList());
+        assertEquals(List.of(), otherMessages.stream().filter(w -> w.contains("defined")).toList());
 
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);
@@ -144,6 +146,28 @@ class ConsolePageComponentsTest {
         assertTrue(message.contains("AI Agents' UnifiedConsole.java is unaffected"), message);
         assertTrue(page.locator("#top").isHidden(), "nothing of the page that would render broken");
         assertTrue(page.locator("#step").isHidden(), "nothing of the page that would render broken");
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void aCdnThatNeverAnswersGetsTheSameMessageAfterAWhile() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        String url = awaitConsoleUrl(test);
+
+        playwright = Playwright.create();
+        BrowserContext context = playwright.chromium().launch().newContext();
+        // blackholed: the requests are neither answered nor refused
+        context.route("https://cdn.jsdelivr.net/**", route -> { });
+        Page page = context.newPage();
+
+        page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.COMMIT));
+        assertTrue(page.locator("#no-cdn").isHidden(), "not before it has had its time");
+        page.locator("#no-cdn").waitFor(new Locator.WaitForOptions().setTimeout(30_000));
+
+        assertTrue(page.locator("#no-cdn").textContent().contains("needs cdn.jsdelivr.net"));
+        assertTrue(page.locator("#top").isHidden());
 
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);

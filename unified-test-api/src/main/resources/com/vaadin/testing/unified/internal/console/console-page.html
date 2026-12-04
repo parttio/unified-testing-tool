@@ -49,15 +49,18 @@
 </script>
 <script>
 // Before the page's own style, which wins where both style the same thing. Without the CDN, the page says so instead
-// of showing components that never render.
+// of showing components that never render: at once when a file fails, after 20 s when the CDN doesn't answer.
 (function () {
-  function unreachable() {
-    function show() {
-      document.body.classList.add('no-cdn');
-      document.getElementById('no-cdn').hidden = false;
+  var loaded = false, failed = false;
+  function noCdn(show) {
+    function apply() {
+      document.body.classList.toggle('no-cdn', show);
+      document.getElementById('no-cdn').hidden = !show;
     }
-    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    if (document.body) apply(); else document.addEventListener('DOMContentLoaded', apply);
   }
+  function unreachable() { failed = true; noCdn(true); }
+  var slow = setTimeout(function () { if (!loaded) noCdn(true); }, 20000);
   var theme = document.createElement('link');
   theme.rel = 'stylesheet';
   theme.href = 'https://cdn.jsdelivr.net/npm/@vaadin/aura@25.3.5/dist/aura.css';
@@ -78,7 +81,12 @@
     '@vaadin/tabsheet/vaadin-tabsheet.js',
     '@vaadin/text-area/vaadin-text-area.js',
     '@vaadin/text-field/vaadin-text-field.js'
-  ].map(function (module) { return import(module); })).catch(unreachable);
+  ].map(function (module) { return import(module); })).then(function () {
+    // a slow CDN that got there after all
+    loaded = true;
+    clearTimeout(slow);
+    if (!failed) noCdn(false);
+  }, unreachable);
 }());
 </script>
 <style>
