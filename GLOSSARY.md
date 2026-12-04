@@ -160,6 +160,10 @@ _Avoid_: Phase 1, first migration phase, parity phase, lift and shift
 A rule the migrated application follows during the Parity Migration so that the Parity Check's tests run unchanged on both applications, such as keeping a component's visible text or its id.
 _Avoid_: Migration rule, migration guideline, requirement
 
+**Name Map**:
+The Vaadin 8 Testing Tool's test resource that names, for a Parity Check, a Vaadin 8 control the page gives no name, by mapping the name the migrated application gives it to a lookup in the old application.
+_Avoid_: Alias file, locator map, name override
+
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
 _Avoid_: Baseline, golden run, reference run

@@ -29,14 +29,14 @@ A Parity Check runs the same Unified UI Tests on a Vaadin 8 application and on i
 - **What it lacks fails at once, naming the reason.** A Wrapper with no counterpart, a filter (`withTheme`) or a read (`columnWithId`, not in a Vaadin 8 page) fails with a message that says so and that the check can't be part of a Parity Check, as [9. Capabilities](../spec/09-capabilities.md) has a test fail when it calls a feature its Testing Tool lacks. Only the Findable View's sweep over every type passes unsupported types by quietly.
 - **Ids:** parity suites find marked components with `withId`, which matches Vaadin 8's `setId` and Flow's `setId` alike; on Vaadin 8, `withTestId` matches the id too.
 - **Labels:** during the Parity Migration a Vaadin 8 `Label` becomes a `Span` or a `Div` that keeps the class `v-label`, and the test finds it with `withClassName("v-label")`, which a later change to the suite removes. Without that filter `UnifiedSpan` and `UnifiedDiv` are not in the subset: on Vaadin 8 nearly every widget is a `div`.
-- **A control with no accessible name**, such as an icon-only Vaadin 8 button, which renders no name at all, is decided in #945. Until then `withAccessibleName` fails on it, saying that Vaadin 8 renders no name for it. A Parity Check must not depend on the old application being accessible.
+- **A control with no accessible name**, such as an icon-only Vaadin 8 button, which renders no name at all, takes a stand-in name on Vaadin 8: its image's `alt`, its tooltip, or the Name Map (ADR 0034). A Parity Check must not depend on the old application being accessible.
 
 ## Considered Options
 
 - **Skip a test that uses what the tool lacks, as a missing Capability.** Rejected: a skipped scenario looks checked in a Parity Check when it was not.
 - **Find nothing**, as the spike did. Rejected: `doesNotExist()` then passes on anything the tool can't see.
 - **The suite names the Vaadin 8 types, and the migrated application keeps them.** Rejected: it forces worse migrations (no `EmailField`, no `IntegerField`) and leaves a suite written for the application that goes away.
-- **The tooltip as an icon-only button's name.** Not taken here: it is not in the page until hover and is not what a screen reader reads, so the check would mean different things on each side.
+- **The tooltip as an icon-only button's name.** Not taken here: it is not in the page until hover and is not what a screen reader reads, so the check would mean different things on each side. Overtaken by ADR 0034, where the migrated application's `aria-label` carries the same text.
 
 ## Consequences
 
