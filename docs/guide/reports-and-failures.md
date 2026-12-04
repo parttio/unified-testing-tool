@@ -457,6 +457,26 @@ In CI, where each Testing Tool has its own job, a job after them does the same f
 
 The first run needs an evidence directory of its own (`vaadin.testing.evidence-dir`), or the second run overwrites it. The section reports; it fails no test. It doesn't say whether a difference is one of the documented ones ([Tool-specific code](tool-specific.md)): read the step it names. `report.html` has the same section, and `summary.json` marks each such scenario with `differsOn`.
 
+#### Parity Check
+
+When one of the runs compared is a Vaadin 8 run (`vaadin.testing.tool=vaadin8`), the comparison is a Parity Check: the migrated application compared with the old one ([ADR 0035](../adr/0035-a-parity-check-is-reported-against-the-vaadin-8-run.md)). The Vaadin 8 run is the reference, ahead of Browserless, with `compare-dir` and with `CompareRuns`, and only the tests marked `@ParityCheck` count: each one's `user-steps.json` says so with `"parityCheck": true`.
+
+```markdown
+#### Parity Check: Playwright (migrated app) compared with Vaadin 8
+
+Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
+
+##### Fails on the migrated app only
+
+**Saving a person (EditPersonTest)** · failed on Playwright, passed on Vaadin 8
+
+- On Playwright: `UnifiedAssertionError: Expected exactly one button with text “Save”, found none`
+- Hint: keep the Vaadin 8 app's visible texts (Migration Constraint). Did you mean `find(UnifiedButton.class).withText("Store")`?
+```
+
+- **By side:** first the failures on the migrated app only, the regressions the Parity Check exists to find; then those on both, where the test or the scenario is wrong; then those on Vaadin 8 only. A failure because the Vaadin 8 Testing Tool lacks what the test asked for is labelled `not supported on Vaadin 8`. Then come the scenarios that pass on both and take different User Steps.
+- **Hints:** a failure on the migrated app only gets a Migration Constraint hint when how it failed points at one: a label or text lookup with Near Misses, keep the visible texts (with the failure's *Did you mean*); a lookup `withId` the migrated app lacks, keep the ids; `hasPath`, keep the paths up to the path conversion; `withClassName("v-label")`, a Label becomes a Span or Div that keeps `v-label`; a component found under another type, the type table. A lookup by accessible name gets none yet: the reports can't tell whether Vaadin 8 named the control by a stand-in. A hint is not a verdict, and a failure matching none gets none.
+
 ### Scenarios without a check
 
 A test that fills a form, clicks *Save* and stops there passes whether or not the save works. The run summary lists the passing scenarios that end this way, so the author, or the reviewer of a test an agent wrote, sees them without reading each test:

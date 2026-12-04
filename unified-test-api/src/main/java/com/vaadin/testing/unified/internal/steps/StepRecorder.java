@@ -1651,6 +1651,7 @@ public final class StepRecorder {
     private String browser;
     private Integer invocation;
     private Revision revision;
+    private boolean parityCheck;
 
     /** The browser the test ran in, as a failure message names it ({@code chromium}); not called without one. */
     public void browser(String name) {
@@ -1670,6 +1671,16 @@ public final class StepRecorder {
     /** The n-th run of a parameterized or repeated test; null otherwise. */
     public Integer invocation() {
         return invocation;
+    }
+
+    /** Whether the test is marked {@code @ParityCheck}, on its method or a class it is in (ADR 0035). */
+    public void parityCheck(boolean marked) {
+        this.parityCheck = marked;
+    }
+
+    /** Whether the test is marked {@code @ParityCheck}. */
+    public boolean parityCheck() {
+        return parityCheck;
     }
 
     /** The code the test ran, as git names it; not called without git. */
