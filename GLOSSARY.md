@@ -9,7 +9,7 @@ The single Java API that Vaadin Flow tests are written against, independent of w
 _Avoid_: Testing tool, framework, facade
 
 **Testing Tool**:
-One of the existing tools a test written against the Unified API can run on: Dramafinder (Playwright), Browserless, or TestBench Selenium.
+One of the existing tools a test written against the Unified API can run on: Dramafinder (Playwright), Browserless, or TestBench Selenium; and, for a Parity Check only, the Vaadin 8 Testing Tool.
 _Avoid_: Engine, backend, driver, runner
 
 **Test Runner**:
@@ -31,6 +31,10 @@ _Avoid_: Supported components, MVP components
 **Auto-Wait**:
 The Unified API's guarantee that an action waits, before acting, for its component to be usable and for a server round-trip already under way to finish, and after acting, for the round-trip it started, on every Testing Tool.
 _Avoid_: Implicit wait, waitForVaadin
+
+**Vaadin 8 Testing Tool**:
+The Testing Tool that runs the Unified UI Tests marked for a Parity Check on a Vaadin 8 application, driving it with TestBench 5; it supports only a declared subset of the Unified API.
+_Avoid_: TestBench 8, Vaadin 8 adapter, legacy tool
 
 **Unified UI Test**:
 A test written only against the Unified API, so it runs on whichever Testing Tool the test run selects.
@@ -147,6 +151,18 @@ _Avoid_: Coverage, test coverage, line coverage, UI coverage
 **Parity Check**:
 Running the same Unified UI Tests, unchanged, on a Vaadin 8 application and on its migrated Vaadin Flow application, to show that the user can do the same things with the same results; how the two look is not compared.
 _Avoid_: Migration test, parity test, regression comparison
+
+**Parity Migration**:
+The first phase of migrating a Vaadin 8 application to Vaadin Flow, in which the migrated application stays as close to the original as it can, so that its Parity Check passes; improving the migrated application comes after it.
+_Avoid_: Phase 1, first migration phase, parity phase, lift and shift
+
+**Migration Constraint**:
+A rule the migrated application follows during the Parity Migration so that the Parity Check's tests run unchanged on both applications, such as keeping a component's visible text or its id.
+_Avoid_: Migration rule, migration guideline, requirement
+
+**Name Map**:
+The Vaadin 8 Testing Tool's test resource that names, for a Parity Check, a Vaadin 8 control the page gives no name, by mapping the name the migrated application gives it to a lookup in the old application.
+_Avoid_: Alias file, locator map, name override
 
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
