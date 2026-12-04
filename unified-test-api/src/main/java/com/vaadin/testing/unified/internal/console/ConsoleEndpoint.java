@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
  * A Replay for a person also serves the console page (#778): {@code GET /?token=…}, which sends the same commands
  * to {@code POST /command?token=…} and reads where the Replay is held from {@code GET /status?token=…}. The token
  * is in the URL, the {@code Host} check is the same, and there are no CORS headers, so no other site's page can
- * read an answer. The page's Vaadin components and theme (ADR 0029) are two files in the jar beside it,
- * {@code GET /console-components.js?token=…} and {@code GET /console-components.css?token=…}, under the same rules.
+ * read an answer. The page loads its Vaadin components and theme from {@link #CDN} (ADR 0030); its Content Security
+ * Policy lets it fetch scripts, styles and fonts from there, and connect to nothing but this endpoint.
  * <p>
  * Where it is goes into the Replay's directory, readable by its owner only: {@code console.json}, and
  * {@code UnifiedConsole.java}, a single-file program with the port and token inside that an AI Agent runs with
@@ -47,6 +47,8 @@ final class ConsoleEndpoint {
     static final String CONSOLE_JSON = "console.json";
     static final String CONSOLE_PROGRAM = "UnifiedConsole.java";
     static final String TOKEN_HEADER = "X-Replay-Token";
+    /** Where the console page loads its Vaadin components and theme from (ADR 0030), as its page names it. */
+    static final String CDN = "https://cdn.jsdelivr.net";
     /** The most one command may be: a lookup, not a document. */
     private static final int MAX_COMMAND = 64 * 1024;
 
@@ -150,10 +152,6 @@ final class ConsoleEndpoint {
                 sendPage(exchange);
                 return;
             }
-            if (status != null && "GET".equals(method) && ConsoleComponents.serves(path)) {
-                sendComponents(exchange, path);
-                return;
-            }
             if (status != null && "GET".equals(method) && "/status".equals(path)) {
                 send(exchange, 200, status.get());
                 return;
@@ -212,27 +210,12 @@ final class ConsoleEndpoint {
         headers.set("Cache-Control", "no-store");
         headers.set("Referrer-Policy", "no-referrer");
         headers.set("X-Frame-Options", "DENY");
-        // the bundled components and theme from this endpoint only; the theme's font and icons are data: URLs in it
-        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; "
-                + "style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; "
-                + "frame-ancestors 'none'; base-uri 'none'");
+        // the components, the theme and its font from the CDN (ADR 0030), the theme's icons as data: URLs; the page
+        // sends its commands, and anything else it would send, to this endpoint only
+        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline' " + CDN + "; "
+                + "style-src 'self' 'unsafe-inline' " + CDN + "; font-src " + CDN + "; img-src data:; "
+                + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
         sendBytes(exchange, 200, bytes);
-    }
-
-    /** One of the bundled files, as it is in the jar; 404 when the jar was built without them. */
-    private static void sendComponents(HttpExchange exchange, String path) throws IOException {
-        ConsoleComponents.File file = ConsoleComponents.file(path);
-        if (file == null) {
-            send(exchange, 404, Json.object().with("error", path.substring(1)
-                    + " is missing from the Unified API's jar; it was built without its console components"));
-            return;
-        }
-        var headers = exchange.getResponseHeaders();
-        headers.set("Content-Type", file.contentType());
-        // its URL holds the token, as the page's does
-        headers.set("Cache-Control", "no-store");
-        headers.set("X-Content-Type-Options", "nosniff");
-        sendBytes(exchange, 200, file.bytes());
     }
 
     private static String body(InputStream in) throws IOException {

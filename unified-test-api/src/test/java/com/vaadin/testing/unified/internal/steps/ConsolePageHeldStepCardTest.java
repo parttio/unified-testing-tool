@@ -85,7 +85,7 @@ class ConsolePageHeldStepCardTest {
         Page page = context.newPage();
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
-        page.navigate(consoleUrl);
+        open(page, consoleUrl);
 
         // held before the click: its own code, and what its lookup finds
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
@@ -173,7 +173,7 @@ class ConsolePageHeldStepCardTest {
         BrowserContext context = playwright.chromium().launch().newContext();
         context.grantPermissions(List.of("clipboard-read", "clipboard-write"));
         Page page = context.newPage();
-        page.navigate(consoleUrl);
+        open(page, consoleUrl);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
 
         String edited = "assertThat(" + NAME + ").hasValue(\"Ada\")";
@@ -268,5 +268,14 @@ class ConsolePageHeldStepCardTest {
 
     private static String clipboard(Page page) {
         return (String) page.evaluate("() => navigator.clipboard.readText()");
+    }
+
+    /**
+     * Opens the console page and waits until it shows: it stays hidden until its components, from the CDN, are
+     * defined (ADR 0030).
+     */
+    static void open(Page page, String url) {
+        page.navigate(url);
+        page.locator("#top").waitFor();
     }
 }

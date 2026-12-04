@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.WaitUntilState;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.FindableView;
@@ -40,8 +42,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The console page of a Replay, in a real browser with no network beyond the console's own loopback endpoint: it
- * loads the Vaadin components and the Aura theme bundled in the Unified API's jar (ADR 0029), and nothing else.
+ * The console page of a Replay, in a real browser: it loads the Vaadin components and the Aura theme from the CDN
+ * (ADR 0030), and asks nothing of any other site but the console's own loopback endpoint.
  */
 @Timeout(60)
 class ConsolePageComponentsTest {
@@ -72,33 +74,29 @@ class ConsolePageComponentsTest {
     }
 
     @Test
-    void theConsolePageShowsAVaadinButtonFromTheJarWithTheNetworkOff() throws Exception {
+    void theConsolePageLoadsItsComponentsFromTheCdnAndNothingFromElsewhere() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
         String url = awaitConsoleUrl(test);
 
         playwright = Playwright.create();
         Browser browser = playwright.chromium().launch();
         BrowserContext context = browser.newContext();
-        // the network is off: only the console's own endpoint answers
-        List<String> elsewhere = Collections.synchronizedList(new ArrayList<>());
-        context.route("**/*", route -> {
-            if (route.request().url().startsWith("http://127.0.0.1:")) {
-                route.resume();
-            } else {
-                elsewhere.add(route.request().url());
-                route.abort();
-            }
-        });
+        // every request the page makes, to tell where they go
+        List<String> requests = Collections.synchronizedList(new ArrayList<>());
+        context.onRequest(request -> requests.add(request.url()));
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        List<String> otherMessages = Collections.synchronizedList(new ArrayList<>());
         Page page = context.newPage();
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add(m.text());
+            } else {
+                otherMessages.add(m.text());
             }
         });
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForFunction("() => customElements.get('vaadin-button') !== undefined");
 
         String button = (String) page.evaluate("""
@@ -110,11 +108,66 @@ class ConsolePageComponentsTest {
                 "() => getComputedStyle(document.getElementById('step')).getPropertyValue('--aura-font-family')");
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
+        assertTrue(page.locator("#no-cdn").isHidden(), "the CDN was reached");
         // it sends step, as the button it replaces did
         page.click("#step");
         page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("step"));
-        assertEquals(List.of(), elsewhere, "nothing is fetched from anywhere but the console");
-        assertEquals(List.of(), errors);
+
+        String console = URI.create(url).resolve("/").toString();
+        List<String> elsewhere = requests.stream()
+                .filter(r -> !r.startsWith(console) && !r.startsWith("https://cdn.jsdelivr.net/npm/"))
+                .toList();
+        assertEquals(List.of(), elsewhere, "nothing is asked of anywhere but the console and the CDN");
+        assertTrue(requests.stream().noneMatch(r -> r.contains("vaadin.com")), "no usage statistics");
+        assertTrue(requests.stream().anyMatch(r -> r.contains("/npm/@vaadin/button@")), requests.toString());
+        assertTrue(requests.stream().anyMatch(r -> r.endsWith("/InstrumentSans.woff2")), "the theme's font");
+        assertEquals(List.of(), errors, "no custom element defined twice, nothing refused by the page's policy");
+        assertEquals(List.of(), otherMessages.stream().filter(w -> w.contains("defined")).toList());
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void withoutTheCdnThePageSaysItNeedsIt() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        String url = awaitConsoleUrl(test);
+
+        playwright = Playwright.create();
+        BrowserContext context = playwright.chromium().launch().newContext();
+        context.route("https://cdn.jsdelivr.net/**", Route::abort);
+        Page page = context.newPage();
+
+        page.navigate(url);
+        page.locator("#no-cdn").waitFor();
+
+        String message = page.locator("#no-cdn").textContent().replaceAll("\\s+", " ");
+        assertTrue(message.contains("The console page needs cdn.jsdelivr.net to load its components"), message);
+        assertTrue(message.contains("AI Agents' UnifiedConsole.java is unaffected"), message);
+        assertTrue(page.locator("#top").isHidden(), "nothing of the page that would render broken");
+        assertTrue(page.locator("#step").isHidden(), "nothing of the page that would render broken");
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void aCdnThatNeverAnswersGetsTheSameMessageAfterAWhile() throws Exception {
+        CompletableFuture<Void> test = holdBefore("1", null);
+        String url = awaitConsoleUrl(test);
+
+        playwright = Playwright.create();
+        BrowserContext context = playwright.chromium().launch().newContext();
+        // blackholed: the requests are neither answered nor refused
+        context.route("https://cdn.jsdelivr.net/**", route -> { });
+        Page page = context.newPage();
+
+        page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.COMMIT));
+        assertTrue(page.locator("#no-cdn").isHidden(), "not before it has had its time");
+        page.locator("#no-cdn").waitFor(new Locator.WaitForOptions().setTimeout(30_000));
+
+        assertTrue(page.locator("#no-cdn").textContent().contains("needs cdn.jsdelivr.net"));
+        assertTrue(page.locator("#top").isHidden());
 
         send(url, "end");
         test.get(10, TimeUnit.SECONDS);
@@ -129,7 +182,7 @@ class ConsolePageComponentsTest {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#steps .st").count() == 3);
         assertEquals(List.of("ran", "held", "toCome"), states(page));
         assertEquals("User Task · Edit Alan Turing's name", page.locator("#steps .task").textContent());
@@ -169,7 +222,7 @@ class ConsolePageComponentsTest {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1"));
         assertEquals("0", page.locator("#history-count").textContent().trim(), "nothing yet");
         page.click("#step");
@@ -214,7 +267,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
         assertFalse(page.locator("#held-failed").isVisible(), "no failure yet");
         assertFalse(page.locator("#bypass").isVisible(), "no Bypass before a failure");
@@ -267,7 +320,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
         assertEquals(List.of("2", "3", "4"), offeredRunTo(page), "only the steps still to come");
         assertTrue(page.locator("#run-to-hint").isVisible());
@@ -314,7 +367,7 @@ class ConsolePageComponentsTest {
         page.onPageError(errors::add);
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
         page.locator("#steps .st").nth(3).click();
         page.locator("#run-to vaadin-button[slot='confirm-button']").click();
@@ -372,7 +425,7 @@ class ConsolePageComponentsTest {
         });
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         assertEquals(List.of("dialog", "text field", "text field", "button", "button", "grid", "span", "notification"),
                 shown(page, "kind"));
@@ -450,7 +503,7 @@ class ConsolePageComponentsTest {
             }
         });
         page.setViewportSize(1300, 900);
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         page.waitForCondition(() -> page.locator("#pick").isVisible());
 
@@ -521,7 +574,7 @@ class ConsolePageComponentsTest {
         String url = awaitConsoleUrl(test);
         playwright = Playwright.create();
         Page page = playwright.chromium().launch().newPage();
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
 
         assertFalse(page.locator("#pick").isVisible());
@@ -570,7 +623,7 @@ class ConsolePageComponentsTest {
         });
         page.setViewportSize(1300, 900);
 
-        page.navigate(url);
+        open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         // the steps that ran are offered; the held step is not
         assertEquals(List.of(true, true, false), page.evaluate(
@@ -810,5 +863,14 @@ class ConsolePageComponentsTest {
         HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
         client.send(HttpRequest.newBuilder(page.resolve("/command?" + page.getRawQuery()))
                 .POST(HttpRequest.BodyPublishers.ofString(command)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Opens the console page and waits until it shows: it stays hidden until its components, from the CDN, are
+     * defined (ADR 0030).
+     */
+    static void open(Page page, String url) {
+        page.navigate(url);
+        page.locator("#top").waitFor();
     }
 }

@@ -5,18 +5,91 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Unified Console · {{scenario}}</title>
+<!-- The Vaadin components, Lit and the Aura theme, from one CDN at exact versions (ADR 0030): the @vaadin ones are the
+     version the Vaadin BOM names (ConsoleComponentsTest checks it), the others those that Vaadin version installs. One
+     URL per module, so every custom element is defined once. Usage statistics are the package's own opt-out: served
+     from 127.0.0.1, the components would take the page for development mode and send them to vaadin.com. -->
+<script type="importmap">
+{"imports": {
+  "@vaadin/a11y-base/": "https://cdn.jsdelivr.net/npm/@vaadin/a11y-base@25.3.5/",
+  "@vaadin/badge/": "https://cdn.jsdelivr.net/npm/@vaadin/badge@25.3.5/",
+  "@vaadin/button/": "https://cdn.jsdelivr.net/npm/@vaadin/button@25.3.5/",
+  "@vaadin/checkbox/": "https://cdn.jsdelivr.net/npm/@vaadin/checkbox@25.3.5/",
+  "@vaadin/combo-box/": "https://cdn.jsdelivr.net/npm/@vaadin/combo-box@25.3.5/",
+  "@vaadin/component-base/": "https://cdn.jsdelivr.net/npm/@vaadin/component-base@25.3.5/",
+  "@vaadin/confirm-dialog/": "https://cdn.jsdelivr.net/npm/@vaadin/confirm-dialog@25.3.5/",
+  "@vaadin/details/": "https://cdn.jsdelivr.net/npm/@vaadin/details@25.3.5/",
+  "@vaadin/dialog/": "https://cdn.jsdelivr.net/npm/@vaadin/dialog@25.3.5/",
+  "@vaadin/field-base/": "https://cdn.jsdelivr.net/npm/@vaadin/field-base@25.3.5/",
+  "@vaadin/grid/": "https://cdn.jsdelivr.net/npm/@vaadin/grid@25.3.5/",
+  "@vaadin/icon/": "https://cdn.jsdelivr.net/npm/@vaadin/icon@25.3.5/",
+  "@vaadin/input-container/": "https://cdn.jsdelivr.net/npm/@vaadin/input-container@25.3.5/",
+  "@vaadin/item/": "https://cdn.jsdelivr.net/npm/@vaadin/item@25.3.5/",
+  "@vaadin/multi-select-combo-box/": "https://cdn.jsdelivr.net/npm/@vaadin/multi-select-combo-box@25.3.5/",
+  "@vaadin/notification/": "https://cdn.jsdelivr.net/npm/@vaadin/notification@25.3.5/",
+  "@vaadin/overlay/": "https://cdn.jsdelivr.net/npm/@vaadin/overlay@25.3.5/",
+  "@vaadin/scroller/": "https://cdn.jsdelivr.net/npm/@vaadin/scroller@25.3.5/",
+  "@vaadin/switch/": "https://cdn.jsdelivr.net/npm/@vaadin/switch@25.3.5/",
+  "@vaadin/tabs/": "https://cdn.jsdelivr.net/npm/@vaadin/tabs@25.3.5/",
+  "@vaadin/tabsheet/": "https://cdn.jsdelivr.net/npm/@vaadin/tabsheet@25.3.5/",
+  "@vaadin/text-area/": "https://cdn.jsdelivr.net/npm/@vaadin/text-area@25.3.5/",
+  "@vaadin/text-field/": "https://cdn.jsdelivr.net/npm/@vaadin/text-field@25.3.5/",
+  "@vaadin/vaadin-themable-mixin/": "https://cdn.jsdelivr.net/npm/@vaadin/vaadin-themable-mixin@25.3.5/",
+  "@vaadin/vaadin-usage-statistics/vaadin-usage-statistics.js": "https://cdn.jsdelivr.net/npm/@vaadin/vaadin-usage-statistics@2.1.3/vaadin-usage-statistics-optout.js",
+  "lit": "https://cdn.jsdelivr.net/npm/lit@3.3.3/index.js",
+  "lit/": "https://cdn.jsdelivr.net/npm/lit@3.3.3/",
+  "lit-html": "https://cdn.jsdelivr.net/npm/lit-html@3.3.3/lit-html.js",
+  "lit-html/": "https://cdn.jsdelivr.net/npm/lit-html@3.3.3/",
+  "lit-element/": "https://cdn.jsdelivr.net/npm/lit-element@4.2.2/",
+  "@lit/reactive-element": "https://cdn.jsdelivr.net/npm/@lit/reactive-element@2.1.2/reactive-element.js",
+  "@lit/reactive-element/": "https://cdn.jsdelivr.net/npm/@lit/reactive-element@2.1.2/",
+  "@open-wc/dedupe-mixin": "https://cdn.jsdelivr.net/npm/@open-wc/dedupe-mixin@1.4.0/index.js",
+  "@open-wc/dedupe-mixin/": "https://cdn.jsdelivr.net/npm/@open-wc/dedupe-mixin@1.4.0/"
+}}
+</script>
 <script>
-// The Vaadin components and the Aura theme, bundled in the jar beside this page (ADR 0029), with this page's token.
-// Before the page's own style, which wins where both style the same thing.
+// Before the page's own style, which wins where both style the same thing. The page stays hidden until its components
+// are defined, so that nothing is clicked or read before it is one. Without the CDN, the page says so instead of
+// showing components that never render: at once when a file fails, after 20 s when the CDN doesn't answer.
 (function () {
+  var loaded = false, failed = false;
+  document.documentElement.classList.add('loading');
+  function noCdn(show) {
+    function apply() {
+      document.documentElement.classList.remove('loading');
+      document.body.classList.toggle('no-cdn', show);
+      document.getElementById('no-cdn').hidden = !show;
+    }
+    if (document.body) apply(); else document.addEventListener('DOMContentLoaded', apply);
+  }
+  function unreachable() { failed = true; noCdn(true); }
+  var slow = setTimeout(function () { if (!loaded) noCdn(true); }, 20000);
   var theme = document.createElement('link');
   theme.rel = 'stylesheet';
-  theme.href = 'console-components.css' + location.search;
+  theme.href = 'https://cdn.jsdelivr.net/npm/@vaadin/aura@25.3.5/dist/aura.css';
+  theme.onerror = unreachable;
   document.head.appendChild(theme);
-  var components = document.createElement('script');
-  components.type = 'module';
-  components.src = 'console-components.js' + location.search;
-  document.head.appendChild(components);
+  Promise.all([
+    '@vaadin/badge/vaadin-badge.js',
+    '@vaadin/button/vaadin-button.js',
+    '@vaadin/checkbox/vaadin-checkbox.js',
+    '@vaadin/confirm-dialog/vaadin-confirm-dialog.js',
+    '@vaadin/details/vaadin-details.js',
+    '@vaadin/grid/vaadin-grid.js',
+    '@vaadin/icon/vaadin-icon.js',
+    '@vaadin/multi-select-combo-box/vaadin-multi-select-combo-box.js',
+    '@vaadin/notification/vaadin-notification.js',
+    '@vaadin/switch/vaadin-switch.js',
+    '@vaadin/tabs/vaadin-tabs.js',
+    '@vaadin/tabsheet/vaadin-tabsheet.js',
+    '@vaadin/text-area/vaadin-text-area.js',
+    '@vaadin/text-field/vaadin-text-field.js'
+  ].map(function (module) { return import(module); })).then(function () {
+    // a slow CDN that got there after all
+    loaded = true;
+    clearTimeout(slow);
+    if (!failed) noCdn(false);
+  }, unreachable);
 }());
 </script>
 <style>
@@ -28,6 +101,10 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 .mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .muted{color:var(--vaadin-text-color-secondary);font-size:var(--aura-font-size-s)}
 [hidden]{display:none!important}
+/* until the components are defined (ADR 0030), nothing; without the CDN, only the message saying so */
+html.loading body{visibility:hidden}
+body.no-cdn>:not(#no-cdn){display:none!important}
+#no-cdn{margin:2rem auto;max-width:40rem;padding:0 1rem;font:16px/1.5 system-ui,sans-serif}
 
 /* top bar: dark in either scheme. The theme's text colours are resolved once, for the page's scheme: set its own */
 #top{position:sticky;top:0;z-index:2;color-scheme:dark;color:oklch(0.96 0 0);
@@ -165,6 +242,11 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 </style>
 </head>
 <body>
+<div id="no-cdn" role="alert" hidden>
+  <p><strong>The console page needs cdn.jsdelivr.net to load its components, and can't reach it.</strong></p>
+  <p>Check this machine's network or proxy, then reload the page. AI Agents' <code>UnifiedConsole.java</code>
+    is unaffected: it sends the same commands without this page.</p>
+</div>
 <header id="top">
   <div class="title">
     <h1>{{scenario}}</h1>
