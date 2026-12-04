@@ -144,6 +144,10 @@ _Avoid_: Mismatch, deviation, divergence
 How each Spec Scenario of a Behaviour Spec stands against the Unified UI Tests linked to it: covered, covered but drifting, failing, proposed or not covered.
 _Avoid_: Coverage, test coverage, line coverage, UI coverage
 
+**Parity Check**:
+Running the same Unified UI Tests, unchanged, on a Vaadin 8 application and on its migrated Vaadin Flow application, to show that the user can do the same things with the same results; how the two look is not compared.
+_Avoid_: Migration test, parity test, regression comparison
+
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
 _Avoid_: Baseline, golden run, reference run
