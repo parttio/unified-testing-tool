@@ -36,11 +36,12 @@
     '@vaadin/text-area/vaadin-text-area.js',
     '@vaadin/text-field/vaadin-text-field.js'
   ].map(function (module) { return import(module); }))
-    .then(function () { return import('/console/main.js'); })
     .then(function () {
       // a slow CDN that got there after all
       loaded = true;
       clearTimeout(slow);
-      if (!failed) noCdn(false);
-    }, unreachable);
+      // the page's own modules come from the console, not the CDN: their failure is a bug, not the network
+      return import('/console/main.js').catch(function (e) { console.error('The console page failed to start', e); });
+    }, unreachable)
+    .then(function () { if (!failed) noCdn(false); });
 }());

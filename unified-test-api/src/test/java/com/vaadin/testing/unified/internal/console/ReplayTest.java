@@ -1127,7 +1127,7 @@ class ReplayTest {
                 + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; "
                 + "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
                 page.headers().firstValue("Content-Security-Policy").orElse(""));
-        assertEquals(1, body.split("<script").length - 2, "one inline script, the import map, and boot.js: " + body);
+        assertEquals(2, body.split("<script").length - 1, "the import map, and boot.js from the endpoint: " + body);
         assertEquals("no-referrer", page.headers().firstValue("Referrer-Policy").orElse(""),
                 "the CDN never sees the page's URL, which holds the token");
         assertTrue(page.body().contains("<script type=\"importmap\">"), "the components come from the CDN");

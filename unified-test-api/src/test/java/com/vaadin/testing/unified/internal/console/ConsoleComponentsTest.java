@@ -95,9 +95,18 @@ class ConsoleComponentsTest {
         return bom.get("@vaadin/button");
     }
 
+    /** The page as the browser gets it: its shell, and its own scripts and stylesheet (#933). */
     private static String page() throws IOException {
-        try (InputStream in = ConsoleComponentsTest.class.getResourceAsStream("console-page.html")) {
-            assertNotNull(in);
+        StringBuilder page = new StringBuilder(read("console-page.html"));
+        for (String file : ConsolePage.FILES) {
+            page.append('\n').append(read("page/" + file));
+        }
+        return page.toString();
+    }
+
+    private static String read(String name) throws IOException {
+        try (InputStream in = ConsoleComponentsTest.class.getResourceAsStream(name)) {
+            assertNotNull(in, name);
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

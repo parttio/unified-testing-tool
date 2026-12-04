@@ -3,7 +3,7 @@
 import { html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { state, changed, StateElement } from './store.js';
-import { render } from './answers.js';
+import { renderAnswer } from './answers.js';
 
 /** ✓ or ✗: an error, a step or check that failed, a find that found nothing, or a step held again after failing. */
 function passed(answer) {
@@ -20,7 +20,7 @@ function line(entry) {
       entry.to ? html`<span class="h-step">${'→ step ' + entry.to}</span>` : nothing}${
       entry.code ? html`<code class="h-code" title=${entry.code}>${'· ' + entry.code}</code>` : nothing}</span></vaadin-details-summary
     ><div class=${pending ? 'h-body muted' : 'h-body'}>${pending ? 'Waiting for the test thread…'
-      : entry.answer.error ? html`<p class="h-error">${entry.answer.error}</p>` : render(entry.answer)}</div></vaadin-details>`;
+      : entry.answer.error ? html`<p class="h-error">${entry.answer.error}</p>` : renderAnswer(entry.answer)}</div></vaadin-details>`;
 }
 
 function clear() {

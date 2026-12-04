@@ -107,7 +107,7 @@ function promptText(view) {
   render(result(h.result), shown);
   const res = shown.textContent.trim();
   if (res) lines.push('The last result: ' + res);
-  if (row == null && !h.index) lines.push('No step is held now.');
+  if (row == null && h.index == null) lines.push('No step is held now.');
   lines.push('', 'The page now (its Findable View, each component with the lookup that finds it):');
   return lines.concat(view && view.length ? view : ['(not available)']).join('\n');
 }

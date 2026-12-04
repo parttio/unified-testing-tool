@@ -47,7 +47,7 @@ function entry(command, s) {
 }
 
 /** A row's number in the sidebar, from its index; the index itself when it isn't listed. */
-export function stepNumber(s, index) {
+function stepNumber(s, index) {
   const steps = s.steps || [];
   for (let i = 0; i < steps.length; i++) if (steps[i].index === index) return String(i + 1);
   return index;
@@ -59,7 +59,7 @@ function answered(line, answer) {
   changed();
 }
 
-/** Sends one command; its answer goes to the History, and the status is read again. Null when the Replay ended. */
+/** Sends one command; its answer goes to the History, and the status is read again. Null or undefined: none. */
 export function send(command) {
   if (state.busy || state.over) return Promise.resolve();
   const line = entry(command, state.status || {});

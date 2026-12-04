@@ -1,6 +1,6 @@
 // The held step's card (#899, #900): what is held, its failure while held, its target, its code (editable, with the
 // live Found line, edited, Copy line, Reset), Run step or Simulate, Bypass, the result, and the end of the Replay.
-import { html, nothing } from 'lit';
+import { html } from 'lit';
 import { state, StateElement } from './store.js';
 import { moveBy } from './commands.js';
 import { heldRow, heldTitle, heldFailed, targetLine, isEdited, setCode, setSimulate, resetCode, runHeld, copyLine }

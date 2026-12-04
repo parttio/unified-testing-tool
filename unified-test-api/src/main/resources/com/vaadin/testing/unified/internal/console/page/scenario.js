@@ -44,6 +44,21 @@ class Scenario extends StateElement {
         .opened=${!!this.asking} @opened-changed=${this.dialogOpened} @confirm=${this.confirmRunTo}></vaadin-confirm-dialog>`;
   }
 
+  /** The step focused from the keyboard, by its index, before the list is drawn again. */
+  willUpdate() {
+    const focused = document.activeElement;
+    this.focused = focused && this.contains(focused) && focused.matches('li.st') ? focused.dataset.index : null;
+  }
+
+  /** A step focused from the keyboard keeps its focus while it is still offered (#902, #904), and only then. */
+  updated() {
+    if (this.focused == null) return;
+    const li = [...this.querySelectorAll('li.st')].find((x) => x.dataset.index === this.focused);
+    const offered = li && (li.classList.contains('run-to') || li.classList.contains('viewable'));
+    if (offered && document.activeElement !== li) li.focus();
+    else if (!offered && this.contains(document.activeElement)) document.activeElement.blur();
+  }
+
   step(row, number, runTo) {
     const marks = row.marks || [];
     const bypassed = marks.indexOf('bypassed') >= 0;

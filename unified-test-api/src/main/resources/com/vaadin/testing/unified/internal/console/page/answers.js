@@ -18,7 +18,7 @@ export function view(lines, header) {
   })}</pre>`;
 }
 
-export function render(answer) {
+export function renderAnswer(answer) {
   if (answer.view) return view(answer.view, true);
   // a lookup's lines; a simulated check's found is one word, such as "found none"
   if (Array.isArray(answer.found)) {
@@ -32,9 +32,9 @@ export function render(answer) {
 
 function value(k, v) {
   if (k === 'changes' && Array.isArray(v)) return v.length ? changes(v) : '(changed nothing)';
-  if (Array.isArray(v) && v.length && typeof v[0] === 'object') return v.map(render);
+  if (Array.isArray(v) && v.length && typeof v[0] === 'object') return v.map(renderAnswer);
   if (Array.isArray(v)) return view(v, false);
-  if (v && typeof v === 'object') return render(v);
+  if (v && typeof v === 'object') return renderAnswer(v);
   return String(v);
 }
 

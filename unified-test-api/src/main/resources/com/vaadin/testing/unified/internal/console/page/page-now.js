@@ -92,7 +92,7 @@ class PageNow extends StateElement {
 
   /** A component picked in the browser (#903): its row selected, marked and scrolled to, once. */
   updated() {
-    if (page.picks === this.picks) return;
+    if (page.picks === (this.picks || 0)) return;
     this.picks = page.picks;
     const grid = this.querySelector('#page-grid');
     grid.selectedItems = [page.pickedRow];
