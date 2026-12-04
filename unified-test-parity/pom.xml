@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.vaadin.addons</groupId>
+        <artifactId>unified-test-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>unified-test-parity</artifactId>
+    <name>Unified API: the Parity Check of the Vaadin 8 Testing Tool</name>
+    <description>
+        The same Unified UI Tests, marked @ParityCheck, on two applications (ADR 0033): the Vaadin 8 copy
+        (unified-test-vaadin8-app) through the Vaadin 8 Testing Tool, and the Vaadin 25 demo through Playwright or
+        Selenium. One Testing Tool family per classpath: the default profile has Playwright and Selenium, -Pparity-vaadin8
+        has the Vaadin 8 Testing Tool instead. The applications run outside the tests, at vaadin.testing.base-url.
+        Not a module of the root build, so the default build never runs these tests; never deployed.
+
+          mvn -f unified-test-parity/pom.xml test                                  the demo on 8080, Playwright
+          mvn -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=selenium   the demo on 8080, Selenium
+          mvn -f unified-test-parity/pom.xml test -Pparity-vaadin8                 the Vaadin 8 copy on 8088
+    </description>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <vaadin.testing.tool>playwright</vaadin.testing.tool>
+        <vaadin.testing.base-url>http://localhost:8080</vaadin.testing.base-url>
+        <!-- the #! variant of the Vaadin 8 copy: -Dvaadin.testing.base-url=http://localhost:8088/fragment with true -->
+        <vaadin.testing.vaadin8.fragment-navigation>false</vaadin.testing.vaadin8.fragment-navigation>
+        <vaadin.testing.playwright.executable />
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-api</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the Wrappers name Flow classes, whichever application the run tests -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.execution.parallel.enabled=false
+                        </configurationParameters>
+                    </properties>
+                    <systemPropertyVariables>
+                        <vaadin.testing.tool>${vaadin.testing.tool}</vaadin.testing.tool>
+                        <vaadin.testing.base-url>${vaadin.testing.base-url}</vaadin.testing.base-url>
+                        <vaadin.testing.vaadin8.fragment-navigation>${vaadin.testing.vaadin8.fragment-navigation}</vaadin.testing.vaadin8.fragment-navigation>
+                        <vaadin.testing.playwright.executable>${vaadin.testing.playwright.executable}</vaadin.testing.playwright.executable>
+                        <com.vaadin.testbench.Parameters.headless>true</com.vaadin.testbench.Parameters.headless>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- the Vaadin 25 demo: Playwright and Selenium (TestBench 25) -->
+        <profile>
+            <id>parity-flow</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>org.vaadin.addons</groupId>
+                    <artifactId>unified-test-playwright</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.vaadin.addons</groupId>
+                    <artifactId>unified-test-selenium</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <!-- the Vaadin 8 copy: the Vaadin 8 Testing Tool (TestBench 5.4), never with TestBench 25 (ADR 0033) -->
+        <profile>
+            <id>parity-vaadin8</id>
+            <properties>
+                <vaadin.testing.tool>vaadin8</vaadin.testing.tool>
+                <vaadin.testing.base-url>http://localhost:8088</vaadin.testing.base-url>
+            </properties>
+            <repositories>
+                <repository>
+                    <id>vaadin-addons</id>
+                    <url>https://maven.vaadin.com/vaadin-addons</url>
+                    <snapshots>
+                        <enabled>false</enabled>
+                    </snapshots>
+                </repository>
+            </repositories>
+            <!-- the parent's Vaadin 25 BOM manages TestBench 25 and a newer Selenium: TestBench 5.4 needs its own -->
+            <dependencyManagement>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>vaadin-testbench</artifactId>
+                        <version>5.4.1</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>vaadin-testbench-core</artifactId>
+                        <version>5.4.1</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>vaadin-testbench-api</artifactId>
+                        <version>8.29.0</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.seleniumhq.selenium</groupId>
+                        <artifactId>selenium-bom</artifactId>
+                        <version>4.13.0</version>
+                        <type>pom</type>
+                        <scope>import</scope>
+                    </dependency>
+                </dependencies>
+            </dependencyManagement>
+            <dependencies>
+                <dependency>
+                    <groupId>org.vaadin.addons</groupId>
+                    <artifactId>unified-test-vaadin8</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>
