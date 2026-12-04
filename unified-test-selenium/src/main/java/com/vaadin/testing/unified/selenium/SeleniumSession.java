@@ -784,6 +784,24 @@ final class SeleniumSession implements AdapterSession {
     }
 
     @Override
+    public void keepNotificationsOpen() {
+        try {
+            js("(" + com.vaadin.testing.unified.spi.HeldNotifications.KEEP_OPEN + ")()");
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // the window is gone, or navigating: no notification to keep open
+        }
+    }
+
+    @Override
+    public void letNotificationsClose() {
+        try {
+            js("(" + com.vaadin.testing.unified.spi.HeldNotifications.LET_CLOSE + ")()");
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // the window is gone, or navigating: its notifications went with it
+        }
+    }
+
+    @Override
     public boolean startPick(List<UnifiedElement> targets, List<String> labels) {
         List<WebElement> elements = new ArrayList<>();
         for (UnifiedElement target : targets) {

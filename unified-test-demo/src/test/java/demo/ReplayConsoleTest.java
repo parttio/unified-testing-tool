@@ -73,8 +73,8 @@ class ReplayConsoleTest {
                 .configurationParameter("vaadin.testing.evidence-dir", dir.toString())
                 .configurationParameter("vaadin.testing.replay.step", "4")
                 .configurationParameter("vaadin.testing.replay.headless", "true")
-                // the failed attempt at step 5 waits this long: well within the notification's 5 s, which keep
-                // running while held
+                // the failed attempt at step 5 waits this long: well within the notification's 5 s. Held, the
+                // notification stays open (#890), but not while a step runs, and a failing assertion waits it out
                 .configurationParameter("vaadin.testing.timeout", "1s")
                 .configurationParameter("vaadin.testing.playwright.trace", "off")
                 .build();

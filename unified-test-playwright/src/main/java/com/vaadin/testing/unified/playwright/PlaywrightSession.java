@@ -945,6 +945,24 @@ final class PlaywrightSession implements AdapterSession {
         }
     }
 
+    @Override
+    public void keepNotificationsOpen() {
+        try {
+            page.evaluate(com.vaadin.testing.unified.spi.HeldNotifications.KEEP_OPEN);
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            // the page is gone, or navigating: no notification to keep open
+        }
+    }
+
+    @Override
+    public void letNotificationsClose() {
+        try {
+            page.evaluate(com.vaadin.testing.unified.spi.HeldNotifications.LET_CLOSE);
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            // the page is gone, or navigating: its notifications went with it
+        }
+    }
+
     /** The targets' handles while a pick goes on (#903), disposed when it stops. */
     private final List<com.microsoft.playwright.ElementHandle> pickHandles = new ArrayList<>();
 
