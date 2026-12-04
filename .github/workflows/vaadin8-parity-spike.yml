@@ -1,0 +1,87 @@
+name: Vaadin 8 parity spike
+
+# Throwaway (spike #927), only on the prototype branch: the same Unified UI Tests on a Vaadin 8 copy of two demo
+# views through TestBench 5.4, and on the Vaadin 25 demo through TestBench 25. Both need the TestBench licence,
+# which is why this runs here and not in the cloud session that wrote it.
+on:
+  push:
+    branches: [prototype/vaadin8-parity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VAADIN_OFFLINE_KEY: ${{ secrets.VAADIN_OFFLINE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-parity-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-parity-
+            ${{ runner.os }}-maven-
+      - name: The licence key as a file too, for TestBench 5.4's licence checker
+        run: |
+          mkdir -p ~/.vaadin
+          printf '%s' "$VAADIN_OFFLINE_KEY" > ~/.vaadin/offlineKey
+      - name: Build the Unified API and the adapters
+        run: mvn -B -ntp install -DskipTests
+      - name: Build the Vaadin 8 adapter
+        run: mvn -B -ntp -f spike/vaadin8-parity/adapter install
+
+      - name: Start the Vaadin 8 copy on 8088
+        run: |
+          nohup mvn -B -ntp -f spike/vaadin8-parity/app jetty:run -Dv8.stopPort=8089 > v8-app.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8088/profile && exit 0; sleep 2; done
+          cat v8-app.log; exit 1
+      - name: Parity tests on Vaadin 8 (TestBench 5.4)
+        run: mvn -B -ntp -f spike/vaadin8-parity/tests test -Pv8 -Dmaven.test.failure.ignore=true -DtrimStackTrace=false
+      - name: Keep the Vaadin 8 results
+        if: always()
+        run: |
+          mkdir -p results/v8
+          cp -r spike/vaadin8-parity/tests/target/surefire-reports results/v8/ || true
+          cp -r spike/vaadin8-parity/tests/target/unified results/v8/ 2>/dev/null || true
+          cp v8-app.log results/v8/ || true
+
+      - name: Start the Vaadin 25 demo on 8080
+        run: |
+          cd unified-test-demo
+          mvn -B -ntp -q compile dependency:build-classpath -Dmdep.includeScope=runtime -Dmdep.outputFile=cp.txt
+          nohup java -cp target/classes:$(cat cp.txt) demo.Application --server.port=8080 > ../v25-app.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8080/profile && exit 0; sleep 3; done
+          cat ../v25-app.log; exit 1
+      - name: Parity tests on Vaadin 25 (TestBench 25)
+        run: mvn -B -ntp -f spike/vaadin8-parity/tests clean test -Pv25-selenium -Dmaven.test.failure.ignore=true -DtrimStackTrace=false
+      - name: Keep the Vaadin 25 results
+        if: always()
+        run: |
+          mkdir -p results/v25
+          cp -r spike/vaadin8-parity/tests/target/surefire-reports results/v25/ || true
+          cp -r spike/vaadin8-parity/tests/target/unified results/v25/ 2>/dev/null || true
+
+      - name: Summary
+        if: always()
+        run: |
+          for side in v8 v25; do
+            echo "## $side" >> "$GITHUB_STEP_SUMMARY"
+            grep -h -o 'testcase name="[^"]*" classname="[^"]*"' results/$side/surefire-reports/*.xml 2>/dev/null | wc -l \
+              | xargs -I{} echo "tests: {}" >> "$GITHUB_STEP_SUMMARY"
+            grep -h -B1 -A3 '<failure\|<error' results/$side/surefire-reports/*.xml 2>/dev/null | head -150 >> "$GITHUB_STEP_SUMMARY" || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: parity-results
+          path: results/

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Throwaway (spike #927): the same Unified UI Tests run against two applications, one classpath per run.
+    -Pv8   the Vaadin 8 copy (spike/vaadin8-parity/app) through TestBench 5.4: the Vaadin 8 Testing Tool
+    -Pv25  the Vaadin 25 demo (unified-test-demo) through Playwright, or -Pv25-selenium through TestBench 25
+  The app runs outside the tests; its address is -Dvaadin.testing.base-url.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>org.vaadin.addons.spike</groupId>
+    <artifactId>parity-tests</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <unified.version>0.1.0-SNAPSHOT</unified.version>
+        <vaadin.testing.base-url>http://localhost:8088</vaadin.testing.base-url>
+        <vaadin.testing.tool>selenium</vaadin.testing.tool>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>vaadin-addons</id>
+            <url>https://maven.vaadin.com/vaadin-addons</url>
+        </repository>
+    </repositories>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>6.0.3</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-api</artifactId>
+            <version>${unified.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the Wrappers name Flow classes, whichever app the run tests -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-core</artifactId>
+            <version>25.3.5</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>v8</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.vaadin.addons.spike</groupId>
+                    <artifactId>unified-test-testbench8</artifactId>
+                    <version>${unified.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>v25</id>
+            <properties>
+                <vaadin.testing.base-url>http://localhost:8080</vaadin.testing.base-url>
+                <vaadin.testing.tool>playwright</vaadin.testing.tool>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.vaadin.addons</groupId>
+                    <artifactId>unified-test-playwright</artifactId>
+                    <version>${unified.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>v25-selenium</id>
+            <properties>
+                <vaadin.testing.base-url>http://localhost:8080</vaadin.testing.base-url>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.vaadin.addons</groupId>
+                    <artifactId>unified-test-selenium</artifactId>
+                    <version>${unified.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+                <configuration>
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.execution.parallel.enabled=false
+                        </configurationParameters>
+                    </properties>
+                    <systemPropertyVariables>
+                        <vaadin.testing.tool>${vaadin.testing.tool}</vaadin.testing.tool>
+                        <vaadin.testing.base-url>${vaadin.testing.base-url}</vaadin.testing.base-url>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
