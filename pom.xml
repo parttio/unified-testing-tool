@@ -43,6 +43,7 @@
         <module>unified-test-browserless</module>
         <module>unified-test-playwright</module>
         <module>unified-test-selenium</module>
+        <module>unified-test-vaadin8</module>
         <module>unified-test-spring</module>
         <module>unified-test-archunit</module>
         <module>unified-test-demo</module>
@@ -141,6 +142,8 @@
                                         <exclusions>
                                             <exclusion>com.vaadin.testing.unified.internal.junit.**</exclusion>
                                             <exclusion>com.vaadin.testing.unified.UnifiedUITest</exclusion>
+                                            <!-- meta-annotated with @Tag("parity-check") (ADR 0033) -->
+                                            <exclusion>com.vaadin.testing.unified.ParityCheck</exclusion>
                                         </exclusions>
                                         <!-- also fully qualified references, not only imports -->
                                         <parseFullCompilationUnit>true</parseFullCompilationUnit>

@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -128,7 +127,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         ChangedFiles changes = settings.userStepsChangedSince(env).flatMap(changedFiles).orElse(null);
         BaseRun base = changes == null ? null : settings.userStepsBaselineDir().map(this::baseRun).orElse(null);
         List<RunComparison> comparisons = settings.userStepsCompareDir().map(dir -> RunComparison.of(
-                settings.tool().name(), scenarios, otherRuns(dir), summariesIn(dir))).orElse(List.of());
+                settings.tool().id(), scenarios, otherRuns(dir), summariesIn(dir))).orElse(List.of());
         RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons,
                 revision.get().orElse(null));
         ReplayReport replay = replayOf == null || scenarios.isEmpty() ? null : replayOf.apply(scenarios.get(0));
@@ -151,8 +150,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     }
 
     private String toolName() {
-        String name = settings.tool().name().toLowerCase(Locale.ROOT);
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        return settings.tool().displayName();
     }
 
     /** The run's {@code user-steps.json}: {@code <evidence-dir>/<class>/<method>/}, started in this run. */
@@ -209,7 +207,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     /** The scenarios under {@code dir} that ran on another Testing Tool than this run's; says so when there is none. */
     private List<ScenarioResult> otherRuns(Path dir) {
         List<ScenarioResult> others = runIn(dir, "the run to compare with").stream()
-                .filter(s -> s.tool() != null && !s.tool().equalsIgnoreCase(settings.tool().name())).toList();
+                .filter(s -> s.tool() != null && !s.tool().equalsIgnoreCase(settings.tool().id())).toList();
         if (others.isEmpty()) {
             log.accept("no run on another Testing Tool in " + dir + " to compare with");
         }
@@ -239,7 +237,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     /** The base run's scenarios under {@code dir} on this run's Testing Tool; none when it has no readable one. */
     private BaseRun baseRun(Path dir) {
         List<ScenarioResult> scenarios = runIn(dir, "the base run");
-        BaseRun base = BaseRun.of(scenarios, settings.tool().name());
+        BaseRun base = BaseRun.of(scenarios, settings.tool().id());
         if (base.isEmpty()) {
             log.accept("no base run in " + dir + " to compare User Steps with");
         }

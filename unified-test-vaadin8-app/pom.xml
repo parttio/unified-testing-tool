@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Vaadin 8 application the Parity Check's tests run against on the Vaadin 8 Testing Tool (#948): a Vaadin 8 copy of
+  unified-test-demo's Profile and Users views, with the same captions and texts. Not published.
+
+  It has no parent: the parent's Vaadin 25 and Spring Boot BOMs would manage Vaadin 8's own dependencies. Java 8
+  bytecode, the default widget set (vaadin-client-compiled), Jetty 9.4:
+
+    mvn -f unified-test-vaadin8-app/pom.xml jetty:run    http://localhost:8088/ with push-state paths (/profile),
+                                                         http://localhost:8088/fragment/ with #! paths (#!profile)
+    -Dv8.port=... -Dv8.stopPort=...                      another port; jetty:stop stops a jetty:start
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>org.vaadin.addons</groupId>
+    <artifactId>unified-test-vaadin8-app</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>war</packaging>
+    <name>Unified API: Vaadin 8 application for the Parity Check</name>
+    <description>A Vaadin 8 copy of two demo views, which the parity tests run against on vaadin8. Not published.</description>
+
+    <properties>
+        <maven.compiler.release>8</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <failOnMissingWebXml>false</failOnMissingWebXml>
+        <vaadin8.version>8.14.5</vaadin8.version>
+        <v8.port>8088</v8.port>
+        <v8.stopPort>8089</v8.stopPort>
+        <!-- not published -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.source.skip>true</maven.source.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <gpg.skip>true</gpg.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-server</artifactId>
+            <version>${vaadin8.version}</version>
+        </dependency>
+        <!-- the default widget set, compiled -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-client-compiled</artifactId>
+            <version>${vaadin8.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-themes</artifactId>
+            <version>${vaadin8.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>javax.servlet</groupId>
+            <artifactId>javax.servlet-api</artifactId>
+            <version>3.1.0</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.eclipse.jetty</groupId>
+                <artifactId>jetty-maven-plugin</artifactId>
+                <version>9.4.58.v20250814</version>
+                <configuration>
+                    <httpConnector>
+                        <port>${v8.port}</port>
+                    </httpConnector>
+                    <stopPort>${v8.stopPort}</stopPort>
+                    <stopKey>parity</stopKey>
+                    <scanIntervalSeconds>0</scanIntervalSeconds>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

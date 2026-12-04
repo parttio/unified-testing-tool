@@ -92,7 +92,7 @@ final class Stubs {
             """,
             """
             package com.vaadin.testing.unified;
-            public enum TestingTool { BROWSERLESS, PLAYWRIGHT, SELENIUM }
+            public enum TestingTool { BROWSERLESS, PLAYWRIGHT, SELENIUM, VAADIN_8 }
             """,
             """
             package com.vaadin.testing.unified;

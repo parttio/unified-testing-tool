@@ -44,7 +44,8 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         Json json = new Json();
         json.open('{');
         json.field("schemaVersion", SCHEMA_VERSION);
-        json.field("tool", summary.tool().toLowerCase(Locale.ROOT));
+        // the run's Testing Tool as vaadin.testing.tool names it: "Vaadin 8" is vaadin8
+        json.field("tool", summary.tool().toLowerCase(Locale.ROOT).replace(" ", ""));
         List<String> browsers = scenarios.stream().map(ScenarioResult::browser).filter(b -> b != null)
                 .distinct().toList();
         if (browsers.size() == 1) {

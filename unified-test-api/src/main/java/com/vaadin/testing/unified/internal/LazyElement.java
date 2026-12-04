@@ -230,9 +230,21 @@ public final class LazyElement implements UnifiedElement {
     @Override
     public <T> T unwrap(Class<T> type) {
         return tryUnwrap(type).orElseThrow(() -> new UnsupportedOperationException(
-                run.tool() + " can't provide " + type.getName() + " for " + describe()
-                        + ". If the test needs another Testing Tool, annotate it with "
-                        + "@RequiresTestingTool so it is skipped on " + run.tool() + "."));
+                run.tool() == com.vaadin.testing.unified.TestingTool.VAADIN_8 ? noEscapeHatchOnVaadin8(type)
+                        : run.tool() + " can't provide " + type.getName() + " for " + describe()
+                                + ". If the test needs another Testing Tool, annotate it with "
+                                + "@RequiresTestingTool so it is skipped on " + run.tool() + "."));
+    }
+
+    /**
+     * Why {@code unwrap(type)} fails on the Vaadin 8 Testing Tool, which has no Escape Hatch (ADR 0033): as its other
+     * "not supported on Vaadin 8" failures, naming the Parity Check ({@code tryUnwrap} finds nothing, as on any
+     * Testing Tool that lacks the type).
+     */
+    static String noEscapeHatchOnVaadin8(Class<?> type) {
+        return "An Escape Hatch (unwrap(" + type.getSimpleName() + ".class)) is not supported on Vaadin 8: the Vaadin 8"
+                + " Testing Tool has none. A test that needs one can't be part of the Parity Check: leave out"
+                + " @ParityCheck, and annotate it with @RequiresTestingTool for the Testing Tool it needs.";
     }
 
     @Override

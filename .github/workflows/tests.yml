@@ -270,6 +270,98 @@ jobs:
           name: surefire-reports-selenium-firefox
           path: '**/target/surefire-reports/'
 
+  # The Parity Check (ADR 0033, #948): the tests marked @ParityCheck on the Vaadin 8 copy of the demo's views through
+  # the Vaadin 8 Testing Tool (TestBench 5.4), push-state and #! navigation, then the same tests on the Vaadin 25 demo
+  # through Playwright and Selenium. Not in the default build: unified-test-parity is no module of the root pom.
+  parity-vaadin8:
+    name: Parity Check (Vaadin 8)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # TestBench 5.4 and 25 check their license when they load (Vaadin Commercial License)
+      VAADIN_OFFLINE_KEY: ${{ secrets.VAADIN_OFFLINE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # each job its own Maven repository: with one shared key, whichever job ends first saves it
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ github.job }}-
+            ${{ runner.os }}-maven-
+      # TestBench 5.4's licence checker reads the key from a file, not from the environment
+      - name: Write the licence key where TestBench 5.4 reads it
+        run: |
+          mkdir -p ~/.vaadin
+          printf '%s' "$VAADIN_OFFLINE_KEY" > ~/.vaadin/offlineKey
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests
+      - name: Start the Vaadin 8 application on 8088
+        run: |
+          nohup mvn -B -ntp -f unified-test-vaadin8-app/pom.xml jetty:run > v8-app.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8088/profile && exit 0; sleep 2; done
+          cat v8-app.log; exit 1
+      - name: Parity Check on Vaadin 8
+        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Pparity-vaadin8
+      - name: A test without @ParityCheck was skipped, saying why
+        run: |
+          grep -q 'skipped message="Not part of the Parity Check' \
+            unified-test-parity/target/surefire-reports/TEST-parity.GridColumnByIdTest.xml
+      - name: "Parity Check on Vaadin 8 with #! navigation (the application at /fragment)"
+        run: >-
+          mvn -B -ntp -f unified-test-parity/pom.xml test -Pparity-vaadin8 -Dtest=NavigationParityTest
+          -Dvaadin.testing.base-url=http://localhost:8088/fragment
+          -Dvaadin.testing.vaadin8.fragment-navigation=true
+      - name: Start the Vaadin 25 demo on 8080
+        run: |
+          cd unified-test-demo
+          mvn -B -ntp -q dependency:build-classpath -Dmdep.includeScope=runtime -Dmdep.outputFile=cp.txt
+          nohup java -cp "target/classes:$(cat cp.txt)" demo.Application --server.port=8080 > ../demo-app.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8080/profile && exit 0; sleep 3; done
+          cat ../demo-app.log; exit 1
+      # the adapter downloads the browser itself, on the run's first test
+      - name: Install the libraries Chromium needs
+        run: >
+          mvn -B -ntp -pl unified-test-demo org.codehaus.mojo:exec-maven-plugin:java
+          -Dexec.mainClass=com.microsoft.playwright.CLI
+          -Dexec.classpathScope=test
+          -Dexec.args="install-deps chromium"
+      - name: Parity Check on the demo, Playwright
+        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=playwright
+      - name: Parity Check on the demo, Selenium (installed Chrome, driver from Selenium Manager)
+        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=selenium
+      # #948: reading the lazy grid on Vaadin 8 takes at most twice what TestBench 25 takes on the demo
+      - name: Compare reading a grid on Vaadin 8 and on TestBench 25
+        run: |
+          v8=$(cat unified-test-parity/target/parity-timing/grid-read-vaadin8.txt)
+          tb25=$(cat unified-test-parity/target/parity-timing/grid-read-selenium.txt)
+          echo "Reading the users grid's 120 names: Vaadin 8 ${v8} ms, TestBench 25 ${tb25} ms" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$v8" -le $((2 * tb25)) ] || { echo "Vaadin 8 takes more than twice as long" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+      - name: Upload test reports and the applications' logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-parity-vaadin8
+          path: |
+            unified-test-parity/target/surefire-reports/
+            v8-app.log
+            demo-app.log
+      - name: Upload Unified evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unified-evidence-parity-vaadin8
+          path: '**/target/*-reports/unified-evidence/'
+          if-no-files-found: ignore
+
   # after the three: where the same scenarios end differently, or take different User Steps, on two Testing Tools
   compare:
     name: Compare Testing Tools
