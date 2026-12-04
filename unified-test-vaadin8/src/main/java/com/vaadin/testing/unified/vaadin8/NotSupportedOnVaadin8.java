@@ -24,9 +24,11 @@ public final class NotSupportedOnVaadin8 extends UnsupportedOperationException {
         return what + " is not supported on Vaadin 8: " + why + "." + PARITY_CHECK;
     }
 
-    /** A Wrapper type outside the subset the Vaadin 8 Testing Tool supports yet. */
+    /** A Wrapper type outside the subset the Vaadin 8 Testing Tool supports (ADR 0031). */
     static NotSupportedOnVaadin8 wrapper(String wrapper) {
-        return new NotSupportedOnVaadin8(wrapper, "the Vaadin 8 Testing Tool finds text fields, buttons,"
+        return new NotSupportedOnVaadin8(wrapper, "Vaadin 8 has no counterpart for it. The Vaadin 8 Testing Tool finds"
+                + " text fields, date and date-time fields, checkboxes, radio button groups, combo boxes, buttons,"
+                + " menu bars, links, windows as dialogs, tab sheets, accordion panels, uploads, login forms,"
                 + " notifications, grids, containers by id, and Labels as UnifiedSpan or UnifiedDiv"
                 + " withClassName(\"v-label\")");
     }

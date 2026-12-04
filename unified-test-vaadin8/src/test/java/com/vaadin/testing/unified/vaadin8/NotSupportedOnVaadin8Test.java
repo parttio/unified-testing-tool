@@ -6,10 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.accordion.AccordionPanel;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.ComboBox;
+import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.datetimepicker.DateTimePicker;
+import com.vaadin.flow.component.details.Details;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.login.AbstractLogin;
+import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
+import com.vaadin.flow.component.sidenav.SideNav;
+import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.EmailField;
 import com.vaadin.flow.component.textfield.IntegerField;
@@ -17,6 +27,7 @@ import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.upload.Upload;
 import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.spi.QuerySpec;
@@ -24,8 +35,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR 0031: the declared subset's first step, Flow types mapped many-to-one onto Vaadin 8 widgets, and the failure,
- * naming the reason and the Parity Check, of everything else.
+ * ADR 0031: the declared subset, Flow types mapped many-to-one onto Vaadin 8 widgets, and the failure, naming the
+ * reason and the Parity Check, of everything else.
  */
 class NotSupportedOnVaadin8Test {
 
@@ -61,6 +72,27 @@ class NotSupportedOnVaadin8Test {
     }
 
     @Test
+    void theSecondStepsWrappersHaveTheirWidgets() {
+        assertEquals(Kind.DATE_PICKER, Kind.of(spec(DatePicker.class, "vaadin-date-picker")));
+        assertEquals(Kind.DATE_TIME_PICKER, Kind.of(spec(DateTimePicker.class, "vaadin-date-time-picker")));
+        assertEquals(Kind.CHECKBOX, Kind.of(spec(Checkbox.class, "vaadin-checkbox")));
+        assertEquals(Kind.RADIO_GROUP, Kind.of(spec(RadioButtonGroup.class, "vaadin-radio-group")));
+        assertEquals(Kind.COMBO_BOX, Kind.of(spec(ComboBox.class, "vaadin-combo-box",
+                filter(Filter.Kind.LABEL, "Country"))));
+        assertEquals(Kind.MENU_BAR, Kind.of(spec(MenuBar.class, "vaadin-menu-bar")));
+        assertEquals(Kind.LINK, Kind.of(spec(Component.class, "a")));
+        assertEquals(Kind.DIALOG, Kind.of(spec(Dialog.class, "vaadin-dialog")));
+        assertEquals(Kind.TAB_SHEET, Kind.of(spec(TabSheet.class, "vaadin-tabsheet")));
+        assertEquals(Kind.ACCORDION_PANEL, Kind.of(spec(AccordionPanel.class, "vaadin-accordion-panel")));
+        assertEquals(Kind.UPLOAD, Kind.of(spec(Upload.class, "vaadin-upload")));
+        // UnifiedLogin's tag names the overlay and the form: Vaadin 8 has a form
+        assertEquals(Kind.LOGIN, Kind.of(spec(AbstractLogin.class, "vaadin-login-overlay, vaadin-login-form")));
+        // a date field's resolution tells a DateField from a DateTimeField
+        assertTrue(Kind.DATE_PICKER.selector.contains("v-datefield-day"));
+        assertTrue(Kind.DATE_TIME_PICKER.selector.contains(":not(.v-datefield-day)"));
+    }
+
+    @Test
     void containersAreFoundByIdAndLabelsByTheirClass() {
         assertEquals(Kind.CONTAINER, Kind.of(spec(Component.class, "*", filter(Filter.Kind.ID, "toolbar"))));
         // Vaadin 8 has no test id: it matches the id
@@ -79,11 +111,11 @@ class NotSupportedOnVaadin8Test {
 
     @Test
     void anUnsupportedWrapperFails() {
-        assertNotSupported("A lookup of Checkbox (<vaadin-checkbox>)",
-                () -> Kind.of(spec(Checkbox.class, "vaadin-checkbox")));
-        assertNotSupported("A lookup of ComboBox (<vaadin-combo-box>)",
-                () -> Kind.of(spec(ComboBox.class, "vaadin-combo-box", filter(Filter.Kind.LABEL, "Country"))));
-        assertNotSupported("A lookup of Component (<a>)", () -> Kind.of(spec(Component.class, "a")));
+        assertNotSupported("A lookup of Details (<vaadin-details>)",
+                () -> Kind.of(spec(Details.class, "vaadin-details")));
+        assertNotSupported("A lookup of SideNav (<vaadin-side-nav>)",
+                () -> Kind.of(spec(SideNav.class, "vaadin-side-nav", filter(Filter.Kind.LABEL, "Menu"))));
+        assertNotSupported("A lookup of Component (<p>)", () -> Kind.of(spec(Component.class, "p")));
     }
 
     @Test
@@ -101,9 +133,8 @@ class NotSupportedOnVaadin8Test {
                 + " doesn't put its columns' ids in the page; find the column by its header or its index. A test that"
                 + " needs it can't be part of the Parity Check: leave out @ParityCheck, or change the test to what"
                 + " both applications have.", e.getMessage());
-        assertNotSupported("Sorting a Vaadin 8 grid",
-                () -> grid.sort(0, com.vaadin.flow.data.provider.SortDirection.ASCENDING));
-        assertNotSupported("A Vaadin 8 grid's row details", () -> grid.toggleDetails(0));
+        // a sort is turned by clicks: it can't be removed
+        assertNotSupported("Removing a Vaadin 8 grid's sort", () -> grid.sort(0, null));
     }
 
     @Test

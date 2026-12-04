@@ -12,26 +12,32 @@ final class Scripts {
               if (!n) return null;
               const c = n.cloneNode(true);
               c.querySelectorAll('.v-assistive-device-only, .v-assistive-device-only-label,'
-                + ' .v-required-field-indicator').forEach(x => x.remove());
+                + ' .v-required-field-indicator, .v-menubar-submenu-indicator').forEach(x => x.remove());
               return clean(c.textContent);
             };
             """;
 
     /**
      * What the filters compare, of each element in {@code arguments[0]}, in one round trip. A field's label is the
-     * caption its {@code aria-labelledby} points at (Vaadin 8 binds captions that way), a button's text its caption,
-     * a notification's its caption and description without the assistive prefix ("Info: "). {@code name} is what
-     * Vaadin 8 renders as the accessible name; {@code alt} the alt of the image icon, the first stand-in name
-     * (ADR 0034). {@code inside} whether it is inside {@code arguments[1]}, when given.
+     * caption its {@code aria-labelledby} points at (Vaadin 8 binds captions that way: on the input of a date field
+     * or a combo box), a checkbox's the label beside it, a button's text its caption, a notification's its caption
+     * and description without the assistive prefix ("Info: "). {@code name} is what Vaadin 8 renders as the
+     * accessible name; {@code alt} the alt of the image icon, the first stand-in name (ADR 0034). {@code id} the
+     * id the application gave it, not one GWT generated to bind a caption. {@code inside} whether it is inside
+     * {@code arguments[1]}, when given.
      */
     static final String FACTS = TEXT + """
             const scope = arguments[1];
             return arguments[0].map(e => {
+              const field = e.matches('.v-datefield, .v-filterselect') ? (e.querySelector('input') || e) : e;
               let label = null;
-              const ids = e.getAttribute('aria-labelledby');
+              const ids = field.getAttribute('aria-labelledby');
               if (ids) {
                 label = ids.split(/\\s+/).map(id => document.getElementById(id)).filter(Boolean)
                   .map(n => textOf(n.querySelector('.v-captiontext') || n)).join(' ') || null;
+              }
+              if (label == null && e.classList.contains('v-checkbox')) {
+                label = textOf(e.querySelector('label')) || null;
               }
               let text;
               if (e.classList.contains('v-Notification')) {
@@ -45,12 +51,52 @@ final class Scripts {
                 text = textOf(e) || '';
               }
               const icon = e.querySelector('img.v-icon');
-              const aria = clean(e.getAttribute('aria-label'));
+              const aria = clean(field.getAttribute('aria-label') || e.getAttribute('aria-label'));
               return {label: label, text: text, name: aria || label || text || '',
                 alt: icon ? clean(icon.getAttribute('alt')) : null,
-                placeholder: e.getAttribute('placeholder'), id: e.id || null, cls: e.getAttribute('class') || '',
+                placeholder: field.getAttribute('placeholder'),
+                id: e.id && !/^gwt-uid-\\d+$/.test(e.id) ? e.id : null, cls: e.getAttribute('class') || '',
                 inside: !scope || (scope !== e && scope.contains(e))};
             });
+            """;
+
+    /**
+     * The Name Map's names (ADR 0034) of the elements {@code arguments[2]}: {@code arguments[0]} are every
+     * candidate of their kind in the page, {@code arguments[1]} the entries, each {@code [name, "css", selector]}
+     * or {@code [name, "in", container id, position]}. A selector names the candidate it matches or is inside, or
+     * the only candidate inside what it matches; a container and a position the candidate at that position, from
+     * 1, among the candidates inside the component with that id, in the page's order. The first entry that names a
+     * candidate wins. Returns a name or null for each element.
+     */
+    static final String NAME_MAP = """
+            const all = arguments[0], entries = arguments[1], targets = arguments[2];
+            const order = (a, b) => a === b ? 0 : (a.compareDocumentPosition(b) & 4 ? -1 : 1);
+            const names = new Map();
+            for (const entry of entries) {
+              let named = [];
+              if (entry[1] === 'css') {
+                let matched = [];
+                try { matched = [...document.querySelectorAll(entry[2])]; } catch (e) { matched = []; }
+                for (const m of matched) {
+                  const own = all.filter(c => c === m || c.contains(m));
+                  if (own.length) {
+                    named.push(own[own.length - 1]);
+                  } else {
+                    const inside = all.filter(c => m.contains(c));
+                    if (inside.length === 1) named.push(inside[0]);
+                  }
+                }
+              } else {
+                const container = document.getElementById(entry[2]);
+                const inside = container ? all.filter(c => container !== c && container.contains(c)).sort(order) : [];
+                const at = inside[entry[3] - 1];
+                if (at) named.push(at);
+              }
+              for (const c of named) {
+                if (!names.has(c)) names.set(c, entry[0]);
+              }
+            }
+            return targets.map(t => names.has(t) ? names.get(t) : null);
             """;
 
     /**
@@ -68,15 +114,33 @@ final class Scripts {
             """;
 
     /**
+     * Where a Vaadin 8 Grid's escalator draws a body row, and which row it is. A row's index is its position in the
+     * grid's body: the row's offset, less the heights of the open row details (spacers) above it, in row heights.
+     */
+    private static final String ROWS = """
+            const yOf = r => {
+              const m = /translate3d\\([^,]+,\\s*([-\\d.]+)px/.exec(r.style.transform || '');
+              return m ? parseFloat(m[1]) : r.offsetTop;
+            };
+            const spacersOf = g => [...g.querySelectorAll('tbody tr.v-grid-spacer')]
+              .map(s => ({el: s, y: yOf(s), h: s.getBoundingClientRect().height})).filter(s => s.h > 0);
+            const indexAt = (y, height, spacers) => {
+              let above = 0;
+              for (const s of spacers) if (s.y < y) above += s.h;
+              return Math.round((y - above) / height);
+            };
+            """;
+
+    /**
      * One page of a Vaadin 8 Grid's rows in one round trip (ADR 0031): {@code arguments[0]} the grid,
      * {@code arguments[1]} the row wanted first, {@code arguments[2]} whether to read ahead. Returns
      * {@code {total, rows, scrolled}}: the rows drawn with their data, each {@code [index, [cell texts], selected]},
      * without a multi-select grid's checkbox column. When the row wanted is not among them, or, reading ahead, the
      * first row after it that isn't, it then scrolls the grid to that row, with {@code scrolled}: the grid loads its
      * rows, which waiting for Vaadin, before the next command, waits for. So reading every row takes one round trip
-     * per page. A row's index is its position in the grid's body, which Vaadin 8's escalator gives each row it draws.
+     * per page.
      */
-    static final String GRID_PAGE = TEXT + """
+    static final String GRID_PAGE = TEXT + ROWS + """
             const g = arguments[0], start = arguments[1], ahead = arguments[2];
             const table = g.querySelector('table');
             const headers = g.querySelectorAll('thead tr').length, footers = g.querySelectorAll('tfoot tr').length;
@@ -85,11 +149,11 @@ final class Scripts {
             const multi = !!(firstHeader && firstHeader.querySelector('input[type=checkbox]'));
             const body = [...g.querySelectorAll('tbody tr.v-grid-row')];
             const height = body.length ? body[0].getBoundingClientRect().height : 0;
+            const spacers = spacersOf(g);
             const rows = [];
             body.forEach((r, n) => {
               if (!r.classList.contains('v-grid-row-has-data')) return;
-              const m = /translate3d\\([^,]+,\\s*([-\\d.]+)px/.exec(r.style.transform || '');
-              const index = height > 0 ? Math.round((m ? parseFloat(m[1]) : r.offsetTop) / height) : n;
+              const index = height > 0 ? indexAt(yOf(r), height, spacers) : n;
               if (index < 0 || index >= total) return;
               rows.push([index, [...r.cells].slice(multi ? 1 : 0).map(c => textOf(c) || ''),
                 r.getAttribute('aria-selected') === 'true']);
@@ -118,7 +182,7 @@ final class Scripts {
      * complete}}; when not {@code complete}, the caller reads page by page ({@link #GRID_PAGE}) instead. Waiting in
      * the browser for each page, rather than one round trip per page, makes 100 rows about six times faster.
      */
-    static final String GRID_ALL = TEXT + """
+    static final String GRID_ALL = TEXT + ROWS + """
             const g = arguments[0], budget = arguments[1], done = arguments[arguments.length - 1];
             const t0 = Date.now();
             const table = g.querySelector('table');
@@ -133,10 +197,10 @@ final class Scripts {
               const body = [...g.querySelectorAll('tbody tr.v-grid-row')];
               height = body.length ? body[0].getBoundingClientRect().height : 0;
               if (height <= 0) return;
+              const spacers = spacersOf(g);
               for (const r of body) {
                 if (!r.classList.contains('v-grid-row-has-data')) continue;
-                const m = /translate3d\\([^,]+,\\s*([-\\d.]+)px/.exec(r.style.transform || '');
-                const index = Math.round((m ? parseFloat(m[1]) : r.offsetTop) / height);
+                const index = indexAt(yOf(r), height, spacers);
                 if (index < 0 || index >= total || out[index] !== undefined) continue;
                 out[index] = [[...r.cells].slice(multi ? 1 : 0).map(c => textOf(c) || ''),
                   r.getAttribute('aria-selected') === 'true'];
@@ -165,22 +229,25 @@ final class Scripts {
     /**
      * The body row element at {@code arguments[1]} of the grid {@code arguments[0]}, drawn with its data, and its
      * cells but a multi-select grid's checkbox, or null when it isn't drawn: what a click or a cell scope acts on.
+     * With them, {@code details}: the cell of the row's open details, or null.
      */
-    static final String GRID_ROW = """
+    static final String GRID_ROW = ROWS + """
             const g = arguments[0], index = arguments[1];
             const body = [...g.querySelectorAll('tbody tr.v-grid-row')];
             const height = body.length ? body[0].getBoundingClientRect().height : 0;
+            const spacers = spacersOf(g);
             const firstHeader = g.querySelector('thead tr th');
             const multi = !!(firstHeader && firstHeader.querySelector('input[type=checkbox]'));
             for (let n = 0; n < body.length; n++) {
               const r = body[n];
               if (!r.classList.contains('v-grid-row-has-data')) continue;
-              const m = /translate3d\\([^,]+,\\s*([-\\d.]+)px/.exec(r.style.transform || '');
-              const i = height > 0 ? Math.round((m ? parseFloat(m[1]) : r.offsetTop) / height) : n;
+              const i = height > 0 ? indexAt(yOf(r), height, spacers) : n;
               if (i === index) {
                 const cells = [...r.cells];
+                // the row's details are drawn right below it
+                const below = spacers.find(s => height > 0 && indexAt(s.y, height, spacers) - 1 === index);
                 return {row: r, checkbox: multi ? cells[0].querySelector('input[type=checkbox]') : null,
-                  cells: cells.slice(multi ? 1 : 0)};
+                  cells: cells.slice(multi ? 1 : 0), details: below ? below.el.cells[0] || below.el : null};
               }
             }
             return null;
@@ -188,16 +255,20 @@ final class Scripts {
 
     /**
      * The header cells of a Vaadin 8 Grid's first header row, without a multi-select grid's checkbox column: their
-     * texts and elements, and the select-all checkbox.
+     * texts and elements, how each is sorted ({@code asc}, {@code desc}, or {@code ""}) and whether it sorts, and
+     * the select-all checkbox.
      */
     static final String GRID_HEADERS = TEXT + """
             const g = arguments[0];
             const row = g.querySelector('thead tr');
-            if (!row) return {texts: [], cells: [], selectAll: null};
+            if (!row) return {texts: [], cells: [], sorted: [], sortable: [], selectAll: null};
             const cells = [...row.querySelectorAll('th')];
             const selectAll = cells.length ? cells[0].querySelector('input[type=checkbox]') : null;
             const own = selectAll ? cells.slice(1) : cells;
-            return {texts: own.map(th => textOf(th) || ''), cells: own, selectAll: selectAll};
+            return {texts: own.map(th => textOf(th) || ''), cells: own,
+              sorted: own.map(th => th.classList.contains('sort-asc') ? 'asc'
+                : th.classList.contains('sort-desc') ? 'desc' : ''),
+              sortable: own.map(th => th.classList.contains('sortable')), selectAll: selectAll};
             """;
 
     /**
@@ -215,4 +286,55 @@ final class Scripts {
             if (!e.isConnected || !e.checkVisibility()) return null;
             const r = e.getBoundingClientRect();
             return [r.left, r.top, r.width, r.height, innerWidth, innerHeight];""";
+
+    // ---------------------------------------------------------------- menus, tabs, selections
+
+    /**
+     * The items of a Vaadin 8 menu ({@code arguments[0]}: the menu bar, or an open submenu), each
+     * {@code {item, name, enabled, popup}}: its element, its Item Name (its caption, or its {@code aria-label}
+     * when it shows none), whether a user can click it, and whether it opens a submenu.
+     */
+    static final String MENU_ITEMS = TEXT + """
+            return [...arguments[0].children].filter(i => i.classList.contains('v-menubar-menuitem')
+                && !i.classList.contains('v-menubar-separator') && getComputedStyle(i).display !== 'none')
+              .map(i => ({item: i, name: textOf(i.querySelector('.v-menubar-menuitem-caption'))
+                  || clean(i.getAttribute('aria-label')) || '',
+                enabled: !i.classList.contains('v-menubar-menuitem-disabled')
+                  && i.getAttribute('aria-disabled') !== 'true',
+                popup: i.getAttribute('aria-haspopup') === 'true'}));
+            """;
+
+    /** The submenus open now, outermost first: each the menu inside a {@code .v-menubar-popup}. */
+    static final String OPEN_SUBMENUS = """
+            return [...document.querySelectorAll('.v-menubar-popup')]
+              .filter(p => p.style.visibility !== 'hidden')
+              .map(p => p.querySelector('.v-menubar-submenu')).filter(Boolean);
+            """;
+
+    /**
+     * The tabs of the tab sheet {@code arguments[0]}, not of one inside it: each {@code {cell, name, selected,
+     * enabled}}, the tab's cell, its caption, and whether it is selected and enabled. Hidden tabs are left out.
+     */
+    static final String TABS = TEXT + """
+            const sheet = arguments[0];
+            const container = [...sheet.children].find(c => c.classList.contains('v-tabsheet-tabcontainer'));
+            if (!container) return [];
+            return [...container.querySelectorAll('td.v-tabsheet-tabitemcell')]
+              .filter(c => getComputedStyle(c).display !== 'none')
+              .map(c => ({cell: c, name: textOf(c.querySelector('.v-captiontext') || c) || '',
+                selected: c.classList.contains('v-tabsheet-tabitemcell-selected'),
+                enabled: !c.classList.contains('v-tabsheet-tabitemcell-disabled')
+                  && c.getAttribute('aria-disabled') !== 'true'}));
+            """;
+
+    /** The items a combo box's open suggestion popup lists on its page, without the empty item, and the page links. */
+    static final String COMBO_POPUP = TEXT + """
+            const popup = document.getElementById('VAADIN_COMBOBOX_OPTIONLIST');
+            if (!popup || popup.style.visibility === 'hidden') return null;
+            const shown = e => e && getComputedStyle(e).display !== 'none';
+            const items = [...popup.querySelectorAll('.gwt-MenuItem')]
+              .map(i => ({item: i, name: textOf(i) || ''})).filter(i => i.name !== '');
+            const next = popup.querySelector('.v-filterselect-nextpage');
+            return {items: items, next: shown(next) ? next : null};
+            """;
 }
