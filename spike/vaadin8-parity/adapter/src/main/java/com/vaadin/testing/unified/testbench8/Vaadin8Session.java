@@ -100,6 +100,10 @@ final class Vaadin8Session implements AdapterSession {
         return driver;
     }
 
+    TestBenchElement wrap(WebElement e) {
+        return e instanceof TestBenchElement tb ? tb : TestBench.createElement(e, executor());
+    }
+
     TestBenchCommandExecutor executor() {
         return ((HasTestBenchCommandExecutor) driver).getCommandExecutor();
     }
@@ -144,7 +148,8 @@ final class Vaadin8Session implements AdapterSession {
         if (kind.element == null) { // notifications: overlays at the page's end, whatever the scope
             List<TestBenchElement> found = new ArrayList<>();
             for (WebElement e : driver.findElements(By.cssSelector(".v-Notification"))) {
-                found.add(TestBench.createElement(e, executor()));
+                // TestBench's driver proxy already hands out TestBenchElements; wrapping one again gives null
+                found.add(e instanceof TestBenchElement tb ? tb : TestBench.createElement(e, executor()));
             }
             return found;
         }

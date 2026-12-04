@@ -46,7 +46,7 @@ jobs:
           for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8088/profile && exit 0; sleep 2; done
           cat v8-app.log; exit 1
       - name: Parity tests on Vaadin 8 (TestBench 5.4)
-        run: mvn -B -ntp -f spike/vaadin8-parity/tests test -Pv8 -Dmaven.test.failure.ignore=true -DtrimStackTrace=false
+        run: mvn -B -ntp -f spike/vaadin8-parity/tests test -Pv8 -Dmaven.test.failure.ignore=true -DtrimStackTrace=false -Dsurefire.useFile=false -Dsurefire.reportFormat=plain
       - name: Keep the Vaadin 8 results
         if: always()
         run: |
@@ -63,7 +63,7 @@ jobs:
           for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8080/profile && exit 0; sleep 3; done
           cat ../v25-app.log; exit 1
       - name: Parity tests on Vaadin 25 (TestBench 25)
-        run: mvn -B -ntp -f spike/vaadin8-parity/tests clean test -Pv25-selenium -Dmaven.test.failure.ignore=true -DtrimStackTrace=false
+        run: mvn -B -ntp -f spike/vaadin8-parity/tests clean test -Pv25-selenium -Dmaven.test.failure.ignore=true -DtrimStackTrace=false -Dsurefire.useFile=false -Dsurefire.reportFormat=plain
       - name: Keep the Vaadin 25 results
         if: always()
         run: |

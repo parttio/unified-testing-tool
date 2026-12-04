@@ -198,14 +198,14 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     public List<UnifiedElement> findChildren(String tag) {
         return on(() -> element.findElements(By.xpath("./*")).stream()
                 .filter(e -> "*".equals(tag) || e.getTagName().equalsIgnoreCase(tag))
-                .<UnifiedElement>map(e -> new Vaadin8Element(session, null, e.getTagName(), com.vaadin.testbench.TestBench.createElement(e, session.executor())))
+                .<UnifiedElement>map(e -> new Vaadin8Element(session, null, e.getTagName(), session.wrap(e)))
                 .toList());
     }
 
     @Override
     public List<UnifiedElement> findDescendants(String tag) {
         return on(() -> element.findElements(By.cssSelector(tag)).stream()
-                .<UnifiedElement>map(e -> new Vaadin8Element(session, null, e.getTagName(), com.vaadin.testbench.TestBench.createElement(e, session.executor())))
+                .<UnifiedElement>map(e -> new Vaadin8Element(session, null, e.getTagName(), session.wrap(e)))
                 .toList());
     }
 
