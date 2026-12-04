@@ -1,0 +1,150 @@
+/* The console page's style (#894, #897, #933): the Workbench layout of top bar, scenario sidebar, the held step's card,
+   and the Page now | History tabs. Each region has a look of its own; beside the browser at about 700 px it stacks,
+   below 830 px. The page's components render into the page, not a shadow root, so this one stylesheet styles them. */
+html{color-scheme:light dark;--aura-base-size:14}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column}
+.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--vaadin-text-color-secondary);font-size:var(--aura-font-size-s)}
+[hidden]{display:none!important}
+/* until the components are defined (ADR 0030), nothing; without the CDN, only the message saying so */
+html.loading body{visibility:hidden}
+body.no-cdn>:not(#no-cdn){display:none!important}
+#no-cdn{margin:2rem auto;max-width:40rem;padding:0 1rem;font:16px/1.5 system-ui,sans-serif}
+
+/* the page's components only hold what they render: the layout is the page's */
+console-top-bar,console-scenario,console-held-step,console-tabs,console-page-now,console-history,console-pick,console-unsaved{display:contents}
+
+/* top bar: dark in either scheme. The theme's text colours are resolved once, for the page's scheme: set its own */
+#top{position:sticky;top:0;z-index:2;color-scheme:dark;color:oklch(0.96 0 0);
+  --vaadin-text-color:oklch(0.96 0 0);--vaadin-text-color-secondary:oklch(0.8 0.01 260);
+  background:oklch(from var(--aura-background-color-dark) calc(l - 0.05) c h);
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-s) var(--vaadin-gap-m);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-l)}
+#top .title{flex:1 1 16rem;min-width:0}
+#top h1{font-size:var(--aura-font-size-l);font-weight:var(--aura-font-weight-semibold);margin:0;overflow-wrap:anywhere}
+#top p{margin:0;color:var(--vaadin-text-color-secondary)}
+#top .commands{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s)}
+
+.workbench{flex:1;display:grid;grid-template-columns:18rem minmax(0,1fr);min-height:0}
+
+/* scenario sidebar */
+#scenario{background:var(--vaadin-background-container);border-right:1px solid var(--vaadin-border-color-secondary);
+  padding:var(--vaadin-padding-m);position:sticky;top:var(--top-height,3.5rem);align-self:start;
+  height:calc(100vh - var(--top-height,3.5rem));overflow:auto}
+#scenario h2,#main h2{font-size:var(--aura-font-size-s);color:var(--vaadin-text-color-secondary);margin:0 0 var(--vaadin-gap-s)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.steps .task{font-size:var(--aura-font-size-xs);font-weight:var(--aura-font-weight-semibold);color:var(--vaadin-text-color-secondary);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-s) 2px}
+.st{display:grid;grid-template-columns:1.3rem minmax(0,1fr);gap:var(--vaadin-gap-xs);padding:var(--vaadin-padding-xs) var(--vaadin-padding-s);
+  border-radius:var(--vaadin-radius-m);font-size:var(--aura-font-size-s);overflow-wrap:anywhere}
+.st .ic{text-align:center;font-weight:var(--aura-font-weight-semibold)}
+.st.ran .ic{color:var(--aura-green-text)}
+.st.failed .ic{color:var(--aura-red-text)}
+.st.bypassed .ic{color:var(--aura-orange-text)}
+.st.toCome{color:var(--vaadin-text-color-disabled)}
+.st.held{background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-weight:var(--aura-font-weight-semibold)}
+.st vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
+.st .of{grid-column:2;color:var(--aura-red-text);font-weight:var(--aura-font-weight-regular);font-size:var(--aura-font-size-xs)}
+#steps-note{margin:var(--vaadin-gap-m) 0 0}
+/* Run to here (#904): a step still to come runs to it, once confirmed */
+.st.run-to{cursor:pointer}
+.st.run-to:hover,.st.run-to:focus-visible{background:var(--vaadin-background-container-strong);color:var(--vaadin-text-color-secondary)}
+.st.run-to:focus-visible{outline:2px solid var(--vaadin-focus-ring-color);outline-offset:-2px}
+#run-to-hint{margin:0 0 var(--vaadin-gap-s)}
+
+/* main: the held step's card over the tabs */
+#main{padding:var(--vaadin-padding-m) var(--vaadin-padding-l);display:flex;flex-direction:column;gap:var(--vaadin-gap-m);min-width:0}
+#held-step{padding:var(--vaadin-padding-m);border-radius:var(--vaadin-radius-l);background:var(--aura-accent-surface);
+  border:1px solid var(--aura-accent-border-color);box-shadow:var(--aura-shadow-xs)}
+#held-step h3{margin:0 0 var(--vaadin-gap-xs);font-size:var(--aura-font-size-l);overflow-wrap:anywhere}
+#held-step p{margin:var(--vaadin-gap-xs) 0 0}
+#held-step .of{color:var(--aura-red-text);font-size:var(--aura-font-size-s)}
+#held-failed{margin-top:var(--vaadin-gap-s);padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);
+  background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color)}
+#held-failed p:first-child{margin-top:0}
+#held-failure{font-weight:var(--aura-font-weight-semibold)}
+#target.warn{color:var(--aura-red-text)}
+#held-step .acts{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center;margin-top:var(--vaadin-gap-s)}
+#ended{padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m)}
+
+/* the held step's code (#899): editable, Found: N under it; edited, Copy line, Reset; the result of Run step or Simulate */
+#held-step-code{margin-top:var(--vaadin-gap-s)}
+#code{width:100%;min-width:0}
+#code textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--aura-font-size-s)}
+#held-step .edited{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:center}
+.res{margin-top:var(--vaadin-gap-s);padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);
+  background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-size:var(--aura-font-size-s);overflow-wrap:anywhere}
+.res strong{color:var(--aura-accent-text-color)}
+#held-step .res p{margin:var(--vaadin-gap-xs) 0 0}
+.res dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--vaadin-gap-xs) var(--vaadin-gap-m);margin:var(--vaadin-gap-xs) 0 0}
+.res dt{color:var(--vaadin-text-color-secondary)}.res dd{margin:0}
+.res .checks,.res .dym{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-xs);margin-top:var(--vaadin-gap-xs)}
+.res .dym vaadin-button{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-width:100%}
+.res code{font-size:var(--aura-font-size-xs)}
+#unsaved .unsaved-edit{display:block;font-size:var(--aura-font-size-xs);overflow-wrap:anywhere;margin:var(--vaadin-gap-xs) 0}
+#unsaved p{margin:0}
+
+vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-radius:var(--vaadin-radius-l);background:var(--aura-surface-color-solid,var(--vaadin-background-color));min-width:0}
+.tools{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s);align-items:end;margin-bottom:var(--vaadin-gap-s)}
+.tools vaadin-text-field{flex:1 1 14rem;min-width:0}
+#found{margin-bottom:var(--vaadin-gap-s)}
+
+/* Page now (#898): the page's components in a grid, the held step's target highlighted */
+#page-now .tools vaadin-multi-select-combo-box{flex:1 1 12rem;min-width:0}
+#page-count,#page-header{margin:0 0 var(--vaadin-gap-s)}
+#page-header:empty{display:none}
+#page-grid{height:26rem;margin-bottom:var(--vaadin-gap-m)}
+#page-grid code{font-size:var(--aura-font-size-s);overflow-wrap:anywhere;white-space:normal}
+#page-grid vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
+#page-grid::part(held-target){background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
+#page-grid::part(offered){cursor:pointer}
+
+/* The page after a step (#902): a step that ran shows the page right after it, in this Replay; the clicked step is outlined */
+.st.viewable{cursor:pointer}
+.st.viewable:hover,.st.viewable:focus-visible{background:var(--vaadin-background-container-strong)}
+.st.viewable:focus-visible{outline:2px solid var(--vaadin-focus-ring-color);outline-offset:-2px}
+.st.viewing,.st.viewing:focus-visible{outline:2px solid var(--aura-orange);outline-offset:-2px}
+#snapshot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-xs) var(--vaadin-gap-m);margin-bottom:var(--vaadin-gap-s);
+  padding:var(--vaadin-padding-s) var(--vaadin-padding-m);border-radius:var(--vaadin-radius-m);border:1px solid var(--aura-accent-border-color)}
+#snapshot .words{flex:1 1 16rem;min-width:0}
+#snapshot p{margin:0}
+#snapshot-title{font-weight:var(--aura-font-weight-semibold)}
+
+/* Pick in browser (#903): the button beside the filters, the picked row, and what the pick did */
+#pick svg{width:1em;height:1em;fill:currentColor}
+#pick[aria-pressed="true"]{outline:2px solid var(--aura-accent-color);outline-offset:1px}
+#page-grid::part(picked-row){background:var(--aura-accent-surface)}
+#page-grid::part(picked-row first-column-cell){box-shadow:inset 3px 0 0 var(--aura-accent-color)}
+#pick-note{margin:0 0 var(--vaadin-gap-s)}
+
+/* answers: the Findable View, and the History's entries (#901) */
+pre.view{margin:0;font-size:var(--aura-font-size-s);line-height:1.5;overflow-x:auto;max-width:100%}
+pre.view .line{display:block;padding:0 4px;border-radius:3px}
+pre.view .line.marked{background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
+pre.view .lookup{color:var(--aura-accent-text-color);cursor:pointer}pre.view .lookup:hover{text-decoration:underline}
+#history-panel .tools{justify-content:space-between;align-items:center}
+#history-empty{margin:0}
+#history{display:grid;gap:2px}
+.h-entry{border-bottom:1px solid var(--vaadin-border-color-secondary);min-width:0}
+.h-entry vaadin-details-summary{font-size:var(--aura-font-size-s);min-width:0}
+.h-line{display:flex;gap:var(--vaadin-gap-xs);min-width:0;white-space:nowrap}
+.h-line .h-code{overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--vaadin-text-color-secondary)}
+.h-ic{width:1.1rem;text-align:center;font-weight:var(--aura-font-weight-semibold)}
+.h-entry.h-passed .h-ic{color:var(--aura-green-text)}
+.h-entry.h-failed .h-ic,.h-entry.h-failed .h-body>.h-error{color:var(--aura-red-text)}
+.h-entry.pending .h-ic{color:var(--vaadin-text-color-secondary)}
+.h-body{padding:0 0 var(--vaadin-padding-s) calc(1.1rem + var(--vaadin-gap-xs));min-width:0}
+.h-body .h-error{margin:0}
+pre.view .change.added{color:var(--aura-green-text)}
+pre.view .change.removed{color:var(--aura-red-text)}
+pre.view .change.changed{color:var(--aura-orange-text)}
+.kv{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px var(--vaadin-gap-m)}.kv dt{color:var(--vaadin-text-color-secondary)}.kv dd{margin:0;overflow-wrap:anywhere}
+.failed{color:var(--aura-red-text)}.passed{color:var(--aura-green-text)}
+
+@media (max-width:830px){
+  .workbench{grid-template-columns:minmax(0,1fr)}
+  #scenario{position:static;height:auto;border-right:0;border-bottom:1px solid var(--vaadin-border-color-secondary)}
+  #main{padding:var(--vaadin-padding-m)}
+  #top{padding:var(--vaadin-padding-s) var(--vaadin-padding-m)}
+}

@@ -1117,14 +1117,44 @@ class ReplayTest {
 
         HttpResponse<String> page = get("/?token=" + token());
 
-        assertEquals("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        // no inline script but the import map, allowed by its hash (#933)
+        String body = page.body();
+        int start = body.indexOf("<script type=\"importmap\">") + "<script type=\"importmap\">".length();
+        String importMap = body.substring(start, body.indexOf("</script>", start));
+        String hash = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(importMap.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("default-src 'none'; script-src 'self' 'sha256-" + hash + "' https://cdn.jsdelivr.net; "
                 + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; "
                 + "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
                 page.headers().firstValue("Content-Security-Policy").orElse(""));
+        assertEquals(1, body.split("<script").length - 2, "one inline script, the import map, and boot.js: " + body);
         assertEquals("no-referrer", page.headers().firstValue("Referrer-Policy").orElse(""),
                 "the CDN never sees the page's URL, which holds the token");
         assertTrue(page.body().contains("<script type=\"importmap\">"), "the components come from the CDN");
         assertEquals(404, get("/console-components.js?token=" + token()).statusCode(), "no bundle in the jar");
+        send("end");
+    }
+
+    @Test
+    void theConsolePagesOwnModulesAreServedWithTheTokenAndMappedWithIt() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        HttpResponse<String> module = get("/console/store.js?token=" + token());
+        assertEquals(200, module.statusCode());
+        assertTrue(module.headers().firstValue("Content-Type").orElse("").startsWith("text/javascript"));
+        assertEquals("nosniff", module.headers().firstValue("X-Content-Type-Options").orElse(""));
+        assertTrue(module.body().contains("export const state"), module.body());
+        assertTrue(get("/console/console-page.css?token=" + token()).headers().firstValue("Content-Type").orElse("")
+                .startsWith("text/css"));
+        assertEquals(403, get("/console/store.js").statusCode(), "the token, as for the page");
+        assertEquals(404, get("/console/nothing.js?token=" + token()).statusCode());
+        assertEquals(404, get("/console/../console-page.html?token=" + token()).statusCode());
+        // a module's imports of another resolve to its entry in the import map, which carries the token
+        String page = get("/?token=" + token()).body();
+        assertTrue(page.contains("\"/console/store.js\": \"/console/store.js?token=" + token() + "\""), page);
+        assertTrue(page.contains("<script src=\"/console/boot.js?token=" + token() + "\"></script>"), page);
         send("end");
     }
 

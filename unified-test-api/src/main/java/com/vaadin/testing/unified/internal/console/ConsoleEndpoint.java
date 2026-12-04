@@ -152,6 +152,10 @@ final class ConsoleEndpoint {
                 sendPage(exchange);
                 return;
             }
+            if (status != null && "GET".equals(method) && path.startsWith(ConsolePage.PATH)) {
+                sendPageFile(exchange, path.substring(ConsolePage.PATH.length()));
+                return;
+            }
             if (status != null && "GET".equals(method) && "/status".equals(path)) {
                 send(exchange, 200, status.get());
                 return;
@@ -204,17 +208,32 @@ final class ConsoleEndpoint {
 
     /** The console page, for this Replay's test. Its URL holds the token: it is never cached nor sent on. */
     private void sendPage(HttpExchange exchange) throws IOException {
-        byte[] bytes = ConsolePage.html(scenario).getBytes(StandardCharsets.UTF_8);
+        ConsolePage.Page page = ConsolePage.page(scenario, token);
         var headers = exchange.getResponseHeaders();
         headers.set("Content-Type", "text/html; charset=utf-8");
         headers.set("Cache-Control", "no-store");
         headers.set("Referrer-Policy", "no-referrer");
         headers.set("X-Frame-Options", "DENY");
-        // the components, the theme and its font from the CDN (ADR 0030), the theme's icons as data: URLs; the page
-        // sends its commands, and anything else it would send, to this endpoint only
-        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline' " + CDN + "; "
-                + "style-src 'self' 'unsafe-inline' " + CDN + "; font-src " + CDN + "; img-src data:; "
+        // the page's own scripts from this endpoint, its import map by its hash, and the components, the theme and its
+        // font from the CDN (ADR 0030); the theme's icons as data: URLs. The page sends its commands, and anything else
+        // it would send, to this endpoint only
+        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' " + page.importMapHash() + " "
+                + CDN + "; style-src 'self' 'unsafe-inline' " + CDN + "; font-src " + CDN + "; img-src data:; "
                 + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+        sendBytes(exchange, 200, page.html().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** One of the page's own scripts or its stylesheet (#933), asked for with the token like the page. */
+    private static void sendPageFile(HttpExchange exchange, String name) throws IOException {
+        byte[] bytes = ConsolePage.file(name);
+        if (bytes == null) {
+            send(exchange, 404, Json.object().with("error", "no such file of the console page: " + name));
+            return;
+        }
+        var headers = exchange.getResponseHeaders();
+        headers.set("Content-Type", (name.endsWith(".css") ? "text/css" : "text/javascript") + "; charset=utf-8");
+        headers.set("Cache-Control", "no-store");
+        headers.set("X-Content-Type-Options", "nosniff");
         sendBytes(exchange, 200, bytes);
     }
 
