@@ -30,7 +30,35 @@ One component per interaction pattern. Every other component follows the same pa
 
 Input fields share `UnifiedField` (label, helper text, validation getters). Typed values are Java types: `Double` for a NumberField, `Integer`, `BigDecimal` (compare with `compareTo`: the scale is what the user typed), `LocalDate` for a DatePicker, `LocalDateTime` for a DateTimePicker, `null` when empty. Selection fields identify items by the label the user sees (the item label generator's result): `selectItem("Germany")`, `getSelectedItem()`, `getItems()`. A select fails when the item doesn't exist (listing the items) or isn't selected afterwards. A combo box's `getItems()` returns every item, paging through a lazy data provider; on Selenium only the items its drop-down loads at once (first page, 50 by default; [#127](https://github.com/parttio/unified-testing-tool/issues/127)).
 
-Rules: a Core Set component is supported by all three Testing Tools; no commercial components (Grid Pro, Charts, Spreadsheet, Board, Crud); no layouts.
+Rules: a Core Set component is supported by Browserless, Playwright and Selenium (the Vaadin 8 Testing Tool supports a declared subset, [below](#on-the-vaadin-8-testing-tool)); no commercial components (Grid Pro, Charts, Spreadsheet, Board, Crud); no layouts.
+
+## On the Vaadin 8 Testing Tool
+
+The Vaadin 8 Testing Tool exists only to run a Parity Check, so it supports a **declared subset**: each Wrapper with a Vaadin 8 core counterpart ([ADR 0031](../adr/0031-the-vaadin-8-testing-tool-supports-a-declared-subset-mapped-many-to-one.md)).
+
+| Wrapper | Vaadin 8 |
+|---|---|
+| `UnifiedTextField`, `UnifiedTextArea`, `UnifiedPasswordField`, `UnifiedEmailField`, `UnifiedNumberField`, `UnifiedIntegerField`, `UnifiedBigDecimalField` | `TextField` (`TextArea`, `PasswordField` where they fit) |
+| `UnifiedDatePicker`, `UnifiedDateTimePicker` | `DateField`, `DateTimeField` |
+| `UnifiedCheckbox`, `UnifiedRadioButtonGroup`, `UnifiedComboBox` | `CheckBox`, `RadioButtonGroup`, `ComboBox` |
+| `UnifiedButton`, `UnifiedMenuBar`, `UnifiedLink` | `Button`, `MenuBar`, `Link` |
+| `UnifiedDialog` | `Window` |
+| `UnifiedNotification` | `Notification` |
+| `UnifiedTabSheet`, `UnifiedAccordionPanel` | `TabSheet`, `Accordion` |
+| `UnifiedUpload`, `UnifiedLogin` | `Upload`, `LoginForm` |
+| `UnifiedGrid` | `Grid`: rows, cells, headers, lazy rows, selection, clicks, sorting, row details; no column ids |
+| `UnifiedContainer` | any component, by id |
+| `UnifiedSpan`, `UnifiedDiv` with `withClassName("v-label")` | `Label` (`div.v-label`) |
+
+| Rule | Detail |
+|---|---|
+| Many-to-one | The suite names the migrated application's types; the Vaadin 8 Testing Tool finds the widget a migration turns into them (`UnifiedIntegerField` finds a `TextField`). A type may change in the migration only along the table, a Migration Constraint. |
+| What it lacks fails | A Wrapper, filter (`withTheme`) or read (`columnWithId`) outside the subset fails at once, saying it is not supported on Vaadin 8 and can't be part of a Parity Check. It is never skipped and never finds nothing. Only the Findable View's sweep passes unsupported types by quietly. |
+| Ids | `withId` matches `setId` on both sides; on Vaadin 8, `withTestId` matches the id too. |
+| Labels | A Vaadin 8 `Label` becomes a `Span` or `Div` that keeps the class `v-label` during the Parity Migration, found with `withClassName("v-label")`. Without that filter, `UnifiedSpan` and `UnifiedDiv` are outside the subset. |
+| Nameless controls | A control Vaadin 8 renders no name for (an icon-only button, an unlabelled field) takes a stand-in name on the Vaadin 8 Testing Tool, in order: its image icon's `alt`, its tooltip (`setDescription`, read by hovering only the nameless candidates of the asked type), then the Name Map, a test resource mapping a name to a lookup in the old application. The migrated application gives such a control an `aria-label` with the same text, a Migration Constraint; the old application is not changed. The Findable View and Near Misses say where a stand-in name came from ([ADR 0034](../adr/0034-a-nameless-vaadin-8-control-is-named-by-its-tooltip-or-the-name-map.md)). An unlabelled field with a placeholder is found by `withPlaceholder`. |
+
+A Wrapper added to the Core Set says whether it has a Vaadin 8 counterpart.
 
 ## Naming
 

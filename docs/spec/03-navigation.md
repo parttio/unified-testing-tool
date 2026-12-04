@@ -32,6 +32,16 @@ assertThat(page).hasTitle("Profile");
 | `hasPath(path)`, `hasPathMatching(regex)` | The page's path, without a leading `/` and the query string, on every Testing Tool. `hasPath` compares it exactly. `hasPathMatching` checks it against a regular expression (a `String`, or a `java.util.regex.Pattern` for flags), which must match the whole path: `products/\d+` passes on `products/42`, not on `products` or `products/42/edit`; `products/.+` checks a prefix. A leading `/` in the pattern is ignored, as in `hasPath`. An invalid pattern throws `PatternSyntaxException` at the call, without waiting. The User Steps read `see path “profile”` and `see path matching “products/\d+”`. There is no path getter: the path is checked, not read ([ADR 0017](../adr/0017-the-page-path-is-checked-not-read.md)). |
 | `hasTitle(title)` | The page's title, exactly, on every Testing Tool: what a view's `@PageTitle`, `HasDynamicTitle` or `Page.setTitle(..)` set. Browsers read `document.title`; Browserless reads the title the UI last sent (`UI.getInternals().getTitle()`), which Flow keeps on the server. A title set by the page's own script or the HTML template, not through Flow, is seen in a browser only. |
 
+## In a Parity Check
+
+A Parity Check suite ([ADR 0032](../adr/0032-a-parity-check-suite-navigates-by-the-migrated-applications-paths.md)) runs on a Vaadin 8 application, which has no Flow views, so it uses only the path form:
+
+| Rule | Detail |
+|---|---|
+| Paths only | `navigate("profile")`, then `hasPath`, `hasPathMatching` and `hasTitle`. No `navigate(View.class)`, no `isAt(..)`, no `@UnifiedSpringBootTest` (the test is a `@UnifiedUITest` reaching a running application through its Base URL). The `PARITY_CHECK` style rule checks it ([12. Readable tests, Style rules](12-readable-tests.md#style-rules)). |
+| The migrated application's paths | The suite's paths are the migrated application's. The Vaadin 8 Testing Tool converts them to the old application's URLs: unchanged for `@PushStateNavigation`; after `#!` with `vaadin.testing.vaadin8.fragment-navigation=true`, both to open (`profile` opens `#!profile`) and to check (`hasPath("profile")` reads the fragment). The old application is not changed to fit. |
+| Elsewhere | On the Vaadin 8 Testing Tool, `navigate(Class)` and `isAt(..)` fail at once with a message naming the Parity Check. |
+
 ## Route class to URL (browser Testing Tools)
 
 Resolved **statically** from annotations, without the running app's router:
