@@ -148,6 +148,14 @@ _Avoid_: Coverage, test coverage, line coverage, UI coverage
 Running the same Unified UI Tests, unchanged, on a Vaadin 8 application and on its migrated Vaadin Flow application, to show that the user can do the same things with the same results; how the two look is not compared.
 _Avoid_: Migration test, parity test, regression comparison
 
+**Parity Migration**:
+The first phase of migrating a Vaadin 8 application to Vaadin Flow, in which the migrated application stays as close to the original as it can, so that its Parity Check passes; improving the migrated application comes after it.
+_Avoid_: Phase 1, first migration phase, parity phase, lift and shift
+
+**Migration Constraint**:
+A rule the migrated application follows during the Parity Migration so that the Parity Check's tests run unchanged on both applications, such as keeping a component's visible text or its id.
+_Avoid_: Migration rule, migration guideline, requirement
+
 **Base Run**:
 The base branch's last run of the same Unified UI Tests on the same Testing Tool, whose User Steps a pull request's changed scenarios are compared with.
 _Avoid_: Baseline, golden run, reference run
