@@ -25,6 +25,7 @@ flowchart TD
 | `unified-test-browserless` | Browserless adapter + its Core Set overrides | Browserless Test | Apache-2.0 |
 | `unified-test-playwright` | Playwright adapter + its Core Set overrides | Dramafinder, `vaadin-dev` | Apache-2.0 |
 | `unified-test-selenium` | Selenium adapter + its Core Set overrides | TestBench, `vaadin-dev` | Apache-2.0 code; TestBench core is **Vaadin Commercial** |
+| `unified-test-vaadin8` | the Vaadin 8 Testing Tool, for a Parity Check ([ADR 0033](../adr/0033-the-vaadin-8-testing-tool-is-a-new-testing-tool-value-run-from-its-own-profile.md)) | TestBench 5.4 (Selenium 4.13) | Apache-2.0 code; TestBench is **Vaadin Commercial** |
 | `unified-test-spring` | `@UnifiedSpringBootTest` | Spring Boot test, JUnit 6 API | Apache-2.0 |
 | `unified-test-bom` | versions of all of the above and of Dramafinder | | Apache-2.0 |
 
@@ -32,7 +33,7 @@ Packages: `com.vaadin.testing.unified…`.
 
 ## Using it
 
-Add the adapters a build uses as test dependencies. No Maven profiles: the run's `vaadin.testing.tool` picks one.
+Add the adapters a build uses as test dependencies. No Maven profiles: the run's `vaadin.testing.tool` picks one. The one exception is the Vaadin 8 Testing Tool, [below](#the-vaadin-8-testing-tool).
 
 > **Pre-releases.** Until the Unified API ships with Vaadin, alphas are published to Maven Central as `org.vaadin.addons`, versioned `0.x` (first: `0.1.0-alpha1`), with the same artifact ids. The coordinates below are the target ones.
 
@@ -54,6 +55,7 @@ Add the adapters a build uses as test dependencies. No Maven profiles: the run's
 | Browserless | `unified-test-browserless` |
 | Playwright | `unified-test-playwright`, a Chromium/Firefox/WebKit install |
 | Selenium | `unified-test-selenium`, a TestBench subscription key |
+| Vaadin 8 (Parity Check) | `unified-test-vaadin8` in its own profile, a TestBench subscription key |
 
 ## Rules
 
@@ -65,6 +67,25 @@ Add the adapters a build uses as test dependencies. No Maven profiles: the run's
 | Add-on overrides | `@ToolImplementation` in the add-on's own jar ([06-wrappers.md](06-wrappers.md)). |
 | Versioning | Follows Vaadin: one release line per Vaadin minor (`25.3.x`). The BOM pins Dramafinder. Browserless Test and TestBench come at the versions of the project's Vaadin BOM, so the project has one source for them. Below the minimum Vaadin (25.3), a Unified UI Test fails at once, naming the version it found. |
 | Baseline | Java 21, Vaadin 25, Spring Boot 4; JUnit 6 as the Test Runner integration shipped ([ADR 0008](../adr/0008-adapter-spi-is-test-runner-neutral.md)); Dramafinder 2.0+ for the Playwright adapter. |
+
+## The Vaadin 8 Testing Tool
+
+TestBench 5.4 can't share a classpath with TestBench 25, so `unified-test-vaadin8` and `unified-test-selenium` are never on one classpath. The parity suite lives in the migrated application's project, whose Vaadin 25 side runs without a profile; a `parity-vaadin8` profile adds `unified-test-vaadin8`, sets `vaadin.testing.tool=vaadin8` and points the Base URL at the old application:
+
+```xml
+<profile>
+  <id>parity-vaadin8</id>
+  <properties>
+    <vaadin.testing.tool>vaadin8</vaadin.testing.tool>
+    <vaadin.testing.base-url>http://localhost:8088</vaadin.testing.base-url>
+  </properties>
+  <dependencies>
+    <dependency><groupId>com.vaadin</groupId><artifactId>unified-test-vaadin8</artifactId><scope>test</scope></dependency>
+  </dependencies>
+</profile>
+```
+
+With `unified-test-selenium` on the classpath too, the Vaadin 8 Testing Tool fails at start, naming the clash. `unified-test-playwright` doesn't clash with it. Both applications run outside the test, started however each project starts them.
 
 ## Community bundle
 
