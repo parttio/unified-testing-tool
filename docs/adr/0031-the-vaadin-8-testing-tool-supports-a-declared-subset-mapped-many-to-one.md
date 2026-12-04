@@ -40,5 +40,5 @@ A Parity Check runs the same Unified UI Tests on a Vaadin 8 application and on i
 
 ## Consequences
 
-- The Migration Constraints (visible texts, ids, paths, `v-label`, type changes along the table) are documented on a Parity Check guide page; nothing checks them yet.
+- The Migration Constraints (visible texts, ids, paths up to the conversion in ADR 0032, `v-label`, type changes along the table) are documented on a Parity Check guide page; nothing checks them yet.
 - A Wrapper added to the Core Set later says whether it has a Vaadin 8 counterpart.
