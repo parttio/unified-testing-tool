@@ -72,6 +72,7 @@ nav:
           - Configuration: guide/configuration.md
       - Extend:
           - When a test needs one Testing Tool: guide/tool-specific.md
+          - "The Parity Check: Vaadin 8 and its migration": guide/parity-check.md
           - Wrappers for your own components: guide/custom-wrappers.md
           - Checking the style: guide/style-rules.md
       - For agents: guide/for-agents.md
