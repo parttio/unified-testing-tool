@@ -30,11 +30,13 @@ import java.util.Optional;
  *        scenario no Replay replayed
  * @param findings the scenario's {@code findings}: the Assertion Statuses' (#830), each with its {@code kind},
  *        {@code stepIndex}, {@code stepNumber} and {@code text}; empty without any
+ * @param parityCheck whether the test is marked {@code @ParityCheck} ({@code parityCheck}, ADR 0035)
  */
 public record ScenarioResult(String testClass, String testMethod, String displayName, String tool, String status,
         Instant startedAt, long durationMs, Map<String, Object> failure, List<Map<String, Object>> steps, int readsBeforeFirstEntry,
         String evidencePath, com.vaadin.testing.unified.ViewportSize viewport, boolean fixedViewport, String browser,
-        Integer invocation, String replay, Map<String, Object> replayEvidence, List<Map<String, Object>> findings) {
+        Integer invocation, String replay, Map<String, Object> replayEvidence, List<Map<String, Object>> findings,
+        boolean parityCheck) {
 
     public ScenarioResult {
         findings = findings == null ? List.of() : List.copyOf(findings);
@@ -65,7 +67,8 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 viewport(test.get("viewport")), test.get("viewport") instanceof Map<?, ?> v && Boolean.TRUE.equals(v.get("fixed")),
                 string(test, "browser"), test.get("invocation") instanceof Number i ? Integer.valueOf(i.intValue()) : null,
                 Optional.ofNullable(string(test, "replay")).orElse(failure == null ? null : string(failure, "replay")),
-                test.get("replayEvidence") instanceof Map<?, ?> r ? cast(r) : null, entries(test.get("findings")));
+                test.get("replayEvidence") instanceof Map<?, ?> r ? cast(r) : null, entries(test.get("findings")),
+                Boolean.TRUE.equals(test.get("parityCheck")));
     }
 
     private static com.vaadin.testing.unified.ViewportSize viewport(Object json) {

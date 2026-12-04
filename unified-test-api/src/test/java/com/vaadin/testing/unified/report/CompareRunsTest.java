@@ -145,4 +145,54 @@ class CompareRunsTest {
         assertTrue(md.contains("#### Selenium compared with Playwright\n\n1 scenario ran on both Testing Tools: same "
                 + "result and same User Steps on each.\n\nBoth runs are of commit `1f5fbf0`.\n"), md);
     }
+
+    /** {@link #evidence}, the test marked {@code @ParityCheck}, as its {@code user-steps.json} records it. */
+    private Path parityEvidence(String tool, String status, String lastStep) throws Exception {
+        Path run = evidence(tool, status, lastStep, COMMIT);
+        Path test = run.resolve("app/target/surefire-reports/unified-evidence/EditPersonTest/edits/user-steps.json");
+        Files.writeString(test, Files.readString(test).replace("\"status\":", "\"parityCheck\": true, \"status\":"));
+        return run;
+    }
+
+    @Test
+    void aVaadin8RunIsTheReferenceAheadOfBrowserlessAndEachSectionIsAParityCheck() throws Exception {
+        Path browserless = parityEvidence("browserless", "passed", "see notification “Saved”");
+        Path playwright = parityEvidence("playwright", "failed", "see notification “Saved”");
+        Path vaadin8 = parityEvidence("vaadin8", "passed", "see notification “Saved”");
+
+        assertEquals(0, run(null, browserless, playwright, vaadin8));
+
+        assertEquals("""
+                ### Unified UI Tests · Testing Tools compared
+
+                #### Parity Check: Browserless (migrated app) compared with Vaadin 8
+
+                Parity: 1 of 1 scenario passes on both apps; 0 fail on the migrated app only; 0 fail on Vaadin 8 only
+
+                Both runs are of commit `1f5fbf0`.
+
+                #### Parity Check: Playwright (migrated app) compared with Vaadin 8
+
+                Parity: 0 of 1 scenario pass on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8 only
+
+                Both runs are of commit `1f5fbf0`.
+
+                ##### Fails on the migrated app only
+
+                **Editing a person updates the grid (EditPersonTest)** · failed on Playwright, passed on Vaadin 8
+
+                - On Playwright: `UnifiedAssertionError: Expected notification “Saved”, found none`
+                """, out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aVaadin8RunWithoutMarkedScenariosSaysSo() throws Exception {
+        run(null, evidence("vaadin8", "passed", "see notification “Saved”", COMMIT),
+                evidence("browserless", "passed", "see notification “Saved”", COMMIT));
+
+        String md = out.toString(StandardCharsets.UTF_8);
+        assertTrue(md.contains("Parity: 0 of 0 scenarios pass on both apps; 0 fail on the migrated app only; 0 fail on"
+                + " Vaadin 8 only\n\nBoth runs are of commit `1f5fbf0`.\n\nNo scenario that ran on both apps is marked"
+                + " `@ParityCheck`.\n"), md);
+    }
 }

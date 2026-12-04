@@ -309,8 +309,11 @@ jobs:
           nohup mvn -B -ntp -f unified-test-vaadin8-app/pom.xml jetty:run > v8-app.log 2>&1 &
           for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8088/profile && exit 0; sleep 2; done
           cat v8-app.log; exit 1
+      # each run keeps its evidence apart, for the Parity Check report at the end (ADR 0035)
       - name: Parity Check on Vaadin 8
-        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Pparity-vaadin8
+        run: >-
+          mvn -B -ntp -f unified-test-parity/pom.xml test -Pparity-vaadin8
+          -Dvaadin.testing.evidence-dir=target/evidence-vaadin8
       - name: A test without @ParityCheck was skipped, saying why
         run: |
           grep -q 'skipped message="Not part of the Parity Check' \
@@ -335,9 +338,13 @@ jobs:
           -Dexec.classpathScope=test
           -Dexec.args="install-deps chromium"
       - name: Parity Check on the demo, Playwright
-        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=playwright
+        run: >-
+          mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=playwright
+          -Dvaadin.testing.evidence-dir=target/evidence-playwright
       - name: Parity Check on the demo, Selenium (installed Chrome, driver from Selenium Manager)
-        run: mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=selenium
+        run: >-
+          mvn -B -ntp -f unified-test-parity/pom.xml test -Dvaadin.testing.tool=selenium
+          -Dvaadin.testing.evidence-dir=target/evidence-selenium
       # #948: reading the lazy grid on Vaadin 8 takes at most twice what TestBench 25 takes on the demo
       - name: Compare reading a grid on Vaadin 8 and on TestBench 25
         run: |
@@ -345,6 +352,16 @@ jobs:
           tb25=$(cat unified-test-parity/target/parity-timing/grid-read-selenium.txt)
           echo "Reading the users grid's 120 names: Vaadin 8 ${v8} ms, TestBench 25 ${tb25} ms" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$v8" -le $((2 * tb25)) ] || { echo "Vaadin 8 takes more than twice as long" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+      # the migrated app's runs compared with the Vaadin 8 run, into the job summary, also when a run failed
+      - name: Report the Parity Check
+        if: ${{ !cancelled() }}
+        # exit code 2: fewer than two runs left evidence, which the steps above already show as failed
+        run: >
+          java -cp unified-test-api/target/classes com.vaadin.testing.unified.report.CompareRuns
+          unified-test-parity/target/evidence-vaadin8
+          unified-test-parity/target/evidence-playwright
+          unified-test-parity/target/evidence-selenium
+          || [ $? -eq 2 ]
       - name: Upload test reports and the applications' logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -359,7 +376,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unified-evidence-parity-vaadin8
-          path: '**/target/*-reports/unified-evidence/'
+          path: |
+            **/target/*-reports/unified-evidence/
+            unified-test-parity/target/evidence-*/
           if-no-files-found: ignore
 
   # after the three: where the same scenarios end differently, or take different User Steps, on two Testing Tools

@@ -281,6 +281,30 @@ class TestLifecycleTest {
     }
 
     @Test
+    void aTestMarkedParityCheckSaysSoInItsUserStepsJsonAndAnUnmarkedOneLeavesTheFieldOut() throws Exception {
+        assertTrue(TestLifecycle.marksParityCheck(method(InParityCheck.class, "anything"), InParityCheck.class));
+        assertTrue(TestLifecycle.marksParityCheck(method(InParityCheck.class, "anything"), ExtendsInParityCheck.class));
+        assertTrue(TestLifecycle.marksParityCheck(method(PartlyInParityCheck.class, "marked"), PartlyInParityCheck.class));
+        assertFalse(TestLifecycle.marksParityCheck(method(PartlyInParityCheck.class, "unmarked"),
+                PartlyInParityCheck.class), "a marked method beside it doesn't mark it");
+        assertTrue(TestLifecycle.marksParityCheck(method(WithNestedParityCheck.Nested.class, "anything"),
+                WithNestedParityCheck.Nested.class));
+        assertFalse(TestLifecycle.marksParityCheck(method(Plain.class, "anyTool"), Plain.class));
+
+        Path json = evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.json");
+        TestLifecycle.OpenTest marked = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), new StepRecorder(), SAVES);
+        marked.close(null, new TestLifecycle.TestId("demo.ProfileTest", "saves", "saves", null, true));
+        assertTrue(Files.readString(json).contains("\"tool\": \"browserless\",\n  \"parityCheck\": true,"),
+                Files.readString(json));
+
+        TestLifecycle.OpenTest unmarked = lifecycle("browserless")
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), new StepRecorder(), SAVES);
+        unmarked.close(null, SAVES);
+        assertFalse(Files.readString(json).contains("parityCheck"), "optional fields are left out");
+    }
+
+    @Test
     void otherToolsRunMarkedAndUnmarkedTestsAlike() throws Exception {
         for (String tool : List.of("browserless", "playwright", "selenium")) {
             TestLifecycle lifecycle = lifecycle(tool);

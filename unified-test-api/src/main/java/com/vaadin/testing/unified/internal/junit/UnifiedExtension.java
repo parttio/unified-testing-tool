@@ -117,7 +117,8 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         Matcher invocation = INVOCATION.matcher(context.getUniqueId());
         return new TestLifecycle.TestId(context.getRequiredTestClass().getName(),
                 context.getRequiredTestMethod().getName(), displayName(context),
-                invocation.find() ? Integer.valueOf(invocation.group(1)) : null);
+                invocation.find() ? Integer.valueOf(invocation.group(1)) : null,
+                TestLifecycle.marksParityCheck(context.getRequiredTestMethod(), context.getRequiredTestClass()));
     }
 
     /** {@code @DisplayName}, or the method's name when JUnit's default ({@code name(UnifiedPage)}) is used. */
