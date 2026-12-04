@@ -10,7 +10,8 @@
     <name>Unified API: style rules (ArchUnit)</name>
     <description>
         ArchUnit rules for the Unified UI Test style (spec 12, "Style rules"): scenario sentences, no raw waits,
-        Testing Tool code only with its Capability. Opt-in, test scope; checked from a plain test.
+        Testing Tool code only with its Capability, and the opt-in Parity Check rule. Opt-in, test scope; checked
+        from a plain test.
     </description>
     <dependencies>
         <dependency>
