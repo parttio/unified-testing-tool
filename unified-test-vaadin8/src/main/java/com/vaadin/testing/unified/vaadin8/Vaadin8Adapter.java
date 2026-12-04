@@ -20,6 +20,8 @@ import com.vaadin.testing.unified.spi.TestingToolAdapter;
  * {@code #!} fragments rather than {@code @PushStateNavigation}; default {@code false} (ADR 0032)</li>
  * <li>{@code vaadin.testing.vaadin8.headless}: {@code true} (default)</li>
  * <li>{@code vaadin.testing.vaadin8.executable}: path to the Chrome binary, instead of the installed one</li>
+ * <li>{@code vaadin.testing.vaadin8.name-map}: the Name Map, a resource on the test classpath or a file; default
+ * {@code vaadin8-name-map.txt} on the test classpath, when there is one ({@link NameMap}, ADR 0034)</li>
  * </ul>
  * It fails at start, naming the clash, when {@code unified-test-selenium} is on the classpath too.
  */
@@ -42,6 +44,9 @@ public final class Vaadin8Adapter implements TestingToolAdapter {
                 () -> new Vaadin8Browser(headless, context.configuration(EXECUTABLE).orElse(null), context.timeout()));
         Vaadin8Paths paths = new Vaadin8Paths(context.baseUrl(),
                 "true".equalsIgnoreCase(context.configuration(Vaadin8Paths.FRAGMENT_NAVIGATION).orElse("false")));
-        return new Vaadin8Session(browser.driver(), paths, context.timeout(), browser::clean);
+        NameMap nameMap = NameMap.load(context.configuration(NameMap.SETTING).orElse(null),
+                Thread.currentThread().getContextClassLoader() != null ? Thread.currentThread().getContextClassLoader()
+                        : Vaadin8Adapter.class.getClassLoader());
+        return new Vaadin8Session(browser.driver(), paths, context.timeout(), nameMap, browser::clean);
     }
 }

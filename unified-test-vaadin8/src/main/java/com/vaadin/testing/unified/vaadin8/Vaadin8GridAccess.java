@@ -13,11 +13,12 @@ import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
 
 /**
- * A Vaadin 8 Grid: rows, cells, headers, lazy rows, selection and clicks (ADR 0031). Rows are read a page at a time,
+ * A Vaadin 8 Grid: rows, cells, headers, lazy rows, selection, clicks, sorting and row details (ADR 0031). Rows are read a page at a time,
  * in one script each ({@link Scripts#GRID_PAGE}): reading one cell at a time, as TestBench's {@code GridElement}
  * does, made the spike's grid tests 6 to 10 times slower than on Vaadin 25. The rows read are kept until this access
- * acts on the grid, so a lookup that matches several columns reads them once. Column ids, sorting and row details
- * are not supported yet.
+ * acts on the grid, so a lookup that matches several columns reads them once. Sorting is read from the header cells'
+ * classes and done by clicking them; row details are the escalator's spacers below their rows. Column ids are not
+ * in the page.
  */
 final class Vaadin8GridAccess implements GridAccess {
 
@@ -298,34 +299,74 @@ final class Vaadin8GridAccess implements GridAccess {
         return cell;
     }
 
+    /** The first header row's cells, their sort and whether they sort. */
+    private Map<?, ?> headers() {
+        return (Map<?, ?>) js(Scripts.GRID_HEADERS, raw());
+    }
+
+    private static Object at(Map<?, ?> headers, String part, int column) {
+        List<?> all = (List<?>) headers.get(part);
+        if (column < 0 || column >= all.size()) {
+            throw new IllegalArgumentException("No visible column at index " + column + " (" + all.size()
+                    + " columns)");
+        }
+        return all.get(column);
+    }
+
+    /** The column's sort, from its header cell's {@code sort-asc} or {@code sort-desc} class; null when unsorted. */
     @Override
     public SortDirection sortDirection(int column) {
-        throw notYet("Reading a Vaadin 8 grid's sort order");
+        return switch (String.valueOf(at(headers(), "sorted", column))) {
+            case "asc" -> SortDirection.ASCENDING;
+            case "desc" -> SortDirection.DESCENDING;
+            default -> null;
+        };
     }
 
+    /**
+     * Clicks the column's header cell, as a user does, until it sorts that way: a Vaadin 8 Grid sorts a column
+     * ascending on the first click, and turns its order on each next one.
+     */
     @Override
     public void sort(int column, SortDirection direction) {
-        throw notYet("Sorting a Vaadin 8 grid");
+        if (direction == null) {
+            throw new NotSupportedOnVaadin8("Removing a Vaadin 8 grid's sort", "a click on a sorted column's header"
+                    + " turns its order, and never leaves it unsorted");
+        }
+        if (!Boolean.TRUE.equals(at(headers(), "sortable", column))) {
+            throw new IllegalStateException("Column " + column + " is not sortable");
+        }
+        for (int clicks = 0; clicks < 3 && sortDirection(column) != direction; clicks++) {
+            ((WebElement) at(headers(), "cells", column)).click();
+            done();
+        }
+        if (sortDirection(column) != direction) {
+            throw new IllegalStateException("Column " + column + " could not be sorted " + direction);
+        }
     }
 
+    /** Whether the row's details are open: Vaadin 8 draws them right below the row. */
     @Override
     public boolean isDetailsOpen(int row) {
-        throw notYet("A Vaadin 8 grid's row details");
+        return drawn(row).get("details") != null;
     }
 
+    /**
+     * What a user does: a click on the row. A Vaadin 8 Grid has no details toggle of its own; the application
+     * opens them from its item click listener, as a Flow Grid does by default.
+     */
     @Override
     public void toggleDetails(int row) {
-        throw notYet("A Vaadin 8 grid's row details");
+        clickRow(row);
     }
 
     @Override
     public UnifiedElement details(int row) {
-        throw notYet("A Vaadin 8 grid's row details");
-    }
-
-    private static NotSupportedOnVaadin8 notYet(String what) {
-        return new NotSupportedOnVaadin8(what, "this version of the Vaadin 8 Testing Tool reads a grid's rows,"
-                + " cells, headers and selection, and clicks its rows; sorting and row details come later");
+        Object details = drawn(row).get("details");
+        if (!(details instanceof WebElement cell)) {
+            throw new IllegalStateException("Row " + row + " has no details open");
+        }
+        return new Vaadin8Element(session, null, "td", session.wrap(cell));
     }
 
     // ---------------------------------------------------------------- parts, used as Scopes

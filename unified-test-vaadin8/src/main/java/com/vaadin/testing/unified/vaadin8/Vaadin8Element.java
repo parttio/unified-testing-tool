@@ -6,11 +6,22 @@ import com.vaadin.testbench.elements.PasswordFieldElement;
 import com.vaadin.testbench.elements.TextAreaElement;
 import com.vaadin.testbench.elements.TextFieldElement;
 import com.vaadin.testing.unified.UnifiedElement;
+import com.vaadin.testing.unified.spi.DateTimePickerAccess;
+import com.vaadin.testing.unified.spi.DetailsAccess;
 import com.vaadin.testing.unified.spi.ElementIdentity;
 import com.vaadin.testing.unified.spi.GridAccess;
+import com.vaadin.testing.unified.spi.LoginAccess;
+import com.vaadin.testing.unified.spi.MenuBarAccess;
+import com.vaadin.testing.unified.spi.SelectionAccess;
 import com.vaadin.testing.unified.spi.StaleElementException;
+import com.vaadin.testing.unified.spi.StandInNameSource;
+import com.vaadin.testing.unified.spi.TabSheetAccess;
+import com.vaadin.testing.unified.spi.UploadAccess;
 import com.vaadin.testing.unified.spi.UsabilityCheck;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,29 +29,58 @@ import java.util.function.Supplier;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.StaleElementReferenceException;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.interactions.Actions;
 
 /**
  * One Vaadin 8 widget behind a Unified Element. The Wrappers read Flow's property names ({@code value},
- * {@code label}, {@code invalid}, {@code errorMessage}, {@code opened}); each is read from what the Vaadin 8 widget
- * has in the page. A read with no Vaadin 8 counterpart fails with {@link NotSupportedOnVaadin8}.
+ * {@code label}, {@code invalid}, {@code errorMessage}, {@code opened}, {@code checked}, {@code headerTitle}); each
+ * is read from what the Vaadin 8 widget has in the page. A read with no Vaadin 8 counterpart fails with
+ * {@link NotSupportedOnVaadin8}.
  */
-final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIdentity {
+final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIdentity, StandInNameSource {
+
+    /** How a date and time is given to a Vaadin 8 date field's client, as TestBench's DateTimeFieldElement does. */
+    private static final DateTimeFormatter ISO_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final Vaadin8Session session;
     /** The widget's kind; null for an element found inside one ({@link #findChildren}, a grid's cell). */
     private final Kind kind;
     private final String flowTag;
     private final TestBenchElement element;
+    /** The name the lookup or the facts read, and where it came from; null until one of them read it. */
+    private StandInName standIn;
 
     Vaadin8Element(Vaadin8Session session, Kind kind, String flowTag, TestBenchElement element) {
+        this(session, kind, flowTag, element, null);
+    }
+
+    Vaadin8Element(Vaadin8Session session, Kind kind, String flowTag, TestBenchElement element, StandInName standIn) {
         this.session = session;
         this.kind = kind;
         this.flowTag = flowTag;
         this.element = element;
+        this.standIn = standIn;
     }
 
     TestBenchElement element() {
         return element;
+    }
+
+    Kind kind() {
+        return kind;
+    }
+
+    StandInName standIn() {
+        return standIn;
+    }
+
+    void standIn(StandInName name) {
+        this.standIn = name;
+    }
+
+    Vaadin8Session session() {
+        return session;
     }
 
     private <T> T on(Supplier<T> read) {
@@ -64,17 +104,34 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
                 null)).get(0));
     }
 
+    private Object js(String script, Object... args) {
+        return on(() -> session.js(script, args));
+    }
+
     private Object jsProperty(String name) {
-        return on(() -> session.js("return arguments[0][arguments[1]];", element.getWrappedElement(), name));
+        return js("return arguments[0][arguments[1]];", element.getWrappedElement(), name);
+    }
+
+    /**
+     * The element a user types into and that carries a field's state: a date field's or a combo box's input, a
+     * checkbox's; the widget itself otherwise.
+     */
+    private WebElement field() {
+        if (kind != null && (kind.wrapsInput() || kind == Kind.CHECKBOX)) {
+            List<WebElement> inputs = on(() -> element.findElements(By.tagName("input")));
+            if (!inputs.isEmpty()) {
+                return inputs.get(0);
+            }
+        }
+        return element.getWrappedElement();
     }
 
     private NotSupportedOnVaadin8 unsupportedRead(String read) {
         return new NotSupportedOnVaadin8(read + " of " + describe(), "the Vaadin 8 widget has no counterpart for it");
     }
 
-    private String describe() {
-        return kind == null ? "<" + flowTag + ">" : "a " + kind.name().toLowerCase(java.util.Locale.ROOT)
-                .replace('_', ' ') + " (" + flowTag + ")";
+    String describe() {
+        return kind == null ? "<" + flowTag + ">" : "a " + kind.words() + " (" + flowTag + ")";
     }
 
     // ---------------------------------------------------------------- reading
@@ -101,10 +158,22 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
         return getText();
     }
 
-    /** What Vaadin 8 renders as the name, else a stand-in: the image icon's alt, then the tooltip (ADR 0034). */
+    /**
+     * What Vaadin 8 renders as the name, else a stand-in: the image icon's alt, then the tooltip, then the Name Map
+     * (ADR 0034).
+     */
     @Override
     public String getAccessibleName() {
-        return on(() -> session.name(facts(), element).name());
+        StandInName name = on(() -> session.name(facts(), element, kind));
+        standIn = name;
+        return name.name();
+    }
+
+    /** Where the stand-in name the lookup or the facts read came from; empty for a name Vaadin 8 renders. */
+    @Override
+    public Optional<String> standInNameSource() {
+        StandInName name = standIn;
+        return name == null || !name.isStandIn() ? Optional.empty() : Optional.ofNullable(name.sourceInWords());
     }
 
     @Override
@@ -113,14 +182,23 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
             case "label":
                 return (String) facts().get("label");
             case "placeholder":
-                return getAttribute("placeholder");
+                return on(() -> field().getAttribute("placeholder"));
             default:
         }
         if (kind != null && kind.isField()) {
             switch (name) {
                 case "value":
-                    Object value = jsProperty("value");
-                    return value == null ? "" : String.valueOf(value);
+                    if (kind.isText() || kind == Kind.COMBO_BOX) {
+                        Object value = kind.isText() ? jsProperty("value")
+                                : on(() -> field().getAttribute("value"));
+                        return value == null ? "" : String.valueOf(value);
+                    }
+                    if (kind == Kind.DATE_PICKER || kind == Kind.DATE_TIME_PICKER) {
+                        Object iso = js("return arguments[0].getISOValue ? arguments[0].getISOValue() : null;",
+                                element.getWrappedElement());
+                        return iso == null ? "" : String.valueOf(iso);
+                    }
+                    break;
                 case "errorMessage":
                     return errorMessage();
                 case "helperText":
@@ -128,11 +206,29 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
                 default:
             }
         }
-        if ("text".equals(name) && (kind == Kind.BUTTON || kind == Kind.LABEL || kind == Kind.NOTIFICATION)) {
+        if ("text".equals(name) && (kind == Kind.BUTTON || kind == Kind.LABEL || kind == Kind.NOTIFICATION
+                || kind == Kind.LINK)) {
             return getText();
+        }
+        if (kind == Kind.DIALOG && ("headerTitle".equals(name) || "header".equals(name))) {
+            // a Window's caption is its header title; it has no header of its own
+            return "headerTitle".equals(name) ? on(() -> (String) session.js(HEADER, element.getWrappedElement()))
+                    : "";
+        }
+        if (kind == Kind.LOGIN && ("title".equals(name) || "description".equals(name) || "action".equals(name))) {
+            // a Vaadin 8 LoginForm has no title or description, and posts to its own connector, not to an action
+            return null;
         }
         throw unsupportedRead("The property \"" + name + "\"");
     }
+
+    /** A window's caption, without the assistive parts. */
+    private static final String HEADER = """
+            const h = arguments[0].querySelector('.v-window-header');
+            if (!h) return '';
+            const c = h.cloneNode(true);
+            c.querySelectorAll('.v-assistive-device-only').forEach(x => x.remove());
+            return c.textContent.replace(/\\s+/g, ' ').trim();""";
 
     @Override
     public Integer getPropertyInteger(String name) {
@@ -143,23 +239,62 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     public Boolean getPropertyBoolean(String name) {
         switch (name) {
             case "invalid":
-                return "true".equals(getAttribute("aria-invalid"));
+                return Boolean.TRUE.equals(js(INVALID, element.getWrappedElement(), field()));
             case "required":
-                return "true".equals(getAttribute("aria-required"));
+                return "true".equals(on(() -> field().getAttribute("aria-required")))
+                        || "true".equals(getAttribute("aria-required"));
             case "readonly":
-                return kind != null && kind.isField() && getAttribute("readonly") != null;
+                return kind != null && kind.isField() && Boolean.TRUE.equals(js(READ_ONLY,
+                        element.getWrappedElement(), field()));
             case "disabled":
                 return !isEnabled();
+            case "checked":
+                if (kind == Kind.CHECKBOX) {
+                    return Boolean.TRUE.equals(js("return arguments[0].checked;", field()));
+                }
+                break;
+            case "indeterminate":
+                if (kind == Kind.CHECKBOX) {
+                    return false; // a Vaadin 8 CheckBox has no third state
+                }
+                break;
             case "opened":
-                // a Vaadin 8 notification is in the page only while it shows
-                if (kind == Kind.NOTIFICATION) {
+                if (kind == Kind.NOTIFICATION || kind == Kind.DIALOG || kind == Kind.LOGIN) {
+                    // a Vaadin 8 notification or window is in the page only while it shows; a login form always shows
                     return on(element::isDisplayed);
+                }
+                if (kind == Kind.DATE_PICKER || kind == Kind.DATE_TIME_PICKER || kind == Kind.COMBO_BOX) {
+                    return Boolean.TRUE.equals(js(POPUP_OPEN, kind == Kind.COMBO_BOX ? ".v-filterselect-suggestpopup"
+                            : ".v-datefield-popup"));
+                }
+                if (kind == Kind.ACCORDION_PANEL) {
+                    return on(() -> String.valueOf(element.getAttribute("class")).contains("v-accordion-item-open"));
+                }
+                break;
+            case "noForgotPassword":
+                if (kind == Kind.LOGIN) {
+                    return true; // a Vaadin 8 LoginForm has no "Forgot password" button
                 }
                 break;
             default:
         }
         throw unsupportedRead("The property \"" + name + "\"");
     }
+
+    /** Invalid: {@code aria-invalid} on the field, or the widget's {@code v-…-error} class. */
+    private static final String INVALID = """
+            const e = arguments[0], f = arguments[1];
+            if (f.getAttribute('aria-invalid') === 'true' || e.getAttribute('aria-invalid') === 'true') return true;
+            return [...e.classList].some(c => /^v-[a-z]+-error$/.test(c));""";
+
+    private static final String READ_ONLY = """
+            const e = arguments[0], f = arguments[1];
+            return f.readOnly === true || f.hasAttribute('readonly') || e.classList.contains('v-readonly');""";
+
+    /** Whether a popup of the selector is shown: Vaadin 8 has one at a time, at the page's end. */
+    private static final String POPUP_OPEN = """
+            return [...document.querySelectorAll(arguments[0])].some(p => p.style.visibility !== 'hidden'
+              && p.getBoundingClientRect().height > 0);""";
 
     /**
      * Vaadin 8 shows a component's error only in a tooltip, on hover: the field itself carries just
@@ -174,7 +309,7 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
 
     @Override
     public String getAttribute(String name) {
-        return on(() -> element.getAttribute(name));
+        return on(() -> session.attribute(kind, element, name));
     }
 
     @Override
@@ -234,14 +369,47 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
 
     @Override
     public void click() {
+        if (kind == Kind.LINK) {
+            act(() -> {
+                List<WebElement> anchors = element.findElements(By.tagName("a"));
+                (anchors.isEmpty() ? element : anchors.get(0)).click();
+            });
+            return;
+        }
+        if (kind == Kind.CHECKBOX) {
+            act(this::toggleCheckbox);
+            return;
+        }
         act(element::click);
+    }
+
+    /** A click on the checkbox's label, which a user clicks with its box; on the box itself when it has none. */
+    private void toggleCheckbox() {
+        List<WebElement> labels = element.findElements(By.tagName("label"));
+        if (!labels.isEmpty() && labels.get(0).isDisplayed() && labels.get(0).getSize().getWidth() > 0) {
+            labels.get(0).click();
+        } else {
+            session.js("arguments[0].click();", field());
+        }
     }
 
     @Override
     public void setValueAsUser(Object value) {
-        if (kind == null || !kind.isField()) {
+        if (kind == Kind.CHECKBOX) {
+            boolean checked = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value));
+            if (checked != Boolean.TRUE.equals(getPropertyBoolean("checked"))) {
+                act(this::toggleCheckbox);
+            }
+            return;
+        }
+        if (kind == Kind.DATE_PICKER || kind == Kind.DATE_TIME_PICKER) {
+            setDate(value);
+            return;
+        }
+        if (kind == null || !kind.isText()) {
             throw new NotSupportedOnVaadin8("Setting the value of " + describe(),
-                    "the Vaadin 8 Testing Tool sets the values of text fields");
+                    "the Vaadin 8 Testing Tool sets the values of text, date and date-time fields and checkboxes;"
+                            + " a selection field's through its items");
         }
         String text = text(value);
         act(() -> {
@@ -252,6 +420,42 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
             }
             // Vaadin 8 sends a text field's value on change: leave the field so it is sent, as a user tabbing on
             session.js("arguments[0].blur();", element.getWrappedElement());
+        });
+    }
+
+    /**
+     * A date or a date and time as a user picks it: through the client's ISO setter, which TestBench's date field
+     * elements use too. Null clears the field, a text is typed, as a user does, in the field's own format.
+     */
+    private void setDate(Object value) {
+        if (value == null || value instanceof String) {
+            typeText(value == null ? "" : (String) value);
+            return;
+        }
+        String iso;
+        if (value instanceof LocalDateTime dateTime) {
+            iso = ISO_DATE_TIME.format(dateTime);
+        } else if (value instanceof LocalDate date) {
+            iso = kind == Kind.DATE_TIME_PICKER ? ISO_DATE_TIME.format(date.atStartOfDay()) : date.toString();
+        } else {
+            throw new IllegalArgumentException("A date field takes a LocalDate or a LocalDateTime, not " + value);
+        }
+        act(() -> session.js("arguments[0].setISOValue(arguments[1]);", element.getWrappedElement(), iso));
+    }
+
+    /**
+     * Types the text into the field's input, replacing what it holds, and leaves it, as a user tabbing on: Vaadin 8
+     * reads a date field's text when it changes.
+     */
+    void typeText(String text) {
+        act(() -> {
+            WebElement input = field();
+            input.click();
+            input.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.BACK_SPACE);
+            if (!text.isEmpty()) {
+                input.sendKeys(text);
+            }
+            input.sendKeys(Keys.TAB);
         });
     }
 
@@ -271,17 +475,27 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
 
     @Override
     public void focus() {
-        act(() -> session.js("arguments[0].focus();", element.getWrappedElement()));
+        act(() -> session.js("arguments[0].focus();", field()));
     }
 
     @Override
     public void blur() {
-        act(() -> session.js("arguments[0].blur();", element.getWrappedElement()));
+        act(() -> session.js("arguments[0].blur();", field()));
     }
 
     @Override
     public void pressKey(String key) {
-        act(() -> element.sendKeys(seleniumKey(key)));
+        if (kind == Kind.DIALOG) {
+            // a window takes keys while its content has the focus: Escape closes it, as a Dialog's does
+            act(() -> {
+                session.js("const c = arguments[0].querySelector('.v-window-contents [tabindex]')"
+                        + " || arguments[0].querySelector('[tabindex]'); if (c) c.focus();",
+                        element.getWrappedElement());
+                new Actions(session.driver()).sendKeys(seleniumKey(key)).perform();
+            });
+            return;
+        }
+        act(() -> field().sendKeys(seleniumKey(key)));
     }
 
     static CharSequence seleniumKey(String key) {
@@ -311,9 +525,10 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     // ---------------------------------------------------------------- the Testing Tool's accesses
 
     /**
-     * A grid's access for the core; nothing else. There is no Escape Hatch (ADR 0033): {@code unwrap} of anything
-     * else fails, naming the Parity Check, and {@code tryUnwrap} finds nothing, as on any Testing Tool that lacks the
-     * type.
+     * The access of this widget's kind for the core: a grid's, a selection field's, a menu bar's, a tab sheet's, an
+     * accordion panel's, an upload's, a login form's, a date-time field's. There is no Escape Hatch (ADR 0033):
+     * {@code unwrap} of anything else fails, naming the Parity Check, and {@code tryUnwrap} finds nothing, as on any
+     * Testing Tool that lacks the type.
      */
     @Override
     public <T> T unwrap(Class<T> type) {
@@ -323,10 +538,56 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
 
     @Override
     public <T> Optional<T> tryUnwrap(Class<T> type) {
+        Object access = null;
         if (type == GridAccess.class && kind == Kind.GRID) {
-            return Optional.of(type.cast(new Vaadin8GridAccess(session, element.wrap(GridElement.class))));
+            access = new Vaadin8GridAccess(session, element.wrap(GridElement.class));
+        } else if (type == SelectionAccess.class && (kind == Kind.COMBO_BOX || kind == Kind.RADIO_GROUP)) {
+            access = new Vaadin8Selection(this);
+        } else if (type == DateTimePickerAccess.class && kind == Kind.DATE_TIME_PICKER) {
+            access = new DateTimePickerAccess() {
+                @Override
+                public void typeText(String date, String time) {
+                    Vaadin8Element.this.typeText((date + " " + time).strip());
+                }
+
+                @Override
+                public String formatDate(LocalDate date) {
+                    throw new NotSupportedOnVaadin8("Typing a LocalDate into a date-time field",
+                            "a Vaadin 8 DateTimeField's format comes from its locale on the server, which the page"
+                                    + " doesn't show; type the text, typeText(\"12/24/26\", \"10:30 AM\"), or set"
+                                    + " the value");
+                }
+            };
+        } else if (type == MenuBarAccess.class && kind == Kind.MENU_BAR) {
+            access = new Vaadin8MenuBar(this);
+        } else if (type == TabSheetAccess.class && kind == Kind.TAB_SHEET) {
+            access = new Vaadin8TabSheet(this);
+        } else if (type == DetailsAccess.class && kind == Kind.ACCORDION_PANEL) {
+            access = new Vaadin8AccordionPanel(this);
+        } else if (type == UploadAccess.class && kind == Kind.UPLOAD) {
+            access = new Vaadin8Upload(this);
+        } else if (type == LoginAccess.class && kind == Kind.LOGIN) {
+            access = new Vaadin8Login(this);
         }
-        return Optional.empty();
+        return Optional.ofNullable(type.cast(access));
+    }
+
+    /** A part of this widget, as a Unified Element: a tab sheet's content, an accordion panel's. */
+    Vaadin8Element part(WebElement part) {
+        return new Vaadin8Element(session, null, part.getTagName(), session.wrap(part));
+    }
+
+    /** Runs the script with this widget as {@code arguments[0]}, then the arguments. */
+    Object script(String script, Object... args) {
+        Object[] all = new Object[args.length + 1];
+        all[0] = element.getWrappedElement();
+        System.arraycopy(args, 0, all, 1, args.length);
+        return js(script, all);
+    }
+
+    /** Runs the action, then waits for Vaadin; a widget gone meanwhile is a stale element. */
+    void acting(Runnable action) {
+        act(action);
     }
 
     @Override

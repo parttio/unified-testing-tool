@@ -53,12 +53,14 @@ final class Vaadin8Session implements AdapterSession {
     private final WebDriver driver;
     private final Vaadin8Paths paths;
     private final Duration timeout;
+    private final NameMap nameMap;
     private final Runnable onClose;
 
-    Vaadin8Session(WebDriver driver, Vaadin8Paths paths, Duration timeout, Runnable onClose) {
+    Vaadin8Session(WebDriver driver, Vaadin8Paths paths, Duration timeout, NameMap nameMap, Runnable onClose) {
         this.driver = driver;
         this.paths = paths;
         this.timeout = timeout;
+        this.nameMap = nameMap;
         this.onClose = onClose;
     }
 
@@ -101,24 +103,83 @@ final class Vaadin8Session implements AdapterSession {
             if (candidates.isEmpty()) {
                 return List.of();
             }
-            WebElement scope = kind == Kind.NOTIFICATION || !(spec.parent() instanceof Vaadin8Element parent) ? null
+            WebElement scope = kind.isOverlay() || !(spec.parent() instanceof Vaadin8Element parent) ? null
                     : parent.element().getWrappedElement();
-            List<TestBenchElement> matching = new ArrayList<>();
+            String tag = kind == Kind.LOGIN ? "vaadin-login-form" : spec.tag();
+            List<UnifiedElement> matching = new ArrayList<>();
             if (spec.filters().isEmpty() && scope == null) {
-                matching.addAll(candidates);
-            } else {
-                List<?> facts = (List<?>) js(Scripts.FACTS, raw(candidates), scope);
-                for (int i = 0; i < candidates.size(); i++) {
-                    Map<?, ?> f = (Map<?, ?>) facts.get(i);
-                    if (Boolean.TRUE.equals(f.get("inside")) && matches(f, candidates.get(i), spec.filters())) {
-                        matching.add(candidates.get(i));
-                    }
+                candidates.forEach(e -> matching.add(new Vaadin8Element(this, kind, tag, e)));
+                return matching;
+            }
+            List<?> facts = (List<?>) js(Scripts.FACTS, raw(candidates), scope);
+            Names names = new Names(kind, candidates);
+            int nameless = 0;
+            for (int i = 0; i < candidates.size(); i++) {
+                Map<?, ?> f = (Map<?, ?>) facts.get(i);
+                if (!Boolean.TRUE.equals(f.get("inside"))) {
+                    continue;
+                }
+                Match match = matches(f, candidates.get(i), spec.filters(), names, i);
+                if (match.matches()) {
+                    matching.add(new Vaadin8Element(this, kind, tag, candidates.get(i), match.name()));
+                } else if (match.name() == StandInName.NONE) {
+                    nameless++;
                 }
             }
-            return matching.stream().<UnifiedElement>map(e -> new Vaadin8Element(this, kind, spec.tag(), e)).toList();
+            if (matching.isEmpty() && nameless > 0) {
+                // a name nothing has, while some have none at all: the Name Map lacks it, and waiting won't help
+                Optional<Filter> byName = spec.filters().stream()
+                        .filter(f -> f.kind() == Filter.Kind.ACCESSIBLE_NAME && f.value() != null).findFirst();
+                if (byName.isPresent() && !nameMap.has(byName.get().value())) {
+                    throw nameMap.missing(byName.get().value(), kind.words(), nameless);
+                }
+            }
+            return matching;
         } catch (StaleElementReferenceException e) {
             throw new StaleElementException("A Vaadin 8 element went away while it was looked up", e);
         }
+    }
+
+    /** Whether a candidate matched, and the name it was matched by, when a filter read it; else null. */
+    private record Match(boolean matches, StandInName name) {}
+
+    /**
+     * The Name Map's names (ADR 0034) of one lookup's candidates, all of one kind, read in one script the first time
+     * one is needed.
+     */
+    private final class Names {
+        private final Kind kind;
+        private final List<TestBenchElement> candidates;
+        private List<?> mapped;
+
+        Names(Kind kind, List<TestBenchElement> candidates) {
+            this.kind = kind;
+            this.candidates = candidates;
+        }
+
+        String of(int index) {
+            if (nameMap.isEmpty()) {
+                return null;
+            }
+            if (mapped == null) {
+                List<WebElement> all = raw(candidates);
+                mapped = (List<?>) js(Scripts.NAME_MAP, all, nameMap.forScript(), all);
+            }
+            return (String) mapped.get(index);
+        }
+    }
+
+    /**
+     * The Name Map's name of one element of this kind, or null: its candidates are every element of the kind in the
+     * page, which a container and a position count among.
+     */
+    String nameMapName(Kind kind, TestBenchElement element) {
+        if (nameMap.isEmpty() || kind == null) {
+            return null;
+        }
+        List<?> mapped = (List<?>) js(Scripts.NAME_MAP, raw(candidates(kind, null)), nameMap.forScript(),
+                List.of(element.getWrappedElement()));
+        return (String) mapped.get(0);
     }
 
     /**
@@ -131,7 +192,7 @@ final class Vaadin8Session implements AdapterSession {
         for (QuerySpec spec : specs) {
             try {
                 found.add(find(spec));
-            } catch (NotSupportedOnVaadin8 e) {
+            } catch (NotSupportedOnVaadin8 | NameMap.MissingEntry e) {
                 found.add(List.of());
             }
         }
@@ -157,7 +218,7 @@ final class Vaadin8Session implements AdapterSession {
         }
         By by = By.cssSelector(kind.selector);
         if (kind == Kind.CONTAINER) {
-            Optional<Filter> exactId = spec.filters().stream()
+            Optional<Filter> exactId = spec == null ? Optional.empty() : spec.filters().stream()
                     .filter(f -> (f.kind() == Filter.Kind.ID || f.kind() == Filter.Kind.TEST_ID) && f.exact())
                     .findFirst();
             if (exactId.isPresent()) {
@@ -171,35 +232,57 @@ final class Vaadin8Session implements AdapterSession {
         return found;
     }
 
-    private boolean matches(Map<?, ?> facts, TestBenchElement element, List<Filter> filters) {
+    private Match matches(Map<?, ?> facts, TestBenchElement element, List<Filter> filters, Names names, int index) {
+        StandInName name = null;
         for (Filter filter : filters) {
-            boolean ok = switch (filter.kind()) {
-                case LABEL -> filter.matches((String) facts.get("label"));
-                case ACCESSIBLE_NAME -> filter.matches(name(facts, element).name());
-                case TEXT -> filter.matches((String) facts.get("text"));
-                case PLACEHOLDER -> filter.matches((String) facts.get("placeholder"));
+            boolean ok;
+            switch (filter.kind()) {
+                case LABEL -> ok = filter.matches((String) facts.get("label"));
+                case ACCESSIBLE_NAME -> {
+                    if (name == null) {
+                        name = StandInName.of((String) facts.get("name"), (String) facts.get("alt"),
+                                () -> tooltip(element).text(), () -> names.of(index));
+                    }
+                    ok = filter.matches(name.name());
+                }
+                case TEXT -> ok = filter.matches((String) facts.get("text"));
+                case PLACEHOLDER -> ok = filter.matches((String) facts.get("placeholder"));
                 // Vaadin 8 has no test id: the component's id (Component.setId) stands in for it (ADR 0031)
-                case TEST_ID, ID -> filter.matches((String) facts.get("id"));
-                case CLASS_NAME -> List.of(((String) facts.get("cls")).split("\\s+")).contains(filter.value());
-                case ATTRIBUTE -> filter.value() == null ? element.getAttribute(filter.name()) != null
-                        : filter.matches(element.getAttribute(filter.name()));
-                case WITHOUT_ATTRIBUTE -> element.getAttribute(filter.name()) == null;
+                case TEST_ID, ID -> ok = filter.matches((String) facts.get("id"));
+                case CLASS_NAME -> ok = List.of(((String) facts.get("cls")).split("\\s+")).contains(filter.value());
+                case ATTRIBUTE -> {
+                    String value = attribute(names.kind, element, filter.name());
+                    ok = filter.value() == null ? value != null : filter.matches(value);
+                }
+                case WITHOUT_ATTRIBUTE -> ok = attribute(names.kind, element, filter.name()) == null;
                 case THEME -> throw new NotSupportedOnVaadin8(filter.toString(),
                         "Vaadin 8 puts no theme variants in the page");
-            };
+                default -> ok = false;
+            }
             if (!ok) {
-                return false;
+                return new Match(false, name);
             }
         }
-        return true;
+        return new Match(true, name);
+    }
+
+    /** An attribute of a widget of this kind: a link's {@code href} and {@code target} are its {@code <a>}'s. */
+    String attribute(Kind kind, TestBenchElement element, String name) {
+        if (kind == Kind.LINK && ("href".equals(name) || "target".equals(name) || "download".equals(name))) {
+            List<WebElement> anchors = element.findElements(By.tagName("a"));
+            return anchors.isEmpty() ? null : anchors.get(0).getAttribute(name);
+        }
+        return element.getAttribute(name);
     }
 
     /**
      * The element's name, with a stand-in when Vaadin 8 renders none (ADR 0034): its image icon's alt, else its
-     * tooltip, which is read by hovering it, so only for an element with neither a name nor an alt.
+     * tooltip, which is read by hovering it, so only for an element with neither a name nor an alt, else its Name
+     * Map entry.
      */
-    StandInName name(Map<?, ?> facts, TestBenchElement element) {
-        return StandInName.of((String) facts.get("name"), (String) facts.get("alt"), () -> tooltip(element).text());
+    StandInName name(Map<?, ?> facts, TestBenchElement element, Kind kind) {
+        return StandInName.of((String) facts.get("name"), (String) facts.get("alt"), () -> tooltip(element).text(),
+                () -> nameMapName(kind, element));
     }
 
     // ---------------------------------------------------------------- tooltips
@@ -252,15 +335,21 @@ final class Vaadin8Session implements AdapterSession {
         }
     }
 
-    /** What failure messages and the Findable View show of each element, in one round trip. */
+    /**
+     * What failure messages and the Findable View show of each element, in one round trip, and one more for the Name
+     * Map's names of each kind of nameless element. A stand-in name says where it came from
+     * ({@link Vaadin8Element#standInNameSource()}).
+     */
     @Override
     public List<ElementFacts> facts(List<UnifiedElement> elements) {
         List<WebElement> raw = new ArrayList<>();
+        List<Vaadin8Element> v8s = new ArrayList<>();
         for (UnifiedElement e : elements) {
             if (!(e instanceof Vaadin8Element v8)) {
                 return AdapterSession.super.facts(elements);
             }
             raw.add(v8.element().getWrappedElement());
+            v8s.add(v8);
         }
         List<?> all;
         try {
@@ -268,17 +357,53 @@ final class Vaadin8Session implements AdapterSession {
         } catch (StaleElementReferenceException e) {
             throw new StaleElementException("A Vaadin 8 element went away while it was read", e);
         }
+        String[] mapped = mappedNames(v8s, all);
         List<ElementFacts> facts = new ArrayList<>();
-        for (Object o : all) {
-            Map<?, ?> f = (Map<?, ?>) o;
-            String name = (String) f.get("name");
-            String alt = (String) f.get("alt");
+        for (int i = 0; i < all.size(); i++) {
+            Map<?, ?> f = (Map<?, ?>) all.get(i);
             String id = (String) f.get("id");
-            // no tooltip here: hovering every nameless element of a view to list it costs too much
+            Vaadin8Element element = v8s.get(i);
+            // no tooltip here: hovering every nameless element of a view to list it costs too much; one a lookup
+            // named by its tooltip keeps that name
+            StandInName name = element.standIn() != null && element.standIn().isStandIn() ? element.standIn()
+                    : StandInName.withoutTooltip((String) f.get("name"), (String) f.get("alt"), mapped[i]);
+            element.standIn(name);
             facts.add(new ElementFacts((String) f.get("label"), (String) f.get("text"), (String) f.get("placeholder"),
-                    id, name == null || name.isEmpty() ? alt : name, null, null, false, Map.of(), id, null, null));
+                    id, name.name().isEmpty() ? null : name.name(), null, null, false, Map.of(), id, null, null));
         }
         return facts;
+    }
+
+    /** The Name Map's names of the nameless elements among these, by kind, in one script a kind; null for others. */
+    private String[] mappedNames(List<Vaadin8Element> elements, List<?> facts) {
+        String[] mapped = new String[elements.size()];
+        if (nameMap.isEmpty()) {
+            return mapped;
+        }
+        Map<Kind, List<Integer>> nameless = new java.util.EnumMap<>(Kind.class);
+        for (int i = 0; i < elements.size(); i++) {
+            Map<?, ?> f = (Map<?, ?>) facts.get(i);
+            String name = (String) f.get("name");
+            String alt = (String) f.get("alt");
+            Kind kind = elements.get(i).kind();
+            if (kind != null && (name == null || name.isBlank()) && (alt == null || alt.isBlank())) {
+                nameless.computeIfAbsent(kind, k -> new ArrayList<>()).add(i);
+            }
+        }
+        nameless.forEach((kind, indexes) -> {
+            try {
+                List<WebElement> targets = indexes.stream()
+                        .map(i -> elements.get(i).element().getWrappedElement()).toList();
+                List<?> names = (List<?>) js(Scripts.NAME_MAP, raw(candidates(kind, null)), nameMap.forScript(),
+                        targets);
+                for (int n = 0; n < indexes.size(); n++) {
+                    mapped[indexes.get(n)] = (String) names.get(n);
+                }
+            } catch (RuntimeException e) {
+                // the facts are read without the Name Map's names of this kind
+            }
+        });
+        return mapped;
     }
 
     // ---------------------------------------------------------------- navigating

@@ -3,10 +3,12 @@ package parity;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.testing.unified.ParityCheck;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.UnifiedUITest;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -126,6 +128,36 @@ class GridParityTest {
                 assertEquals(users.row(row).getCellText(header), texts.get(row), header + " of row " + row);
             }
         }
+    }
+
+    @Test
+    @DisplayName("The user sorts the roles by Role, descending then ascending")
+    void sortsAColumn(UnifiedPage page) {
+        UnifiedGrid roles = grid(page, "roles");
+
+        roles.column("Role").sort(SortDirection.DESCENDING);
+        assertThat(roles.column("Role")).isSortedDescending().hasCellTexts("Viewer", "Editor", "Admin");
+
+        roles.column("Role").sort(SortDirection.ASCENDING);
+        assertThat(roles.column("Role")).isSortedAscending().hasCellTexts("Admin", "Editor", "Viewer");
+    }
+
+    @Test
+    @DisplayName("The user opens User 3's details, resets the password there and closes them")
+    void opensAndClosesRowDetails(UnifiedPage page) {
+        UnifiedGrid users = grid(page, "users");
+        UnifiedGrid.UnifiedGridRow third = users.row(2);
+        assertThat(third).hasDetailsClosed();
+
+        third.toggleDetails();
+        assertThat(third).hasDetailsOpen();
+        third.details().find(UnifiedButton.class).withText("Reset password").click();
+        assertThat(page.find(UnifiedNotification.class).withText("Password reset for User 3")).isOpen();
+        // the rows below the details are still found where they are
+        assertThat(users.row(3)).hasCellText("Name", "User 4");
+
+        third.toggleDetails();
+        assertThat(third).hasDetailsClosed();
     }
 
     @Test

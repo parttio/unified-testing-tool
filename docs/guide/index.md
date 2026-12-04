@@ -42,6 +42,7 @@ Every action and assertion is reported as a User Step, in the user's words. The 
     - [Configuration](configuration.md): every setting, from the Testing Tool and the timeout to the reports and each Testing Tool's browser.
 - **Extend:**
     - [When a test needs one Testing Tool](tool-specific.md): the Escape Hatch, `@RequiresBrowser`, `@RequiresTestingTool`;
+    - [The Parity Check](parity-check.md): one suite on a Vaadin 8 application and its migration, the Migration Constraints, the Name Map;
     - [Wrappers for your own components](custom-wrappers.md): add-ons, custom components, custom filters;
     - [Checking the style](style-rules.md): scenario sentences, no raw waits and `@RequiresTestingTool`, checked by a test.
 - **For agents:** [For agents](for-agents.md): the skill, the API reference in the jar, `llms.txt`, and how to check what an agent did.

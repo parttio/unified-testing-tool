@@ -23,6 +23,7 @@ import com.vaadin.testing.unified.internal.failures.NearMisses;
 import com.vaadin.testing.unified.internal.failures.NearMisses.Candidate;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
 import com.vaadin.testing.unified.spi.ElementFacts;
+import com.vaadin.testing.unified.spi.StandInNameSource;
 import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.QuerySpec;
 import java.lang.reflect.InvocationTargetException;
@@ -241,7 +242,9 @@ public final class LookupFailures {
         }
         NearMisses.Result<Ref> result = misses.result();
         parts.nearMisses(result.shown().stream()
-                .map(c -> new Candidate<>(c.kind(), c.value(), hidden(c.payload().element()), c.payload()).render())
+                .map(c -> new Candidate<>(c.kind(), c.value(), hidden(c.payload().element()), c.payload()).render()
+                        // a stand-in name the Testing Tool gave a nameless control: where it came from (ADR 0034)
+                        + StandInNameSource.describe(c.payload().element()).map(from -> " (" + from + ")").orElse(""))
                 .toList());
         if (result.suggestion() != null) {
             parts.suggestion(suggestion(source, misses.probe(), result.suggestion()));
