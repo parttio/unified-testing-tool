@@ -25,6 +25,8 @@ def recorded(method):
             text = m.group(2)
             if opens is None and text.startswith("open "):
                 opens = text[5:].strip("“”"); continue
+            if text == "(changed nothing)":
+                steps.append(("diff", text)); continue
             steps.append(("step", text))
         elif d and steps:
             steps.append(("diff", d.group(1)))
@@ -39,10 +41,11 @@ for raw in mapfile.read_text().splitlines():
         files.setdefault(parts[1], {"notes": [], "scenarios": []})["notes"].append(parts[2]); continue
     if parts[0] == "+":
         current["extra"].append(parts[1]); continue
-    method, file, sid, sentence = parts
+    method, file, sid, sentence = parts[:4]
+    actor = parts[4] if len(parts) > 4 else "anonymous"
     opens, steps = recorded(method)
     f = files.setdefault(file, {"notes": [], "scenarios": []})
-    current = {"id": sid, "sentence": sentence, "opens": "/" + opens.lstrip("/"), "steps": steps, "extra": []}
+    current = {"id": sid, "sentence": sentence, "opens": "/" + opens.lstrip("/"), "steps": steps, "extra": [], "actor": actor}
     f["scenarios"].append(current)
     if file not in order: order.append(file)
 
@@ -54,7 +57,7 @@ for file, f in files.items():
         out.append(f"> {n}")
     if f["notes"]: out.append("")
     for s in f["scenarios"]:
-        out += [f"## {s['sentence']} {{#{s['id']}}}", f"Actor: anonymous · Opens: {s['opens']}", ""]
+        out += [f"## {s['sentence']} {{#{s['id']}}}", f"Actor: {s['actor']} · Opens: {s['opens']}", ""]
         for kind, text in s["steps"]:
             if kind == "diff":
                 out.append(f"  <!-- {text} -->"); continue

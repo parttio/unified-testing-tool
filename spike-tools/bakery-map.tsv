@@ -1,0 +1,12 @@
+# method	file	id	sentence	actor
+baristaRefused	users	users.barista-refused	A barista opening Users is refused	barista (barista@vaadin.com)
+adminListsUsers	users	users.admin-list	An admin sees the users	admin (admin@vaadin.com)
+passwordRule	users	users.password-rule	A new user's weak password is refused with a message	admin (admin@vaadin.com)
++	see password field “Password” with error message “need 6 or more chars, mixing digits, lowercase and uppercase letters”   [source only] the walk's own line is masked (“••••”), filed as #944; this is the message the source sets
+note	users	[source only] Saving and deleting a user go through the Crud's Save and Delete buttons, which only work in a browser (.out-of-scope/crud-wrapper.md). No scenario here saves or deletes a user.
+note	users	[seen only] The Crud's four built-in buttons have no name on Browserless.
+reviewEnabled	storefront	order.review-enabled	A new order can be sent to review once the customer is filled in	barista (barista@vaadin.com)
+discardConfirm	storefront	order.discard-confirm	Cancelling a started order asks to discard it	barista (barista@vaadin.com)
+note	storefront	[seen only] The View Diff can't see inside Templates: every step here reads “Changed nothing” and the checks “Misplaced assertion”. Both are false (#943).
+note	storefront	[seen only] Searching the storefront filters on a client-side event that Browserless can't fire: typing “Ada” left 172 orders. No scenario here; it would need a browser.
+note	storefront	[seen only] The order dialog has no header title; the Findable View leaves it out with an error (#942).
