@@ -54,6 +54,15 @@ class CoreTest {
         assertEquals(TestingTool.PLAYWRIGHT, TestingTool.parse(" Playwright "));
         assertTrue(TestingTool.PLAYWRIGHT.hasRealBrowser());
         assertFalse(TestingTool.BROWSERLESS.hasRealBrowser());
+        // the Vaadin 8 Testing Tool (ADR 0033): vaadin8, with a real browser, "Vaadin 8" in reports
+        assertEquals(TestingTool.VAADIN_8, TestingTool.parse("vaadin8"));
+        assertEquals(TestingTool.VAADIN_8, TestingTool.parse("VAADIN_8"));
+        assertTrue(TestingTool.VAADIN_8.hasRealBrowser());
+        assertEquals("vaadin8", TestingTool.VAADIN_8.id());
+        assertEquals("Vaadin 8", TestingTool.VAADIN_8.displayName());
+        assertEquals("selenium", TestingTool.SELENIUM.id());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> TestingTool.parse("vaadin7"));
+        assertTrue(e.getMessage().contains("vaadin8"), e.getMessage());
     }
 
     @Test

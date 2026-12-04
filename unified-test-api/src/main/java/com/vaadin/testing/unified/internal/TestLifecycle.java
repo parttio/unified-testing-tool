@@ -1,5 +1,6 @@
 package com.vaadin.testing.unified.internal;
 
+import com.vaadin.testing.unified.ParityCheck;
 import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
@@ -29,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -123,7 +123,7 @@ public final class TestLifecycle {
                 }
             }
             if (tool.hasRealBrowser()) {
-                changed.put("vaadin.testing." + tool.name().toLowerCase(Locale.ROOT) + ".headless", "false");
+                changed.put("vaadin.testing." + tool.id() + ".headless", "false");
             }
         }
         this.replaySettings = java.util.Map.copyOf(changed);
@@ -187,7 +187,47 @@ public final class TestLifecycle {
         if (find(element, testClass, RequiresBrowser.class).isPresent() && !tool.hasRealBrowser()) {
             return new Decision(false, "Requires a real browser, this run uses " + tool);
         }
+        if (tool == TestingTool.VAADIN_8 && !inParityCheck(element, testClass)) {
+            return new Decision(false, NOT_IN_PARITY_CHECK);
+        }
         return new Decision(true, "Runs on " + tool);
+    }
+
+    /** Why a {@code vaadin8} run skips a test without {@link ParityCheck} (ADR 0033). */
+    static final String NOT_IN_PARITY_CHECK = "Not part of the Parity Check: the Vaadin 8 Testing Tool"
+            + " (vaadin.testing.tool=vaadin8) runs only the tests marked @ParityCheck";
+
+    /**
+     * Whether the test is in the Parity Check: {@link ParityCheck} on the method, its class (a superclass, an
+     * interface) or a class it is nested in. A class is, also when only some of its methods are, so that those run.
+     */
+    private static boolean inParityCheck(AnnotatedElement element, Class<?> testClass) {
+        if (find(element, testClass, ParityCheck.class).isPresent()) {
+            return true;
+        }
+        Class<?> owner = element instanceof Class<?> c ? c
+                : element instanceof java.lang.reflect.Method m ? (testClass == null ? m.getDeclaringClass() : testClass)
+                : testClass;
+        for (Class<?> c = owner; c != null; c = c.getEnclosingClass()) {
+            if (c != owner && findAnnotation(c, ParityCheck.class, new HashSet<>()).isPresent()) {
+                return true;
+            }
+        }
+        if (element instanceof Class<?> c) {
+            for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+                for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                    if (findAnnotation(m, ParityCheck.class, new HashSet<>()).isPresent()) {
+                        return true;
+                    }
+                }
+            }
+            for (Class<?> nested : c.getDeclaredClasses()) {
+                if (inParityCheck(nested, nested)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -374,8 +414,7 @@ public final class TestLifecycle {
             replay.page(page);
             replay.viewChanges(steps::viewChangesSoFar);
             replay.viewsAfter(steps::viewAfter, steps::hasViewAfter);
-            String toolName = tool.name().toLowerCase(Locale.ROOT);
-            replay.ranOn(Character.toUpperCase(toolName.charAt(0)) + toolName.substring(1),
+            replay.ranOn(tool.displayName(),
                     tool.hasRealBrowser() ? steps.browser() : null);
         }
         return new OpenTest(context, session, steps, page, logs, skipReason, replay);
@@ -573,7 +612,7 @@ public final class TestLifecycle {
          */
         private String replayLine(TestId test, String index, String result) {
             TestingTool tool = settings.tool();
-            String toolName = tool.name().toLowerCase(Locale.ROOT);
+            String toolName = tool.id();
             ViewportSize viewport = steps.viewport();
             boolean ci = env.containsKey("CI") || env.containsKey("GITHUB_ACTIONS");
             return new com.vaadin.testing.unified.internal.console.ReplayLine(
@@ -674,7 +713,7 @@ public final class TestLifecycle {
         RunRevision.VALUE.ifPresent(steps::revision);
         String status = status(failure);
         UserStepsReport report = new UserStepsReport(test.className(), test.methodName(), test.displayName(),
-                settings.tool().name().toLowerCase(Locale.ROOT), status, failure, steps);
+                settings.tool().id(), status, failure, steps);
         // the test may have been opened before it was named; the reports' scenario and a failure need its name
         steps.describeTest(test.displayName(), test.authoredName(), evidenceDirName(test));
         if (failure instanceof UnifiedAssertionError unified) {
@@ -1097,8 +1136,8 @@ public final class TestLifecycle {
             }
         }
         // the alphas' group id; it becomes com.vaadin when the Unified API ships with Vaadin (spec 10, Packaging)
-        throw new IllegalStateException("No adapter for vaadin.testing.tool=" + tool.name().toLowerCase()
-                + ". Add the test dependency org.vaadin.addons:unified-test-" + tool.name().toLowerCase()
+        throw new IllegalStateException("No adapter for vaadin.testing.tool=" + tool.id()
+                + ". Add the test dependency org.vaadin.addons:unified-test-" + tool.id()
                 + " (its version is in unified-test-bom).");
     }
 }

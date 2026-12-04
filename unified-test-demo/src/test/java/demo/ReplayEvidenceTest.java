@@ -111,6 +111,8 @@ class ReplayEvidenceTest {
                 assertTrue(html.contains("<li class=\"left-out\">Every browser console message: <strong>left out"
                         + "</strong>, Browserless runs no browser"), html);
             }
+            // not in the Parity Check: a vaadin8 run skips it
+            case VAADIN_8 -> throw new IllegalStateException("The demo has no Vaadin 8 run");
         }
     }
 }

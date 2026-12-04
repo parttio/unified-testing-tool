@@ -7,7 +7,6 @@ import com.vaadin.testing.unified.internal.failures.FailureParts;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spi.AdapterSession;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -176,7 +175,7 @@ public record TestRun(TestingTool tool, AdapterSession session, Duration timeout
 
     /** {@code playwright (chromium)}, {@code browserless}. */
     public String toolName() {
-        String name = tool.name().toLowerCase(Locale.ROOT);
+        String name = tool.id();
         String browser = null;
         try {
             browser = session.browserName();

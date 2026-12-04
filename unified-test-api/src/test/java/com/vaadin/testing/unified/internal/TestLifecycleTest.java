@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.testing.unified.ParityCheck;
 import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
@@ -227,6 +228,72 @@ class TestLifecycleTest {
         // a base class's Capabilities apply to the test classes that extend it
         assertFalse(browserless.decide(ExtendsBrowserClass.class, ExtendsBrowserClass.class).runs());
         assertFalse(browserless.decide(method(BrowserClass.class, "anything"), ExtendsBrowserClass.class).runs());
+    }
+
+    // ---------------------------------------------------------------- the Parity Check (ADR 0033)
+
+    @ParityCheck
+    static class InParityCheck {
+        void anything() {}
+    }
+
+    static class ExtendsInParityCheck extends InParityCheck {}
+
+    static class PartlyInParityCheck {
+        @ParityCheck
+        void marked() {}
+
+        void unmarked() {}
+    }
+
+    static class WithNestedParityCheck {
+        @ParityCheck
+        class Nested {
+            void anything() {}
+        }
+    }
+
+    @Test
+    void vaadin8RunsOnlyTheParityCheck() throws Exception {
+        TestLifecycle vaadin8 = lifecycle("vaadin8");
+        TestLifecycle.Decision skipped = vaadin8.decide(method(Plain.class, "anyTool"), Plain.class);
+        assertEquals(new TestLifecycle.Decision(false, "Not part of the Parity Check: the Vaadin 8 Testing Tool"
+                + " (vaadin.testing.tool=vaadin8) runs only the tests marked @ParityCheck"), skipped);
+        assertFalse(vaadin8.decide(Plain.class, Plain.class).runs(), "a class with no marked test");
+
+        assertEquals(new TestLifecycle.Decision(true, "Runs on VAADIN_8"),
+                vaadin8.decide(method(InParityCheck.class, "anything"), InParityCheck.class));
+        assertTrue(vaadin8.decide(InParityCheck.class, InParityCheck.class).runs());
+        assertTrue(vaadin8.decide(ExtendsInParityCheck.class, ExtendsInParityCheck.class).runs(), "inherited");
+        assertTrue(vaadin8.decide(method(InParityCheck.class, "anything"), ExtendsInParityCheck.class).runs());
+
+        // a class runs when some of its tests are marked; the unmarked ones are skipped
+        assertTrue(vaadin8.decide(PartlyInParityCheck.class, PartlyInParityCheck.class).runs());
+        assertTrue(vaadin8.decide(method(PartlyInParityCheck.class, "marked"), PartlyInParityCheck.class).runs());
+        assertFalse(vaadin8.decide(method(PartlyInParityCheck.class, "unmarked"), PartlyInParityCheck.class).runs());
+
+        assertTrue(vaadin8.decide(WithNestedParityCheck.class, WithNestedParityCheck.class).runs());
+        assertTrue(vaadin8.decide(method(WithNestedParityCheck.Nested.class, "anything"),
+                WithNestedParityCheck.Nested.class).runs());
+
+        // a real browser, and still only what the other Capabilities allow
+        assertFalse(vaadin8.decide(method(BrowserClass.class, "anything"), BrowserClass.class).runs());
+    }
+
+    @Test
+    void otherToolsRunMarkedAndUnmarkedTestsAlike() throws Exception {
+        for (String tool : List.of("browserless", "playwright", "selenium")) {
+            TestLifecycle lifecycle = lifecycle(tool);
+            assertTrue(lifecycle.decide(method(PartlyInParityCheck.class, "unmarked"), PartlyInParityCheck.class).runs());
+            assertTrue(lifecycle.decide(method(InParityCheck.class, "anything"), InParityCheck.class).runs());
+        }
+    }
+
+    @Test
+    void parityCheckIsTaggedForTheBuild() {
+        org.junit.jupiter.api.Tag tag = ParityCheck.class.getAnnotation(org.junit.jupiter.api.Tag.class);
+        assertEquals("parity-check", tag.value());
+        assertEquals(ParityCheck.TAG, tag.value());
     }
 
     // ---------------------------------------------------------------- View Diffs (ADR 0027)

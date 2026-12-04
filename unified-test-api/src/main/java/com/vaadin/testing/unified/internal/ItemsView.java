@@ -168,11 +168,7 @@ public final class ItemsView {
     }
 
     private static String displayName(TestingTool tool) {
-        return switch (tool) {
-            case BROWSERLESS -> "Browserless";
-            case PLAYWRIGHT -> "Playwright";
-            case SELENIUM -> "Selenium";
-        };
+        return tool.displayName();
     }
 
     /**
