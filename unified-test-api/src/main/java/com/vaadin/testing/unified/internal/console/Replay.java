@@ -57,6 +57,10 @@ import java.util.stream.Stream;
  * page, or marked in the Findable View where there is no page to draw on (Browserless); otherwise the console says
  * that the lookup finds no match or several.
  * <p>
+ * While held, the page's open notifications stay open (#890): their auto-close is paused when it holds and given back,
+ * a whole duration, before anything lets the test thread act again ({@link Notifications}). Other timers of the page
+ * keep running.
+ * <p>
  * A Replay for a person has a {@link Window} (#778): the console page opens as a second window of the replayed
  * page's browser, or the build prints its URL. Closing the browser ends the Replay; closing the console page
  * doesn't, and the build prints its URL again. An AI Agent's Replay ({@code vaadin.testing.replay.headless}) has
@@ -130,6 +134,18 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
+    /**
+     * The replayed page's notifications, whose auto-close stops while the Replay is held (#890), for a person's
+     * Replay and an AI Agent's alike. Every method is called on the test thread, and never throws.
+     */
+    public interface Notifications {
+        /** Keeps every open notification of the page open until {@link #letClose}. */
+        void keepOpen();
+
+        /** Gives the notifications {@link #keepOpen} kept open their duration back, before the test acts again. */
+        void letClose();
+    }
+
     /** How often a held Replay looks whether the person closed a window. */
     private static final Duration WATCH = Duration.ofMillis(250);
     /** An index as the recorder numbers entries: {@code 4}, {@code 2.1}. */
@@ -170,6 +186,8 @@ public final class Replay implements StepRecorder.Holds {
     private boolean held;
     private ConsoleEndpoint endpoint;
     private Window window;
+    /** The page's notifications, kept open while held; none on Browserless, whose notifications have no timer. */
+    private Notifications notifications;
     /** Whether the console page is open, as far as the Replay knows; false: it was closed, or never opened. */
     private boolean consolePageOpen;
     private boolean spotlighted;
@@ -247,6 +265,11 @@ public final class Replay implements StepRecorder.Holds {
     public void window(Window window) {
         this.window = window;
         this.pickable = window != null && window.canPick();
+    }
+
+    /** The page's notifications, which stay open while the Replay is held (#890). */
+    public void notifications(Notifications notifications) {
+        this.notifications = notifications;
     }
 
     /** What a pick picks from, in place of the page's Findable View: for tests, whose page is no real one. */
@@ -346,13 +369,15 @@ public final class Replay implements StepRecorder.Holds {
             return false;
         }
         String what = (backend ? "Backend Step " : "User Step ") + index + ": " + said;
-        heldLookup = lookup;
-        aimAt(lookup);
-        heldBackend = backend;
-        heldNext = what;
-        heldCode = readable(code == null ? null : code.get());
-        answerWaiting(heldAnswer(index));
+        // before anything answers that it holds: a notification open now is still open for whoever looks (#890)
+        keepNotificationsOpen();
         try {
+            heldLookup = lookup;
+            aimAt(lookup);
+            heldBackend = backend;
+            heldNext = what;
+            heldCode = readable(code == null ? null : code.get());
+            answerWaiting(heldAnswer(index));
             hold("before " + what, index,
                     mode == Mode.TO_TARGET ? new ReplayReport.Held(index, backend, said == null ? "" : said) : null);
             return replaced;
@@ -360,6 +385,8 @@ public final class Replay implements StepRecorder.Holds {
             replaced = false;
             heldCode = null;
             heldLookup = null;
+            // whatever let the test thread go, it acts again: each notification closes its whole duration from now
+            letNotificationsClose();
         }
     }
 
@@ -535,6 +562,28 @@ public final class Replay implements StepRecorder.Holds {
             heldWhere = null;
             scenarioSteps.held(null);
             clearSpotlight();
+        }
+    }
+
+    /** Held: the page's open notifications stay open, however long it stays held (#890). */
+    private void keepNotificationsOpen() {
+        if (notifications != null) {
+            try {
+                notifications.keepOpen();
+            } catch (RuntimeException e) {
+                // the page is gone, or changed: the Replay goes on
+            }
+        }
+    }
+
+    /** Before the test thread acts again: each notification kept open closes its whole duration from now. */
+    private void letNotificationsClose() {
+        if (notifications != null) {
+            try {
+                notifications.letClose();
+            } catch (RuntimeException e) {
+                // the page is gone, or changed: the Replay goes on
+            }
         }
     }
 
@@ -1025,6 +1074,7 @@ public final class Replay implements StepRecorder.Holds {
         release(command, Mode.STEP, heldBefore);
         editedCode = code;
         clearSpotlight();
+        letNotificationsClose();
         runningCode = true;
         // running, not held: status says so until it holds again
         String where = heldWhere;
@@ -1040,6 +1090,7 @@ public final class Replay implements StepRecorder.Holds {
             failedSinceRelease = true;
             heldFailure(t, true);
             heldCode = ownCode;
+            keepNotificationsOpen();
             aimAt(heldLookup);
             answerWaiting(heldAnswer(heldBefore));
             heldWhere = where;

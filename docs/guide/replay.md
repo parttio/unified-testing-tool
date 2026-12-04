@@ -204,7 +204,7 @@ Replay held before User Step 3: fill text field “E-mail” with “alice@examp
 
 ### Timeouts
 
-The Unified API's timeouts count only during a call, so none fires while a Replay is held, and `step` waits as the test does. A JUnit timeout would fire: the line switches it off. A fork timeout of Surefire or Failsafe below 15 minutes (`forkedProcessTimeoutInSeconds`, none by default) can kill a held Replay: raise it, or add `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0`) to the line when the POM sets it through that property.
+The Unified API's timeouts count only during a call, so none fires while a Replay is held, and `step` waits as the test does. Open notifications stay open while it is held *(unreleased)*: a notification that would close after 5 seconds is still there for `find`, `describe` and the held step however long you look, and closes 5 seconds after the Replay lets the test go again. The page's other timers keep running. A JUnit timeout would fire: the line switches it off. A fork timeout of Surefire or Failsafe below 15 minutes (`forkedProcessTimeoutInSeconds`, none by default) can kill a held Replay: raise it, or add `-Dsurefire.timeout=0` (`-Dfailsafe.timeout=0`) to the line when the POM sets it through that property.
 
 ## The evidence and the verdict
 

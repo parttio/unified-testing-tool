@@ -327,6 +327,20 @@ public final class TestLifecycle {
         if (replay != null && !settings.replayHeadless()) {
             replay.window(new SessionWindow(session, tool.hasRealBrowser()));
         }
+        if (replay != null) {
+            // held, the page's notifications stay open, for a person and an AI Agent alike (#890)
+            replay.notifications(new Replay.Notifications() {
+                @Override
+                public void keepOpen() {
+                    session.keepNotificationsOpen();
+                }
+
+                @Override
+                public void letClose() {
+                    session.letNotificationsClose();
+                }
+            });
+        }
         if (tool.hasRealBrowser() && settings.layoutChecks()) {
             Path layoutScreenshots = null;
             if (test != null && settings.layoutChecksScreenshots()) {

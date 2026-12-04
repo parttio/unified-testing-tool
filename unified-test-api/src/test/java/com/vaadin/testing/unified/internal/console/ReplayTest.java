@@ -54,6 +54,8 @@ class ReplayTest {
     volatile List<com.vaadin.testing.unified.UnifiedElement> rows;
     /** The person's window, for a Replay for a person; null for an AI Agent's. */
     FakeWindow window;
+    /** Whether the page has notifications the Replay keeps open while held (#890): noted in {@link #ran}. */
+    boolean notifications;
     /** What step 2.2 throws when it fails. */
     volatile java.util.function.Supplier<AssertionError> saveFailure =
             () -> new AssertionError("Expected exactly one button “Save”, found none");
@@ -179,6 +181,19 @@ class ReplayTest {
         }
         if (pickTargets != null) {
             replay.pickTargets(pickTargets);
+        }
+        if (notifications) {
+            replay.notifications(new Replay.Notifications() {
+                @Override
+                public void keepOpen() {
+                    ran.add("notifications kept open");
+                }
+
+                @Override
+                public void letClose() {
+                    ran.add("notifications let close");
+                }
+            });
         }
         if (replayOriginal != null) {
             replay.originalRun(replayOriginal);
@@ -467,6 +482,49 @@ class ReplayTest {
         assertTrue(output().contains("which failed: UnifiedAssertionError: Expected exactly one button “Save”, found "
                 + "none"), output());
         send("end");
+    }
+
+    @Test
+    void notificationsStayOpenWhileHeldAndCloseOnceTheTestActsAgain() throws Exception {
+        notifications = true;
+        saveFailuresLeft.set(1);
+        start("2.1", true);
+        awaitHeld();
+        assertEquals(List.of("open PeopleView", "notifications kept open"), ran);
+
+        // commands that don't let the test act keep them open
+        send("status");
+        send("describe");
+        send("find page.find(UnifiedButton.class).withText(\"Save\")");
+        send("simulate");
+        send("bypass");
+        assertEquals(List.of("open PeopleView", "notifications kept open"), ran);
+
+        // step lets them close before the step runs, and keeps them open again once it holds
+        assertTrue(send("step").contains("\"heldBefore\": \"2.2\""));
+        assertEquals(List.of("open PeopleView", "notifications kept open", "notifications let close",
+                "click row “Alan Turing”", "notifications kept open"), ran);
+
+        // a step that fails stays held: open again
+        assertTrue(send("step").contains("\"held\": true"));
+        assertEquals(List.of("notifications let close", "click button “Save”", "notifications kept open"),
+                ran.subList(5, ran.size()));
+
+        send("resume");
+        assertNull(test.get(10, TimeUnit.SECONDS));
+        assertEquals(List.of("notifications let close", "click button “Save”", "backend: person is stored",
+                "open AuditView", "see notification “Saved”", "passed"), ran.subList(8, ran.size()));
+    }
+
+    @Test
+    void endLetsNotificationsCloseToo() throws Exception {
+        notifications = true;
+        start("2.1", false);
+        awaitHeld();
+        send("end");
+        test.get(10, TimeUnit.SECONDS);
+        assertEquals(List.of("open PeopleView", "notifications kept open", "notifications let close"),
+                ran.subList(0, 3));
     }
 
     @Test

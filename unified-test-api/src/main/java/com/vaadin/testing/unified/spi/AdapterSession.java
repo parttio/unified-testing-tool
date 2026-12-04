@@ -253,6 +253,21 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * While a Replay holds the test thread (#890): keeps every open notification of the page open, with
+     * {@link HeldNotifications#KEEP_OPEN}, until {@link #letNotificationsClose}. Never throwing. The default does
+     * nothing, as on Browserless, whose notifications have no timer of their own.
+     */
+    default void keepNotificationsOpen() {
+    }
+
+    /**
+     * Before the held test thread acts again: gives the notifications {@link #keepNotificationsOpen} kept open their
+     * duration back, with {@link HeldNotifications#LET_CLOSE}. Never throwing. The default does nothing.
+     */
+    default void letNotificationsClose() {
+    }
+
+    /**
      * Pick in browser (#903): lets a person pick one of {@code targets} by clicking it on the live page, with
      * {@link Pick#START}. Hovering outlines the target under the pointer, named by its label; the click never
      * reaches the application. {@link #picked} says what was picked, and {@link #stopPick} takes the layer away.
