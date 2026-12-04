@@ -21,6 +21,7 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.vaadin.testing.unified.HasEscapeHatch;
+import com.vaadin.testing.unified.ParityCheck;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedUITest;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +53,9 @@ import java.util.stream.Stream;
  *
  * A Unified UI Test is a class annotated, directly or through a meta-annotation, with {@code @UnifiedUITest} or
  * {@code @UnifiedSpringBootTest} (on itself, a superclass or an enclosing class), or a class with a test method
- * that takes a {@link UnifiedPage}. Other classes are not checked. The rules know JUnit, Spring and the Testing
- * Tools by class name only, so none of them has to be on the class path.
+ * that takes a {@link UnifiedPage}. Other classes are not checked, except by the opt-in {@link #PARITY_CHECK},
+ * which checks the classes that carry {@code @ParityCheck}, on themselves or on a method. The rules know JUnit,
+ * Spring, Flow's routes and the Testing Tools by class name only, so none of them has to be on the class path.
  * <p>
  * Each rule allows an empty selection: a code base without Unified UI Tests passes. Wrap a rule in ArchUnit's
  * {@code FreezingArchRule} to adopt it in a suite with existing violations.
@@ -74,6 +77,11 @@ public final class UnifiedStyleRules {
     private static final String UNIFIED_PAGE = UnifiedPage.class.getName();
     private static final String HAS_ESCAPE_HATCH = HasEscapeHatch.class.getName();
     private static final String REQUIRES_TESTING_TOOL = RequiresTestingTool.class.getName();
+    private static final String PARITY_CHECK_ANNOTATION = ParityCheck.class.getName();
+    /** What makes a class one of the application's Flow views: a route annotation. */
+    private static final Set<String> ROUTE_ANNOTATIONS = Set.of("com.vaadin.flow.router.Route",
+            "com.vaadin.flow.router.RouteAlias");
+    private static final PackageMatcher UNIFIED_API = PackageMatcher.of("com.vaadin.testing.unified..");
 
     /** Wait APIs of the Testing Tools: owner class name to the method names that wait. */
     private static final Map<String, Predicate<String>> TOOL_WAITS = Map.of(
@@ -164,6 +172,38 @@ public final class UnifiedStyleRules {
                 }
             })
             .as("Testing Tool code needs its Capability: a test that leaves the Unified API has @RequiresTestingTool")
+            .allowEmptyShould(true);
+
+    /** The classes {@link #PARITY_CHECK} checks: they, or some of their methods, carry {@code @ParityCheck}. */
+    static final DescribedPredicate<JavaClass> IN_PARITY_CHECK =
+            DescribedPredicate.describe("are in the Parity Check", UnifiedStyleRules::isInParityCheck);
+
+    /**
+     * A test in the Parity Check ({@code @ParityCheck}, ADRs 0032 and 0033) runs unchanged on a Vaadin 8
+     * application, which has no Flow views and no Escape Hatch. The rule rejects, in such a test:
+     * <ul>
+     * <li>navigating by view class: {@code navigate(Class)} and the {@code navigate(Class, ..)} overloads;</li>
+     * <li>{@code isAt(..)};</li>
+     * <li>{@code @UnifiedSpringBootTest} on its class;</li>
+     * <li>the application's Flow views: any use of a class annotated {@code @Route} or {@code @RouteAlias}. Other
+     * Flow types, which the Unified API itself names, are allowed;</li>
+     * <li>Escape Hatches: {@code unwrap(..)} and {@code tryUnwrap(..)}, any use of an {@code ...EscapeHatch} class,
+     * and any use of the Playwright, Dramafinder, TestBench, Selenium or Browserless Test packages.</li>
+     * </ul>
+     * With {@code @ParityCheck} on the class (a superclass, an interface or an enclosing class), every method and
+     * constructor of the class is checked. With it on test methods only, those methods are, with the class's own
+     * methods they reach (as for {@link #TOOL_CODE_NEEDS_CAPABILITY}), and the constructors and lifecycle methods,
+     * which run for every test. Not part of {@link #ALL}: outside a Parity Check, tests should navigate by route
+     * class.
+     */
+    public static final ArchRule PARITY_CHECK = classes().that(IN_PARITY_CHECK)
+            .should(new ArchCondition<JavaClass>("run unchanged on Vaadin 8: by path, no views, no Escape Hatch") {
+                @Override
+                public void check(JavaClass testClass, ConditionEvents events) {
+                    checkParity(testClass, events);
+                }
+            })
+            .as("Parity Check: a test marked @ParityCheck runs unchanged on the Vaadin 8 application")
             .allowEmptyShould(true);
 
     /** {@link #SCENARIO_SENTENCE}, {@link #NO_RAW_WAITS} and {@link #TOOL_CODE_NEEDS_CAPABILITY}. */
@@ -557,6 +597,147 @@ public final class UnifiedStyleRules {
             return "PLAYWRIGHT";
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------- Parity Check
+
+    private static final String FIX_NAVIGATE = "navigate by the migrated application's path instead, e.g. "
+            + "page.navigate(\"profile\"): the Vaadin 8 application has no Flow views";
+    private static final String FIX_IS_AT = "check the path instead, with assertThat(page).hasPath(\"profile\") "
+            + "or hasPathMatching(..)";
+    private static final String FIX_VIEW = "name the view by its path, with navigate(\"..\") and hasPath(..) or "
+            + "hasPathMatching(..): the Vaadin 8 application has no Flow views";
+    private static final String FIX_ESCAPE_HATCH = "stay in the Unified API: the Vaadin 8 Testing Tool has no "
+            + "Escape Hatch, so a test that needs one is not part of the Parity Check";
+    private static final String FIX_SPRING = "use @UnifiedUITest, which reaches the running application through "
+            + "its Base URL (vaadin.testing.base-url)";
+
+    /** What a test in the Parity Check must not do, where, and what to do instead. */
+    private record ParityUse(String what, String location, String fix) {}
+
+    static boolean isInParityCheck(JavaClass javaClass) {
+        return carries(javaClass, PARITY_CHECK_ANNOTATION) || javaClass.getMethods().stream()
+                .anyMatch(method -> annotated(method, PARITY_CHECK_ANNOTATION));
+    }
+
+    private static void checkParity(JavaClass testClass, ConditionEvents events) {
+        Set<String> reported = new HashSet<>();
+        // a nested or anonymous class is told about @UnifiedSpringBootTest where its enclosing class is
+        Optional<JavaClass> enclosing = testClass.getEnclosingClass();
+        boolean springReportedOutside = enclosing.isPresent() && isInParityCheck(enclosing.get())
+                && carries(enclosing.get(), UNIFIED_SPRING_BOOT_TEST);
+        if (carries(testClass, UNIFIED_SPRING_BOOT_TEST) && !springReportedOutside) {
+            report(events, reported, testClass, "Parity Check: " + testClass.getName() + " "
+                    + testClass.getSourceCodeLocation() + " is in the Parity Check (@ParityCheck) and is a "
+                    + "@UnifiedSpringBootTest, which starts the Flow application itself; " + FIX_SPRING);
+        }
+        if (carries(testClass, PARITY_CHECK_ANNOTATION)) {
+            for (var field : testClass.getFields()) {
+                parityType(field.getRawType(), "has", field.getSourceCodeLocation().toString())
+                        .ifPresent(use -> report(events, reported, field, "Parity Check: field "
+                                + field.getFullName() + " is in the Parity Check (@ParityCheck) and " + use.what()
+                                + " " + use.location() + "; " + use.fix()));
+            }
+            for (JavaCodeUnit codeUnit : testClass.getCodeUnits()) {
+                for (ParityUse use : parityUses(codeUnit)) {
+                    report(events, reported, codeUnit, "Parity Check: " + describe(codeUnit)
+                            + " is in the Parity Check (@ParityCheck) and " + use.what() + " " + use.location()
+                            + "; " + use.fix());
+                }
+            }
+            return;
+        }
+        List<JavaCodeUnit> classWide = new ArrayList<>(testClass.getConstructors());
+        testClass.getStaticInitializer().ifPresent(classWide::add);
+        for (JavaMethod method : testClass.getMethods()) {
+            if (annotated(method, PARITY_CHECK_ANNOTATION)) {
+                checkParityReach(method, testClass, "test " + describe(method) + " is in the Parity Check "
+                        + "(@ParityCheck)", events, reported);
+            } else if (isLifecycleMethod(method)) {
+                classWide.add(method);
+            }
+        }
+        for (JavaCodeUnit codeUnit : classWide) {
+            checkParityReach(codeUnit, testClass, describe(codeUnit) + " runs for every test, also those in the "
+                    + "Parity Check (@ParityCheck),", events, reported);
+        }
+    }
+
+    /** Reports what {@code start} does, directly or through the test class's own code units. */
+    private static void checkParityReach(JavaCodeUnit start, JavaClass testClass, String subject,
+            ConditionEvents events, Set<String> reported) {
+        for (Reach reach : reachable(start, testClass)) {
+            JavaCodeUnit codeUnit = reach.codeUnit();
+            String where = codeUnit.equals(start) ? "" : " in " + name(codeUnit);
+            for (ParityUse use : parityUses(codeUnit)) {
+                report(events, reported, start, "Parity Check: " + subject + " and " + use.what() + where + " "
+                        + use.location() + "; " + use.fix());
+            }
+        }
+    }
+
+    private static void report(ConditionEvents events, Set<String> reported, Object where, String message) {
+        if (reported.add(message)) {
+            events.add(SimpleConditionEvent.violated(where, message));
+        }
+    }
+
+    /**
+     * What {@code codeUnit} (with its lambdas) does that a test in the Parity Check must not: the first finding per
+     * source line, so {@code navigate(ProfileView.class)} is one navigation, not also a view class.
+     */
+    private static List<ParityUse> parityUses(JavaCodeUnit codeUnit) {
+        Map<String, ParityUse> uses = new LinkedHashMap<>();
+        for (JavaMethodCall call : codeUnit.getMethodCallsFromSelf()) {
+            JavaClass owner = call.getTargetOwner();
+            String name = call.getTarget().getName();
+            String location = call.getSourceCodeLocation().toString();
+            List<JavaClass> parameters = call.getTarget().getRawParameterTypes();
+            if (name.equals("navigate") && owner.isAssignableTo(UNIFIED_PAGE) && !parameters.isEmpty()
+                    && parameters.get(0).isEquivalentTo(Class.class)) {
+                uses.putIfAbsent(location, new ParityUse("navigates by view class with " + owner.getSimpleName()
+                        + ".navigate(Class" + (parameters.size() > 1 ? ", .." : "") + ")", location, FIX_NAVIGATE));
+            } else if (name.equals("isAt") && UNIFIED_API.matches(owner.getPackageName())) {
+                uses.putIfAbsent(location, new ParityUse("checks the view with isAt(..)", location, FIX_IS_AT));
+            } else if ((name.equals("unwrap") || name.equals("tryUnwrap")) && owner.isAssignableTo(HAS_ESCAPE_HATCH)) {
+                uses.putIfAbsent(location, new ParityUse("calls the Escape Hatch " + owner.getSimpleName() + "."
+                        + name + "(..)", location, FIX_ESCAPE_HATCH));
+            }
+        }
+        for (JavaAccess<?> access : codeUnit.getAccessesFromSelf()) {
+            String location = access.getSourceCodeLocation().toString();
+            parityType(access.getTargetOwner(), "uses", location).ifPresent(use -> uses.putIfAbsent(location, use));
+            if (access instanceof JavaFieldAccess fieldAccess) {
+                parityType(fieldAccess.getTarget().getRawType(), "uses", location)
+                        .ifPresent(use -> uses.putIfAbsent(location, use));
+            }
+        }
+        for (var classObject : codeUnit.getReferencedClassObjects()) {
+            String location = classObject.getSourceCodeLocation().toString();
+            parityType(classObject.getRawType(), "uses", location).ifPresent(use -> uses.putIfAbsent(location, use));
+        }
+        for (var check : codeUnit.getInstanceofChecks()) {
+            String location = check.getSourceCodeLocation().toString();
+            parityType(check.getRawType(), "uses", location).ifPresent(use -> uses.putIfAbsent(location, use));
+        }
+        String location = codeUnit.getSourceCodeLocation().toString();
+        for (JavaClass type : codeUnit.getAllInvolvedRawTypes()) {
+            parityType(type, "has", location).ifPresent(use -> uses.putIfAbsent(location, use));
+        }
+        return new ArrayList<>(uses.values());
+    }
+
+    /** A Flow view, an Escape Hatch or a Testing Tool's own type: none of them is in a Parity Check test. */
+    private static Optional<ParityUse> parityType(JavaClass type, String verb, String location) {
+        JavaClass base = type.isArray() ? type.getBaseComponentType() : type;
+        if (ROUTE_ANNOTATIONS.stream().anyMatch(route -> annotated(base, route))) {
+            return Optional.of(new ParityUse(verb + " the view class " + base.getName(), location, FIX_VIEW));
+        }
+        if (base.getSimpleName().endsWith("EscapeHatch")) {
+            return Optional.of(new ParityUse(verb + " the Escape Hatch " + base.getSimpleName(), location,
+                    FIX_ESCAPE_HATCH));
+        }
+        return toolType(base, verb, null, location).map(use -> new ParityUse(use.what(), location, FIX_ESCAPE_HATCH));
     }
 
     // ---------------------------------------------------------------- messages
