@@ -8,6 +8,7 @@ Decided in [#11](https://github.com/parttio/unified-testing-tool/issues/11) and 
 |---|---|---|
 | `@RequiresBrowser` | real browser: CSS, layout, client JS, real focus and keyboard, screenshots | Browserless |
 | `@RequiresTestingTool(X)` | uses a tool-specific Escape Hatch | every tool except X |
+| `@ParityCheck` | the test is part of the Parity Check ([below](#parity-check)) | the Vaadin 8 Testing Tool runs only tests that carry it |
 | `@Viewport(width, height, name)` | runs at this exact Viewport ([ADR 0011](../adr/0011-responsive-testing-viewports-layout-findings-viewport-comparison.md)); implies `@RequiresBrowser` | Browserless; also skipped, with the Testing Tool's reason, when its page opens and the Testing Tool can't set an exact Viewport |
 
 ```mermaid
@@ -19,6 +20,10 @@ flowchart TD
 ```
 
 Handled at **runtime**, not compile time, so tests stay written once. The opt-in style rule `TOOL_CODE_NEEDS_CAPABILITY` checks at build time that a test reaching a Testing Tool's own code declares `@RequiresTestingTool` ([8. Escape Hatch, Style rule](08-escape-hatch.md#style-rule), [12. Readable tests, Style rules](12-readable-tests.md#style-rules)).
+
+### Parity Check
+
+`TestingTool.VAADIN_8` (`vaadin.testing.tool=vaadin8`) is the Vaadin 8 Testing Tool: TestBench 5 driving a Vaadin 8 application, with a real browser, for a Parity Check only ([ADR 0033](../adr/0033-the-vaadin-8-testing-tool-is-a-new-testing-tool-value-run-from-its-own-profile.md)). `@ParityCheck` on a class or method marks the Parity Check's tests; it is meta-annotated with `@Tag("parity-check")`. A `vaadin8` run skips every test without it, saying it is not part of the Parity Check; the other Testing Tools run marked and unmarked tests alike. The skip is declared by the author: a marked test that uses what the Vaadin 8 Testing Tool lacks fails ([6. Wrappers](06-wrappers.md#on-the-vaadin-8-testing-tool)). The Vaadin 8 Testing Tool has no Escape Hatch.
 
 ## Browser-only features in the Unified API
 
