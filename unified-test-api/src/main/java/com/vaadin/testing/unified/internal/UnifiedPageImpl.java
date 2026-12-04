@@ -6,6 +6,7 @@ import com.vaadin.flow.router.QueryParameters;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouteParameters;
 import com.vaadin.testing.unified.internal.failures.FailureParts;
+import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.ViewportSize;
 import com.vaadin.testing.unified.UnifiedWrapper;
@@ -276,9 +277,10 @@ public final class UnifiedPageImpl implements UnifiedPage {
 
     @Override
     public <T> T unwrap(Class<T> type) {
-        return tryUnwrap(type).orElseThrow(() -> new UnsupportedOperationException(run.tool()
-                + " can't provide " + type.getName() + ". If the test needs another Testing Tool, annotate it "
-                + "with @RequiresTestingTool so it is skipped on " + run.tool() + "."));
+        return tryUnwrap(type).orElseThrow(() -> new UnsupportedOperationException(
+                run.tool() == TestingTool.VAADIN_8 ? LazyElement.noEscapeHatchOnVaadin8(type) : run.tool()
+                        + " can't provide " + type.getName() + ". If the test needs another Testing Tool, annotate it "
+                        + "with @RequiresTestingTool so it is skipped on " + run.tool() + "."));
     }
 
     @Override
