@@ -63,6 +63,11 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         failed.forEach(s -> scenario(h, s, true, true, false));
         h.append("</section>\n");
         for (RunComparison c : summary.comparisons()) {
+            Optional<ParityCheckSection> parity = ParityCheckSection.of(summary.tool(), c);
+            if (parity.isPresent()) {
+                parity(h, parity.get());
+                continue;
+            }
             h.append("<section class=\"compared\">\n<h2>Compared with ").append(esc(c.otherTool()))
                     .append("</h2>\n<p class=\"lead\">").append(esc(summary.comparedLead(c))).append("</p>\n")
                     .append("<p class=\"lead\">").append(c.sameCode(summary.revision()).orElse(true) ? ""
@@ -378,6 +383,55 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                     .append(esc(whyLeftOut)).append("</li>\n");
         } else {
             h.append("<li>").append(what).append(": ").append(where).append("</li>\n");
+        }
+    }
+
+    /**
+     * A Parity Check (ADR 0035), as in {@code summary.md}: the verdict line, the failures by side with their hints,
+     * then every scenario that takes different User Steps.
+     */
+    private void parity(StringBuilder h, ParityCheckSection p) {
+        h.append("<section class=\"compared parity\">\n<h2>").append(esc(p.title())).append("</h2>\n")
+                .append("<p class=\"lead\">").append(esc(p.verdict())).append("</p>\n")
+                .append("<p class=\"lead\">").append(p.comparison().sameCode(summary.revision()).orElse(true) ? ""
+                        : "<strong>Not the same code.</strong> ")
+                .append(summary.sameCodeLine(p.comparison(), commit -> "<code>" + esc(commit) + "</code>"))
+                .append("</p>\n");
+        if (p.scenarios().isEmpty()) {
+            h.append("<p class=\"none\">No scenario that ran on both apps is marked <code>@ParityCheck</code>.</p>\n");
+        }
+        paritySide(h, p, "Fails on the migrated app only", p.failedMigratedOnly(), true);
+        paritySide(h, p, "Fails on both", p.failedBoth(), false);
+        paritySide(h, p, "Fails on " + ParityCheckSection.VAADIN_8 + " only", p.failedVaadin8Only(), false);
+        paritySide(h, p, "Different User Steps", p.differentSteps(), false);
+        h.append("</section>\n");
+    }
+
+    private static void paritySide(StringBuilder h, ParityCheckSection p, String heading,
+            List<RunComparison.Difference> listed, boolean hints) {
+        if (listed.isEmpty()) {
+            return;
+        }
+        h.append("<h3>").append(esc(heading)).append("</h3>\n");
+        for (RunComparison.Difference d : listed) {
+            h.append("<div class=\"difference\">\n<p><span class=\"name\">").append(esc(d.here().displayName()))
+                    .append("</span> <span class=\"class\">").append(esc(d.here().simpleClassName()))
+                    .append("</span> <span class=\"badge\">").append(esc(p.sides(d))).append("</span></p>\n");
+            d.parting().ifPresent(pt -> h.append("<p class=\"why\">Parts at step ").append(pt.position())
+                    .append(": ").append(partingSide(pt.here(), p.migrated())).append(", ")
+                    .append(partingSide(pt.there(), ParityCheckSection.VAADIN_8)).append("</p>\n"));
+            for (ScenarioResult side : List.of(d.here(), d.there())) {
+                if (side.failed()) {
+                    h.append("<p class=\"why\">On ").append(esc(side == d.here() ? p.migrated()
+                            : ParityCheckSection.VAADIN_8)).append(": <code>").append(esc(RunSummary.error(
+                                    side.failure() == null ? Map.of() : side.failure()))).append("</code></p>\n");
+                }
+            }
+            if (hints) {
+                ParityCheckSection.hint(d.here()).ifPresent(hint -> h.append("<p class=\"why\">Hint: ")
+                        .append(hint.text(c -> "<code>" + esc(c) + "</code>")).append("</p>\n"));
+            }
+            h.append("</div>\n");
         }
     }
 

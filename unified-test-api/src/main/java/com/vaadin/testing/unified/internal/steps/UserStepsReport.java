@@ -370,6 +370,9 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         json.field("testMethod", testMethod);
         json.field("displayName", steps.maskScenario(displayName));
         json.field("tool", tool);
+        if (steps.parityCheck()) {
+            json.bool("parityCheck", true);
+        }
         json.optional("browser", steps.browser());
         if (steps.invocation() != null) {
             json.field("invocation", steps.invocation());

@@ -52,8 +52,16 @@ public final class TestLifecycle {
      *
      * @param displayName the name the Test Runner shows, or {@code methodName}
      * @param invocation the n-th run of a parameterized or repeated test, or null
+     * @param parityCheck whether the test is marked {@code @ParityCheck}: its {@code user-steps.json} says so
      */
-    public record TestId(String className, String methodName, String displayName, Integer invocation) {
+    public record TestId(String className, String methodName, String displayName, Integer invocation,
+            boolean parityCheck) {
+
+        /** A test without {@code @ParityCheck}. */
+        public TestId(String className, String methodName, String displayName, Integer invocation) {
+            this(className, methodName, displayName, invocation, false);
+        }
+
         /**
          * Whether the test's author wrote its name ({@code @DisplayName}, the method's name), which the reports show
          * unmasked; a parameterized or repeated invocation's name is built from its arguments (ADR 0014).
@@ -196,6 +204,14 @@ public final class TestLifecycle {
     /** Why a {@code vaadin8} run skips a test without {@link ParityCheck} (ADR 0033). */
     static final String NOT_IN_PARITY_CHECK = "Not part of the Parity Check: the Vaadin 8 Testing Tool"
             + " (vaadin.testing.tool=vaadin8) runs only the tests marked @ParityCheck";
+
+    /**
+     * Whether a test method is in the Parity Check, as its {@code user-steps.json} records it ({@code parityCheck},
+     * ADR 0035): {@link ParityCheck} on the method, its class (a superclass, an interface) or a class it is nested in.
+     */
+    public static boolean marksParityCheck(java.lang.reflect.Method method, Class<?> testClass) {
+        return inParityCheck(method, testClass);
+    }
 
     /**
      * Whether the test is in the Parity Check: {@link ParityCheck} on the method, its class (a superclass, an
@@ -710,6 +726,7 @@ public final class TestLifecycle {
     private void reportUserSteps(StepRecorder steps, Throwable failure, TestId test) {
         steps.finish();
         steps.invocation(test.invocation());
+        steps.parityCheck(test.parityCheck());
         RunRevision.VALUE.ifPresent(steps::revision);
         String status = status(failure);
         UserStepsReport report = new UserStepsReport(test.className(), test.methodName(), test.displayName(),

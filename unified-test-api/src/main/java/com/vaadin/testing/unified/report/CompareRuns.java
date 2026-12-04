@@ -30,8 +30,9 @@ import java.util.stream.Stream;
  * </pre>
  *
  * Every {@code user-steps.json} under the directories is read, at any depth, and sorted by its Testing Tool. Each
- * Testing Tool is compared with the reference: Browserless when it is there, since it is the run a developer
- * repeats, else the first by name. The comparison is the one a run makes with
+ * Testing Tool is compared with the reference: a Vaadin 8 run when there is one, making each section a Parity Check
+ * of the migrated application (ADR 0035); else Browserless when it is there, since it is the run a developer
+ * repeats; else the first by name. The comparison is the one a run makes with
  * {@code vaadin.testing.user-steps.compare-dir} (spec chapter 12): the scenarios that pass on one and fail on the
  * other, those that take different User Steps and where they part, and whether both runs tested the same code.
  * <p>
@@ -136,7 +137,9 @@ public final class CompareRuns {
             appendToSummary(stepSummary, md);
             return 0;
         }
-        String reference = byTool.containsKey("browserless") ? "browserless" : byTool.keySet().iterator().next();
+        // a Vaadin 8 run is the reference of a Parity Check: the migrated application compared with the old (ADR 0035)
+        String reference = byTool.containsKey(RunComparison.VAADIN_8) ? RunComparison.VAADIN_8
+                : byTool.containsKey("browserless") ? "browserless" : byTool.keySet().iterator().next();
         md.append(md.length() == 0 ? "" : "\n").append("### Unified UI Tests · Testing Tools compared\n");
         for (Map.Entry<String, List<ScenarioResult>> tool : byTool.entrySet()) {
             if (tool.getKey().equals(reference)) {

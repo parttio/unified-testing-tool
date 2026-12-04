@@ -20,13 +20,34 @@ import java.util.Optional;
  * @param onlyThere how many of the other run's scenarios did not run here
  * @param otherRevisions what the other run tested, as its {@code summary.json} files say: one revision when they
  *        agree, several when the directory mixes runs, none when no file names a commit
+ * @param matched every scenario that ran on both, alike or not, in this run's order: what a Parity Check counts
+ *        (ADR 0035)
  */
 public record RunComparison(String otherTool, int both, List<Difference> differences, int onlyHere, int onlyThere,
-        List<Revision> otherRevisions) {
+        List<Revision> otherRevisions, List<Difference> matched) {
 
     /** Without the other run's revision. */
     public RunComparison(String otherTool, int both, List<Difference> differences, int onlyHere, int onlyThere) {
         this(otherTool, both, differences, onlyHere, onlyThere, List.of());
+    }
+
+    /** Without the scenarios that ran alike on both: {@code matched} holds only the differences. */
+    public RunComparison(String otherTool, int both, List<Difference> differences, int onlyHere, int onlyThere,
+            List<Revision> otherRevisions) {
+        this(otherTool, both, differences, onlyHere, onlyThere, otherRevisions, differences);
+    }
+
+    /** The Testing Tool of the Parity Check's reference run ({@code vaadin8}, ADR 0035). */
+    public static final String VAADIN_8 = "vaadin8";
+
+    /** Whether a Testing Tool, as stored or as shown ({@code vaadin8}, {@code Vaadin8}, {@code Vaadin 8}), is Vaadin 8. */
+    public static boolean isVaadin8(String tool) {
+        return tool != null && tool.replace(" ", "").equalsIgnoreCase(VAADIN_8);
+    }
+
+    /** Whether one side of this comparison is a Vaadin 8 run: a Parity Check (ADR 0035). */
+    public boolean parityCheck(String thisTool) {
+        return isVaadin8(otherTool) != isVaadin8(thisTool);
     }
 
     /**
@@ -108,7 +129,7 @@ public record RunComparison(String otherTool, int both, List<Difference> differe
             List<Revision> revisions = otherRuns.stream().filter(r -> otherTool.equalsIgnoreCase(r.tool()))
                     .map(Revision.OfRun::revision).filter(java.util.Objects::nonNull).distinct().toList();
             comparisons.add(new RunComparison(c.otherTool(), c.both(), c.differences(), c.onlyHere(), c.onlyThere(),
-                    revisions));
+                    revisions, c.matched()));
         });
         return comparisons;
     }
@@ -118,6 +139,7 @@ public record RunComparison(String otherTool, int both, List<Difference> differe
         Map<ScenarioResult, ScenarioResult> matched = new LinkedHashMap<>();
         List<Difference> ending = new ArrayList<>();
         List<Difference> steps = new ArrayList<>();
+        List<Difference> all = new ArrayList<>();
         int onlyHere = 0;
         for (ScenarioResult s : here) {
             Optional<ScenarioResult> same = other.find(s).filter(o -> !matched.containsValue(o));
@@ -127,6 +149,7 @@ public record RunComparison(String otherTool, int both, List<Difference> differe
             }
             matched.put(s, same.get());
             Difference difference = new Difference(s, same.get(), parting(s.stepLines(), same.get().stepLines()));
+            all.add(difference);
             if (difference.endsDifferently()) {
                 ending.add(difference);
             } else if (difference.parting().isPresent()) {
@@ -135,7 +158,8 @@ public record RunComparison(String otherTool, int both, List<Difference> differe
         }
         ending.addAll(steps);
         String shown = Character.toUpperCase(otherTool.charAt(0)) + otherTool.substring(1);
-        return new RunComparison(shown, matched.size(), List.copyOf(ending), onlyHere, there.size() - matched.size());
+        return new RunComparison(shown, matched.size(), List.copyOf(ending), onlyHere, there.size() - matched.size(),
+                List.of(), List.copyOf(all));
     }
 
     /** The first line the two lists don't share, or empty when they are equal. */

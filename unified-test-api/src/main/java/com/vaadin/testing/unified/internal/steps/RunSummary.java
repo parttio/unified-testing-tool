@@ -95,6 +95,11 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
     static final int DIFFERENCES_LISTED = 10;
 
     private void compared(StringBuilder md, RunComparison c) {
+        Optional<ParityCheckSection> parity = ParityCheckSection.of(tool, c);
+        if (parity.isPresent()) {
+            parity(md, parity.get());
+            return;
+        }
         md.append("\n#### Compared with ").append(c.otherTool()).append("\n\n").append(comparedLead(c)).append('\n');
         md.append('\n').append(c.sameCode(revision).orElse(true) ? "" : "**Not the same code.** ")
                 .append(sameCodeLine(c, RunSummary::code)).append('\n');
@@ -115,6 +120,69 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             md.append("\n… and ").append(c.differences().size() - DIFFERENCES_LISTED).append(" more, in `")
                     .append(RunReport.FILE).append("`\n");
         }
+    }
+
+    /**
+     * A Parity Check (ADR 0035): the verdict line, whether both runs are of the same code, the failures by side
+     * with their hints, then the scenarios that take different User Steps (at most ten, then a count).
+     */
+    private void parity(StringBuilder md, ParityCheckSection p) {
+        md.append("\n#### ").append(markdown(p.title())).append("\n\n").append(p.verdict()).append('\n');
+        md.append('\n').append(p.comparison().sameCode(revision).orElse(true) ? "" : "**Not the same code.** ")
+                .append(sameCodeLine(p.comparison(), RunSummary::code)).append('\n');
+        if (p.scenarios().isEmpty()) {
+            md.append("\nNo scenario that ran on both apps is marked `@ParityCheck`.\n");
+        }
+        paritySide(md, p, "Fails on the migrated app only", p.failedMigratedOnly(), true);
+        paritySide(md, p, "Fails on both", p.failedBoth(), false);
+        paritySide(md, p, "Fails on " + ParityCheckSection.VAADIN_8 + " only", p.failedVaadin8Only(), false);
+        List<RunComparison.Difference> steps = p.differentSteps();
+        if (!steps.isEmpty()) {
+            md.append("\n##### Different User Steps\n");
+            for (RunComparison.Difference d : steps.subList(0, Math.min(DIFFERENCES_LISTED, steps.size()))) {
+                md.append("\n**").append(markdown(title(d.here()))).append("** · ").append(markdown(p.sides(d)))
+                        .append("\n\n");
+                d.parting().ifPresent(pt -> md.append("- Parts at step ").append(pt.position()).append(": ")
+                        .append(partingSide(pt.here(), p.migrated())).append(", ")
+                        .append(partingSide(pt.there(), ParityCheckSection.VAADIN_8)).append('\n'));
+            }
+            if (steps.size() > DIFFERENCES_LISTED) {
+                md.append("\n… and ").append(steps.size() - DIFFERENCES_LISTED).append(" more, in `")
+                        .append(RunReport.FILE).append("`\n");
+            }
+        }
+    }
+
+    /** The failures of one side, each with where its steps part, each side's error, and its hint. */
+    private static void paritySide(StringBuilder md, ParityCheckSection p, String heading,
+            List<RunComparison.Difference> failures, boolean hints) {
+        if (failures.isEmpty()) {
+            return;
+        }
+        md.append("\n##### ").append(heading).append('\n');
+        for (RunComparison.Difference d : failures) {
+            md.append("\n**").append(markdown(title(d.here()))).append("** · ").append(markdown(p.sides(d)))
+                    .append("\n\n");
+            d.parting().ifPresent(pt -> md.append("- Parts at step ").append(pt.position()).append(": ")
+                    .append(partingSide(pt.here(), p.migrated())).append(", ")
+                    .append(partingSide(pt.there(), ParityCheckSection.VAADIN_8)).append('\n'));
+            if (d.here().failed()) {
+                md.append("- On ").append(p.migrated()).append(": ").append(code(error(failureOf(d.here()))))
+                        .append('\n');
+            }
+            if (d.there().failed()) {
+                md.append("- On ").append(ParityCheckSection.VAADIN_8).append(": ")
+                        .append(code(error(failureOf(d.there())))).append('\n');
+            }
+            if (hints) {
+                ParityCheckSection.hint(d.here()).ifPresent(h -> md.append("- Hint: ").append(h.text(RunSummary::code))
+                        .append('\n'));
+            }
+        }
+    }
+
+    private static Map<String, Object> failureOf(ScenarioResult s) {
+        return s.failure() == null ? Map.of() : s.failure();
     }
 
     /** {@code 118 scenarios ran on both Testing Tools: 1 ends differently, …}, then those that ran on one only. */
