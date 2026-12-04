@@ -60,6 +60,7 @@ import com.vaadin.testing.unified.spi.MessageListAccess;
 import com.vaadin.testing.unified.spi.QuerySpec;
 import com.vaadin.testing.unified.spi.AppLayoutAccess;
 import com.vaadin.testing.unified.spi.SideNavItemAccess;
+import com.vaadin.testing.unified.spi.StandInNameSource;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -1361,6 +1362,8 @@ public final class FindableView {
         if (r.own() != null) {
             states.add(r.own());
         }
+        // a stand-in name the Testing Tool gave a nameless control: where it came from (ADR 0034)
+        StandInNameSource.describe(r.element()).ifPresent(states::add);
         if (s.selectedTab() != null && !s.selectedTab().isEmpty()) {
             states.add("selected tab " + quote(s.selectedTab()));
         }
