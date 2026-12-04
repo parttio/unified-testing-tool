@@ -9,7 +9,7 @@ The single Java API that Vaadin Flow tests are written against, independent of w
 _Avoid_: Testing tool, framework, facade
 
 **Testing Tool**:
-One of the existing tools a test written against the Unified API can run on: Dramafinder (Playwright), Browserless, or TestBench Selenium.
+One of the existing tools a test written against the Unified API can run on: Dramafinder (Playwright), Browserless, or TestBench Selenium; and, for a Parity Check only, the Vaadin 8 Testing Tool.
 _Avoid_: Engine, backend, driver, runner
 
 **Test Runner**:
@@ -31,6 +31,10 @@ _Avoid_: Supported components, MVP components
 **Auto-Wait**:
 The Unified API's guarantee that an action waits, before acting, for its component to be usable and for a server round-trip already under way to finish, and after acting, for the round-trip it started, on every Testing Tool.
 _Avoid_: Implicit wait, waitForVaadin
+
+**Vaadin 8 Testing Tool**:
+The Testing Tool that runs the Unified UI Tests marked for a Parity Check on a Vaadin 8 application, driving it with TestBench 5; it supports only a declared subset of the Unified API.
+_Avoid_: TestBench 8, Vaadin 8 adapter, legacy tool
 
 **Unified UI Test**:
 A test written only against the Unified API, so it runs on whichever Testing Tool the test run selects.
