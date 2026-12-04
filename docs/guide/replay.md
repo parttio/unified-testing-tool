@@ -170,6 +170,54 @@ mvn test -Dtest='ProfileViewTest#savesName' -Dvaadin.testing.replay.step=3 -Dvaa
 
 No window opens, there is no console page, and a Browserless test stays on Browserless, the fastest. Commands go through `UnifiedConsole.java`, a single-file Java program the Replay writes into its own directory with the port and token inside: it needs only the project's JDK. The [`write-unified-ui-tests` skill](for-agents.md#the-skill) teaches the whole recipe: evidence first, then a Replay, always ended, and a flaky test reported rather than patched.
 
+## How the console reaches the browser
+
+The console never touches the browser. The console page and `UnifiedConsole.java` send text commands over HTTP to the test JVM. The test thread, held inside the Replay, runs each one and drives the browser through **the same Testing Tool connection the test itself uses**:
+
+```mermaid
+flowchart LR
+    subgraph you["You"]
+        page["Console page<br/>(a window of the same browser)"]
+        cli["UnifiedConsole.java<br/>(an AI Agent)"]
+    end
+    subgraph jvm["Test JVM (mvn test, gradle test)"]
+        endpoint["Console endpoint<br/>JDK HttpServer, 127.0.0.1"]
+        held["Test thread,<br/>held before the step"]
+        tool["The test's Testing Tool session"]
+    end
+    subgraph browser["Browser"]
+        app["The application's page"]
+    end
+    page -- "POST /command + token" --> endpoint
+    cli -- "POST /command + token" --> endpoint
+    endpoint -- "queue, wait for the answer" --> held
+    held -- "the test's own calls" --> tool
+    tool -- "Playwright protocol / WebDriver HTTP" --> app
+```
+
+- **The endpoint** is the JDK's own HTTP server, on `127.0.0.1` and a random port, with a token per Replay. It answers only a `Host` of `127.0.0.1` or `localhost`, and sends no CORS headers, so a site in another tab can't drive it.
+- **The console page** opens in the same browser only so you see it beside the application: a separate context on Playwright, sharing no cookies with the test, or a new window of the same driver on Selenium. It is a web page loaded from the endpoint; clicking **Step** in it moves the other window because the request goes round through the test JVM.
+- **On Browserless** there is no browser: the test thread calls Browserless in the JVM, and the console page opens in any browser you like.
+
+Going to the next step means letting the held test thread run until the next User Step starts, and holding it again there. **Step**, held before User Step 3:
+
+```mermaid
+sequenceDiagram
+    participant C as Console page
+    participant E as Console endpoint
+    participant T as Test thread (held)
+    participant B as Browser
+    C->>E: POST /command "step"
+    E->>T: queue the command, wait for its answer
+    Note over T: takes it within 250 ms, removes the spotlight, returns from the hold
+    T->>B: the test's next line: fill text field “Email” (Playwright or Selenium, Auto-Wait included)
+    Note over T: User Step 4 starts: the Replay holds again and spotlights its target
+    T-->>E: {"ran": "3", "result": "passed", "heldBefore": "4"}
+    E-->>C: HTTP 200 with that answer
+```
+
+A command that lets the test thread go (`step`, `run`, `finish`, `run-to`, `bypass`) is answered only when it is held again, or when the test ends. The others (`describe`, `find`, `simulate`, `status`) are answered while it stays held. While held, the test thread also works on the page through the Testing Tool: it injects the spotlight script, keeps open notifications open *(unreleased)*, and every 250 ms checks that the browser is still open.
+
 ## The last run's failed scenarios
 
 To go through every failure of a local run, run the build again with the same settings and one more:
