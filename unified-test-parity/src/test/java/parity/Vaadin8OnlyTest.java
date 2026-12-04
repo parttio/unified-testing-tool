@@ -95,7 +95,7 @@ class Vaadin8OnlyTest {
 
         String failure = failureOf(() -> page.find(UnifiedCheckbox.class).withLabel("Remember me").click());
 
-        assertTrue(failure.contains(NOT_SUPPORTED) && failure.contains("UnifiedCheckbox"), failure);
+        assertTrue(failure.contains(NOT_SUPPORTED) && failure.contains("Checkbox (<vaadin-checkbox>)"), failure);
         assertTrue(failure.contains("@ParityCheck"), failure);
     }
 
