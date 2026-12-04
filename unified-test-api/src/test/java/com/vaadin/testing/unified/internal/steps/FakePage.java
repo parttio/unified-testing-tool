@@ -290,8 +290,12 @@ final class FakePage {
 
     private UnifiedElement elementProxy(Map<String, String> component) {
         return (UnifiedElement) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { UnifiedElement.class, com.vaadin.testing.unified.spi.ElementIdentity.class },
+                new Class<?>[] { UnifiedElement.class, com.vaadin.testing.unified.spi.ElementIdentity.class,
+                        com.vaadin.testing.unified.spi.StandInNameSource.class },
                 counted((proxy, method, args) -> switch (method.getName()) {
+                    // a stand-in name, as the Vaadin 8 Testing Tool gives one: {@code "nameFrom"} says from where
+                    case "standInNameSource" -> Optional.empty();
+                    case "matchedNameFrom" -> Optional.ofNullable(component.get("nameFrom"));
                     // the same component, found by another lookup
                     case "isSameElement" -> componentOf.get(args[0]) == component;
                     case "isVisible" -> {

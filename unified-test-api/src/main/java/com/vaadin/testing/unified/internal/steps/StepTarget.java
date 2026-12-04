@@ -26,9 +26,12 @@ import java.util.Set;
  * @param position the 1-based position from {@code all()}, or 0
  * @param scope the containers, innermost first, rendered ({@code dialog “Edit person”}), or null for the page
  * @param secret whether values typed into it are hidden (a password field)
+ * @param nameFrom where the accessible name its lookup matched came from, when that name is a stand-in the
+ *        Testing Tool gave a nameless control (ADR 0034): {@code alt}, {@code tooltip} or {@code nameMap}; else null.
+ *        Only the Vaadin 8 Testing Tool gives stand-in names.
  */
 public record StepTarget(String kind, String name, List<String> filters, boolean where, String qualifier,
-        int position, String scope, boolean secret) {
+        int position, String scope, boolean secret, String nameFrom) {
 
     /** Kinds that read better than the Wrapper's split name. */
     private static final Map<String, String> KINDS = Map.of(
@@ -42,23 +45,29 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
     private static final String PASSWORD_FIELD = "com.vaadin.flow.component.textfield.PasswordField";
 
     public static StepTarget of(String kind) {
-        return new StepTarget(kind, null, List.of(), false, null, 0, null, false);
+        return new StepTarget(kind, null, List.of(), false, null, 0, null, false, null);
     }
 
     public StepTarget withName(String newName) {
-        return new StepTarget(kind, newName, filters, where, qualifier, position, scope, secret);
+        return new StepTarget(kind, newName, filters, where, qualifier, position, scope, secret, nameFrom);
     }
 
     public StepTarget withQualifier(String newQualifier) {
-        return new StepTarget(kind, name, filters, where, newQualifier, position, scope, secret);
+        return new StepTarget(kind, name, filters, where, newQualifier, position, scope, secret, nameFrom);
     }
 
     public StepTarget withScope(String newScope) {
-        return new StepTarget(kind, name, filters, where, qualifier, position, newScope, secret);
+        return new StepTarget(kind, name, filters, where, qualifier, position, newScope, secret, nameFrom);
     }
 
     public StepTarget withFilters(List<String> newFilters, boolean asCondition) {
-        return new StepTarget(kind, name, List.copyOf(newFilters), asCondition, qualifier, position, scope, secret);
+        return new StepTarget(kind, name, List.copyOf(newFilters), asCondition, qualifier, position, scope, secret,
+                nameFrom);
+    }
+
+    /** The target, its lookup having matched a stand-in name from {@code from} ({@link #nameFrom}). */
+    public StepTarget withNameFrom(String from) {
+        return new StepTarget(kind, name, filters, where, qualifier, position, scope, secret, from);
     }
 
     // ---------------------------------------------------------------- from a lookup
@@ -70,7 +79,7 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
             StepTarget target = of(source);
             return element.index() < 0 ? target
                     : new StepTarget(target.kind, target.name, target.filters, target.where, target.qualifier,
-                            element.index() + 1, target.scope, target.secret);
+                            element.index() + 1, target.scope, target.secret, target.nameFrom);
         }
         StepTarget own = resolver.userTarget();
         return own != null ? own : of(resolver.describe());
@@ -97,7 +106,8 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
             filters.add(words(label));
         }
         String scope = source.parent() == null ? null : scopeOf(source.parent());
-        return new StepTarget(kindOf(source), name, List.copyOf(filters), false, null, 0, scope, isSecret(source));
+        return new StepTarget(kindOf(source), name, List.copyOf(filters), false, null, 0, scope, isSecret(source),
+                null);
     }
 
     /** A container, as the scope of what is inside it: {@code dialog “Edit person” in details “Billing”}. */

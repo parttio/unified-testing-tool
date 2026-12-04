@@ -284,4 +284,27 @@ public class UserStepsReportTest {
         assertEquals("{\n  \"a\": \"quote \\\" backslash \\\\ tab \\t bell \\u0007\",\n  \"list\": []\n}",
                 json.toString());
     }
+
+    /**
+     * ADR 0034: when the Testing Tool matched the Step Target by a stand-in name, as the Vaadin 8 Testing Tool names
+     * a nameless control, the Step Target records where the name came from; otherwise the field is left out.
+     */
+    @Test
+    void jsonRecordsWhereAStandInNameCameFromOnlyForAStandInMatch() throws Exception {
+        fake.add("vaadin-button", "label", "Delete", "nameFrom", "tooltip");
+        fake.add("vaadin-button", "label", "Edit");
+        UnifiedPage page = fake.page;
+        page.find(UnifiedButton.class).withAccessibleName("Delete").click();
+        page.find(UnifiedButton.class).withAccessibleName("Edit").click();
+        page.find(UnifiedButton.class).withText("Save").click();
+
+        fake.steps.finish();
+        JsonNode steps = new ObjectMapper().readTree(new UserStepsReport("demo.EditPersonTest", "deletes", "Deletes",
+                "vaadin8", "passed", null, fake.steps).json()).get("steps");
+
+        assertEquals("Delete", steps.get(0).get("name").asString());
+        assertEquals("tooltip", steps.get(0).get("nameFrom").asString());
+        assertFalse(steps.get(1).has("nameFrom"), "a name the application renders");
+        assertFalse(steps.get(2).has("nameFrom"), "no stand-in");
+    }
 }

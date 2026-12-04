@@ -428,7 +428,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 }
             }
             if (hints) {
-                ParityCheckSection.hint(d.here()).ifPresent(hint -> h.append("<p class=\"why\">Hint: ")
+                ParityCheckSection.hint(d.here(), d.there()).ifPresent(hint -> h.append("<p class=\"why\">Hint: ")
                         .append(hint.text(c -> "<code>" + esc(c) + "</code>")).append("</p>\n"));
             }
             h.append("</div>\n");

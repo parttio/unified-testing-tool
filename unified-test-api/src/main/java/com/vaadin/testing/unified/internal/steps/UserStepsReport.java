@@ -486,6 +486,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     if (target != null) {
                         json.field("kind", target.kind());
                         json.optional("name", steps.mask(target.name()));
+                        json.optional("nameFrom", target.nameFrom());
                         if (!target.filters().isEmpty()) {
                             json.key("filters").open('[');
                             target.filters().forEach(f -> json.value(steps.mask(f)));

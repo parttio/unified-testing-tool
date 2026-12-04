@@ -50,6 +50,8 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     private final TestBenchElement element;
     /** The name the lookup or the facts read, and where it came from; null until one of them read it. */
     private StandInName standIn;
+    /** The name the lookup that found it matched by an accessible-name filter; null when it had none. */
+    private final StandInName matched;
 
     Vaadin8Element(Vaadin8Session session, Kind kind, String flowTag, TestBenchElement element) {
         this(session, kind, flowTag, element, null);
@@ -61,6 +63,7 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
         this.flowTag = flowTag;
         this.element = element;
         this.standIn = standIn;
+        this.matched = standIn;
     }
 
     TestBenchElement element() {
@@ -174,6 +177,15 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     public Optional<String> standInNameSource() {
         StandInName name = standIn;
         return name == null || !name.isStandIn() ? Optional.empty() : Optional.ofNullable(name.sourceInWords());
+    }
+
+    /**
+     * Where the stand-in name the lookup matched it by came from ({@code alt}, {@code tooltip}, {@code nameMap}),
+     * for the User Step's Step Target; empty when the lookup matched no name, or one Vaadin 8 renders.
+     */
+    @Override
+    public Optional<String> matchedNameFrom() {
+        return matched == null || !matched.isStandIn() ? Optional.empty() : Optional.ofNullable(matched.nameFrom());
     }
 
     @Override
