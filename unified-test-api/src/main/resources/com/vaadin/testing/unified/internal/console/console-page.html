@@ -114,7 +114,7 @@ vaadin-tabsheet{border:1px solid var(--vaadin-border-color-secondary);border-rad
 #page-grid::part(held-target){background:var(--aura-accent-surface);font-weight:var(--aura-font-weight-semibold)}
 #page-grid::part(offered){cursor:pointer}
 
-/* Snapshots (#902): a step that ran shows the page right after it, in this Replay; the clicked step is outlined */
+/* The page after a step (#902): a step that ran shows the page right after it, in this Replay; the clicked step is outlined */
 .st.viewable{cursor:pointer}
 .st.viewable:hover,.st.viewable:focus-visible{background:var(--vaadin-background-container-strong)}
 .st.viewable:focus-visible{outline:2px solid var(--vaadin-focus-ring-color);outline-offset:-2px}
@@ -1134,7 +1134,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
     });
   });
 
-  // ---------------------------------------------------------------- Snapshots (#902)
+  // ---------------------------------------------------------------- The page after a step (#902)
   // A step that ran, clicked in the sidebar, shows in the Page now grid the page right after it in this Replay, from the
   // view the Replay kept then; the filters work on it. Lookups, Simulate and Run still act on the live page.
 
@@ -1172,7 +1172,7 @@ pre.view .change.changed{color:var(--aura-orange-text)}
         $('snapshot').hidden = false;
         $('snapshot-title').textContent = answer.error
           ? 'No snapshot of step ' + number + ': ' + answer.error
-          : 'Snapshot: the page after step ' + number + ' in this Replay. Not the live page.';
+          : 'The page after step ' + number + ' in this Replay, not the live page.';
         $('tabs').selected = 0;
         showPage(answer.error ? { rows: [], header: '' } : answer);
         if (answer.error) $('page-count').textContent = '';

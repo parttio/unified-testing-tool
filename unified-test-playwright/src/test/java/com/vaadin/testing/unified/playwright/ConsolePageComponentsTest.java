@@ -580,7 +580,7 @@ class ConsolePageComponentsTest {
         // step 1, clicked: the page right after it, labelled, the step outlined
         page.locator("#steps .st").first().click();
         page.waitForCondition(() -> page.locator("#snapshot").isVisible());
-        assertEquals("Snapshot: the page after step 1 in this Replay. Not the live page.",
+        assertEquals("The page after step 1 in this Replay, not the live page.",
                 page.locator("#snapshot-title").textContent());
         assertEquals(List.of("Persons", "Edit"), shown(page, "name"));
         assertEquals("2 of 2 components · right after step 1 in this Replay", page.locator("#page-count").textContent());
