@@ -313,7 +313,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 
 | Setting | Default |
 |---|---|
-| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`) |
+| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`); `vaadin8`: the Vaadin 8 Testing Tool, `@ParityCheck` tests only, from the `parity-vaadin8` Maven profile (see "A Parity Check test") |
 | `vaadin.testing.base-url` | `http://localhost:8080`; with Spring Boot, the Spring port; a test class's `@BaseUrl` wins over both. Without Spring Boot, set it to the deployed application |
 | `vaadin.testing.timeout` | `10s`: how long a lookup or assertion waits (`500ms`, `1m`) |
 | `vaadin.testing.viewport` | `1280x720`: in a browser, the exact Viewport of every test without `@Viewport` (`phone:375x667`) |
@@ -347,6 +347,10 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.selenium.headless` | `true` |
 | `vaadin.testing.selenium.executable` | the installed browser |
 | `vaadin.testing.selenium.reuse-browser` | `true`: one browser per run, a fresh tab without cookies or storage per test |
+| `vaadin.testing.vaadin8.fragment-navigation` | `false`; `true` when the Vaadin 8 application navigates with `#!`: `navigate("profile")` opens `#!profile` |
+| `vaadin.testing.vaadin8.name-map` | `vaadin8-name-map.txt` on the test classpath; another resource or a file: names for Vaadin 8 controls that render none |
+| `vaadin.testing.vaadin8.headless` | `true` |
+| `vaadin.testing.vaadin8.executable` | the installed Chrome |
 
 ## Review a test
 
@@ -378,6 +382,34 @@ change nothing unless asked. A test you wrote yourself gets the same review befo
 Report each finding with its file and line, what is wrong, and the canonical form to use instead; then the
 scenario's actions and outcomes that have no User Step. The same checklist, for people, is in the
 [guide](https://parttio.github.io/unified-testing-tool/guide/reviewing-tests/).
+
+## A Parity Check test
+
+A test marked `@ParityCheck` (`com.vaadin.testing.unified.ParityCheck`) runs unchanged on a Vaadin 8 application,
+through the Vaadin 8 Testing Tool (`vaadin.testing.tool=vaadin8`, the `parity-vaadin8` Maven profile), and on the
+Flow application it is migrated to. Write it against the migrated application, with these differences:
+
+- **`@UnifiedUITest`**, never `@UnifiedSpringBootTest`: both applications run outside the test, at the Base URL.
+- **Paths, not route classes**: `page.navigate("profile")`, then `assertThat(page).hasPath("profile")`,
+  `hasPathMatching(..)` or `hasTitle(..)`. No `navigate(View.class)`, no `isAt(..)`, no view class at all. The paths
+  are the migrated application's; the Vaadin 8 side converts them (`vaadin.testing.vaadin8.fragment-navigation`).
+- **The migrated application's names and types**: its texts, ids (`withId`), `aria-label`s
+  (`withAccessibleName(..)`) and component types (`UnifiedIntegerField` finds a Vaadin 8 `TextField`). A Vaadin 8
+  `Label` is found as `page.find(UnifiedSpan.class).withClassName("v-label")` (or `UnifiedDiv`); without that filter
+  a Span or Div lookup fails on Vaadin 8.
+- **No Escape Hatch**, no `openWindow()`, `openAsUser(..)`, `openNewSession()` or `@WithMockUser`. Sign in through
+  the login form in a User Task (`page.find(UnifiedLogin.class).login(user, password)`, or the form's fields), at the
+  start of each test that needs it.
+- **Only what both sides have.** What the Vaadin 8 Testing Tool lacks fails with "… is not supported on Vaadin 8":
+  change the test to what both have, or leave `@ParityCheck` off it. Never make the test pass by changing the Vaadin
+  8 application. A nameless Vaadin 8 control with no tooltip needs a line in `vaadin8-name-map.txt`
+  (`Settings = in: actions 2`, `Share = css: .v-button.share`); the failure names the line to add.
+
+Prove it on both sides, each run with its own `vaadin.testing.evidence-dir`: `mvn test -Pparity-vaadin8` against the
+Vaadin 8 application, and the usual run against the migrated one; `UnifiedStyleRules.PARITY_CHECK` passes. A test
+that fails on the migrated application only is a regression of the migration: report it, don't change the test to
+pass. The rules are in the
+[Parity Check guide](https://parttio.github.io/unified-testing-tool/guide/parity-check/).
 
 ## The Escape Hatch
 

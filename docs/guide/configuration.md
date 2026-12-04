@@ -6,7 +6,7 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 
 | Setting | Default |
 |---|---|
-| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`) |
+| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`); `vaadin8` *(unreleased)*: the Vaadin 8 Testing Tool, which runs only the tests marked `@ParityCheck` on a Vaadin 8 application, from the `parity-vaadin8` profile ([The Parity Check](parity-check.md)) |
 | `vaadin.testing.base-url` | the URL of the application in a browser, when the test class has no `@BaseUrl` and no Spring port; `http://localhost:8080` ([Base URL](#base-url)) |
 | `vaadin.testing.timeout` | `10s` |
 | `vaadin.testing.viewport` | `1280x720`; `[name:]WIDTHxHEIGHT` such as `phone:375x667`: the exact Viewport of every test without `@Viewport`, in a browser ([Viewports](#viewports)) |
@@ -40,6 +40,10 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.selenium.headless` | `true` |
 | `vaadin.testing.selenium.executable` | the installed browser |
 | `vaadin.testing.selenium.reuse-browser` | `true`: one browser per run, a fresh tab without cookies or storage per test |
+| `vaadin.testing.vaadin8.fragment-navigation` | *(unreleased)* `false`: the Vaadin 8 application navigates with `@PushStateNavigation`, and a path opens as it is; `true`: with `#!` fragments, `navigate("profile")` opens `#!profile` and `hasPath` reads the view name after `#!` ([Paths and fragment navigation](parity-check.md#paths-and-fragment-navigation)) |
+| `vaadin.testing.vaadin8.name-map` | *(unreleased)* `vaadin8-name-map.txt` on the test classpath, when there is one; a resource on the test classpath or a file: the [Name Map](parity-check.md#the-name-map), names for the Vaadin 8 controls that render none |
+| `vaadin.testing.vaadin8.headless` | *(unreleased)* `true` |
+| `vaadin.testing.vaadin8.executable` | *(unreleased)* the installed Chrome; a path to a Chrome binary. The Vaadin 8 Testing Tool runs Chrome only |
 
 Tests can run in parallel in one JVM with JUnit's parallel execution: on Playwright each test running at the same time gets a browser of its own ([Parallel tests in one JVM](ci-setup.md#parallel-tests-in-one-jvm)).
 

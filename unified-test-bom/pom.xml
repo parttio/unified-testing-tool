@@ -56,6 +56,8 @@
                 <artifactId>unified-test-selenium</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <!-- The Vaadin 8 Testing Tool, for a Parity Check (ADR 0033). Never on the classpath with
+                 unified-test-selenium: TestBench 5.4 and TestBench 25 clash, so add it in a Maven profile of its own. -->
             <dependency>
                 <groupId>org.vaadin.addons</groupId>
                 <artifactId>unified-test-vaadin8</artifactId>
