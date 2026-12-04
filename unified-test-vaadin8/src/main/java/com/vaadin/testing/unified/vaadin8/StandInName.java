@@ -65,6 +65,19 @@ record StandInName(String name, String source) {
         };
     }
 
+    /**
+     * Where a stand-in came from, as {@code user-steps.json} records it ({@code nameFrom}): {@code alt},
+     * {@code tooltip} or {@code nameMap}; null for a rendered name.
+     */
+    String nameFrom() {
+        return switch (source) {
+            case ALT -> "alt";
+            case TOOLTIP -> "tooltip";
+            case NAME_MAP -> "nameMap";
+            default -> null;
+        };
+    }
+
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }

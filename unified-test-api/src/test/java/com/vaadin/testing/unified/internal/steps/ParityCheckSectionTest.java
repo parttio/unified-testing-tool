@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -225,7 +226,14 @@ class ParityCheckSectionTest {
     // ---------------------------------------------------------------- hints
 
     private static Optional<ParityCheckSection.Hint> hint(String failure, String... steps) {
-        return ParityCheckSection.hint(read(scenario("playwright", "fails", "failed", true, failure, steps)));
+        return ParityCheckSection.hint(read(scenario("playwright", "fails", "failed", true, failure, steps)), null);
+    }
+
+    /** A {@code user-steps.json} whose step with this text records a stand-in name from {@code from}. */
+    static String withNameFrom(String json, String stepText, String from) {
+        String text = "\"text\": \"" + stepText + "\",";
+        assertTrue(json.contains(text), json);
+        return json.replace(text, text + " \"nameFrom\": \"" + from + "\",");
     }
 
     private static Optional<ParityCheckSection.Hint> hint(ParityCheckSection.Constraint constraint, String detail) {
@@ -285,9 +293,59 @@ class ParityCheckSectionTest {
                 + " button with text “Save”\", \"found\": \"1, but disabled\"", "click “Save” button"));
         assertEquals(Optional.empty(), hint("\"type\": \"java.lang.AssertionError\", \"message\": \"expected 3\"",
                 "see grid"));
-        // a lookup by accessible name: on Vaadin 8 the name may have been a stand-in, which no file records
+        // a lookup by accessible name, without the Vaadin 8 run: a name the page shows reads as a label or text
         assertEquals(Optional.empty(), hint(lookupFailed("exactly one button named “Delete”", null, "button “Edit”"),
                 "click “Delete” button"));
+    }
+
+    private static final String DELETE_FAILED = lookupFailed("exactly one button named “Delete”", null,
+            "button “Edit”");
+
+    /** The hint for the migrated app's failed {@code click “Delete” button}, against the Vaadin 8 run's steps. */
+    private static Optional<ParityCheckSection.Hint> hintAgainst(String vaadin8Json) {
+        return ParityCheckSection.hint(read(scenario("playwright", "deletes", "failed", true, DELETE_FAILED,
+                "open “people”", "click “Delete” button")), read(vaadin8Json));
+    }
+
+    @Test
+    void anAccessibleNameLookupTheVaadin8RunMatchedThroughAStandInPointsAtAnAriaLabel() {
+        String vaadin8 = scenario("vaadin8", "deletes", "passed", true, null, "open “people”",
+                "click “Delete” button");
+
+        assertEquals(hint(ParityCheckSection.Constraint.ARIA_LABEL, "tooltip"),
+                hintAgainst(withNameFrom(vaadin8, "click “Delete” button", "tooltip")));
+        assertEquals(hint(ParityCheckSection.Constraint.ARIA_LABEL, "alt"),
+                hintAgainst(withNameFrom(vaadin8, "click “Delete” button", "alt")));
+        assertEquals(Optional.empty(), hintAgainst(vaadin8), "Vaadin 8 matched a name it renders");
+        assertEquals(Optional.empty(), hintAgainst(withNameFrom(scenario("vaadin8", "deletes", "passed", true, null,
+                "open “people”", "click “Remove” button"), "click “Remove” button", "tooltip")),
+                "the Vaadin 8 step at that index is another step");
+        assertEquals(Optional.empty(), ParityCheckSection.hint(read(scenario("playwright", "deletes", "failed", true,
+                lookupFailed("exactly one button with text “Delete”", null), "open “people”",
+                "click “Delete” button")), read(withNameFrom(vaadin8, "click “Delete” button", "tooltip"))),
+                "a lookup by text, not by accessible name");
+    }
+
+    @Test
+    void theParityCheckShowsTheAriaLabelHintOnlyWhenVaadin8MatchedThroughAStandIn() {
+        List<ScenarioResult> migrated = List.of(read(scenario("playwright", "deletes", "failed", true, DELETE_FAILED,
+                "open “people”", "click “Delete” button")));
+        String vaadin8 = scenario("vaadin8", "deletes", "passed", true, null, "open “people”",
+                "click “Delete” button");
+
+        String standIn = new RunSummary("Playwright", migrated, 0, null, null, RunComparison.of("playwright",
+                migrated, List.of(read(withNameFrom(vaadin8, "click “Delete” button", "tooltip")))))
+                .comparisonsMarkdown();
+        assertTrue(standIn.contains("""
+                - On Playwright: `UnifiedAssertionError: Expected exactly one button named “Delete”, found none`
+                - Hint: give the control an `aria-label` with the old tooltip's text (Migration Constraint, ADR 0034).
+                """), standIn);
+
+        String rendered = new RunSummary("Playwright", migrated, 0, null, null,
+                RunComparison.of("playwright", migrated, List.of(read(vaadin8)))).comparisonsMarkdown();
+        assertTrue(rendered.contains("**deletes (DeletesTest)** · failed on Playwright, passed on Vaadin 8"),
+                rendered);
+        assertFalse(rendered.contains("Hint:"), rendered);
     }
 
     @Test
@@ -302,5 +360,11 @@ class ParityCheckSectionTest {
                 new ParityCheckSection.Hint(ParityCheckSection.Constraint.IDS, null).text(RunSummary::code));
         assertEquals("keep the Vaadin 8 app's paths, up to the path conversion (Migration Constraint).",
                 new ParityCheckSection.Hint(ParityCheckSection.Constraint.PATHS, null).text(RunSummary::code));
+        assertEquals("give the control an `aria-label` with the old image's alt text (Migration Constraint, ADR"
+                + " 0034).", new ParityCheckSection.Hint(ParityCheckSection.Constraint.ARIA_LABEL, "alt")
+                        .text(RunSummary::code));
+        assertEquals("give the control an `aria-label` with the name the Name Map gave it on Vaadin 8 (Migration"
+                + " Constraint, ADR 0034).", new ParityCheckSection.Hint(ParityCheckSection.Constraint.ARIA_LABEL,
+                        "nameMap").text(RunSummary::code));
     }
 }

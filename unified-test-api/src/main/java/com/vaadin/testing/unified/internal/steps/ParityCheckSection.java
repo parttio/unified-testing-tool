@@ -129,7 +129,12 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
         /** A Label becomes a Span or Div that keeps the class {@code v-label}. */
         LABELS,
         /** A type changes only along the type table (ADR 0031). */
-        TYPES
+        TYPES,
+        /**
+         * A control Vaadin 8 renders no name for, which the Vaadin 8 Testing Tool names by a stand-in, gets an
+         * {@code aria-label} with that name (ADR 0034).
+         */
+        ARIA_LABEL
     }
 
     /**
@@ -137,7 +142,8 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
      *
      * @param constraint which
      * @param detail for {@link Constraint#VISIBLE_TEXTS} the failure's "Did you mean", for {@link Constraint#TYPES}
-     *        the Near Miss of the other type; else null
+     *        the Near Miss of the other type, for {@link Constraint#ARIA_LABEL} where the Vaadin 8 run's stand-in name
+     *        came from ({@code alt}, {@code tooltip}, {@code nameMap}); else null
      */
     public record Hint(Constraint constraint, String detail) {
 
@@ -153,6 +159,11 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
                         + " (Migration Constraint).";
                 case TYPES -> "change a component's type only along the type table (Migration Constraint): found as "
                         + code.apply(detail) + ".";
+                case ARIA_LABEL -> "give the control an " + code.apply("aria-label") + " with " + switch (detail) {
+                    case "alt" -> "the old image's alt text";
+                    case "tooltip" -> "the old tooltip's text";
+                    default -> "the name the Name Map gave it on " + VAADIN_8;
+                } + " (Migration Constraint, ADR 0034).";
             };
         }
     }
@@ -180,19 +191,25 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
      * </li>
      * <li>a lookup whose wanted name is there on a component of the same type, ruled out by another filter:
      * {@code withClassName("v-label")}, Labels keep {@code v-label}; {@code withId}, the ids;</li>
+     * <li>an accessible-name lookup whose step the Vaadin 8 run matched through a stand-in name: an
+     * {@code aria-label} with that name. The Vaadin 8 step is the one with the failed step's index and text, and
+     * its Step Target records where the name came from ({@code nameFrom});</li>
      * <li>a label or text lookup with Near Misses: the visible texts, with the failure's "Did you mean";</li>
      * <li>a lookup without a name: {@code withClassName("v-label")}, Labels; {@code withId}, the ids.</li>
      * </ul>
-     * A lookup by accessible name gets no visible-texts hint: on Vaadin 8 the name may have been a stand-in, and
-     * {@code user-steps.json} doesn't record that.
+     * A lookup by accessible name gets no visible-texts hint: a name the page shows reads as a label or text.
+     *
+     * @param s the migrated application's scenario
+     * @param vaadin8 the same scenario's Vaadin 8 run, or null
      */
-    public static Optional<Hint> hint(ScenarioResult s) {
+    public static Optional<Hint> hint(ScenarioResult s, ScenarioResult vaadin8) {
         Map<String, Object> failure = s.failure();
         if (!s.failed() || failure == null) {
             return Optional.empty();
         }
         String expected = ScenarioResult.string(failure, "expected");
-        String step = Optional.ofNullable(ScenarioResult.string(failure, "stepIndex")).flatMap(s::entry)
+        String stepIndex = ScenarioResult.string(failure, "stepIndex");
+        String step = Optional.ofNullable(stepIndex).flatMap(s::entry)
                 .map(e -> ScenarioResult.string(e, "text")).orElse(null);
         if (expected != null && expected.startsWith("the page to have path")
                 || step != null && step.startsWith("see path ")) {
@@ -231,6 +248,10 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
                 return labelClass ? Optional.of(new Hint(Constraint.LABELS, null))
                         : id ? Optional.of(new Hint(Constraint.IDS, null)) : Optional.empty();
             }
+            String nameFrom = name == accessible ? nameFrom(vaadin8, stepIndex, step) : null;
+            if (nameFrom != null) {
+                return Optional.of(new Hint(Constraint.ARIA_LABEL, nameFrom));
+            }
             if (name == visible && !nearMisses(failure).isEmpty()) {
                 return Optional.of(new Hint(Constraint.VISIBLE_TEXTS, ScenarioResult.string(failure, "suggestion")));
             }
@@ -239,6 +260,18 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
             return Optional.of(new Hint(Constraint.LABELS, null));
         }
         return id ? Optional.of(new Hint(Constraint.IDS, null)) : Optional.empty();
+    }
+
+    /**
+     * Where the Vaadin 8 run's stand-in name came from at the failed step: its step with the same index and text
+     * records it ({@code nameFrom}); null when it has no such step, or matched a name Vaadin 8 renders.
+     */
+    private static String nameFrom(ScenarioResult vaadin8, String stepIndex, String text) {
+        if (vaadin8 == null || stepIndex == null || text == null) {
+            return null;
+        }
+        return vaadin8.entry(stepIndex).filter(e -> text.equals(ScenarioResult.string(e, "text")))
+                .map(e -> ScenarioResult.string(e, "nameFrom")).orElse(null);
     }
 
     /** The lookup without its scope: up to the first {@code  in } outside quotes. */

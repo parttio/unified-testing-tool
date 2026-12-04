@@ -175,8 +175,8 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
                         .append(code(error(failureOf(d.there())))).append('\n');
             }
             if (hints) {
-                ParityCheckSection.hint(d.here()).ifPresent(h -> md.append("- Hint: ").append(h.text(RunSummary::code))
-                        .append('\n'));
+                ParityCheckSection.hint(d.here(), d.there()).ifPresent(h -> md.append("- Hint: ")
+                        .append(h.text(RunSummary::code)).append('\n'));
             }
         }
     }

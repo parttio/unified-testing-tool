@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -63,5 +64,32 @@ class StandInNameTest {
     void aControlWithNoneHasNoName() {
         assertEquals(new StandInName("", StandInName.RENDERED), StandInName.of("", null, () -> "", () -> null));
         assertEquals(new StandInName("", StandInName.RENDERED), StandInName.of(null, null, () -> null, () -> ""));
+    }
+
+    @Test
+    void userStepsJsonNamesTheSourceOfAStandInOnly() {
+        assertEquals("alt", new StandInName("Archive", StandInName.ALT).nameFrom());
+        assertEquals("tooltip", new StandInName("Delete", StandInName.TOOLTIP).nameFrom());
+        assertEquals("nameMap", new StandInName("Settings", StandInName.NAME_MAP).nameFrom());
+        assertNull(new StandInName("Save", StandInName.RENDERED).nameFrom());
+    }
+
+    /** The Step Target records where the name came from only when the lookup matched the control by a stand-in. */
+    @Test
+    void anElementTellsTheStepRecorderWhereTheNameItsLookupMatchedCameFrom() {
+        assertEquals(Optional.of("tooltip"), element(new StandInName("Delete", StandInName.TOOLTIP)).matchedNameFrom());
+        assertEquals(Optional.of("nameMap"), element(new StandInName("Share", StandInName.NAME_MAP)).matchedNameFrom());
+        assertEquals(Optional.empty(), element(new StandInName("Save", StandInName.RENDERED)).matchedNameFrom(),
+                "a name Vaadin 8 renders");
+        assertEquals(Optional.empty(), element(null).matchedNameFrom(), "a lookup without an accessible name");
+
+        Vaadin8Element read = element(null);
+        read.standIn(new StandInName("Delete", StandInName.TOOLTIP));
+        assertEquals(Optional.of("its tooltip"), read.standInNameSource(), "the Findable View shows it");
+        assertEquals(Optional.empty(), read.matchedNameFrom(), "but no lookup matched by it");
+    }
+
+    private static Vaadin8Element element(StandInName matched) {
+        return new Vaadin8Element(null, Kind.BUTTON, "vaadin-button", null, matched);
     }
 }

@@ -1432,6 +1432,12 @@ public final class StepRecorder {
     private synchronized Step add(Frame f, Phrase given, String window, Throwable error) {
         Phrase phrase = f.targetName == null || given.target() == null || given.target().name() != null ? given
                 : given.withTarget(given.target().withName(f.targetName));
+        // the Vaadin 8 Testing Tool matched the Step Target by a stand-in name (ADR 0034): where it came from
+        String nameFrom = phrase.target() == null ? null
+                : com.vaadin.testing.unified.spi.StandInNameSource.matchedNameFrom(f.target).orElse(null);
+        if (nameFrom != null) {
+            phrase = phrase.withTarget(phrase.target().withNameFrom(nameFrom));
+        }
         Group container = current();
         boolean retried = replaceHeldFailed(container);
         Step step = new Step(container.nextIndex(), ++steps, phrase, window, f.callSite);
