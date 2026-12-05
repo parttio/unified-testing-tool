@@ -161,6 +161,20 @@ class GridParityTest {
     }
 
     @Test
+    @DisplayName("The user opens Owner 4 from the owners list, whose lookup read it to the last owner")
+    void clicksAButtonInARowScrolledOutOfView(UnifiedPage page) {
+        page.navigate("parity-owners");
+        UnifiedGrid owners = page.find(UnifiedGrid.class).withTestId("owners");
+
+        // 14 owners, 10 shown: the lookup reads them all, which scrolls the grid down to the last one. Owner 4's row
+        // is still drawn on Vaadin 8, but above the grid's body, under its header (#968).
+        owners.row().withCellText("Name", "Owner 4").cell("Name").find(UnifiedButton.class).withText("Owner 4")
+                .click();
+
+        assertThat(page.find(UnifiedNotification.class).withText("Opened Owner 4")).isOpen();
+    }
+
+    @Test
     @DisplayName("The archived users grid is empty")
     void knowsAnEmptyGrid(UnifiedPage page) {
         assertThat(grid(page, "archived")).isEmpty();
