@@ -8,8 +8,10 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedUITest;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
+import com.vaadin.testing.unified.component.UnifiedDatePicker;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTextField;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,5 +51,18 @@ class PetFormParityTest {
 
         assertEquals("snake", type.getSelectedItem());
         assertThat(page.find(UnifiedNotification.class).withText("Added Leo the snake")).isOpen();
+    }
+
+    @Test
+    @DisplayName("A birth date after today is out of the allowed range, still after the type is picked")
+    void rejectsABirthDateInTheFuture(UnifiedPage page) {
+        page.navigate("parity-pet");
+        UnifiedDatePicker birthDate = page.find(UnifiedDatePicker.class).withLabel("Birth Date");
+
+        // set as a user types it, so that the field's own range check runs, and the text stays (#970)
+        birthDate.setValue(LocalDate.now().plusYears(1));
+        page.find(UnifiedComboBox.class).withLabel("Type").selectItem("cat");
+
+        assertThat(birthDate).isInvalid().hasErrorMessage("Date is out of allowed range");
     }
 }

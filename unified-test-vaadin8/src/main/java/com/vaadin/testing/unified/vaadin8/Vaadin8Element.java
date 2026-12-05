@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -436,8 +437,11 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     }
 
     /**
-     * A date or a date and time as a user picks it: through the client's ISO setter, which TestBench's date field
-     * elements use too. Null clears the field, a text is typed, as a user does, in the field's own format.
+     * A date or a date and time as a user types it (#970): in the field's own format, read from its widget, and
+     * leaving the field, so that the server checks the text as it checks a user's, its range included. The client's
+     * ISO setter, which TestBench's date field elements use, skips that: the server rejects an out-of-range date, and
+     * the field is left with no text. The ISO setter remains for a field whose format can't be read. Null clears the
+     * field, a text is typed as it is.
      */
     private void setDate(Object value) {
         if (value == null || value instanceof String) {
@@ -452,7 +456,56 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
         } else {
             throw new IllegalArgumentException("A date field takes a LocalDate or a LocalDateTime, not " + value);
         }
+        Object format = session.js(Scripts.DATE_FORMAT, element.getWrappedElement());
+        String text = format instanceof Map<?, ?> f
+                ? typedDate((String) f.get("format"), (String) f.get("locale"), value) : null;
+        if (text != null) {
+            typeText(text);
+            return;
+        }
         act(() -> session.js("arguments[0].setISOValue(arguments[1]);", element.getWrappedElement(), iso));
+    }
+
+    /**
+     * The date as a user types it in a Vaadin 8 date field's format, a GWT {@code DateTimeFormat} pattern such as
+     * {@code M/d/yy} or {@code yyyy-MM-dd hh:mm aaa}, in the field's locale ({@code en_US}); null when the pattern
+     * can't format it. The year is typed in full: GWT reads a year of more than two digits as it is, also for a
+     * two-letter year pattern, so a date far from today keeps its century.
+     */
+    static String typedDate(String pattern, String locale, Object value) {
+        if (pattern == null || pattern.isBlank()) {
+            return null;
+        }
+        LocalDateTime at = value instanceof LocalDate date ? date.atStartOfDay() : (LocalDateTime) value;
+        StringBuilder javaPattern = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '\'') {
+                quoted = !quoted;
+                javaPattern.append(c);
+                continue;
+            }
+            int run = 1;
+            while (!quoted && i + run < pattern.length() && pattern.charAt(i + run) == c) {
+                run++;
+            }
+            if (!quoted && c == 'y') {
+                javaPattern.append("yyyy");
+            } else if (!quoted && c == 'a') {
+                javaPattern.append('a'); // GWT's aaa: java.time takes one letter for AM/PM
+            } else {
+                javaPattern.append(String.valueOf(c).repeat(run));
+            }
+            i += run - 1;
+        }
+        try {
+            Locale in = locale == null || locale.isBlank() ? Locale.US
+                    : Locale.forLanguageTag(locale.replace('_', '-'));
+            return DateTimeFormatter.ofPattern(javaPattern.toString(), in).format(at);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**
