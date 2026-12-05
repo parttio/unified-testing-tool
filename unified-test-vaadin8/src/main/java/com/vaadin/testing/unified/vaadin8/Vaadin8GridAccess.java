@@ -208,15 +208,30 @@ final class Vaadin8GridAccess implements GridAccess {
 
     // ---------------------------------------------------------------- acting, each waiting for Vaadin
 
-    /** The row's drawn element and cells, scrolling it into view first. */
+    /**
+     * The row's drawn element and cells, scrolling it into the grid's visible body first: drawn is not shown (#968).
+     * After a lookup read the grid to its end, the escalator still draws rows above the body, clipped, and a click on
+     * one of their cells lands on whatever is above the grid.
+     */
     private Map<?, ?> drawn(int row) {
         rows = null;
-        pageFrom(row, false); // scrolls to it and waits for its data
-        Object found = js(Scripts.GRID_ROW, raw(), row);
-        if (!(found instanceof Map<?, ?> map)) {
-            throw new IllegalStateException("The Vaadin 8 grid didn't draw row " + row);
+        long deadline = System.nanoTime() + session.timeout().toNanos();
+        while (true) {
+            pageFrom(row, false); // scrolls to it and waits for its data
+            Object found = js(Scripts.GRID_ROW, raw(), row);
+            if (!(found instanceof Map<?, ?> map)) {
+                throw new IllegalStateException("The Vaadin 8 grid didn't draw row " + row);
+            }
+            if (!Boolean.FALSE.equals(map.get("shown"))) {
+                return map;
+            }
+            // scrolled: the escalator moves its rows on the next frame, and may ask the server for theirs
+            session.waitForVaadin();
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("The Vaadin 8 grid didn't scroll row " + row + " into view within "
+                        + session.timeout());
+            }
         }
-        return map;
     }
 
     private void done() {
