@@ -255,13 +255,52 @@ final class Scripts {
     /**
      * The body row element at {@code arguments[1]} of the grid {@code arguments[0]}, drawn with its data, and its
      * cells but a multi-select grid's checkbox, or null when it isn't drawn: what a click or a cell scope acts on.
-     * With them, {@code details}: the cell of the row's open details, or null.
+     * With them, {@code details}: the cell of the row's open details, or null, and {@code shown}: whether the row is
+     * in the grid's visible body. Drawn is not shown (#968): the escalator keeps rows above and below the body in the
+     * page, clipped. A row not shown is scrolled to, at the body's top or bottom edge, whichever is nearer. The
+     * escalator moves its rows on the next animation frame, so the caller reads the row again until it is shown. The
+     * scroll position is worked out from the row's offset in the body, not from where it is drawn now, so reading it
+     * again before the escalator has moved scrolls to the same place. A row taller than the body is shown when its
+     * top is; one the grid can't scroll any further to is shown as well as it can be once the escalator has drawn it.
      */
     static final String GRID_ROW = ROWS + """
             const g = arguments[0], index = arguments[1];
             const body = [...g.querySelectorAll('tbody tr.v-grid-row')];
             const height = body.length ? body[0].getBoundingClientRect().height : 0;
             const spacers = spacersOf(g);
+            // whether the row is in the visible body, between the header and the footer; if not, scrolls to it
+            const show = r => {
+              const wrapper = g.querySelector('.v-grid-tablewrapper');
+              const scroller = g.querySelector('.v-grid-scroller-vertical');
+              if (!wrapper) return true;
+              const w = wrapper.getBoundingClientRect(), box = r.getBoundingClientRect();
+              const head = g.querySelector('thead'), foot = g.querySelector('tfoot');
+              const across = g.querySelector('.v-grid-scroller-horizontal');
+              let top = w.top, bottom = w.bottom;
+              if (head && head.rows.length) top = Math.max(top, head.getBoundingClientRect().bottom);
+              if (foot && foot.rows.length) bottom = Math.min(bottom, foot.getBoundingClientRect().top);
+              if (across && across.offsetHeight > 0 && getComputedStyle(across).display !== 'none') {
+                bottom = Math.min(bottom, across.getBoundingClientRect().top);
+              }
+              const visible = bottom - top;
+              // a pixel's tolerance: the escalator draws at fractions of pixels, and keeps the last row a pixel low
+              if (box.top >= top - 1 && (box.bottom <= bottom + 1 || box.height > visible)
+                  && box.top <= bottom) return true;
+              if (!scroller || visible <= 0) return true;
+              const y = yOf(r), at = scroller.scrollTop;
+              let target = at;
+              if (y < at || box.height > visible) target = y;
+              else if (y + box.height > at + visible) target = y + box.height - visible;
+              if (Math.abs(target - at) >= 0.5) {
+                scroller.scrollTop = target;
+                if (Math.abs(scroller.scrollTop - at) >= 0.5) {
+                  scroller.dispatchEvent(new Event('scroll'));
+                  return false;
+                }
+              }
+              // scrolled as far as it goes: shown as well as it can be, once the escalator has drawn it there
+              return Math.abs(box.top - (top + y - scroller.scrollTop)) < 1;
+            };
             const firstHeader = g.querySelector('thead tr th');
             const multi = !!(firstHeader && firstHeader.querySelector('input[type=checkbox]'));
             for (let n = 0; n < body.length; n++) {
@@ -273,7 +312,8 @@ final class Scripts {
                 // the row's details are drawn right below it
                 const below = spacers.find(s => height > 0 && indexAt(s.y, height, spacers) - 1 === index);
                 return {row: r, checkbox: multi ? cells[0].querySelector('input[type=checkbox]') : null,
-                  cells: cells.slice(multi ? 1 : 0), details: below ? below.el.cells[0] || below.el : null};
+                  cells: cells.slice(multi ? 1 : 0), details: below ? below.el.cells[0] || below.el : null,
+                  shown: show(r)};
               }
             }
             return null;
