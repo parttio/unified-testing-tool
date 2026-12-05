@@ -393,7 +393,10 @@ final class Scripts {
                   && c.getAttribute('aria-disabled') !== 'true'}));
             """;
 
-    /** The items a combo box's open suggestion popup lists on its page, without the empty item, and the page links. */
+    /**
+     * The items a combo box's open suggestion popup lists on its page, without the empty item, and the links to the
+     * next and previous pages, each null when not shown; null when no popup is open.
+     */
     static final String COMBO_POPUP = TEXT + """
             const popup = document.getElementById('VAADIN_COMBOBOX_OPTIONLIST');
             if (!popup || popup.style.visibility === 'hidden') return null;
@@ -401,6 +404,7 @@ final class Scripts {
             const items = [...popup.querySelectorAll('.gwt-MenuItem')]
               .map(i => ({item: i, name: textOf(i) || ''})).filter(i => i.name !== '');
             const next = popup.querySelector('.v-filterselect-nextpage');
-            return {items: items, next: shown(next) ? next : null};
+            const previous = popup.querySelector('.v-filterselect-prevpage');
+            return {items: items, next: shown(next) ? next : null, previous: shown(previous) ? previous : null};
             """;
 }
