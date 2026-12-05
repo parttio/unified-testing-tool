@@ -44,12 +44,6 @@ import org.openqa.selenium.interactions.Actions;
  */
 final class Vaadin8Session implements AdapterSession {
 
-    /** How long a hovered control's tooltip may take to open: Vaadin 8 opens it after 750 ms by default. */
-    private static final Duration TOOLTIP_OPENS = Duration.ofMillis(2500);
-    /** How long a tooltip may take to close once the pointer has left. */
-    private static final Duration TOOLTIP_CLOSES = Duration.ofMillis(1500);
-    private static final long POLL_MILLIS = 50;
-
     private final WebDriver driver;
     private final Vaadin8Paths paths;
     private final Duration timeout;
@@ -112,7 +106,7 @@ final class Vaadin8Session implements AdapterSession {
                 return matching;
             }
             List<?> facts = (List<?>) js(Scripts.FACTS, raw(candidates), scope);
-            Names names = new Names(kind, candidates);
+            Names names = new Names(kind, candidates, facts);
             int nameless = 0;
             for (int i = 0; i < candidates.size(); i++) {
                 Map<?, ?> f = (Map<?, ?>) facts.get(i);
@@ -144,17 +138,40 @@ final class Vaadin8Session implements AdapterSession {
     private record Match(boolean matches, StandInName name) {}
 
     /**
-     * The Name Map's names (ADR 0034) of one lookup's candidates, all of one kind, read in one script the first time
-     * one is needed.
+     * The stand-in names (ADR 0034) of one lookup's candidates, all of one kind: their tooltips and their Name Map's
+     * names, each read in one script for every candidate the first time one is needed.
      */
     private final class Names {
         private final Kind kind;
         private final List<TestBenchElement> candidates;
+        private final List<?> facts;
         private List<?> mapped;
+        private Tooltip[] tooltips;
 
-        Names(Kind kind, List<TestBenchElement> candidates) {
+        Names(Kind kind, List<TestBenchElement> candidates, List<?> facts) {
             this.kind = kind;
             this.candidates = candidates;
+            this.facts = facts;
+        }
+
+        /** The tooltip's text of a candidate with neither a name nor an alt; those are read all at once. */
+        String tooltip(int index) {
+            if (tooltips == null) {
+                tooltips = new Tooltip[candidates.size()];
+                List<Integer> nameless = new ArrayList<>();
+                for (int i = 0; i < candidates.size(); i++) {
+                    Map<?, ?> f = (Map<?, ?>) facts.get(i);
+                    if (Boolean.TRUE.equals(f.get("inside")) && unnamed(f)) {
+                        nameless.add(i);
+                    }
+                }
+                List<Tooltip> read = tooltips(nameless.stream().map(i -> candidates.get(i)).toList());
+                for (int n = 0; n < nameless.size(); n++) {
+                    tooltips[nameless.get(n)] = read.get(n);
+                }
+            }
+            Tooltip tooltip = tooltips[index];
+            return tooltip == null ? tooltips(List.of(candidates.get(index))).get(0).text() : tooltip.text();
         }
 
         String of(int index) {
@@ -241,7 +258,7 @@ final class Vaadin8Session implements AdapterSession {
                 case ACCESSIBLE_NAME -> {
                     if (name == null) {
                         name = StandInName.of((String) facts.get("name"), (String) facts.get("alt"),
-                                () -> tooltip(element).text(), () -> names.of(index));
+                                () -> names.tooltip(index), () -> names.of(index));
                     }
                     ok = filter.matches(name.name());
                 }
@@ -277,62 +294,38 @@ final class Vaadin8Session implements AdapterSession {
 
     /**
      * The element's name, with a stand-in when Vaadin 8 renders none (ADR 0034): its image icon's alt, else its
-     * tooltip, which is read by hovering it, so only for an element with neither a name nor an alt, else its Name
-     * Map entry.
+     * tooltip, else its Name Map entry.
      */
     StandInName name(Map<?, ?> facts, TestBenchElement element, Kind kind) {
         return StandInName.of((String) facts.get("name"), (String) facts.get("alt"), () -> tooltip(element).text(),
                 () -> nameMapName(kind, element));
     }
 
+    /** Whether Vaadin 8 renders the element no name and no image alt: what takes a tooltip as its name. */
+    private static boolean unnamed(Map<?, ?> facts) {
+        return blank((String) facts.get("name")) && blank((String) facts.get("alt"));
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
     // ---------------------------------------------------------------- tooltips
 
-    /** What a tooltip shows: its description and the component's error message. */
-    record Tooltip(String text, String error) {
-        static final Tooltip NONE = new Tooltip("", "");
+    /** The tooltip of {@code element}: its description and its error message, read without hovering (#966). */
+    Tooltip tooltip(TestBenchElement element) {
+        return tooltips(List.of(element)).get(0);
     }
 
     /**
-     * Hovers {@code element} and reads the tooltip Vaadin 8 opens for it, then moves the pointer away and waits for
-     * the tooltip to close, so that the next one read is the next element's. {@link Tooltip#NONE} when none opens.
+     * The tooltips of these elements in one script, without hovering or waiting for one to open
+     * ({@link Scripts#TOOLTIPS}).
      */
-    Tooltip tooltip(TestBenchElement element) {
-        closeTooltip();
-        new Actions(driver).moveToElement(element.getWrappedElement()).perform();
-        try {
-            long deadline = System.nanoTime() + TOOLTIP_OPENS.toNanos();
-            while (true) {
-                if (js(Scripts.TOOLTIP) instanceof Map<?, ?> shown) {
-                    return new Tooltip(String.valueOf(shown.get("text")), String.valueOf(shown.get("error")));
-                }
-                if (System.nanoTime() > deadline) {
-                    return Tooltip.NONE;
-                }
-                pause();
-            }
-        } finally {
-            closeTooltip();
+    List<Tooltip> tooltips(List<? extends TestBenchElement> elements) {
+        if (elements.isEmpty()) {
+            return List.of();
         }
-    }
-
-    private void closeTooltip() {
-        if (js(Scripts.TOOLTIP) == null) {
-            return;
-        }
-        new Actions(driver).moveToLocation(0, 0).perform();
-        long deadline = System.nanoTime() + TOOLTIP_CLOSES.toNanos();
-        while (js(Scripts.TOOLTIP) != null && System.nanoTime() < deadline) {
-            pause();
-        }
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(POLL_MILLIS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for a tooltip", e);
-        }
+        return Tooltip.fromScript(js(Scripts.TOOLTIPS, raw(elements)), elements.size());
     }
 
     /**
@@ -358,20 +351,44 @@ final class Vaadin8Session implements AdapterSession {
             throw new StaleElementException("A Vaadin 8 element went away while it was read", e);
         }
         String[] mapped = mappedNames(v8s, all);
+        Tooltip[] tips = tooltipsOfUnnamed(v8s, all);
         List<ElementFacts> facts = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             Map<?, ?> f = (Map<?, ?>) all.get(i);
             String id = (String) f.get("id");
             Vaadin8Element element = v8s.get(i);
-            // no tooltip here: hovering every nameless element of a view to list it costs too much; one a lookup
-            // named by its tooltip keeps that name
-            StandInName name = element.standIn() != null && element.standIn().isStandIn() ? element.standIn()
-                    : StandInName.withoutTooltip((String) f.get("name"), (String) f.get("alt"), mapped[i]);
+            String mappedName = mapped[i];
+            Tooltip tip = tips[i];
+            StandInName name = StandInName.of((String) f.get("name"), (String) f.get("alt"),
+                    () -> tip == null ? null : tip.text(), () -> mappedName);
             element.standIn(name);
             facts.add(new ElementFacts((String) f.get("label"), (String) f.get("text"), (String) f.get("placeholder"),
                     id, name.name().isEmpty() ? null : name.name(), null, null, false, Map.of(), id, null, null));
         }
         return facts;
+    }
+
+    /**
+     * The tooltips of the elements among these with neither a name nor an alt, in one script; null for the others.
+     * Read without hovering, so the Findable View lists the names they stand in for.
+     */
+    private Tooltip[] tooltipsOfUnnamed(List<Vaadin8Element> elements, List<?> facts) {
+        Tooltip[] tips = new Tooltip[elements.size()];
+        List<Integer> unnamed = new ArrayList<>();
+        for (int i = 0; i < elements.size(); i++) {
+            if (unnamed((Map<?, ?>) facts.get(i))) {
+                unnamed.add(i);
+            }
+        }
+        try {
+            List<Tooltip> read = tooltips(unnamed.stream().map(i -> elements.get(i).element()).toList());
+            for (int n = 0; n < unnamed.size(); n++) {
+                tips[unnamed.get(n)] = read.get(n);
+            }
+        } catch (RuntimeException e) {
+            // the facts are read without the tooltips
+        }
+        return tips;
     }
 
     /** The Name Map's names of the nameless elements among these, by kind, in one script a kind; null for others. */

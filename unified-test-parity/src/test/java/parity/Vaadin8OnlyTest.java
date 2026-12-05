@@ -132,6 +132,18 @@ class Vaadin8OnlyTest {
     }
 
     @Test
+    @DisplayName("The Findable View lists a button by its tooltip, saying so")
+    void theFindableViewListsTooltipNames(UnifiedPage page) {
+        page.navigate("stand-ins");
+
+        String view = page.describe();
+
+        assertTrue(view.contains("Print profile") && view.contains("Center text")
+                && view.contains("name from its tooltip"), view);
+        assertTrue(view.contains("Archive account") && view.contains("name from its image's alt"), view);
+    }
+
+    @Test
     @DisplayName("A column found by its id fails, saying so")
     void aColumnFoundByIdFails(UnifiedPage page) {
         UnifiedGrid roles = GridParityTest.grid(page, "roles");

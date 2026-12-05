@@ -310,7 +310,7 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
 
     /**
      * Vaadin 8 shows a component's error only in a tooltip, on hover: the field itself carries just
-     * {@code aria-invalid}. The message is read by hovering the field.
+     * {@code aria-invalid}. The message is read from the tooltip without hovering ({@link Scripts#TOOLTIPS}).
      */
     private String errorMessage() {
         if (!Boolean.TRUE.equals(getPropertyBoolean("invalid"))) {

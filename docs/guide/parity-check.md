@@ -193,7 +193,7 @@ The setting belongs to the run, not to the tests: put it in the `parity-vaadin8`
 Vaadin 8 renders no name for an icon-only button. On Vaadin 8, a control with no name takes a stand-in name, in this order:
 
 1. the `alt` of its image icon (`setIconAlternateText`);
-2. its tooltip (`setDescription`), read by hovering;
+2. its tooltip (`setDescription`), read without hovering, in one script for all the nameless controls;
 3. the Name Map.
 
 The **Name Map** is a text file on the test classpath, `src/test/resources/vaadin8-name-map.txt`, or the resource or file named by `vaadin.testing.vaadin8.name-map`. One entry per line:

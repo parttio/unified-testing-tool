@@ -4,9 +4,9 @@ import java.util.function.Supplier;
 
 /**
  * The name a Vaadin 8 control goes by when Vaadin 8 renders it none, such as an icon-only button (ADR 0034), in
- * order: the {@code alt} of its image icon, as a browser does; then its tooltip ({@code setDescription}), read by
- * hovering; then the Name Map. The migrated application gives such a control an {@code aria-label} with the same
- * text.
+ * order: the {@code alt} of its image icon, as a browser does; then its tooltip ({@code setDescription}), read
+ * without hovering (#966); then the Name Map. The migrated application gives such a control an {@code aria-label}
+ * with the same text.
  *
  * @param name the name, {@code ""} when it has none
  * @param source where it came from: {@link #RENDERED}, {@link #ALT}, {@link #TOOLTIP} or {@link #NAME_MAP}
@@ -24,8 +24,8 @@ record StandInName(String name, String source) {
 
     /**
      * The control's name: what it renders, else its image icon's alt, else its tooltip, else its Name Map entry.
-     * {@code tooltip} is asked only when the control has neither of the first two, since reading it means hovering
-     * the control, and {@code nameMap} only when it has no tooltip either.
+     * {@code tooltip} is asked only when the control has neither of the first two, and {@code nameMap} only when it
+     * has no tooltip either.
      */
     static StandInName of(String rendered, String alt, Supplier<String> tooltip, Supplier<String> nameMap) {
         if (!blank(rendered)) {
@@ -40,11 +40,6 @@ record StandInName(String name, String source) {
         }
         String mapped = nameMap.get();
         return blank(mapped) ? NONE : new StandInName(mapped.strip(), NAME_MAP);
-    }
-
-    /** The control's name, without its tooltip: what it renders, its image icon's alt, or its Name Map entry. */
-    static StandInName withoutTooltip(String rendered, String alt, String nameMap) {
-        return of(rendered, alt, () -> null, () -> nameMap);
     }
 
     /** Whether the name is a stand-in, not one Vaadin 8 renders. */
