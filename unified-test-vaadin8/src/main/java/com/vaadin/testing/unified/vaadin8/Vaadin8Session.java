@@ -24,9 +24,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.OutputType;
@@ -200,15 +203,21 @@ final class Vaadin8Session implements AdapterSession {
     }
 
     /**
-     * The Findable View's sweep over every Wrapper type: the types the Vaadin 8 Testing Tool doesn't support pass by
-     * quietly, finding nothing, as nowhere else (ADR 0031).
+     * The Findable View's sweep over every Wrapper type, which the View Diffs compare too: the types the Vaadin 8
+     * Testing Tool doesn't support pass by quietly, finding nothing, as nowhere else (ADR 0031). Several Wrapper
+     * types find the same widget (a {@code TextField} is what {@code UnifiedTextField}, {@code UnifiedEmailField},
+     * {@code UnifiedNumberField}, {@code UnifiedIntegerField} and {@code UnifiedBigDecimalField} find): a widget is
+     * listed under the first of them only, the most general, which the sweep asks for first (#971).
      */
     @Override
     public List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
         List<List<UnifiedElement>> found = new ArrayList<>();
+        Map<Kind, Set<WebElement>> listed = new EnumMap<>(Kind.class);
         for (QuerySpec spec : specs) {
             try {
-                found.add(find(spec));
+                Set<WebElement> seen = listed.computeIfAbsent(Kind.of(spec), k -> new HashSet<>());
+                found.add(find(spec).stream().filter(e -> !(e instanceof Vaadin8Element v8)
+                        || seen.add(v8.element().getWrappedElement())).toList());
             } catch (NotSupportedOnVaadin8 | NameMap.MissingEntry e) {
                 found.add(List.of());
             }

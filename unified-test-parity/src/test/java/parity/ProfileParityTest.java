@@ -2,6 +2,7 @@ package parity;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.ParityCheck;
@@ -13,6 +14,7 @@ import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.UnifiedUITest;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +70,20 @@ class ProfileParityTest {
         page.find(UnifiedTextField.class).withTestId("nickname").setValue("Ali");
 
         assertThat(page.find(UnifiedTextField.class).withPlaceholder("Nickname")).hasValue("Ali");
+    }
+
+    @Test
+    @DisplayName("The Findable View lists the Name field once, as a text field")
+    void listsATextFieldOnce(UnifiedPage page) {
+        page.navigate("profile");
+
+        String view = page.describe();
+
+        // on Vaadin 8, a TextField is what five Wrapper types find (ADR 0031): it is listed under the first (#971)
+        assertTrue(view.contains("text field \u201cName\u201d"), view);
+        for (String other : List.of("email field", "number field", "integer field", "decimal field")) {
+            assertFalse(view.contains(other + " \u201cName\u201d"), view);
+        }
     }
 
     @Test
