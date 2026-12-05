@@ -91,6 +91,20 @@ class FindOwnersParityTest {
     }
 
     @Test
+    @DisplayName("The user opens an owner from a short list by its name")
+    void opensAnOwnerFromAShortList(UnifiedPage page) {
+        page.navigate("owners");
+        page.find(UnifiedTextField.class).withLabel("Last name").setValue("Davis");
+        page.find(UnifiedButton.class).withText("Find Owner").click();
+        UnifiedGrid owners = page.find(UnifiedGrid.class).withId("owners-grid");
+
+        owners.row().withCellText("Name", "Betty Davis").cell("Name").find(UnifiedButton.class)
+                .withText("Betty Davis").click();
+
+        assertThat(page).hasPath("owner/2");
+    }
+
+    @Test
     @DisplayName("The user goes to Find owners from the menu")
     void opensFindOwnersFromTheMenu(UnifiedPage page) {
         page.navigate("vets");

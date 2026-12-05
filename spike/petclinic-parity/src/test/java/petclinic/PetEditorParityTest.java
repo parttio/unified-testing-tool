@@ -124,6 +124,9 @@ class PetEditorParityTest {
             page.find(UnifiedTextField.class).withLabel("Name").setValue(name);
             page.find(UnifiedDatePicker.class).withLabel("Birth Date").setValue(birthDate);
             page.find(UnifiedComboBox.class).withLabel("Type").selectItem(type);
+            // spike workaround: on Vaadin 8, a combo box without text input stays open after selectItem
+            // (addsAPet shows it); Escape closes it, so that the scenarios after it can run
+            page.pressKey("Escape");
             page.find(UnifiedButton.class).withText("Add Pet").click();
         });
     }
