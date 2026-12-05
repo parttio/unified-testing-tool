@@ -381,6 +381,160 @@ jobs:
             unified-test-parity/target/evidence-*/
           if-no-files-found: ignore
 
+  # The PetClinic Parity Check (#961, #965): a real application's Parity Migration. PetClinic's suite, unchanged, on
+  # its Vaadin 8 application (main, on 8088, #! navigation) through the Vaadin 8 Testing Tool, then on its migrated
+  # Vaadin 25 application (vaadin25, on 8080) through Playwright and Selenium, against this checkout's
+  # 0.1.0-SNAPSHOT: a change to the Unified API is checked on PetClinic too. Both PetClinic commits are pinned
+  # below, and a pull request here moves them forward, so a push to PetClinic can't turn this repository's runs red.
+  parity-petclinic:
+    name: Parity Check (PetClinic)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # TestBench 5.4 and 25 check their license when they load (Vaadin Commercial License)
+      VAADIN_OFFLINE_KEY: ${{ secrets.VAADIN_OFFLINE_KEY }}
+      # jcgueriaud1/spring-petclinic-framework: main is the Vaadin 8 application; vaadin25 the suite and the
+      # migrated application
+      PETCLINIC_VAADIN8_SHA: aadf289302e7da021ecc030aab30b15ac643992f
+      PETCLINIC_VAADIN25_SHA: 10b8aa450b69175d078adb712e0869b2851b84d9
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check out PetClinic's Vaadin 8 application (main)
+        uses: actions/checkout@v7
+        with:
+          repository: jcgueriaud1/spring-petclinic-framework
+          ref: ${{ env.PETCLINIC_VAADIN8_SHA }}
+          path: petclinic-vaadin8
+      - name: Check out PetClinic's suite and migrated application (vaadin25)
+        uses: actions/checkout@v7
+        with:
+          repository: jcgueriaud1/spring-petclinic-framework
+          ref: ${{ env.PETCLINIC_VAADIN25_SHA }}
+          path: petclinic-vaadin25
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # each job its own Maven repository: with one shared key, whichever job ends first saves it
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ github.job }}-
+            ${{ runner.os }}-maven-
+      # TestBench 5.4's licence checker reads the key from a file, not from the environment
+      - name: Write the licence key where TestBench 5.4 reads it
+        run: |
+          mkdir -p ~/.vaadin
+          printf '%s' "$VAADIN_OFFLINE_KEY" > ~/.vaadin/offlineKey
+      # the suite depends on unified-test-bom 0.1.0-SNAPSHOT: this checkout's, from the local Maven repository
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests
+      # a download from Maven Central fails now and then: resolve both applications' builds, retrying
+      - name: Resolve PetClinic's dependencies
+        run: |
+          for i in 1 2 3; do
+            mvn -B -ntp -q -f petclinic-vaadin25/pom.xml test-compile \
+              && mvn -B -ntp -q -f petclinic-vaadin25/pom.xml test-compile -Pparity-vaadin8 \
+              && mvn -B -ntp -q -f petclinic-vaadin8/pom.xml compile \
+              && exit 0
+            sleep 15
+          done
+          exit 1
+      - name: Start PetClinic's Vaadin 8 application on 8088
+        run: |
+          cd petclinic-vaadin8
+          nohup mvn -B -ntp spring-boot:run -Dspring-boot.run.arguments=--server.port=8088 > ../petclinic-v8-app.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8088/ && exit 0; sleep 3; done
+          cat ../petclinic-v8-app.log; exit 1
+      - name: Start PetClinic's migrated application on 8080
+        run: |
+          cd petclinic-vaadin25
+          nohup mvn -B -ntp spring-boot:run -Dspring-boot.run.arguments=--server.port=8080 > ../petclinic-app.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8080/ && exit 0; sleep 3; done
+          cat ../petclinic-app.log; exit 1
+      # the adapter downloads the browser itself, on the run's first test
+      - name: Install the libraries Chromium needs
+        run: >
+          mvn -B -ntp -pl unified-test-demo org.codehaus.mojo:exec-maven-plugin:java
+          -Dexec.mainClass=com.microsoft.playwright.CLI
+          -Dexec.classpathScope=test
+          -Dexec.args="install-deps chromium"
+      # each run keeps its evidence apart, for the Parity Check report (ADR 0035); a failed run doesn't stop the
+      # next, and the last step fails the job. The profile sets the Base URL and #! navigation
+      # (vaadin.testing.vaadin8.fragment-navigation=true).
+      - name: PetClinic's Parity Check on Vaadin 8
+        id: vaadin8
+        continue-on-error: true
+        run: >-
+          mvn -B -ntp -f petclinic-vaadin25/pom.xml test -Pparity-vaadin8
+          -Dvaadin.testing.evidence-dir=target/evidence-vaadin8
+      - name: PetClinic's Parity Check on the migrated application, Playwright
+        id: playwright
+        continue-on-error: true
+        run: >-
+          mvn -B -ntp -f petclinic-vaadin25/pom.xml test -Pparity-flow -Dparity -Dvaadin.testing.tool=playwright
+          -Dvaadin.testing.evidence-dir=target/evidence-playwright
+      - name: PetClinic's Parity Check on the migrated application, Selenium (installed Chrome, driver from Selenium Manager)
+        id: selenium
+        continue-on-error: true
+        run: >-
+          mvn -B -ntp -f petclinic-vaadin25/pom.xml test -Pparity-flow -Dparity -Dvaadin.testing.tool=selenium
+          -Dvaadin.testing.evidence-dir=target/evidence-selenium
+      # the migrated application's runs compared with the Vaadin 8 run, into the job summary, also when a run failed
+      - name: Report the Parity Check
+        if: ${{ !cancelled() }}
+        # exit code 2: fewer than two runs left evidence, which the steps above show as failed
+        run: |
+          status=0
+          java -cp unified-test-api/target/classes com.vaadin.testing.unified.report.CompareRuns \
+            petclinic-vaadin25/target/evidence-vaadin8 \
+            petclinic-vaadin25/target/evidence-playwright \
+            petclinic-vaadin25/target/evidence-selenium \
+            > parity-report.md || status=$?
+          cat parity-report.md
+          [ "$status" -eq 0 ] || [ "$status" -eq 2 ]
+      # every scenario passes on both apps, on Playwright and on Selenium: two Parity lines, each "N of N" with N > 0
+      - name: Every scenario passes on both apps
+        if: ${{ !cancelled() }}
+        env:
+          VAADIN8: ${{ steps.vaadin8.outcome }}
+          PLAYWRIGHT: ${{ steps.playwright.outcome }}
+          SELENIUM: ${{ steps.selenium.outcome }}
+        run: |
+          echo "Runs: Vaadin 8 $VAADIN8, Playwright $PLAYWRIGHT, Selenium $SELENIUM"
+          lines=$(grep '^Parity: ' parity-report.md 2>/dev/null || true)
+          echo "$lines"
+          ok=$(grep -cE '^Parity: ([1-9][0-9]*) of \1 scenarios? pass' <<<"$lines" || true)
+          if [ "$VAADIN8" != success ] || [ "$PLAYWRIGHT" != success ] || [ "$SELENIUM" != success ] \
+              || [ "$(grep -c . <<<"$lines")" -ne 2 ] || [ "$ok" -ne 2 ]; then
+            echo "PetClinic's Parity Check failed: not every scenario passes on both apps, on Playwright and Selenium." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload test reports and the applications' logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-parity-petclinic
+          path: |
+            petclinic-vaadin25/target/surefire-reports/
+            petclinic-v8-app.log
+            petclinic-app.log
+            parity-report.md
+          if-no-files-found: ignore
+      - name: Upload Unified evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unified-evidence-parity-petclinic
+          path: petclinic-vaadin25/target/evidence-*/
+          if-no-files-found: ignore
+
   # after the three: where the same scenarios end differently, or take different User Steps, on two Testing Tools
   compare:
     name: Compare Testing Tools

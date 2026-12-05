@@ -281,7 +281,7 @@ java -cp unified-test-api/target/classes com.vaadin.testing.unified.report.Compa
 
 ### In CI
 
-One job starts both applications, runs the suite on each, and reports. This is the `parity-vaadin8` job of this repository's [`tests.yml`](../../.github/workflows/tests.yml), shortened to one project; start your applications however your project starts them:
+One job starts both applications, runs the suite on each, and reports. This is the `parity-vaadin8` job of this repository's [`tests.yml`](../../.github/workflows/tests.yml), shortened to one project; start your applications however your project starts them. Its `parity-petclinic` job does the same for two projects, with `mvn spring-boot:run` on each side ([A real application: PetClinic](#a-real-application-petclinic)):
 
 ```yaml
   parity:
@@ -363,3 +363,25 @@ Then the failures, by side. Read them in this order:
 | **on Vaadin 8 only** | the Vaadin 8 application, the test, or a lookup the Vaadin 8 Testing Tool doesn't support (labelled `not supported on Vaadin 8`) | read the Vaadin 8 run's report. For `not supported on Vaadin 8`, change the test to what both sides have, or leave `@ParityCheck` off it |
 
 Then come the scenarios that pass on both but take different User Steps. A hint is not a verdict, and a failure that matches no constraint gets none. On Vaadin 8, the report keeps each test's User Steps, the failure screenshot and the Step Target highlight. The full section, with an example: [Reading reports and failures: Parity Check](reports-and-failures.md#parity-check).
+
+## A real application: PetClinic
+
+[Spring PetClinic on Vaadin 8](https://github.com/jcgueriaud1/spring-petclinic-framework) went through a Parity Migration to Vaadin 25 (Flow), Spring Boot 4 and Java 21, with this guide as its only instructions ([#964](https://github.com/parttio/unified-testing-tool/issues/964)). Its `main` branch is the Vaadin 8 application, served on 8088 with `#!` navigation; its `vaadin25` branch holds the suite, 29 scenarios in seven `@ParityCheck` classes, and the migrated application, served on 8080. All 29 pass on both applications.
+
+This repository's CI runs it on every code change: the `parity-petclinic` job of [`tests.yml`](../../.github/workflows/tests.yml) checks out both branches at commits pinned in the job, builds the Unified API from the pull request (`mvn install -DskipTests`, so the suite finds `0.1.0-SNAPSHOT`), starts each application with `mvn spring-boot:run`, runs the suite on Vaadin 8, then on the migrated application on Playwright and on Selenium, and ends with `CompareRuns`. The job fails unless every scenario passes on both apps, on both Testing Tools. A pull request here moves the pinned commits forward, so a push to PetClinic can't turn this repository's runs red.
+
+### What PetClinic needed
+
+- **No Name Map.** No control the suite finds is without a text, a label or a tooltip on Vaadin 8.
+- **`vaadin.testing.vaadin8.fragment-navigation=true`** in the `parity-vaadin8` profile, next to the Base URL `http://localhost:8088`: the Vaadin 8 application navigates with `#!` fragments.
+- **The suite out of a plain `mvn test`.** Surefire excludes the `parity-check` tag by default; a profile activated by `-Dparity` selects it, and `parity-vaadin8` selects it too. The migrated side runs with `mvn test -Pparity-flow -Dparity`.
+- **Selenium 4.13 for TestBench 5.4, pinned twice.** Spring Boot manages Selenium by the `selenium.version` property, so `parity-vaadin8` sets it. The migrated pom imports the Vaadin 25 BOM itself, and an import declared first wins over the profile's `selenium-bom` import, so the profile also lists each `selenium-*` artifact at `${selenium.version}`.
+- **Dev tools off in the migrated application** (`vaadin.devmode.devTools.enabled=false`): the suite runs against an application started in development mode, whose notice covered the menu.
+
+### Running against applications that share data
+
+Each application keeps one in-memory database for the whole run, and the suite can't restart them or reset their data. Both applications stay as they are for the suite: neither gets a reset endpoint, which would change the old application. So:
+
+- **No test order.** A scenario doesn't depend on another having run first, or not run.
+- **No reset.** A scenario that creates data uses names unique to its run. PetClinic's tests add their owners with a last name of `Parity` and five random letters, which no seeded owner starts with and no other test searches for.
+- **Seed data by content, not by count.** "George Franklin is listed", and at least the ten seeded owners, not exactly ten: other tests, and earlier runs on the same application, add owners.

@@ -85,7 +85,7 @@ TestBench 5.4 can't share a classpath with TestBench 25, so `unified-test-vaadin
 </profile>
 ```
 
-With `unified-test-selenium` on the classpath too, the Vaadin 8 Testing Tool fails at start, naming the clash. `unified-test-playwright` doesn't clash with it. Both applications run outside the test, started however each project starts them.
+With `unified-test-selenium` on the classpath too, the Vaadin 8 Testing Tool fails at start, naming the clash. `unified-test-playwright` doesn't clash with it. Both applications run outside the test, started however each project starts them. This repository's CI checks it on two pairs: `unified-test-vaadin8-app` with the demo (`parity-vaadin8` job), and PetClinic's Vaadin 8 application with its migration (`parity-petclinic` job, [The Parity Check guide](../guide/parity-check.md#a-real-application-petclinic)).
 
 ## Community bundle
 

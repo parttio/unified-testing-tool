@@ -16,7 +16,7 @@ The Unified Console page loads its Vaadin web components and the Aura theme from
 
 The page itself is a shell, `console-page.html`, whose regions are small [Lit](https://lit.dev) components, plain ES modules in `console/page/` beside it, with no build step (#933): `store.js` holds the one state every component renders from (the last `status`, the held step's code and edits, the History, the Page now rows), `commands.js` is the page's only way to the endpoint, and each area has its own component (`top-bar.js`, `scenario.js`, `held-step.js`, `tabs.js` with `page-now.js` and `history.js`, `pick.js`, `unsaved.js`). A feature hands something to another through the state, never through the other's DOM or events. The components render into the page, not a shadow root, so `console-page.css` styles them all. `boot.js` loads the Vaadin components, listed there, then the page's own: a new Vaadin component goes in its list, and a new module in `ConsolePage.FILES`, which the endpoint serves and maps.
 
-TestBench checks its license when it loads: on CI, the `selenium` job reads the `VAADIN_OFFLINE_KEY` secret. Browserless and Playwright runs never load TestBench, even with the Selenium adapter on the classpath.
+TestBench checks its license when it loads: on CI, the `selenium`, `selenium-firefox`, `parity-vaadin8` and `parity-petclinic` jobs read the `VAADIN_OFFLINE_KEY` secret. Browserless and Playwright runs never load TestBench, even with the Selenium adapter on the classpath.
 
 The Playwright run downloads the one browser it launches, the first time: Chromium's headless shell, about 280 MB. To use an installed Chromium instead, which skips the download:
 
