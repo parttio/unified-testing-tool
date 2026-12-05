@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Summarises a scripts/eval-agent-cost.sh pilot (#906): per variant, the median and range over fixture runs of each
 cost measure, and the quality next to it. Usage: agent_cost_report.py target/agent-cost/<timestamp> → Markdown"""
-import json, pathlib, statistics, sys, collections
+import json, pathlib, statistics, subprocess, sys, collections
 
 base = pathlib.Path(sys.argv[1])
 rows = collections.defaultdict(list)          # variant → [per fixture run dict]
@@ -10,8 +10,9 @@ for line in (base / "runs.tsv").read_text().splitlines():
     run = pathlib.Path(run)
     res = json.loads((run / "result.json").read_text())["fixtures"] if (run / "result.json").exists() else {}
     for fx in sorted((run / "fixtures").iterdir()):
-        c = fx / "cost.json"
-        cost = json.loads(c.read_text()) if c.exists() and c.stat().st_size else {}
+        log = fx / "agent.log"  # recomputed, so every run is counted by the same agent_cost.py
+        cost = json.loads(subprocess.run([sys.executable, "-I", str(pathlib.Path(__file__).with_name("agent_cost.py")), str(log)],
+                                         capture_output=True, text=True).stdout or "{}") if log.exists() else {}
         q = res.get(fx.name, {})
         rows[variant].append({"fixture": fx.name, "rep": rep, **cost,
                               "green": int(q.get("browserless.passed", 0) >= 1 and not q.get("browserless.failed")
