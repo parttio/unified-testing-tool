@@ -140,6 +140,30 @@ final class Scripts {
             """;
 
     /**
+     * The date format and locale of the Vaadin 8 date field {@code arguments[0]}, {@code {format, locale}}, or null
+     * when they can't be read. Vaadin 8 puts neither in the page: its widget, the element's GWT {@code __listener},
+     * holds them, under names the GWT compiler chose. So they are found by their shape: the format is the string of
+     * only date pattern letters ({@code yMdEaHhkKmsSG}), quoted text and separators, with a day, a month or a year;
+     * the locale the string like {@code en_US}.
+     */
+    static final String DATE_FORMAT = """
+            const w = arguments[0].__listener;
+            if (!w) return null;
+            const pattern = /^(?:[GyMdEaHkKhmsS]|'[^']*'|[\\s.,:\\/\\-])+$/;
+            let format = null, locale = null;
+            for (const k in w) {
+              const v = w[k];
+              if (typeof v !== 'string') continue;
+              if (format === null && /[dMy]/.test(v) && pattern.test(v)) {
+                format = v;
+              } else if (locale === null && /^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(v)) {
+                locale = v;
+              }
+            }
+            return format === null ? null : {format: format, locale: locale};
+            """;
+
+    /**
      * Where a Vaadin 8 Grid's escalator draws a body row, and which row it is. A row's index is its position in the
      * grid's body: the row's offset, less the heights of the open row details (spacers) above it, in row heights.
      */
