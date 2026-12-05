@@ -406,9 +406,14 @@ Flow application it is migrated to. Write it against the migrated application, w
   (`Settings = in: actions 2`, `Share = css: .v-button.share`); the failure names the line to add.
 
 Prove it on both sides, each run with its own `vaadin.testing.evidence-dir`: `mvn test -Pparity-vaadin8` against the
-Vaadin 8 application, and the usual run against the migrated one; `UnifiedStyleRules.PARITY_CHECK` passes. A test
+Vaadin 8 application, and `mvn test -Pparity-flow -Dparity` against the migrated one (a plain `mvn test` leaves the
+`parity-check` tag out, as the guide's profiles do); `UnifiedStyleRules.PARITY_CHECK` passes. The migrated
+application, started outside the tests in development mode, needs `vaadin.devmode.devTools.enabled=false`: the
+dev-mode notice covers controls. A test
 that fails on the migrated application only is a regression of the migration: report it, don't change the test to
-pass. The rules are in the
+pass. The fix is in the application, and the guide's "Migrating what the table doesn't cover" maps what the type
+table doesn't (a captioned Label goes in a `FormLayout` form item, an HTML Label becomes a Span with child elements,
+`owner/6`-style view parameters become a wildcard route). The rules are in the
 [Parity Check guide](https://parttio.github.io/unified-testing-tool/guide/parity-check/).
 
 ## The Escape Hatch

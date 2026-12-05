@@ -20,7 +20,7 @@ A test left out of the Parity Check is a test without `@ParityCheck`. Nothing is
 
 A **Parity Migration** is the first phase of the migration: the migrated application stays as close to the Vaadin 8 one as it can, so that its Parity Check passes. Improving it (new texts, new layouts, other components) comes after.
 
-1. **Write the suite against the migrated application**, in its project, with `@ParityCheck` on the tests that both applications must pass. The suite names the migrated application's paths, component types and names, so it lives on after Vaadin 8 is gone.
+1. **Write the suite against the migrated application**, in its project, with `@ParityCheck` on the tests that both applications must pass. For a migration in place, the project is the Vaadin 8 application's, and the suite comes first ([Before the migration](#before-the-migration-the-suite-in-the-vaadin-8-pom)). The suite names the migrated application's paths, component types and names, so it lives on after Vaadin 8 is gone.
 2. **Migrate within the [Migration Constraints](#migration-constraints)**, and run the suite on both sides until it passes on both ([Running both sides](#running-both-sides)).
 3. **Then improve.** The Vaadin 8 side stops running; `@ParityCheck` and the `withClassName("v-label")` filters can go, and the tests may use route classes again.
 
@@ -34,7 +34,7 @@ The suite finds components the way the migrated application presents them, and t
 - **The same ids**: `setId` in Vaadin 8 stays `setId`, or becomes `setTestId`. Find them with `withId`; on Vaadin 8, `withTestId` matches the id too.
 - **The same paths, up to the conversion**: a Vaadin 8 view's name becomes the route's path. The Vaadin 8 Testing Tool turns `profile` into `#!profile` for an application with fragment navigation ([Paths](#paths-and-fragment-navigation)). A path renamed beyond that can't be converted.
 - **A Label keeps its class**: a Vaadin 8 `Label` becomes a `Span` or a `Div` with the class `v-label` (`addClassName("v-label")`), and the test finds it with `withClassName("v-label")`. On Vaadin 8 nearly every widget is a `div`, so a `UnifiedSpan` or `UnifiedDiv` lookup without that filter fails there.
-- **A type changes only along the table**: a component may become a Flow component whose Wrapper finds the same Vaadin 8 widget, below. A `TextField` may become an `IntegerField`; a `Label` can't become a `Button`.
+- **A type changes only along the table**: a component may become a Flow component whose Wrapper finds the same Vaadin 8 widget, below. A `TextField` may become an `IntegerField`; a `Label` can't become a `Button`. What the table doesn't say (captions, HTML content, view parameters, error handling) is in [Migrating what the table doesn't cover](#migrating-what-the-table-doesnt-cover).
 - **A nameless control gets an `aria-label`**: a control that had no accessible name on Vaadin 8, such as an icon-only button, gets `setAriaLabel(..)` with the text its tooltip showed. This is the one improvement the Parity Migration asks for. The Vaadin 8 side takes a stand-in name instead ([The Name Map](#the-name-map)).
 
 Nothing checks the constraints up front: a test that breaks one fails on the migrated application, and the [report](#reading-the-parity-check-report) says which constraint the failure points at.
@@ -78,19 +78,107 @@ What has no Vaadin 8 counterpart fails at once with "… is not supported on Vaa
 
 A test that needs one of these is not part of the Parity Check: leave `@ParityCheck` off it.
 
+## Migrating what the table doesn't cover
+
+The table says which Flow component a Vaadin 8 component may become. What comes with the component is migrated so that the suite reads the same text and reaches the same screen on both sides. PetClinic's migration ([below](#a-real-application-petclinic)) did it this way:
+
+| Vaadin 8 | Flow, during the Parity Migration | Why |
+|---|---|---|
+| a `Label` with a caption in a `FormLayout` | the `Span` (class `v-label`) in a form item: `formLayout.addFormItem(span, "Name")` | Vaadin 8 renders the caption outside the label, so the label's text is the value alone. The form item's label keeps it out of the span's text too |
+| a `Label` in `ContentMode.HTML` (`"<b>George Franklin</b>"`) | a `Span` with child elements: a `<b>` element holding the text | the text matches: the markup's text, without the tags. `new Span("<b>…</b>")` would show the tags as text |
+| `@Title` on the UI | `HasDynamicTitle` on every view, the error views included, through one base class | Flow has no application-wide title, and `hasTitle(..)` reads the title on every screen |
+| the UI's error handler (`setErrorHandler`) | a view implementing `HasErrorParameter<Exception>` | it covers only errors while navigating (`beforeEnter`, a route's constructor). On Vaadin 8 the UI's handler also caught a listener's exception; on Flow that one no longer shows the error view. If a scenario needs it, show the error from a session error handler (`VaadinSession.setErrorHandler(..)`) |
+| `Notification.Type.TRAY_NOTIFICATION` | `Notification.show(text, 3000, Notification.Position.BOTTOM_END)` | Vaadin 8's tray notification: bottom right, closes by itself after 3 seconds |
+| `Grid.setHeightByRows(n)` | `setAllRowsVisible(true)` when the grid shows all its items; a fixed height of n rows otherwise | the same rows are in view on both sides |
+| `setComponentError(new UserError("has not been found"))` | `setErrorMessage("has not been found")` and `setInvalid(true)`, on a field with `setManualValidation(true)` | without manual validation, the field's own validation clears the error at its next check |
+| `DateField.setDateFormat("yyyy-MM-dd")` | a `DatePicker` with `DatePickerI18n.setDateFormat("yyyy-MM-dd")` | the suite types and reads a date as text, in the field's format, on both sides |
+
+A Vaadin 8 `value("Name", "<b>" + owner.getFullName() + "</b>", "owner-name")`, an HTML label with a caption, becomes:
+
+```java
+Span name = new Span();
+name.addClassName("v-label");
+name.setId("owner-name");
+name.getElement().appendChild(new Element("b").setText(owner.getFullName()));   // com.vaadin.flow.dom.Element
+info.addFormItem(name, "Name");                                                 // the caption: the form item's label
+```
+
+The same test reads it on both sides: `assertThat(page.find(UnifiedSpan.class).withClassName("v-label").withId("owner-name")).hasText("George Franklin")`.
+
+### Navigator view parameters
+
+A Vaadin 8 view's name becomes its route's path ([Migration Constraints](#migration-constraints)); its parameters come after it. `owner/6` is the view `owner` with the parameters `6`, and `pet-edit/6/new` the view `pet-edit` with `6/new`. Keep both in the path, and pick the route by what a bad parameter must show:
+
+- **A wildcard route** keeps Vaadin 8's behaviour. The view reads the parameters as one string, as `enter(ViewChangeEvent)` read `event.getParameters()`, and parses them with the same code. A bad parameter (`owner/abc`) throws in `beforeEnter`, and the error view shows, as Vaadin 8's error handler did:
+
+  ```java
+  @Route(value = "owner/:params*", layout = MainLayout.class)
+  public class OwnerDetailsView extends VerticalLayout implements BeforeEnterObserver {
+
+      @Override
+      public void beforeEnter(BeforeEnterEvent event) {
+          String parameters = event.getRouteParameters().get("params").orElse("");   // "6" for owner/6
+          Owner owner = ViewParams.intAt(parameters, 0).flatMap(owners::findById)      // the Vaadin 8 view's own parsing
+                  .orElseThrow(() -> new IllegalArgumentException("Owner not found: " + parameters));
+          // ...
+      }
+  }
+  ```
+
+- **A typed template** (`owner/:ownerId(\\d+)`, or `HasUrlParameter<Integer>`) is the usual Flow route, but `owner/abc` matches no route and shows the not-found view instead of the error view. Use it where no scenario checks a bad parameter, or after the Parity Migration.
+
+The suite navigates with the full path either way: `navigate("owner/6")`, `hasPath("owner/6")`. With `#!` navigation, the Vaadin 8 Testing Tool opens `#!owner/6`.
+
 ## Setting up
 
 ### The `parity-vaadin8` profile
 
 TestBench 5.4, which drives Vaadin 8, can't share a classpath with TestBench 25, which `unified-test-selenium` brings. So the Vaadin 8 side runs from a Maven profile of its own, `parity-vaadin8`, the one place the Unified API uses a profile ([10. Packaging](../spec/10-packaging.md#the-vaadin-8-testing-tool)). It goes in the migrated application's `pom.xml`, next to the suite:
 
-- `unified-test-selenium` moves into a profile that is active by default. `-Pparity-vaadin8` turns it off, as Maven turns off an `activeByDefault` profile whenever another profile is named. `unified-test-playwright` doesn't clash, and can stay a plain dependency.
+- `unified-test-playwright` doesn't clash, so it is a plain dependency, and Playwright is the migrated side's default Testing Tool, as in the [CI example](#in-ci).
+- `unified-test-selenium` moves into a profile that is active by default, `parity-flow`. `-Pparity-vaadin8` turns it off, as Maven turns off an `activeByDefault` profile whenever another profile of the pom is active.
 - `parity-vaadin8` adds `unified-test-vaadin8`, sets `vaadin.testing.tool=vaadin8`, and points the [Base URL](configuration.md#base-url) at the Vaadin 8 application.
 - The Vaadin 25 BOM manages TestBench 25 and a newer Selenium, so the profile pins TestBench 5.4's versions, and adds the Vaadin add-on repository TestBench 5.4 comes from.
+- **A plain `mvn test` leaves the suite out.** The suite needs both applications running, so Surefire excludes the `parity-check` tag by default. A profile activated by `-Dparity` selects the tag, and `parity-vaadin8` selects it too. Activating `parity` turns `parity-flow` off as well, so the migrated side names both: `mvn test -Pparity-flow -Dparity`.
 
 ```xml
+<properties>
+    <!-- the migrated application's run; parity-vaadin8 changes them -->
+    <vaadin.testing.tool>playwright</vaadin.testing.tool>
+    <vaadin.testing.base-url>http://localhost:8080</vaadin.testing.base-url>
+    <!-- a plain "mvn test" leaves the Parity Check out; -Dparity and -Pparity-vaadin8 select it -->
+    <parity.groups></parity.groups>
+    <parity.excludedGroups>parity-check</parity.excludedGroups>
+</properties>
+
+<dependencies>
+    <!-- ... the application's own, unified-test-api ... -->
+    <dependency>
+        <groupId>org.vaadin.addons</groupId>
+        <artifactId>unified-test-playwright</artifactId>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+
+<build>
+    <plugins>
+        <plugin>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+                <groups>${parity.groups}</groups>
+                <excludedGroups>${parity.excludedGroups}</excludedGroups>
+                <systemPropertyVariables>
+                    <vaadin.testing.tool>${vaadin.testing.tool}</vaadin.testing.tool>
+                    <vaadin.testing.base-url>${vaadin.testing.base-url}</vaadin.testing.base-url>
+                </systemPropertyVariables>
+            </configuration>
+        </plugin>
+    </plugins>
+</build>
+
 <profiles>
-    <!-- the migrated application: Selenium (TestBench 25), off with -Pparity-vaadin8 -->
+    <!-- the migrated application on Selenium (TestBench 25), off with -Pparity-vaadin8 or -Dparity:
+         mvn test -Pparity-flow -Dparity -Dvaadin.testing.tool=selenium -->
     <profile>
         <id>parity-flow</id>
         <activation>
@@ -105,12 +193,28 @@ TestBench 5.4, which drives Vaadin 8, can't share a classpath with TestBench 25,
         </dependencies>
     </profile>
 
-    <!-- the Vaadin 8 application: the Vaadin 8 Testing Tool (TestBench 5.4) -->
+    <!-- selects the suite for the migrated application's run: mvn test -Pparity-flow -Dparity -->
+    <profile>
+        <id>parity</id>
+        <activation>
+            <property>
+                <name>parity</name>
+            </property>
+        </activation>
+        <properties>
+            <parity.groups>parity-check</parity.groups>
+            <parity.excludedGroups></parity.excludedGroups>
+        </properties>
+    </profile>
+
+    <!-- the Vaadin 8 application: the Vaadin 8 Testing Tool (TestBench 5.4). mvn test -Pparity-vaadin8 -->
     <profile>
         <id>parity-vaadin8</id>
         <properties>
             <vaadin.testing.tool>vaadin8</vaadin.testing.tool>
             <vaadin.testing.base-url>http://localhost:8088</vaadin.testing.base-url>
+            <parity.groups>parity-check</parity.groups>
+            <parity.excludedGroups></parity.excludedGroups>
         </properties>
         <repositories>
             <repository>
@@ -158,7 +262,85 @@ TestBench 5.4, which drives Vaadin 8, can't share a classpath with TestBench 25,
 </profiles>
 ```
 
-The versions of `unified-test-selenium` and `unified-test-vaadin8` come from `unified-test-bom` ([Getting started](getting-started.md)). Pass `vaadin.testing.tool` and `vaadin.testing.base-url` on to the tests as Surefire `systemPropertyVariables`, as [`unified-test-parity/pom.xml`](../../unified-test-parity/pom.xml) does, or set them with `-D`. With `unified-test-selenium` on the classpath too, the Vaadin 8 Testing Tool fails at start, naming the clash.
+The versions of the `unified-test-*` modules come from `unified-test-bom` ([Getting started](getting-started.md)). Surefire passes `vaadin.testing.tool` and `vaadin.testing.base-url` on to the tests, and `-D` overrides either. With `unified-test-selenium` on the classpath too, the Vaadin 8 Testing Tool fails at start, naming the clash. [`unified-test-parity/pom.xml`](../../unified-test-parity/pom.xml) has no tag selection: it is a module of nothing but the suite.
+
+**When the pom imports a BOM that manages Selenium**, such as the Vaadin 25 BOM, before the profile's `selenium-bom`, the profile's import loses: of two imports managing the same artifact, the one declared first wins, and the profile's comes last. The build then puts Selenium 4.5x under TestBench 5.4. So list each `selenium-*` artifact in the profile's `dependencyManagement` too, which wins over every import:
+
+```xml
+<!-- in parity-vaadin8's dependencyManagement, after the selenium-bom import -->
+<dependency>
+    <groupId>org.seleniumhq.selenium</groupId>
+    <artifactId>selenium-api</artifactId>
+    <version>4.13.0</version>
+</dependency>
+<!-- ... the same for selenium-chrome-driver, -chromium-driver, -edge-driver, -firefox-driver, -http,
+     -ie-driver, -java, -json, -manager, -os, -remote-driver, -safari-driver and -support -->
+```
+
+`mvn dependency:tree -Pparity-vaadin8` shows which Selenium the profile gets. With Spring Boot's parent, also set the property `selenium.version` to `4.13.0` in the profile: Boot manages Selenium by it.
+
+### Before the migration: the suite in the Vaadin 8 pom
+
+When the migration happens in place, in the Vaadin 8 application's own project, the suite comes first, on the application as it is: commit it before the migration, and the Parity Check of the old application gates every commit after it. The Vaadin 8 pom then needs what the Unified API needs, next to the profiles above. PetClinic's, on Spring Boot 2.7 with the Vaadin 8 BOM, needed:
+
+- **Java 21 and JUnit 6 for the tests only**: `maven.compiler.testRelease=21`, and versions Boot 2.7 doesn't manage, such as `junit-jupiter.version` 6.0.3 and `maven-surefire-plugin.version` 3.5.4. The application keeps its own Java release.
+- **The Flow classes the Wrappers name**, on the test classpath: `vaadin-core` 25, without `flow-push`. Atmosphere 3, which `flow-push` brings, made the application's own `@SpringBootTest` start Atmosphere and fail on `jakarta.servlet`.
+- **TestBench 25 in `parity-flow`**: the Vaadin 8 BOM manages TestBench 5, so pin `vaadin-testbench-core` 25 there, and Selenium to the version TestBench 25 needs (`selenium.version` with Boot's parent).
+- **`selenium.version` 4.13.0 in `parity-vaadin8`**: Boot manages Selenium by that property, over the profile's `selenium-bom` import.
+
+```xml
+<properties>
+    <!-- the Unified API is built for Java 21, JUnit 6 and Vaadin 25: the suite needs them on the test classpath -->
+    <maven.compiler.testRelease>21</maven.compiler.testRelease>
+    <junit-jupiter.version>6.0.3</junit-jupiter.version>
+    <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>com.vaadin</groupId>
+        <artifactId>vaadin-core</artifactId>
+        <version>25.3.5</version>
+        <scope>test</scope>
+        <exclusions>
+            <!-- Flow's push (Atmosphere 3) would make the Vaadin 8 application's tests start Atmosphere -->
+            <exclusion>
+                <groupId>com.vaadin</groupId>
+                <artifactId>flow-push</artifactId>
+            </exclusion>
+        </exclusions>
+    </dependency>
+</dependencies>
+
+<profiles>
+    <profile>
+        <id>parity-flow</id>
+        <!-- activation and unified-test-selenium as above -->
+        <properties>
+            <selenium.version>4.52.0</selenium.version>
+        </properties>
+        <dependencyManagement>
+            <dependencies>
+                <!-- the Vaadin 8 BOM manages TestBench 5 -->
+                <dependency>
+                    <groupId>com.vaadin</groupId>
+                    <artifactId>vaadin-testbench-core</artifactId>
+                    <version>25.3.2</version>
+                </dependency>
+            </dependencies>
+        </dependencyManagement>
+    </profile>
+    <profile>
+        <id>parity-vaadin8</id>
+        <!-- as above, plus: -->
+        <properties>
+            <selenium.version>4.13.0</selenium.version>
+        </properties>
+    </profile>
+</profiles>
+```
+
+The migration then drops what the Vaadin 25 BOM and Boot 4 manage: `vaadin-core` becomes the application's own Vaadin, and the `parity-flow` pins go. It adds the `selenium-*` entries to `parity-vaadin8`, as the Vaadin 25 BOM now comes first.
 
 TestBench 5.4 needs a TestBench licence (Vaadin Commercial License), and reads the key from the file `~/.vaadin/offlineKey`. On CI, keep the key in a secret, `VAADIN_OFFLINE_KEY`, and write it to that file before the tests ([In CI](#in-ci)).
 
@@ -250,13 +432,15 @@ class OrdersParityTest {
 
 Both applications run outside the tests; each run points its Base URL at one of them. Give each run an evidence directory of its own (`vaadin.testing.evidence-dir`), so that the second doesn't overwrite the first and the [report](#reading-the-parity-check-report) can compare them.
 
+**Turn Vaadin's development tools off in the migrated application** when it runs in development mode (`mvn spring-boot:run`, say): set `vaadin.devmode.devTools.enabled=false` in its `application.properties`. Their "App is running in development mode" notice covers controls the suite clicks, and a click fails with *found behind* the overlay. A `@UnifiedSpringBootTest` turns them off by itself ([Running it in a browser](index.md#running-it-in-a-browser)); a Parity Check reaches an application started outside the tests, so the application has to.
+
 ### Locally
 
 In your project, with the Vaadin 8 application on 8088 and the migrated one on 8080:
 
 ```bash
 mvn test -Pparity-vaadin8 -Dvaadin.testing.evidence-dir=target/evidence-vaadin8      # the Vaadin 8 application
-mvn test -Dvaadin.testing.tool=playwright -Dvaadin.testing.evidence-dir=target/evidence-flow
+mvn test -Pparity-flow -Dparity -Dvaadin.testing.evidence-dir=target/evidence-flow   # the migrated one, on Playwright
 java -cp "<the unified-test-api jar>" com.vaadin.testing.unified.report.CompareRuns target/evidence-vaadin8 target/evidence-flow
 ```
 
@@ -314,7 +498,7 @@ One job starts both applications, runs the suite on each, and reports. This is t
         run: mvn -B -ntp test -Pparity-vaadin8 -Dvaadin.testing.evidence-dir=target/evidence-vaadin8
       - name: Parity Check on the migrated application
         if: ${{ !cancelled() }}
-        run: mvn -B -ntp test -Dvaadin.testing.tool=playwright -Dvaadin.testing.evidence-dir=target/evidence-playwright
+        run: mvn -B -ntp test -Pparity-flow -Dparity -Dvaadin.testing.tool=playwright -Dvaadin.testing.evidence-dir=target/evidence-playwright
       # also when a run failed: that is when the report says most
       - name: Report the Parity Check
         if: ${{ !cancelled() }}
@@ -332,7 +516,7 @@ One job starts both applications, runs the suite on each, and reports. This is t
 
 - `<version>` is the Unified API's version. `CompareRuns` writes the report to the job's summary page; exit code 2 means fewer than two runs left evidence, which the steps before it already show as failed.
 - On Playwright the browser is downloaded on the first test; on a bare runner, install its system libraries first, as [Running in CI](ci-setup.md) shows. The Vaadin 8 Testing Tool uses the runner's installed Chrome.
-- To check the migrated application on Selenium too, add a third run with `-Dvaadin.testing.tool=selenium` and its own evidence directory, and give it to `CompareRuns`.
+- `-Pparity-flow -Dparity` selects the suite, which the [profiles](#the-parity-vaadin8-profile) leave out of a plain `mvn test`; `-Dvaadin.testing.tool=playwright` repeats their default, so that the step says which tool it runs. To check the migrated application on Selenium too, add a third run with `-Dvaadin.testing.tool=selenium` and its own evidence directory, and give it to `CompareRuns`.
 
 ### The `PARITY_CHECK` style rule
 
@@ -374,9 +558,10 @@ This repository's CI runs it on every code change: the `parity-petclinic` job of
 
 - **No Name Map.** No control the suite finds is without a text, a label or a tooltip on Vaadin 8.
 - **`vaadin.testing.vaadin8.fragment-navigation=true`** in the `parity-vaadin8` profile, next to the Base URL `http://localhost:8088`: the Vaadin 8 application navigates with `#!` fragments.
-- **The suite out of a plain `mvn test`.** Surefire excludes the `parity-check` tag by default; a profile activated by `-Dparity` selects it, and `parity-vaadin8` selects it too. The migrated side runs with `mvn test -Pparity-flow -Dparity`.
-- **Selenium 4.13 for TestBench 5.4, pinned twice.** Spring Boot manages Selenium by the `selenium.version` property, so `parity-vaadin8` sets it. The migrated pom imports the Vaadin 25 BOM itself, and an import declared first wins over the profile's `selenium-bom` import, so the profile also lists each `selenium-*` artifact at `${selenium.version}`.
-- **Dev tools off in the migrated application** (`vaadin.devmode.devTools.enabled=false`): the suite runs against an application started in development mode, whose notice covered the menu.
+- **The suite first, in the Vaadin 8 pom**, then the migration in the same project: [Before the migration](#before-the-migration-the-suite-in-the-vaadin-8-pom) shows its pom.
+- **The profiles as in [the template](#the-parity-vaadin8-profile)**: the suite out of a plain `mvn test`, Playwright as the migrated side's default, and Selenium 4.13 pinned twice for TestBench 5.4, by `selenium.version` and by the `selenium-*` entries.
+- **Dev tools off in the migrated application** ([Running both sides](#running-both-sides)): its notice covered the menu.
+- **The mappings the type table doesn't give**, from the HTML labels to the view parameters: [Migrating what the table doesn't cover](#migrating-what-the-table-doesnt-cover).
 
 ### Running against applications that share data
 
