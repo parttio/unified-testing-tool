@@ -99,4 +99,4 @@ if "--links-only" in sys.argv or "--existing" in sys.argv:
         full = [t for t, st, steps in others if st == "passed" and in_order(steps, exp) == len(exp)]
         best = max(others, key=lambda o: in_order(o[2], exp), default=None)
         k = in_order(best[2], exp) if best else 0
-        print(f"| `{sid}` | {', '.join(full) or '—'} | {f'{best[0]}: {k} of {len(exp)}' if best and not full else ''} |")
+        print(f"| `{sid}` | {', '.join(full) or '—'} | {f'{best[0]}: {k} of {len(exp)}' if best and k and not full else ''} |")
