@@ -44,7 +44,7 @@ print("| green: passes Browserless + Playwright + style rules | " + " | ".join(s
 print("| no Escape Hatch | " + " | ".join(share(v, lambda r: r["escapeHatches"] == 0) for v in order if v in rows) + " |")
 print("| intent share | " + " | ".join(
     f"{100 * sum(r['intent'] for r in rows[v]) / max(1, sum(r['intent'] + r['plumbing'] for r in rows[v])):.0f}%" for v in order if v in rows) + " |")
-print("| read the skill | " + " | ".join(share(v, lambda r: r.get("read_skill", False)) for v in order if v in rows) + " |")
+print("| looked for a skill (searched or read) | " + " | ".join(share(v, lambda r: r.get("read_skill", False)) for v in order if v in rows) + " |")
 print("\n### Per fixture: median tool calls · test runs\n")
 fixtures = sorted({r["fixture"] for v in rows for r in rows[v]})
 print("| Fixture | " + " | ".join(v for v in order if v in rows) + " |\n|---|" + "---|" * len([v for v in order if v in rows]))
