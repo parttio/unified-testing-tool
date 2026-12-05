@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.vaadin.addons</groupId>
+        <artifactId>unified-test-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>petclinic-parity-spike</artifactId>
+    <name>Spike: a Parity Check suite on the Vaadin 8 PetClinic (#963)</name>
+    <description>
+        Throwaway (prototype/petclinic-parity, never merged). PetClinic's user scenarios as @ParityCheck Unified UI
+        Tests, written in the migrated application's terms, run only on the Vaadin 8 PetClinic through the Vaadin 8
+        Testing Tool. PetClinic runs outside the tests, at vaadin.testing.base-url, with #! navigation.
+
+          mvn -f spike/petclinic-parity/pom.xml test     (after mvn install -DskipTests at the root)
+    </description>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <vaadin.testing.tool>vaadin8</vaadin.testing.tool>
+        <vaadin.testing.base-url>http://localhost:8080</vaadin.testing.base-url>
+        <vaadin.testing.vaadin8.fragment-navigation>true</vaadin.testing.vaadin8.fragment-navigation>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>vaadin-addons</id>
+            <url>https://maven.vaadin.com/vaadin-addons</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <!-- as unified-test-parity's parity-vaadin8 profile: TestBench 5.4 pinned over the parent's Vaadin 25 BOM -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench</artifactId>
+                <version>5.4.1</version>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench-core</artifactId>
+                <version>5.4.1</version>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-testbench-api</artifactId>
+                <version>8.29.0</version>
+            </dependency>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-bom</artifactId>
+                <version>4.13.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-api</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the Wrappers name Flow classes -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-vaadin8</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.execution.parallel.enabled=false
+                        </configurationParameters>
+                    </properties>
+                    <systemPropertyVariables>
+                        <vaadin.testing.tool>${vaadin.testing.tool}</vaadin.testing.tool>
+                        <vaadin.testing.base-url>${vaadin.testing.base-url}</vaadin.testing.base-url>
+                        <vaadin.testing.vaadin8.fragment-navigation>${vaadin.testing.vaadin8.fragment-navigation}</vaadin.testing.vaadin8.fragment-navigation>
+                        <com.vaadin.testbench.Parameters.headless>true</com.vaadin.testbench.Parameters.headless>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

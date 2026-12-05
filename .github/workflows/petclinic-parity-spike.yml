@@ -1,0 +1,98 @@
+# Spike #963 (throwaway, prototype/petclinic-parity only): a @ParityCheck suite on the Vaadin 8 PetClinic, through
+# the Vaadin 8 Testing Tool. Modelled on tests.yml's parity-vaadin8 job.
+name: PetClinic Parity spike
+
+on:
+  push:
+    branches: [prototype/petclinic-parity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  petclinic-vaadin8:
+    name: PetClinic on the Vaadin 8 Testing Tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VAADIN_OFFLINE_KEY: ${{ secrets.VAADIN_OFFLINE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: jcgueriaud1/Spring-petclinic-framework
+          path: petclinic
+      - name: Java 17 for PetClinic
+        id: java17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      # the last setup-java wins JAVA_HOME: 21 builds this repository
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-petclinic-spike-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-petclinic-spike-
+            ${{ runner.os }}-maven-parity-vaadin8-
+            ${{ runner.os }}-maven-
+      - name: Write the licence key where TestBench 5.4 reads it
+        run: |
+          mkdir -p ~/.vaadin
+          printf '%s' "$VAADIN_OFFLINE_KEY" > ~/.vaadin/offlineKey
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests
+      - name: Start PetClinic on 8080 (Java 17)
+        env:
+          JAVA_HOME: ${{ steps.java17.outputs.path }}
+        run: |
+          cd petclinic
+          "$JAVA_HOME/bin/java" -version
+          nohup mvn -B -ntp spring-boot:run > ../petclinic.log 2>&1 &
+      - name: Wait for PetClinic
+        run: |
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:8080/ && exit 0; sleep 3; done
+          cat petclinic.log; exit 1
+      - name: Parity Check suite on the Vaadin 8 PetClinic
+        id: suite
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          mvn -B -ntp -f spike/petclinic-parity/pom.xml test -Dvaadin.testing.evidence-dir=target/evidence-vaadin8
+          status=$?
+          echo "Suite run time: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $status
+        shell: bash {0}
+      - name: Print the failures and their Findable Views
+        if: always()
+        run: |
+          cd spike/petclinic-parity/target
+          echo "::group::Surefire summaries"
+          for f in surefire-reports/*.txt; do [ -f "$f" ] && cat "$f"; done
+          echo "::endgroup::"
+          for f in $(find . -name 'failure.view.txt' | sort); do
+            echo "===== $f"; cat "$f"
+          done
+          for f in $(find . -name 'failure*.txt' ! -name 'failure.view.txt' | sort); do
+            echo "===== $f"; head -c 20000 "$f"
+          done
+      - name: Upload evidence, reports and PetClinic's log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: petclinic-parity-spike
+          path: |
+            spike/petclinic-parity/target/surefire-reports/
+            spike/petclinic-parity/target/evidence-vaadin8/
+            petclinic.log
+          if-no-files-found: ignore
+      - name: Fail when the suite failed
+        if: steps.suite.outcome == 'failure'
+        run: exit 1
