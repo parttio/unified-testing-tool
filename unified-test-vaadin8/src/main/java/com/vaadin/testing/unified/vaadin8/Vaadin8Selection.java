@@ -97,7 +97,8 @@ final class Vaadin8Selection implements SelectionAccess {
 
     /**
      * Types the label into the combo box, as a user filtering it, and clicks the item that reads it in the popup:
-     * true when it did; false, with the popup closed and the field as it was, when the popup doesn't list it.
+     * true when it did, with the popup closed; false, with the popup closed and the field as it was, when the popup
+     * doesn't list it. A combo box without text input is picked from its list instead ({@link #pickFromList}).
      */
     @Override
     public boolean trySelect(String label) {
@@ -107,6 +108,9 @@ final class Vaadin8Selection implements SelectionAccess {
             }
             select(label);
             return true;
+        }
+        if (withoutTextInput()) {
+            return pickFromList(label);
         }
         WebElement input = input();
         field.acting(() -> {
@@ -122,6 +126,7 @@ final class Vaadin8Selection implements SelectionAccess {
                     Map<?, ?> item = (Map<?, ?>) o;
                     if (label.equals(item.get("name"))) {
                         field.acting(((WebElement) item.get("item"))::click);
+                        awaitClosed();
                         return true;
                     }
                 }
@@ -136,6 +141,62 @@ final class Vaadin8Selection implements SelectionAccess {
         field.acting(() -> input.sendKeys(Keys.ESCAPE));
         closePopup();
         return false;
+    }
+
+    /** Whether the combo box takes no typed text ({@code setTextInputAllowed(false)}): its input is read-only. */
+    private boolean withoutTextInput() {
+        String classes = field.element().getAttribute("class");
+        return classes != null && List.of(classes.split("\\s+")).contains("v-filterselect-no-input");
+    }
+
+    /**
+     * Picks the item from a combo box without text input, as a user does (#969): opens the popup with its button,
+     * goes to its first page, pages forward to the item without typing, and clicks it; the popup is then closed.
+     * Typing into its read-only input reaches the popup's keyboard navigation instead of a filter. False, with the
+     * popup closed and the field as it was, when no page lists the item.
+     */
+    private boolean pickFromList(String label) {
+        field.acting(this::openPopup);
+        for (int page = 0; page < 1000; page++) {
+            Map<?, ?> popup = popup();
+            if (popup == null || !(popup.get("previous") instanceof WebElement previous)) {
+                break;
+            }
+            field.acting(previous::click);
+        }
+        for (int page = 0; page < 1000; page++) {
+            Map<?, ?> popup = popup();
+            if (popup == null) {
+                break;
+            }
+            for (Object o : (List<?>) popup.get("items")) {
+                Map<?, ?> item = (Map<?, ?>) o;
+                if (label.equals(item.get("name"))) {
+                    field.acting(((WebElement) item.get("item"))::click);
+                    awaitClosed();
+                    return true;
+                }
+            }
+            if (!(popup.get("next") instanceof WebElement next)) {
+                break;
+            }
+            field.acting(next::click);
+        }
+        closePopup();
+        return false;
+    }
+
+    /**
+     * After an item is clicked: waits a moment for the popup to close, as it does after a user's click, and closes
+     * it when it stays open, so that it covers nothing below the field.
+     */
+    private void awaitClosed() {
+        long deadline = System.nanoTime() + field.session().timeout().toNanos() / 10;
+        while (popup() != null && System.nanoTime() < deadline) {
+            pause();
+            field.session().waitForVaadin();
+        }
+        closePopup();
     }
 
     @Override
