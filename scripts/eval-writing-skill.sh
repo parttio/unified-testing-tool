@@ -7,6 +7,7 @@
 # and, without --reference, Claude Code (`claude`) logged in.
 #
 #   scripts/eval-writing-skill.sh [--reference] [--only A,B] [--accept] [--keep] [--playwright-executable PATH]
+#                                 [--no-skill] [--no-examples]   (EVAL_MODEL picks the model; cost.json per fixture)
 #
 #   --reference  score the hand-written reference tests (skill-eval/writing/reference/) instead of running an agent:
 #                checks the fixtures and the scoring, and is what the agent is measured against
@@ -27,6 +28,9 @@ only=""
 accept=""
 keep=""
 playwright_executable=""
+no_skill=""
+no_examples=""
+model="${EVAL_MODEL:-claude-opus-5-5}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --reference) reference=1; shift ;;
@@ -34,6 +38,8 @@ while [ $# -gt 0 ]; do
     --accept) accept="--accept"; shift ;;
     --keep) keep=1; shift ;;
     --playwright-executable) playwright_executable="$2"; shift 2 ;;
+    --no-skill) no_skill=1; shift ;;
+    --no-examples) no_examples=1; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -49,9 +55,23 @@ git worktree add --detach "$work" HEAD >/dev/null
 cleanup() { [ -n "$keep" ] || git worktree remove --force "$work" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-# the skill, where Claude Code finds it, as AddUnifiedTestingSkill installs it
-mkdir -p "$work/.claude/skills/write-unified-ui-tests"
-cp "$skill" "$work/.claude/skills/write-unified-ui-tests/SKILL.md"
+# the reference answers are not the agent's to read (#906)
+rm -rf "$work/unified-test-rewrite/skill-eval/writing/reference"
+# --no-skill: the skill's source can't be found by a search either; --no-examples: no Unified UI Test to copy, as in
+# an application that adopts the API, only the demo's style test and its own Wrappers stay (#906)
+[ -n "$no_skill" ] && rm -f "$work/unified-test-rewrite/src/main/resources/META-INF/unified/skills/write-unified-ui-tests/SKILL.md"
+if [ -n "$no_examples" ]; then
+  keep_re='/unified-test-demo/src/test/java/demo/((UnifiedStyleTest|DemoCard|DemoEdit|UnifiedMetricCard|UnifiedSpanTag)\.java$|perf/count/)'
+  find "$work" -path "$work/target" -prune -o -path '*/src/test/java/*' -type f -print | grep -Ev "$keep_re" | xargs rm -f
+fi
+git -C "$work" add -A && git -C "$work" commit -qm "eval: variant set-up" --no-verify
+# the skill, where Claude Code finds it, as AddUnifiedTestingSkill installs it; --no-skill leaves it out (#906)
+if [ -z "$no_skill" ]; then
+  mkdir -p "$work/.claude/skills/write-unified-ui-tests"
+  cp "$skill" "$work/.claude/skills/write-unified-ui-tests/SKILL.md"
+fi
+follow="Follow the write-unified-ui-tests skill. "
+[ -n "$no_skill" ] && follow=""
 
 echo "Building the worktree..."
 (cd "$work" && mvn -B -q -ntp install -DskipTests) >"$out/build.log" 2>&1
@@ -71,18 +91,19 @@ for fixture in "$suite"/fixtures/*.md; do
   echo "== $name"
 
   if [ -n "$reference" ]; then
-    cp "$suite/reference/$name.java" "$work/$tests_dir/$name.java"
+    cp "$suite/reference/$name.java" "$work/$tests_dir/$name.java"  # from the main checkout
   else
     prompt="Write a Unified UI Test for the scenario below, as the test class demo.$name in $tests_dir/$name.java.
 The application under test is the demo in unified-test-demo (its views are in unified-test-demo/src/main/java/demo);
-run Maven for it with -pl unified-test-demo. Follow the write-unified-ui-tests skill. Change only test sources.
+run Maven for it with -pl unified-test-demo. ${follow}Change only test sources.
 
 Scenario: $(cat "$fixture")"
     echo "  asking Claude Code to write it..."
-    (cd "$work" && claude -p "$prompt" \
+    (cd "$work" && claude -p "$prompt" --model "$model" --output-format stream-json --verbose \
         --permission-mode acceptEdits \
         --allowedTools "Read" "Edit" "Write" "Glob" "Grep" "Skill" "Bash(mvn:*)" "Bash(ls:*)" "Bash(cat:*)") \
         >"$dir/agent.log" 2>&1 || echo "  Claude Code exited with an error, see $dir/agent.log"
+    python3 -I "$root/scripts/agent_cost.py" "$dir/agent.log" >"$dir/cost.json" || true
   fi
 
   # what the run wrote: test sources kept for scoring, anything else counted
