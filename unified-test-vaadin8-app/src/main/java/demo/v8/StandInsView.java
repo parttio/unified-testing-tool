@@ -41,6 +41,21 @@ public class StandInsView extends VerticalLayout implements View {
 
         Button refreshOutside = new Button("Refresh");
 
-        addComponents(title, toolbar, refreshOutside, new CheckBox("Remember me"));
+        // five more font icons named only by their tooltips: how long finding the last one by its tooltip takes
+        // (#966)
+        HorizontalLayout formatting = new HorizontalLayout();
+        formatting.setId("formatting");
+        VaadinIcons[] icons = {VaadinIcons.BOLD, VaadinIcons.ITALIC, VaadinIcons.UNDERLINE,
+            VaadinIcons.STRIKETHROUGH, VaadinIcons.ALIGN_CENTER};
+        String[] tooltips = {"Bold", "Italic", "Underline", "Strikethrough", "Center text"};
+        for (int i = 0; i < icons.length; i++) {
+            Button format = new Button(icons[i]);
+            format.setDescription(tooltips[i]);
+            String done = tooltips[i] + " applied";
+            format.addClickListener(e -> Notification.show(done));
+            formatting.addComponent(format);
+        }
+
+        addComponents(title, toolbar, refreshOutside, formatting, new CheckBox("Remember me"));
     }
 }

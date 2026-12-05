@@ -100,17 +100,43 @@ final class Scripts {
             """;
 
     /**
-     * The tooltip Vaadin 8 shows now, as {@code {text, error}}, or null while none is shown: a closed tooltip is
-     * moved off the page and emptied.
+     * The tooltips of the elements {@code arguments[0]}, each {@code {text, error}}: its description and its
+     * component's error message, {@code ""} when it has none. Without hovering and without waiting (#966): Vaadin 8
+     * keeps one tooltip in the page, moved off it while closed, and fills it with the tooltip of the component under
+     * the pointer as soon as a {@code mouseover} reaches it, before the open delay. So the script empties the tooltip,
+     * sends the element a {@code mouseover} and a {@code mousemove}, reads what Vaadin 8 put in, and sends a
+     * {@code mouseout}. A last {@code mouseover} on the UI, which has no tooltip, cancels the opening: the tooltip
+     * never shows and the pointer doesn't move. Returns null when the page has no Vaadin 8 tooltip.
      */
-    static final String TOOLTIP = TEXT + """
-            const t = document.querySelector('.v-tooltip');
-            if (!t || parseFloat(t.style.left) < -1000 || parseFloat(t.style.top) < -1000) return null;
-            const text = t.querySelector('.v-tooltip-text');
-            const error = t.querySelector('.v-errormessage');
-            const shown = error && getComputedStyle(error).display !== 'none';
-            const result = {text: text ? textOf(text) || '' : '', error: shown ? textOf(error) || '' : ''};
-            return result.text || result.error ? result : null;
+    static final String TOOLTIPS = TEXT + """
+            const tip = document.querySelector('.v-tooltip');
+            const text = tip && tip.querySelector('.v-tooltip-text');
+            const error = tip && tip.querySelector('.v-errormessage');
+            if (!text || !error) return null;
+            const fire = (e, type, related) => {
+              const r = e.getBoundingClientRect();
+              e.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, view: window,
+                clientX: r.left + 1, clientY: r.top + 1, relatedTarget: related || null}));
+            };
+            const read = arguments[0].map(e => {
+              text.textContent = '';
+              error.textContent = '';
+              error.style.display = 'none';
+              fire(e, 'mouseover');
+              fire(e, 'mousemove');
+              const result = {text: textOf(text) || '',
+                error: error.style.display !== 'none' ? textOf(error) || '' : ''};
+              fire(e, 'mouseout', document.body);
+              return result;
+            });
+            // the mouseout leaves the last tooltip's opening pending: the UI, which has no tooltip, cancels it
+            const ui = document.querySelector('.v-ui');
+            if (ui) {
+              fire(ui, 'mouseover');
+              fire(ui, 'mousemove');
+            }
+            text.textContent = ' ';
+            return read;
             """;
 
     /**
