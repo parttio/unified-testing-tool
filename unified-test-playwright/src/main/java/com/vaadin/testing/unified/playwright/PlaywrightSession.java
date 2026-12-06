@@ -434,10 +434,12 @@ final class PlaywrightSession implements AdapterSession {
      * ({@link BrowserQueries#MATCH}), not with Dramafinder's: Dramafinder's withLabel reads the field's own label slot
      * only, where the label property or a FormLayout item's label count, as on Selenium (#93); its
      * withAccessibleName matches each aria-labelledby target on its own, where getAccessibleName() joins them all
-     * (#641); and its queries have no attribute without a value, nor a negation.
+     * (#641); its withText reads the component's own text, without the children in a named slot such as a
+     * button's prefix or suffix, where getText() reads them all, in DOM order (#283, parttio/dramafinder#357); and
+     * its queries have no attribute without a value, nor a negation.
      */
     private static boolean checkedInPage(Filter f) {
-        return f.kind() == Filter.Kind.LABEL || f.kind() == Filter.Kind.ACCESSIBLE_NAME
+        return f.kind() == Filter.Kind.LABEL || f.kind() == Filter.Kind.ACCESSIBLE_NAME || f.kind() == Filter.Kind.TEXT
                 || f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null || f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE;
     }
 
