@@ -18,6 +18,7 @@ import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.component.UnifiedOverlayDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedNav;
 import com.vaadin.testing.unified.component.UnifiedMain;
@@ -1212,13 +1213,16 @@ public final class FindableView {
         if (inTemplate) {
             namers.add(id);
         }
+        // the Wrapper's own filters, sorted by name among themselves: the id has none (#942)
+        List<Namer> own = new ArrayList<>();
         for (Method filter : type.getMethods()) {
             Method getter = namingGetter(type, filter);
             if (getter != null) {
-                namers.add(new Namer(null, filter.getName(), getter));
+                own.add(new Namer(null, filter.getName(), getter));
             }
         }
-        namers.sort(java.util.Comparator.comparing(Namer::method));
+        own.sort(java.util.Comparator.comparing(Namer::method));
+        namers.addAll(own);
         if (LabelFilter.class.isAssignableFrom(type)) {
             namers.add(new Namer(Filter.Kind.LABEL, null, null));
         }
@@ -1294,8 +1298,7 @@ public final class FindableView {
      */
     private static List<String> bracketed(OfType t, Read r, String reach) {
         List<String> state = new ArrayList<>();
-        if (name(t, r) == null && (LabelFilter.class.isAssignableFrom(t.type())
-                || TextFilter.class.isAssignableFrom(t.type()))) {
+        if (name(t, r) == null && nameable(t)) {
             String placeholder = normalize(r.facts().placeholder());
             String testId = normalize(r.facts().testId());
             String id = normalize(r.facts().id());
@@ -1313,6 +1316,15 @@ public final class FindableView {
             state.add(reach);
         }
         return state;
+    }
+
+    /**
+     * A component that should have a name, so that one without says {@code (no name)}, an accessibility finding: a
+     * field or button, named by its label or text, and a dialog, which a screen reader announces by its name (#942).
+     */
+    private static boolean nameable(OfType t) {
+        return LabelFilter.class.isAssignableFrom(t.type()) || TextFilter.class.isAssignableFrom(t.type())
+                || UnifiedOverlayDialog.class.isAssignableFrom(t.type());
     }
 
     /**
