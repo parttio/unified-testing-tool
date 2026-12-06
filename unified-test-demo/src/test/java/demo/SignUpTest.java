@@ -111,4 +111,74 @@ class SignUpTest {
         assertFalse(e.getMessage().contains("battery staple"), e.getMessage());
         assertTrue(e.getMessage().contains("“••••”"), e.getMessage());
     }
+
+    @Test
+    @DisplayName("A failed property check on the password field doesn't show the password")
+    void failedValuePropertyHidesThePassword(UnifiedPage page) {
+        page.navigate(EmailSignUpView.class);
+        UnifiedPasswordField password = page.find(UnifiedPasswordField.class)
+                .withLabel("Password").withTimeout(Duration.ofMillis(500));
+        password.setValue("correct horse");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(password).hasProperty("value", "battery staple"));
+
+        assertEquals("password field “Password” to have property value “••••”", e.getExpected(), e.getMessage());
+        assertFalse(e.getMessage().contains("correct horse"), e.getMessage());
+        assertFalse(e.getMessage().contains("battery staple"), e.getMessage());
+        assertTrue(e.getMessage().contains("Found         “••••”"), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("A failed check of any property on the password field hides both values")
+    void failedPropertyCheckHidesBothValues(UnifiedPage page) {
+        page.navigate(EmailSignUpView.class);
+        UnifiedPasswordField password = page.find(UnifiedPasswordField.class)
+                .withLabel("Password").withTimeout(Duration.ofMillis(500));
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(password).hasProperty("helperText", "At least 12 characters"));
+
+        assertEquals("password field “Password” to have property helperText “••••”", e.getExpected(),
+                e.getMessage());
+        assertFalse(e.getMessage().contains("At least"), e.getMessage());
+        assertTrue(e.getMessage().contains("Found         “••••”"), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("A failed property check on the email field shows both values")
+    void failedPropertyCheckOnAPlainFieldShowsBothValues(UnifiedPage page) {
+        page.navigate(EmailSignUpView.class);
+        UnifiedEmailField email = page.find(UnifiedEmailField.class)
+                .withLabel("Email").withTimeout(Duration.ofMillis(500));
+        email.setValue("ada@example.com");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(email).hasProperty("value", "alan@example.com"));
+
+        assertEquals("email field “Email” to have property value “alan@example.com”", e.getExpected(),
+                e.getMessage());
+        assertTrue(e.getMessage().contains("Found         “ada@example.com”"), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("A failed label or error message check on the password field shows its text")
+    void failedLabelAndErrorMessageChecksOnThePasswordFieldShowTheirText(UnifiedPage page) {
+        page.navigate(EmailSignUpView.class);
+        UnifiedPasswordField password = page.find(UnifiedPasswordField.class)
+                .withLabel("Password").withTimeout(Duration.ofMillis(500));
+        password.setValue("short");
+        page.find(UnifiedButton.class).withText("Sign up").click();
+
+        UnifiedAssertionError label = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(password).hasLabel("Passphrase"));
+        UnifiedAssertionError error = assertThrows(UnifiedAssertionError.class,
+                () -> assertThat(password).hasErrorMessage("The password is too long"));
+
+        assertEquals("password field “Password” to have label “Passphrase”", label.getExpected(), label.getMessage());
+        assertTrue(label.getMessage().contains("Found         “Password”"), label.getMessage());
+        assertEquals("password field “Password” to have error message “The password is too long”",
+                error.getExpected(), error.getMessage());
+        assertTrue(error.getMessage().contains("Found         “The password is too short”"), error.getMessage());
+    }
 }
