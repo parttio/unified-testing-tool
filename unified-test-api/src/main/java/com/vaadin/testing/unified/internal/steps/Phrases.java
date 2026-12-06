@@ -231,7 +231,8 @@ public final class Phrases {
             if (values.isEmpty()) {
                 return Phrase.of("see", target).withTrailing("with " + what);
             }
-            return Phrase.of("see", target, values).withValueLabel("with " + what);
+            return (SHOWN_TEXT.contains(what) ? Phrase.ofShownText("see", target, values)
+                    : Phrase.of("see", target, values)).withValueLabel("with " + what);
         }
         if (expectation.startsWith("not to have ")) {
             return Phrase.of("see", target, values).withValueLabel("without " + expectation.substring("not to have ".length()));
@@ -244,6 +245,13 @@ public final class Phrases {
         }
         return Phrase.of("see", target, values).withTrailing(expectation);
     }
+
+    /**
+     * What a check expects that is text the component shows, not what a user typed into it: it reads in clear even
+     * on a password field (#944). Anything else on a password field, its value or a property, reads {@value
+     * Phrase#MASK}.
+     */
+    private static final java.util.Set<String> SHOWN_TEXT = java.util.Set.of("label", "error message", "helper text");
 
     private static List<String> expectedValues(Object expected) {
         List<String> values = new ArrayList<>();

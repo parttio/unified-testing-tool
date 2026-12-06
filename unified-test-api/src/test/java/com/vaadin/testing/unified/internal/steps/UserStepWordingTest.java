@@ -559,6 +559,31 @@ public class UserStepWordingTest {
         assertFalse(error.getMessage().contains("hunter"), error.getMessage());
     }
 
+    /** Only a password field's value is hidden: its label and error message are application text (#944). */
+    @Test
+    void aPasswordFieldsErrorMessageAndLabelAreShownInClear() {
+        String rule = "need 6 or more chars, mixing digits, lowercase and uppercase letters";
+        fake.add("vaadin-password-field", "label", "Password", "value", "abc", "invalid", "true",
+                "errorMessage", rule);
+
+        UnifiedPasswordField field = fake.page.find(UnifiedPasswordField.class).withLabel("Password");
+        field.setValue("abc");
+        assertThat(field).isInvalid().hasErrorMessage(rule).hasLabel("Password");
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(field).hasErrorMessage("too short"));
+
+        assertEquals(List.of("fill password field “Password” with “••••”",
+                "see password field “Password” invalid",
+                "see password field “Password” with error message “" + rule + "”",
+                "see password field “Password” with label “Password”",
+                "see password field “Password” with error message “too short”"), texts());
+        assertTrue(error.getMessage().contains("“too short”"), error.getMessage());
+        String json = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "passed", null,
+                fake.steps).json();
+        assertTrue(json.contains(rule), json);
+        assertFalse(fake.lines().contains("“abc”") || json.contains("“abc”") || json.contains("\"abc\""), json);
+    }
+
     @Test
     void longValuesAreCut() {
         fake.add("vaadin-text-field", "label", "Notes");
