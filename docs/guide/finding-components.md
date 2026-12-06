@@ -74,6 +74,25 @@ Each text filter has a `…Containing` variant that matches a part, ignoring cas
 
 Prefer the exact form: a lookup that matches more than you meant fails with "found 2" the day someone adds a "Save draft" button.
 
+### What "text" means
+
+A component has four readings of its text, each for its own job:
+
+| Reading | What it is | Use it for |
+|---|---|---|
+| `getText()`, `withText(..)`, `hasText(..)` | the DOM text (`textContent`), whitespace collapsed, with only a tooltip left out: hidden text and every child count, a prefix or suffix included, in DOM order | finding and checking a component by the text it holds, on every Testing Tool |
+| `getVisibleText()` | the text as the browser renders it (`innerText`): CSS-hidden text left out, line breaks kept | what a user sees, in a browser only (no Browserless) |
+| the accessible name: `getAccessibleName()`, `withAccessibleName(..)` | what a screen reader announces; for a button, its own text, without its slotted children (prefix, suffix), icon or tooltip | a button with a prefix, suffix or icon, an icon-only button, a field without a visible label |
+| grid header and cell text | what a user sees, hidden text left out ([Grid](grid.md)) | column lookups and cell reads |
+
+A prefix is a child like any other, so it is part of the text. "Prefix" says where the web component draws it, not where it sits in the DOM: Flow puts it after the button's own text, so `new Button("Save")` with `setPrefixComponent(new Span("1."))` reads `Save1.`. Find such a button by its accessible name, or by its whole text:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/SlottedTextTest.java:prefixIsPartOfTheText"
+```
+
+*(unreleased)* On Playwright, `withText(..)` used to match the button's own text only, leaving the prefix out; it now matches `getText()` as on Browserless and Selenium ([#283](https://github.com/parttio/unified-testing-tool/issues/283)). Spec: [6. Wrappers, Unified Element](../spec/06-wrappers.md#unified-element).
+
 ### By technical attributes (fallback)
 
 When a component has nothing a user can read, give it a test id in the view (`component.setTestId("nickname")`) and find it by that:

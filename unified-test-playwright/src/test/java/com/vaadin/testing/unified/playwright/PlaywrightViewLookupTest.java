@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.login.AbstractLogin;
@@ -123,8 +124,22 @@ class PlaywrightViewLookupTest {
     @Test
     void aDramafinderTypeWithAFilterDramafinderDoesntWriteInCssIsLeftToFind() {
         assertNull(viewLookup(spec(TextField.class, "vaadin-text-field",
-                new Filter(Filter.Kind.TEXT, null, "Name", true))));
-        assertNull(viewLookup(spec(TextField.class, "vaadin-text-field",
                 new Filter(Filter.Kind.ID, null, "n", false))));
+    }
+
+    @Test
+    void aDramafinderTypesTextIsCheckedByTheMatchScriptAsGetTextReadsIt() {
+        // Dramafinder's withText leaves out a prefix or suffix, which getText() reads (#283)
+        BrowserQueries.ViewLookup exact = viewLookup(spec(Button.class, "vaadin-button",
+                new Filter(Filter.Kind.TEXT, null, "Save1.", true)));
+        BrowserQueries.ViewLookup containing = viewLookup(spec(Button.class, "vaadin-button",
+                new Filter(Filter.Kind.TEXT, null, "Save", false)));
+
+        assertEquals("vaadin-button", exact.selector());
+        assertEquals(List.of(Map.of("kind", "TEXT", "name", "", "value", "Save1.", "exact", true)),
+                exact.match().get("filters"));
+        assertEquals("vaadin-button", containing.selector());
+        assertEquals(List.of(Map.of("kind", "TEXT", "name", "", "value", "Save", "exact", false)),
+                containing.match().get("filters"));
     }
 }
