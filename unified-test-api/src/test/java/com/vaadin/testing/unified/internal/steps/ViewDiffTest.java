@@ -53,7 +53,7 @@ class ViewDiffTest {
 
     /** A view that also read inside the Template {@code template} (#943). */
     private static ViewDiff.View inTemplate(String template, List<ViewComponent> page, ViewComponent... inside) {
-        return new ViewDiff.View("orders", page, java.util.Map.of(template, List.of(inside)));
+        return new ViewDiff.View("people", page, java.util.Map.of(template, List.of(inside)));
     }
 
     @Test
