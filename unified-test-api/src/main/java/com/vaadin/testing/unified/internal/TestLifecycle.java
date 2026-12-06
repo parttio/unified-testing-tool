@@ -252,7 +252,7 @@ public final class TestLifecycle {
      */
     private Optional<String> notReplayed(AnnotatedElement element, Class<?> testClass, Integer invocation) {
         FailedScenarios failed = FailedScenarios.read(settings.evidenceDir());
-        failed.announce(System.out);
+        failed.announce(BuildOutput.stdout());
         if (failed.nothingToReplay().isPresent()) {
             return Optional.of("Nothing to replay: " + failed.nothingToReplay().get());
         }
@@ -750,8 +750,8 @@ public final class TestLifecycle {
         Settings.UserStepsLog log = settings.userStepsLog();
         if (log == Settings.UserStepsLog.ALL || (log == Settings.UserStepsLog.FAILED && status.equals("failed"))) {
             // a passed test's View Changes stay in its files: the CI log is read for the failures (#801)
-            System.out.print(status.equals("failed") ? text : report.text(false));
-            System.out.flush();
+            BuildOutput.stdout().print(status.equals("failed") ? text : report.text(false));
+            BuildOutput.stdout().flush();
         }
         if (failure != null && status.equals("failed")) {
             failure.addSuppressed(new FailureEvidence("User Steps (" + written + "):\n" + text));
@@ -878,16 +878,16 @@ public final class TestLifecycle {
         String scenario = className.substring(className.lastIndexOf('.') + 1) + "#" + test.methodName()
                 + (test.invocation() == null ? "" : "[" + test.invocation() + "]");
         if (settings.replayFailed()) {
-            System.out.println("Replay of the failed scenario " + scenario + ", held before step " + step.get());
+            BuildOutput.stdout().println("Replay of the failed scenario " + scenario + ", held before step " + step.get());
         }
         settings.replayCommit()
                 .flatMap(commit -> com.vaadin.testing.unified.internal.console.ReplayLine.commitWarning(commit,
                         RunRevision.VALUE))
-                .ifPresent(System.out::println);
+                .ifPresent(BuildOutput.stdout()::println);
         if (replayNote != null) {
-            System.out.println(replayNote);
+            BuildOutput.stdout().println(replayNote);
         }
-        Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), System.out);
+        Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), BuildOutput.stdout());
         if (settings.replayFailed()) {
             replay.oneOfSeveral();
         }
@@ -913,9 +913,9 @@ public final class TestLifecycle {
                                     held == null ? null : held.heldBefore()));
             replay.ifPresent(r -> {
                 // at the build's end: what the Replay says about itself, and where its report is
-                r.header().forEach(System.out::println);
-                System.out.println("  Report: " + directory.resolve(RunReport.FILE).toAbsolutePath());
-                System.out.flush();
+                r.header().forEach(BuildOutput.stdout()::println);
+                BuildOutput.stdout().println("  Report: " + directory.resolve(RunReport.FILE).toAbsolutePath());
+                BuildOutput.stdout().flush();
             });
         } catch (Exception | LinkageError e) {
             System.err.println("The Replay's report could not be written to " + directory + ": " + e);
