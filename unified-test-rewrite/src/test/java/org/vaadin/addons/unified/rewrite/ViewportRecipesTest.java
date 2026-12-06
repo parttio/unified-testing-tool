@@ -196,7 +196,7 @@ class ViewportRecipesTest implements RewriteTest {
                 import com.vaadin.testing.unified.component.UnifiedButton;
                 import org.junit.jupiter.api.Test;
 
-                // TODO unified: was a window size: the viewport is now exactly 1024 × 800, about 143 px taller than before on Chrome
+                // TODO unified: was a window size: the viewport is now exactly 1024 × 800, about 143 px taller than before on Chrome; @Viewport needs a real browser, so every test of this class is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
                 @UnifiedUITest
                 @Viewport(width = 1024, height = 800)
                 class ProfileTest {
@@ -251,6 +251,38 @@ class ViewportRecipesTest implements RewriteTest {
                         page.navigate("profile");
                         // TODO unified: was window().fullscreen(): a test's browser has no screen to fill; give the test an exact size with @Viewport(width = .., height = ..), or page.setViewport(..) during it
                         page.find(UnifiedButton.class).withText("Edit").click();
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aWindowSizeInABaseClassSaysEveryTestOfEverySubclassNowSkipsOnBrowserless() {
+        rewriteRun(ViewportRecipesTest::testBench, java(
+                """
+                import com.vaadin.testbench.BrowserTestBase;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.openqa.selenium.Dimension;
+
+                public abstract class AbstractIT extends BrowserTestBase {
+
+                    @BeforeEach
+                    void setup() {
+                        getDriver().manage().window().setSize(new Dimension(1024, 800));
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.Viewport;
+
+                // TODO unified: was a window size: the viewport is now exactly 1024 × 800, about 143 px taller than before on Chrome; @Viewport needs a real browser, so every test of every class that extends this one is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
+                @UnifiedUITest
+                @Viewport(width = 1024, height = 800)
+                public abstract class AbstractIT {
+
+                    void setup(UnifiedPage page) {
                     }
                 }
                 """));

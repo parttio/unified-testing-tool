@@ -98,6 +98,18 @@ final class Viewports {
     }
 
     /**
+     * The Migration Marker of a window size that became a class's {@code @Viewport}: {@code note}, and that the
+     * annotation, which implies {@code @RequiresBrowser} and is inherited, skips the tests on Browserless (#975), those
+     * of every subclass for a {@code base} class.
+     */
+    static String classNote(String note, boolean base) {
+        return note + "; @Viewport needs a real browser, so every test of "
+                + (base ? "every class that extends this one" : "this class")
+                + " is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout"
+                + " depends on the size, or drop it";
+    }
+
+    /**
      * TestBench's {@code testBench().resizeViewPortTo(w, h)}, Playwright's {@code page.setViewportSize(w, h)} and
      * Selenium's {@code window().setSize(new Dimension(w, h))}; null for any other call.
      */

@@ -16,6 +16,7 @@ A test that passes can still miss what its actions did: a save that changed a to
 - **The view is batched, not `describe()`.** It reads kind, name and state for each component, without Reach, lookups or the Templates line, in one script per page on browsers.
   - Estimated cost per action: about 0.3 ms on Browserless, 5–10 ms on Playwright and 20–35 ms on Selenium. The full view measured 0.8, 60 and 240 ms (M3 Pro, `research/findable-view-cost`).
   - Lookups are computed only for lines that need one, such as suggestions.
+  _Amended 2026-12-06 by "View Diff doesn't see changes inside a Template" (#943): the view also reads inside each Template a User Step acted in, from the view before that step on, as `describe()` on the Template lists it. Without this, an action inside a Template read as Changed nothing and the assertion after it as Misplaced. A test that acts in no Template pays nothing; one that does pays the Testing Tool's lookups inside each such Template, outside the page's one round trip (a few round trips per Template in a browser, read in the JVM on Browserless). Reading every Template on the page was rejected: a page can hold many, such as one per grid row, and listing them costs a round trip per view even on pages no step enters. What is inside a Template is compared only when both views read it, so the first step in it reports no `+` for everything inside. A component in the Template's light DOM, such as what the view slots into it, is compared once, as the page's. A suggested assertion enters the Template: `assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class).withId("apply")).isEnabled()`. A Step Target named by its id, the portable lookup inside a Template (ADR 0012), is resolved by that id where a browser reads a name the server doesn't know._
 - **Same model as the Findable View, made richer.** It adds `invalid` with its error message, read-only, required, the values of select, combo box, radio group, list box, time picker and multi-select, the selected tab, and `opened`. `describe()` prints these too, so the two never disagree.
 - **Identity: `(UI id, Flow state-node id)`**, read in the facts round trip.
   - The same key with a new description is a `~` change. A rename is `~`, not `-` and `+`.
@@ -26,7 +27,7 @@ A test that passes can still miss what its actions did: a save that changed a to
   - A container that appears or vanishes is one line with a count.
   - A path change is one line, and the new view is not listed.
   - Becoming hidden is a `~`.
-  - A Template is one line.
+  - A Template is one line. _(Amended by #943: inside a Template a User Step acted in, one line per component, as above.)_
   - Clocks and counters are ordinary changes.
   - Left out: Reach, which differs by Testing Tool and is covered by Layout Findings, and a notification vanishing, whose timed close a test can't tell from `close()`.
 - **Grid rows are compared one by one** by data key (#807).
