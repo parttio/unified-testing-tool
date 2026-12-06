@@ -12,6 +12,7 @@ import com.microsoft.playwright.Playwright;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedTextField;
+import com.vaadin.testing.unified.internal.console.NeedsConsoleCdn;
 import com.vaadin.testing.unified.internal.console.Replay;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -33,8 +34,9 @@ import org.junit.jupiter.api.io.TempDir;
  * code and the live Found line; Simulate on a click (its four checks, nothing clicked) and on a failing assertion
  * (expected and actual, still held); a misspelt label's Did you mean swapped in and simulated with one click; an
  * edited expected value that runs, passes, moves on and is tagged {@code edited}; a Backend Step, read-only; Copy
- * prompt; and {@code end} asking first while the edit isn't copied.
+ * prompt; and {@code end} asking first while the edit isn't copied. Skipped where the CDN can't be reached.
  */
+@NeedsConsoleCdn
 @Timeout(90)
 class ConsolePageHeldStepCardTest {
 

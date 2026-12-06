@@ -16,6 +16,7 @@ import com.microsoft.playwright.options.WaitUntilState;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.FindableView;
+import com.vaadin.testing.unified.internal.console.NeedsConsoleCdn;
 import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -43,7 +44,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The console page of a Replay, in a real browser: it loads the Vaadin components and the Aura theme from the CDN
- * (ADR 0030), and asks nothing of any other site but the console's own loopback endpoint.
+ * (ADR 0030), and asks nothing of any other site but the console's own loopback endpoint. The tests that render it
+ * are skipped where the CDN can't be reached ({@link NeedsConsoleCdn}); the two that block the CDN themselves aren't.
  */
 @Timeout(60)
 class ConsolePageComponentsTest {
@@ -73,6 +75,7 @@ class ConsolePageComponentsTest {
         }
     }
 
+    @NeedsConsoleCdn
     @Test
     void theConsolePageLoadsItsComponentsFromTheCdnAndNothingFromElsewhere() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
@@ -173,6 +176,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void theScenarioSidebarListsTheStepsAndFollowsStepWithoutAReload() throws Exception {
         CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
@@ -211,6 +215,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void theHistoryKeepsOneCollapsedLinePerCommandUntilItIsCleared() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
@@ -256,6 +261,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void aFailedStepIsShownHeldWithBypassAndTheStepListMarksItBypassed() throws Exception {
         saveFailuresLeft.set(2);
@@ -310,6 +316,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void runToHereOnAStepStillToComeRunsToItAfterConfirmingAndHoldsBeforeIt() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", ORIGINAL_PASSED);
@@ -356,6 +363,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void runToHereStopsHeldAtTheFirstFailure() throws Exception {
         saveFailuresLeft.set(1);
@@ -405,6 +413,7 @@ class ConsolePageComponentsTest {
                {"type": "step", "index": "3", "text": "see notification “Saved”", "verb": "see"}]}
             """;
 
+    @NeedsConsoleCdn
     @Test
     void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
         CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
@@ -476,6 +485,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void pickInBrowserSelectsThePickedRowAndOffersItsLookup() throws Exception {
         canPick = true;
@@ -568,6 +578,7 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @NeedsConsoleCdn
     @Test
     void pickInBrowserIsHiddenWithoutABrowserToPickIn() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
@@ -587,6 +598,7 @@ class ConsolePageComponentsTest {
         return new Route.FulfillOptions().setContentType("application/json").setBody(body);
     }
 
+    @NeedsConsoleCdn
     @Test
     void aStepThatRanShowsThePageRightAfterItUntilBackToTheLivePage() throws Exception {
         // the views this Replay kept after steps 1 and 2.1 (#902)
