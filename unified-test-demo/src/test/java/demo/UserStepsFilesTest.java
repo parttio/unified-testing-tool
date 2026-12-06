@@ -10,7 +10,11 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedLogin;
+import com.vaadin.testing.unified.component.UnifiedPasswordField;
 import com.vaadin.testing.unified.component.UnifiedTextField;
+import com.vaadin.testing.unified.internal.ConfigurationSource;
+import com.vaadin.testing.unified.internal.RunSummaryWriter;
+import com.vaadin.testing.unified.internal.Settings;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,6 +72,26 @@ class UserStepsFilesTest {
             com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat(login).hasError();
             login.login(SignInFormView.USERNAME, SignInFormView.PASSWORD);
             com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat(page).isAt(PeopleView.class);
+        }
+    }
+
+    /**
+     * Fills a password field, then fails a property check on its value: the failure, the User Steps and the run's
+     * summary must not show the typed value or the expected one (#990).
+     */
+    @UnifiedSpringBootTest
+    @Tag("launched-only")
+    static class FailingAPasswordPropertyCheck {
+        static final String TYPED = "correct horse";
+        static final String EXPECTED = "battery staple";
+
+        @Test
+        @DisplayName("A property check on the password field fails")
+        void fails(UnifiedPage page) {
+            page.navigate(EmailSignUpView.class);
+            UnifiedPasswordField password = page.find(UnifiedPasswordField.class).withLabel("Password");
+            password.setValue(TYPED);
+            com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat(password).hasProperty("value", EXPECTED);
         }
     }
 
@@ -196,6 +220,34 @@ class UserStepsFilesTest {
         assertTrue(codePath.get(0).get("line").asInt() < codePath.get(1).get("line").asInt(),
                 "the step's call site first, then the line inside it: " + codePath);
         assertEquals("failed", json.get("steps").get(1).get("status").asString());
+    }
+
+    @Test
+    void aFailedPropertyCheckOnAPasswordFieldNeverShowsEitherValue(@TempDir Path dir) throws Exception {
+        TestExecutionSummary summary = run(FailingAPasswordPropertyCheck.class, dir);
+        assertEquals(1, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
+
+        Path test = dir.resolve("UserStepsFilesTest$FailingAPasswordPropertyCheck").resolve("fails");
+        // a launch inside this run writes no summary of its own: the run's summary, written from its User Steps
+        Settings settings = Settings.from(ConfigurationSource.of(java.util.Map.of(
+                Settings.EVIDENCE_DIR, dir.toString(), Settings.TOOL, tool().name().toLowerCase())));
+        new RunSummaryWriter(settings, dir, java.time.Instant.EPOCH, java.util.Map.of(),
+                ref -> java.util.Optional.empty(), java.util.Optional::empty, line -> { }, java.util.Map.of())
+                .write(List.of(), "test");
+        JsonNode failure = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json"))).get("failure");
+        assertEquals("password field “Password” to have property value “••••”", failure.get("expected").asString());
+        assertEquals("“••••”", failure.get("found").asString());
+        List<String> written = List.of("user-steps.json", "user-steps.txt");
+        for (Path file : java.util.stream.Stream.concat(written.stream().map(test::resolve),
+                java.util.stream.Stream.of(dir.resolve("summary.json"))).toList()) {
+            String content = Files.readString(file);
+            assertTrue(content.contains("to have property value “••••”"), "the failure in " + file + ": " + content);
+            assertFalse(content.contains(FailingAPasswordPropertyCheck.TYPED), "the typed value in " + file);
+            assertFalse(content.contains(FailingAPasswordPropertyCheck.EXPECTED), "the expected value in " + file);
+        }
+        String thrown = summary.getFailures().get(0).getException().getMessage();
+        assertFalse(thrown.contains(FailingAPasswordPropertyCheck.TYPED), thrown);
+        assertFalse(thrown.contains(FailingAPasswordPropertyCheck.EXPECTED), thrown);
     }
 
     @Test

@@ -362,8 +362,8 @@ public final class UnifiedAssertions {
         }
 
         /**
-         * {@link #check} on what a user typed: on a password field its text never reaches the failure, as it never
-         * reaches the User Steps, and reads {@code “••••”}, expected and found.
+         * {@link #check} on what a user typed, or a value that may hold it: on a password field its text never reaches
+         * the failure, as it never reaches the User Steps, and reads {@code “••••”}, expected and found.
          */
         SELF checkTyped(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
             if (!secret()) {
@@ -437,9 +437,13 @@ public final class UnifiedAssertions {
                     v -> v != null && v.toString().contains(part));
         }
 
+        /**
+         * The element's property {@code name} reads {@code value}. On a password field the failure hides both values,
+         * whatever the property, as its User Step does: a property check can read what the user typed.
+         */
         public SELF hasProperty(String name, Object value) {
             String expected = String.valueOf(value);
-            return check("to have property " + name, expected, () -> element.getProperty(name), expected::equals);
+            return checkTyped("to have property " + name, expected, () -> element.getProperty(name), expected::equals);
         }
 
         /** Needs {@code @RequiresBrowser}. */
