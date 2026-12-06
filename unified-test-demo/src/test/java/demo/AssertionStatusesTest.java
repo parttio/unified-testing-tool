@@ -15,6 +15,7 @@ import com.vaadin.testing.unified.internal.steps.AssertionStatus;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import demo.template.OrdersPanel;
+import demo.template.OrdersPanelsView;
 import demo.template.OrdersView;
 import demo.template.SearchBar;
 import java.util.ArrayList;
@@ -162,6 +163,28 @@ class AssertionStatusesTest {
                 "    ~ button “Apply filter”: disabled → enabled  No assertion",
                 "        suggest: assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class)"
                         + ".withId(\"apply\")).isEnabled()");
+    }
+
+    @Test
+    @DisplayName("A Template a second one of its class makes ambiguous is not read, so nothing inside it vanishes")
+    void aTemplateThatBecomesAmbiguousIsNotRead(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        suggestions = true;
+
+        page.navigate(OrdersPanelsView.class);
+        page.findTemplate(OrdersPanel.class).findTemplate(SearchBar.class).find(UnifiedTextField.class)
+                .withId("filter").setValue("open");
+        assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class).withId("apply")).isEnabled();
+        UnifiedButton addPanel = page.find(UnifiedButton.class).withText("Add panel");
+        addPanel.click();
+        assertThat(addPanel).isDisabled();
+
+        // #1001: after the click, the panel's lookup matches two; it is not read, not read as empty
+        expected = List.of(
+                "fill text field (id “filter”) with “open” in search bar in orders panel: Asserted (1/1)",
+                "click button “Add panel”: Asserted (1/1)");
     }
 
     /** The statuses are judged once the test method returned: they are read after it. */
