@@ -131,6 +131,61 @@ public final class LazyElement implements UnifiedElement {
         }, () -> LookupFailures.notSingledOut(this, lastCount[0]));
     }
 
+    /**
+     * The adapter's element if it and every scope around it can be singled out right now: no waiting at any level,
+     * no retry, and no read recorded. Empty when any of them can't, or a lookup throws. For the View Diffs, which
+     * read inside the Templates the User Steps acted in (#943).
+     */
+    public Optional<UnifiedElement> concreteNowOrEmpty() {
+        if (!(source instanceof ElementSource s)) {
+            return Optional.empty();
+        }
+        try {
+            UnifiedElement parentElement = null;
+            if (s.parent() != null) {
+                Optional<UnifiedElement> parent = s.parent().concreteNowOrEmpty();
+                if (parent.isEmpty()) {
+                    return Optional.empty();
+                }
+                parentElement = parent.get();
+            }
+            List<UnifiedElement> found = s.findIn(parentElement);
+            if (index < 0) {
+                return found.size() == 1 ? Optional.of(found.get(0)) : Optional.empty();
+            }
+            return index < found.size() ? Optional.of(found.get(index)) : Optional.empty();
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The Templates this element's lookup entered, outermost first: {@code findTemplate(OrdersPanel.class)}, then
+     * {@code findTemplate(SearchBar.class)} inside it. Empty for a lookup outside any Template.
+     */
+    public List<LazyElement> templatesAround() {
+        java.util.LinkedList<LazyElement> templates = new java.util.LinkedList<>();
+        LazyElement at = this;
+        while (at.source instanceof ElementSource s && s.parent() != null) {
+            if (ElementSource.entersTemplate(s.parent())) {
+                templates.addFirst(s.parent());
+            }
+            at = s.parent();
+        }
+        return List.copyOf(templates);
+    }
+
+    /**
+     * The User Step about to start acts on this element: the View Diffs read inside the Templates around it from the
+     * view before it on (#943).
+     */
+    public void actsInItsTemplates() {
+        List<LazyElement> templates = templatesAround();
+        if (!templates.isEmpty()) {
+            run.steps().actedIn(run.window(), templates);
+        }
+    }
+
     /** The adapter's element if it can be singled out right now; no waiting. */
     public Optional<UnifiedElement> tryConcrete() {
         List<UnifiedElement> found = source.resolve();
@@ -160,6 +215,7 @@ public final class LazyElement implements UnifiedElement {
     public void act(Supplier<Phrase> phrase, String action, java.util.function.Predicate<UnifiedElement> ready,
             Consumer<UnifiedElement> body) {
         aim();
+        actsInItsTemplates();
         run.steps().action(phrase, run.window(), () -> StaleRetry.call(run, () -> {
             UnifiedElement element = run.pollFor(() -> {
                 UnifiedElement e = concrete();

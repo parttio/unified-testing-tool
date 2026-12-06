@@ -189,7 +189,7 @@ public final class FindableView {
         }
         com.vaadin.testing.unified.internal.steps.ViewDiff.View view = batchedView == null ? null
                 : new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
-                        path == null ? null : run.steps().mask(path), batched);
+                        path == null ? null : run.steps().mask(path), batched, insideTemplates(run));
         return new PageView(run.steps().mask(render(header.text(), listing)), view);
     }
 
@@ -489,14 +489,16 @@ public final class FindableView {
         /**
          * The page-level lookup the Findable View prints for it, {@code page.find(UnifiedTextField.class)
          * .withLabel("Total")}: the best filter whose value only it has among the components of its type, or the bare
-         * lookup when it is the only one. A value {@code mask} changes is a Secret Value, never printed. Null when
-         * nothing of its own singles it out, or only the clickable ones of a plain HTML type were read.
+         * lookup when it is the only one. Inside a Template it starts with the code that enters it,
+         * {@code page.findTemplate(OrdersPanel.class).find(..)} (#943). A value {@code mask} changes is a Secret
+         * Value, never printed. Null when nothing of its own singles it out, only the clickable ones of a plain HTML
+         * type were read, or its Template can't be entered by a lookup of its own.
          */
         public String code(java.util.function.UnaryOperator<String> mask) {
-            if (ofType.partial) {
+            if (ofType.partial || ofType.prefix == null) {
                 return null;
             }
-            String find = "page.find(" + type().getSimpleName() + ".class)";
+            String find = ofType.prefix + "find(" + type().getSimpleName() + ".class)";
             for (Namer namer : ofType.namers) {
                 String value = ofType.values.get(index).get(namer);
                 if (value != null && value.equals(mask.apply(value)) && count(namer, value) == 1) {
@@ -521,6 +523,16 @@ public final class FindableView {
             return null;
         }
 
+        /** Its id, as the Findable View's {@code withId(..)} names it; null without one. */
+        public String id() {
+            for (Namer namer : ofType.namers) {
+                if (namer.kind() == Filter.Kind.ID) {
+                    return ofType.values.get(index).get(namer);
+                }
+            }
+            return null;
+        }
+
         private long count(Namer namer, String value) {
             return ofType.values.stream().filter(v -> value.equals(v.get(namer))).count();
         }
@@ -532,12 +544,15 @@ public final class FindableView {
         private final List<Namer> namers;
         private final List<Map<Namer, String>> values;
         private final boolean partial;
+        /** What its lookups start with: {@code page.}, or the code that enters their Template; null for none. */
+        private final String prefix;
 
-        private Lookups(OfType t) {
+        private Lookups(OfType t, String prefix) {
             this.type = t.type();
             this.namers = t.namers();
             this.values = t.reads().stream().map(Read::values).toList();
             this.partial = t.partial();
+            this.prefix = prefix;
         }
     }
 
@@ -579,16 +594,77 @@ public final class FindableView {
         return run.steps().unrecorded(() -> {
             ViewTypes read = viewTypes(run);
             return new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
-                    read.path() == null ? null : run.steps().mask(read.path()), batched(run, read.types()));
+                    read.path() == null ? null : run.steps().mask(read.path()), batched(run, read.types()),
+                    insideTemplates(run));
         });
+    }
+
+    /**
+     * Inside each Template a User Step acted in so far in the run's window (#943): its components as
+     * {@code describe()} on it lists them, read as {@link #batched} reads the page's, each with the lookup that
+     * enters the Templates around it. Read only for those Templates, so a test that acts in none pays nothing, and
+     * with the Testing Tool's lookups in a Template ({@link #listTypes}), not in the page's one round trip. A
+     * Template the page doesn't have now, or that can't be singled out, has nothing inside; one whose lookups throw
+     * is left out, so that what is inside it is no change. Reads only.
+     */
+    private static Map<String, List<ViewComponent>> insideTemplates(TestRun run) {
+        Map<String, LazyElement> actedIn = run.steps().templatesActedIn(run.window());
+        if (actedIn.isEmpty()) {
+            return Map.of();
+        }
+        return run.steps().unrecorded(() -> {
+            Map<String, List<ViewComponent>> inside = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, LazyElement> t : actedIn.entrySet()) {
+                Optional<UnifiedElement> template = t.getValue().concreteNowOrEmpty();
+                if (template.isEmpty()) {
+                    inside.put(t.getKey(), List.of());
+                    continue;
+                }
+                try {
+                    List<OfType> types = listTypes(run, template.get(), true, new ArrayList<>(), new HashSet<>());
+                    inside.put(t.getKey(), batched(run, types, enteredBy(run, t.getValue())));
+                } catch (RuntimeException | AssertionError e) {
+                    // not read: what is inside it is no change
+                }
+            }
+            return inside;
+        });
+    }
+
+    /**
+     * The code that enters a Template from the page, before a lookup inside it:
+     * {@code page.findTemplate(OrdersPanel.class).findTemplate(SearchBar.class).}; null when one of the Templates
+     * has no lookup of its own to enter it, or was singled out by its position.
+     */
+    private static String enteredBy(TestRun run, LazyElement template) {
+        List<LazyElement> chain = new ArrayList<>(template.templatesAround());
+        chain.add(template);
+        StringBuilder code = new StringBuilder("page.");
+        for (LazyElement t : chain) {
+            String enter = t.index() < 0 && t.source() instanceof ElementSource s && s.tag() != null
+                    ? Templates.enter(run, s.tag()) : null;
+            if (enter == null) {
+                return null;
+            }
+            code.append(enter).append('.');
+        }
+        return code.toString();
     }
 
     /** The batched view of the page from its components of every type, {@code all}, as the page's view lists them. */
     private static List<ViewComponent> batched(TestRun run, List<OfType> all) {
+        return batched(run, all, "page.");
+    }
+
+    /**
+     * The batched view from the components of every type, each lookup starting with {@code prefix}: {@code page.},
+     * or the code that enters the Template they are in; null when there is none.
+     */
+    private static List<ViewComponent> batched(TestRun run, List<OfType> all, String prefix) {
         List<ViewComponent> view = new ArrayList<>();
         List<List<ElementFacts.Node>> ancestors = new ArrayList<>();
         for (OfType t : all) {
-            Lookups lookups = new Lookups(t);
+            Lookups lookups = new Lookups(t, prefix);
             for (int index = 0; index < t.reads().size(); index++) {
                 Read r = t.reads().get(index);
                 if (r.facts().gridCells() > 0) {

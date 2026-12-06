@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -1094,13 +1095,15 @@ public final class StepRecorder {
     private void end(String window, ViewDiff.View view) {
         Pending last = pending.remove(window == null ? "" : window);
         if (last != null && view != null) {
-            last.step.viewDiff = ViewDiff.between(last.before, view, last.step.phrase(), this::mask);
-            last.step.viewBefore = last.before;
-            last.step.viewAfter = view;
+            // what is inside a Template is compared when both views read it (#943)
+            List<ViewDiff.View> both = ViewDiff.View.comparable(last.before, view);
+            last.step.viewDiff = ViewDiff.between(both.get(0), both.get(1), last.step.phrase(), this::mask);
+            last.step.viewBefore = both.get(0);
+            last.step.viewAfter = both.get(1);
             List<Object> timeline = timeline(window);
             synchronized (last) {
-                ViewDiff.View before = last.before.masked(this::mask);
-                ViewDiff.View after = view.masked(this::mask);
+                ViewDiff.View before = both.get(0).masked(this::mask);
+                ViewDiff.View after = both.get(1).masked(this::mask);
                 for (AssertionReads.Unresolved read : last.reads) {
                     timeline.add(AssertionReads.resolve(read.check(), read.target(), before, after, this::mask));
                 }
@@ -1134,7 +1137,7 @@ public final class StepRecorder {
         if (passed != null && before != null) {
             StepTarget target = passed.phrase().target();
             AssertionReads.Act act = new AssertionReads.Act(passed, target == null ? null
-                    : AssertionReads.resolve(null, target, null, before.masked(this::mask), this::mask));
+                    : AssertionReads.resolve(null, target, null, before.whole().masked(this::mask), this::mask));
             timeline(window).add(act);
             pending.put(window == null ? "" : window, new Pending(passed, before, act));
         } else {
@@ -1771,6 +1774,37 @@ public final class StepRecorder {
     /** A lookup of this Wrapper type started, in any window of the test. */
     public void wrapperUsed(Class<?> wrapperType) {
         wrapperTypes.add(wrapperType);
+    }
+
+    /**
+     * The Templates a User Step acted in, per window ("" for the first), each by its lookup's description, outermost
+     * first: the View Diffs read inside them from the view before that step on (#943).
+     */
+    private final Map<String, Map<String, com.vaadin.testing.unified.internal.LazyElement>> actedIn =
+            new ConcurrentHashMap<>();
+
+    /**
+     * A User Step is about to act in these Templates, outermost first, in {@code window}: from the view before it on,
+     * the View Diffs read inside them as well (#943). Only when View Diffs are on.
+     */
+    public void actedIn(String window, List<com.vaadin.testing.unified.internal.LazyElement> templates) {
+        if (viewer == null || frame.get() != null) {
+            return;
+        }
+        Map<String, com.vaadin.testing.unified.internal.LazyElement> own = actedIn.computeIfAbsent(
+                window == null ? "" : window, w -> java.util.Collections.synchronizedMap(new LinkedHashMap<>()));
+        templates.forEach(t -> own.putIfAbsent(t.describe(), t));
+    }
+
+    /** The Templates a User Step acted in so far in {@code window}, by their lookups' descriptions, in order. */
+    public Map<String, com.vaadin.testing.unified.internal.LazyElement> templatesActedIn(String window) {
+        Map<String, com.vaadin.testing.unified.internal.LazyElement> own = actedIn.get(window == null ? "" : window);
+        if (own == null) {
+            return Map.of();
+        }
+        synchronized (own) {
+            return new LinkedHashMap<>(own);
+        }
     }
 
     /** A {@code findTemplate(..)} of this component type started, in any window of the test. */

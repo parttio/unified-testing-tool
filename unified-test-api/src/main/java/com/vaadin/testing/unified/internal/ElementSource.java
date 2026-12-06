@@ -90,6 +90,15 @@ public record ElementSource(TestRun run, String wrapperName, Class<?> wrapperTyp
         });
     }
 
+    /**
+     * Matching adapter elements inside {@code parentElement}, the parent scope's element already found: one call to
+     * the Testing Tool, no waiting and no retry.
+     */
+    List<UnifiedElement> findIn(UnifiedElement parentElement) {
+        return filter(run.session().find(new QuerySpec(componentType, tag, filters, parentElement,
+                entersTemplate(parent))));
+    }
+
     /** Whether a lookup inside {@code scope} searches inside a Template: the scope finds a Template. */
     public static boolean entersTemplate(LazyElement scope) {
         return scope != null && scope.source() instanceof ElementSource s && s.template();

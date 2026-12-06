@@ -104,13 +104,65 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
 
     /**
      * The page as one cheap view (ADR 0027): its path, and its components as {@link FindableView#batched} reads
-     * them.
+     * them, and inside each Template a User Step acted in, its components as {@code describe()} on it lists them
+     * (#943).
      *
      * @param path the page's path, without the leading {@code /}; null when it can't be read
+     * @param templates the components inside each Template a User Step acted in so far, by the Template's lookup,
+     *        outermost first; none in a Template the page doesn't have now. Compared only when both views read the
+     *        Template ({@link #comparable}): a view taken before the first step in it didn't.
      */
-    public record View(String path, List<ViewComponent> components) {
+    public record View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates) {
         public View {
             components = List.copyOf(components);
+            Map<String, List<ViewComponent>> copy = new LinkedHashMap<>();
+            templates.forEach((k, v) -> copy.put(k, List.copyOf(v)));
+            templates = java.util.Collections.unmodifiableMap(copy);
+        }
+
+        /** A view that read inside no Template. */
+        public View(String path, List<ViewComponent> components) {
+            this(path, components, Map.of());
+        }
+
+        /** The view with what it read inside Templates among its components, after the page's own. */
+        public View whole() {
+            if (templates.isEmpty()) {
+                return this;
+            }
+            List<ViewComponent> all = new ArrayList<>(components);
+            templates.values().forEach(inside -> addNew(all, inside));
+            return new View(path, all);
+        }
+
+        /**
+         * Adds what is inside a Template to the components, but not a component already among them: a Template's
+         * light DOM, such as what the view slots into it, is the page's too.
+         */
+        private static void addNew(List<ViewComponent> components, List<ViewComponent> inside) {
+            Set<ElementFacts.Node> keys = new java.util.HashSet<>();
+            components.stream().map(ViewComponent::key).filter(Objects::nonNull).forEach(keys::add);
+            inside.stream().filter(c -> c.key() == null || !keys.contains(c.key())).forEach(components::add);
+        }
+
+        /**
+         * The two views as a View Diff compares them: each with what it read inside the Templates both read among its
+         * components, so that a Template read by only one, before the first User Step in it, is no change (#943).
+         */
+        public static List<View> comparable(View before, View after) {
+            if (before.templates.isEmpty() && after.templates.isEmpty()) {
+                return List.of(before, after);
+            }
+            List<ViewComponent> was = new ArrayList<>(before.components);
+            List<ViewComponent> is = new ArrayList<>(after.components);
+            after.templates.forEach((template, inside) -> {
+                List<ViewComponent> inBefore = before.templates.get(template);
+                if (inBefore != null) {
+                    addNew(was, inBefore);
+                    addNew(is, inside);
+                }
+            });
+            return List.of(new View(before.path, was), new View(after.path, is));
         }
 
         /**
@@ -118,11 +170,18 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
          * secret holds it in clear, and would differ from a later view that masks it.
          */
         public View masked(java.util.function.UnaryOperator<String> mask) {
-            return new View(path == null ? null : mask.apply(path), components.stream()
+            Map<String, List<ViewComponent>> inside = new LinkedHashMap<>();
+            templates.forEach((k, v) -> inside.put(k, masked(v, mask)));
+            return new View(path == null ? null : mask.apply(path), masked(components, mask), inside);
+        }
+
+        private static List<ViewComponent> masked(List<ViewComponent> components,
+                java.util.function.UnaryOperator<String> mask) {
+            return components.stream()
                     .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
                             c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
                             c.container(), masked(c.grid(), mask), c.lookup()))
-                    .toList());
+                    .toList();
         }
 
         /** A grid's headers and loaded cells masked the same way (#828); null stays null. */
@@ -232,8 +291,9 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
      */
     public static ViewDiff between(View before, View after, Phrase action,
             java.util.function.UnaryOperator<String> mask) {
-        before = before.masked(mask);
-        after = after.masked(mask);
+        List<View> both = View.comparable(before, after);
+        before = both.get(0).masked(mask);
+        after = both.get(1).masked(mask);
         if (before.path() != null && after.path() != null && !before.path().equals(after.path())) {
             String from = "/" + before.path();
             String to = "/" + after.path();
@@ -504,7 +564,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
     private static boolean stated(Phrase action, ViewComponent c, StateChange s,
             java.util.function.UnaryOperator<String> mask) {
         if (action == null || action.target() == null || !action.target().kind().equals(c.kind())
-                || !Objects.equals(mask.apply(action.target().name()), c.name())) {
+                || !Objects.equals(mask.apply(action.target().name()), c.name())
+                && !AssertionReads.byId(action.target(), c)) {
             return false;
         }
         String verb = action.verb();

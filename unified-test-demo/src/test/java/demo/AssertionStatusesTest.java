@@ -8,11 +8,15 @@ import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedIntegerField;
 import com.vaadin.testing.unified.component.UnifiedNotification;
+import com.vaadin.testing.unified.component.UnifiedTemplate;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.internal.UnifiedPageImpl;
 import com.vaadin.testing.unified.internal.steps.AssertionStatus;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import demo.template.OrdersPanel;
+import demo.template.OrdersView;
+import demo.template.SearchBar;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +34,8 @@ class AssertionStatusesTest {
     private StepRecorder steps;
     /** What the test expects of its actions' statuses, checked once the test method returned. */
     private List<String> expected;
+    /** Whether the statuses list the assertion suggested for each View Change no assertion reads. */
+    private boolean suggestions;
 
     @Test
     @DisplayName("An asserted save, a partly asserted one, a click nothing asserts, a missed click and a misplaced assertion")
@@ -122,6 +128,42 @@ class AssertionStatusesTest {
                 "fill text field “Name” with “Alan M. Turing”: Asserted");
     }
 
+    @Test
+    @DisplayName("Inside a Template a User Step acted in, a fill that enables a button is asserted, not Changed nothing")
+    void aChangeInsideATemplateIsSeen(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        UnifiedTemplate panel = page.findTemplate(OrdersPanel.class);
+
+        page.navigate(OrdersView.class);
+        panel.findTemplate(SearchBar.class).find(UnifiedTextField.class).withId("filter").setValue("open");
+        assertThat(panel.find(UnifiedButton.class).withId("apply")).isEnabled();
+
+        // #943: the View Diff reads inside the Templates the steps acted in, so the fill changed something
+        expected = List.of(
+                "fill text field (id “filter”) with “open” in search bar in orders panel: Asserted (1/1)");
+    }
+
+    @Test
+    @DisplayName("A change inside a Template no assertion reads is suggested with the lookup that enters the Template")
+    void aChangeInsideATemplateIsSuggestedThroughTheTemplate(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        suggestions = true;
+
+        page.navigate(OrdersView.class);
+        page.findTemplate(OrdersPanel.class).findTemplate(SearchBar.class).find(UnifiedTextField.class)
+                .withId("filter").setValue("open");
+
+        expected = List.of(
+                "fill text field (id “filter”) with “open” in search bar in orders panel: Not asserted (0/1)",
+                "    ~ button “Apply filter”: disabled → enabled  No assertion",
+                "        suggest: assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class)"
+                        + ".withId(\"apply\")).isEnabled()");
+    }
+
     /** The statuses are judged once the test method returned: they are read after it. */
     @AfterEach
     void eachActionHasTheStatusItsAssertionsGiveIt() {
@@ -134,7 +176,12 @@ class AssertionStatusesTest {
             AssertionStatus status = step.assertionStatus();
             if (status != null) {
                 statuses.add(step.phrase().render() + ": " + status.text());
-                status.noAssertion().forEach(change -> statuses.add("    " + change.text() + "  No assertion"));
+                status.noAssertion().forEach(change -> {
+                    statuses.add("    " + change.text() + "  No assertion");
+                    if (suggestions) {
+                        statuses.add("        suggest: " + status.suggestion(change));
+                    }
+                });
             }
             if (step.misplacedAfter() != null) {
                 statuses.add(step.phrase().render() + ": Misplaced assertion after "
