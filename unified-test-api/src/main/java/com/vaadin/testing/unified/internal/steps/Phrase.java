@@ -15,9 +15,11 @@ import java.util.stream.Collectors;
  * @param trailing words after the target, e.g. "checked", or null
  * @param plural whether the target's kind reads in the plural ("see 3 buttons")
  * @param nameOnly whether a named target reads by its name alone, without its kind ({@code confirm “Delete order?”})
+ * @param shownText whether the values are text the component shows (its label, its error message), not what is
+ *        typed into it: they stay readable on a password field, whose typed values read {@value #MASK}
  */
 public record Phrase(String verb, String template, StepTarget target, List<String> values, String valueLabel,
-        String trailing, boolean plural, boolean nameOnly) {
+        String trailing, boolean plural, boolean nameOnly, boolean shownText) {
 
     /** Values longer than this are cut with "…". */
     public static final int MAX_VALUE_LENGTH = 80;
@@ -27,14 +29,22 @@ public record Phrase(String verb, String template, StepTarget target, List<Strin
 
     public Phrase {
         values = values == null ? List.of() : values.stream().map(Phrase::cut).toList();
-        if (target != null && target.secret()) {
+        if (target != null && target.secret() && !shownText) {
             values = values.stream().map(v -> MASK).toList();
         }
         valueLabel = valueLabel == null ? "with" : valueLabel;
     }
 
     public static Phrase of(String verb, StepTarget target, List<String> values) {
-        return new Phrase(verb, null, target, values, null, null, false, false);
+        return new Phrase(verb, null, target, values, null, null, false, false, false);
+    }
+
+    /**
+     * {@link #of(String, StepTarget, List)} for values that the component shows, not what is typed into it: a
+     * password field's error message reads as it is, its value never does (#944).
+     */
+    public static Phrase ofShownText(String verb, StepTarget target, List<String> values) {
+        return new Phrase(verb, null, target, values, null, null, false, false, true);
     }
 
     public static Phrase of(String verb, StepTarget target) {
@@ -43,28 +53,28 @@ public record Phrase(String verb, String template, StepTarget target, List<Strin
 
     /** {@code template} with {@code {value}} where the values go: {@code press {value} on}. */
     public static Phrase template(String verb, String template, StepTarget target, List<String> values) {
-        return new Phrase(verb, template, target, values, null, null, false, false);
+        return new Phrase(verb, template, target, values, null, null, false, false, false);
     }
 
     public Phrase withTrailing(String words) {
-        return new Phrase(verb, template, target, values, valueLabel, words, plural, nameOnly);
+        return new Phrase(verb, template, target, values, valueLabel, words, plural, nameOnly, shownText);
     }
 
     public Phrase withValueLabel(String label) {
-        return new Phrase(verb, template, target, values, label, trailing, plural, nameOnly);
+        return new Phrase(verb, template, target, values, label, trailing, plural, nameOnly, shownText);
     }
 
     public Phrase inPlural() {
-        return new Phrase(verb, template, target, values, valueLabel, trailing, true, nameOnly);
+        return new Phrase(verb, template, target, values, valueLabel, trailing, true, nameOnly, shownText);
     }
 
     /** A named target reads by its name alone: {@code confirm “Delete order?”}, not {@code confirm confirm dialog …}. */
     public Phrase byNameOnly() {
-        return new Phrase(verb, template, target, values, valueLabel, trailing, plural, true);
+        return new Phrase(verb, template, target, values, valueLabel, trailing, plural, true, shownText);
     }
 
     public Phrase withTarget(StepTarget newTarget) {
-        return new Phrase(verb, template, newTarget, values, valueLabel, trailing, plural, nameOnly);
+        return new Phrase(verb, template, newTarget, values, valueLabel, trailing, plural, nameOnly, shownText);
     }
 
     /** The step as one line, before secrets are masked. */
