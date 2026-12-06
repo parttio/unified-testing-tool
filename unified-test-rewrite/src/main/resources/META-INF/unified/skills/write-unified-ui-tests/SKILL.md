@@ -1,6 +1,6 @@
 ---
 name: write-unified-ui-tests
-description: Write, change, fix or review Unified UI Tests (Vaadin tests that take a UnifiedPage and use Unified* Wrappers), including reading a UnifiedAssertionError when one fails.
+description: Write, fix or review UI tests in a project that depends on unified-test (org.vaadin.addons:unified-test-*). Every test of a Vaadin view there is a Unified UI Test, which takes a UnifiedPage and uses Unified* Wrappers, so use this ahead of other Vaadin testing skills. Also for reading a UnifiedAssertionError, user-steps.txt or summary.json.
 ---
 <!-- unified-test-skill: write-unified-ui-tests ${project.version} -->
 
@@ -19,20 +19,27 @@ reading the diff, and anyone reading a failure, sees what the user does. The rul
    project has one: its base class, test users, naming, which Testing Tools to run and how to start the
    application. Its rules add to this skill and win where the two differ. Done when you have read it, or seen
    there is none.
-2. **Read the view.** Open the view class the scenario is about, and the components it builds. Note for each
+2. **List the scenarios.** Take them from the request, the ticket or the specs, or infer them from the view. Note
+   for each the user, their goal, the main path, and the alternative and failure paths that matter (the invalid
+   input, the user without permission), each a test of its own. Done when every scenario has a planned
+   `@DisplayName`; when you inferred the list, show it to the person who asked before writing tests: it is the
+   specification.
+3. **Read the view.** Open the view class the scenario is about, and the components it builds. Note for each
    component the test touches what the user sees: its label, its text, its header title, or its test id. When the
    view calls `getTranslation("key")`, look the key up in `src/main/resources/vaadin-i18n/translations*.properties`.
    Done when every lookup you are about to write names something you saw in the view's code. To check what is
    there at run time, print `page.describe()` from a test after navigating: each line is a component with the
    lookup that finds it, the same on every Testing Tool. Delete the print before you report.
-3. **Write the test** in the shape below. Read the Wrapper's methods before calling one: every Wrapper's filters,
+4. **Write the test** in the shape below. Read the Wrapper's methods before calling one: every Wrapper's filters,
    actions, reads and checks are listed in `META-INF/unified/api-reference.md` inside the `unified-test-api` jar
    (the same page is [on the site](https://parttio.github.io/unified-testing-tool/api-reference.md)); the sources
    and Javadoc have the details. Done when it compiles: `mvn test-compile`.
-4. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass,
+5. **Prove it** (see below). Done when it passes on every Testing Tool it allows, the style rules pass,
    `user-steps.txt` tells the scenario you were asked for, and each `✗` or `⚠` in it is handled (see "Read the View
    Diffs").
-5. **Report** the test's `@DisplayName`, its runs, its `user-steps.txt`, and each `✗` or `⚠` you left, with why.
+6. **Report** each test's `@DisplayName`, its runs, its `user-steps.txt`, and each `✗` or `⚠` you left, with why.
+   Then what the tests don't cover: the listed scenarios and paths you didn't write, each `⚠ server` or
+   `⚠ console` line you left, and what a Unified UI Test can't see, such as how the theme and CSS look.
 
 ## Shape of a test
 
@@ -111,6 +118,7 @@ class EditPersonTest {
 | a checkbox | `check()`, `uncheck()`, `setChecked(..)`: `element().click()` toggles it on Browserless only |
 | a route the user may not open | `page.navigate(AdminView.class)` doesn't throw; check where it lands: `assertThat(page).isAt(LoginView.class)` |
 | a condition no assertion states | `page.waitUntil(() -> ..)`: a last resort, it shows as a gap in the reports |
+| no error logged | `assertThat(page).hasNoErrors()`, last, after the check that shows the last action is over: it looks once, without waiting |
 | a check outside the UI (database, file, mail) | `page.backendStep("order is stored", () -> assertThat(orders.findByCustomer("Alan")).hasSize(1))`: runs once, shows as `backend: order is stored`, and counts as a check in the run summary |
 | every match, to act on each | `for (UnifiedButton b : page.find(UnifiedButton.class).withText("Done").all()) { .. }` |
 
@@ -149,6 +157,12 @@ mvn test -Dtest=EditPersonTest
 mvn test -Dtest=EditPersonTest -Dvaadin.testing.tool=playwright
 ```
 
+When it passes on one Testing Tool and fails on another, run the passing one (here Browserless) again with its own
+`-Dvaadin.testing.evidence-dir=target/evidence-browserless`, then the failing one with
+`-Dvaadin.testing.user-steps.compare-dir=target/evidence-browserless`: the run summary's *Compared with* section
+(`differsOn` in `summary.json`) names the first User Step where the two runs part. Read that step before changing
+anything ([guide](https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/#compared-with-another-testing-tool)).
+
 Run it with the plugin that runs the suite's tests. Under Failsafe (a server the build starts, or a deployed copy),
 that is `mvn verify -Dit.test=EditPersonIT -Dvaadin.testing.tool=playwright`, with
 `-Dvaadin.testing.base-url=<the application's URL>` unless the build sets it. The first run on Playwright downloads
@@ -173,6 +187,14 @@ unless the plugin's configuration sets another (a Failsafe build often sets
 `target/failsafe-reports/unified-evidence`). Each line is one User Step. Read it as the person who asked for the scenario would: every action they described appears, in their
 order, on the components they named, and every outcome they expect is a `see` line. A step you meant but don't see
 is a test that does less than asked: fix the test.
+
+After a run of several tests, read the verdict from `<evidence-dir>/summary.json` rather than the build's output:
+`status`, and per scenario its `failedStep`, `failure` and `evidenceDir`. A scenario marked `unchecked` ends on User
+Steps nothing checks: add the check of their outcome, or put a check outside the UI in a `page.backendStep(..)`.
+
+A `⚠ server …` or `⚠ console …` line under a User Step is a warning or error the application logged during it. In a
+passing test it is still a finding: find its cause in the view or service, and when the scenario should leave no error
+behind, end the test with `assertThat(page).hasNoErrors()`.
 
 ## Read the View Diffs
 
@@ -238,12 +260,19 @@ to the failure, and often says why the check after it failed:
                   ~ text field “Email”: valid → invalid (“Enter a valid email”)
 ```
 
+A `⚠ server ERROR …` line under the failed step, or under the action before it, is often the cause: the server
+threw, and the user saw nothing or a generic error. Read its exception before the check.
+
 `Changed by … nothing` means that action changed nothing a user sees: look for the cause there, not in the failed check.
 `Changed by … only what it typed` (`only what it checked`, `only the tab it selected`, …) means it changed only what its
 step says, such as the value it typed: nothing else on the page reacted, so if the check expected a reaction, look for a
 missing step after it, such as a save.
 `Evidence` is the test's directory and the files in it: `failure.png`, a screenshot (browser), or `failure.tree.txt`, the component tree (Browserless), and on every Testing Tool `failure.view.txt`: each component
 the page held at the failure, with the lookup that finds it.
+The failed step's own component, its Step Target, ends its line with `← this step` in `failure.tree.txt`; in a
+browser it is `failure.highlight` in `user-steps.json`, a box as fractions of `failure.png` (the PNG has no mark), or
+`missing`: `gone` or `outside` the picture. A mark on another component than the one the scenario means: the lookup
+matched the wrong one.
 
 By default that is all a run keeps beyond `user-steps.txt`. Two opt-in settings keep more, for passing tests too
 (see Configuration):
@@ -255,7 +284,11 @@ By default that is all a run keeps beyond `user-steps.txt`. Two opt-in settings 
 
 Decide who is wrong before changing anything:
 - **The test is wrong** when the view's code shows what the Near Miss shows (the label is "Email", the test guessed
-  "E-mail"): apply `Did you mean`, or write the lookup from the view.
+  "E-mail"): apply `Did you mean`, or write the lookup from the view. When the view's label changed on purpose and
+  several tests fail on it, run the `ApplyDidYouMean` recipe from the directory the tests ran in, and read its diff:
+  `mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:<version> -Drewrite.activeRecipes=org.vaadin.addons.unified.rewrite.ApplyDidYouMean`
+  (`<version>`: the project's `unified-test` version). It applies only a `Did you mean` written as a string literal;
+  the failures it leaves are yours ([guide](https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/#applying-it)).
 - **The application is wrong** when the scenario you were given says the user should see something else (the
   notification, a saved value, a row): stop and report the failure's `Expected` and `Found` to the person who asked,
   with the view code involved. Change the expectation only when they confirm the new behaviour is intended.
@@ -360,9 +393,11 @@ change nothing unless asked. A test you wrote yourself gets the same review befo
 1. **The scenario.** Read what the test was written for: the request, the ticket, or else its `@DisplayName`. Then
    read its `user-steps.txt`; when there is none, run the test first, on Browserless when it allows it. Compare them as in "Prove it":
    every action, in order, on the component named, and every outcome a `see` line after the action that causes it.
-   Flag a `@DisplayName` that says something the steps don't do, a test that ends on an action with no check, each
-   `✗ Changed nothing` and `⚠ Misplaced assertion`, and each View Change with `No assertion` that is an outcome the
-   scenario names (see "Read the View Diffs").
+   Flag a `@DisplayName` that says something the steps don't do, each `✗ Changed nothing` and
+   `⚠ Misplaced assertion`, each View Change with `No assertion` that is an outcome the scenario names (see "Read
+   the View Diffs"), and each `⚠ server` or `⚠ console` line the test leaves unexplained. The run summary's
+   *Scenarios without a check* lists the tests that end on an action with no check (`unchecked` in
+   `summary.json`): flag each one it lists, and each Escape Hatch scenario it counts.
 2. **The code**, against the canonical forms and the project's `TESTING.md` (step 1 of "Steps"). Flag:
    - a lookup by test id, id, class name or CSS where the user reads a label, a text or a name;
    - `all().get(..)`, or any pick by position;
@@ -380,7 +415,8 @@ change nothing unless asked. A test you wrote yourself gets the same review befo
    fit the test. A changed lookup is right only when the view changed on purpose in the same change.
 
 Report each finding with its file and line, what is wrong, and the canonical form to use instead; then the
-scenario's actions and outcomes that have no User Step. The same checklist, for people, is in the
+scenario's actions and outcomes that have no User Step, and the scenarios and paths the request names that no test
+covers. The same checklist, for people, is in the
 [guide](https://parttio.github.io/unified-testing-tool/guide/reviewing-tests/).
 
 ## A Parity Check test
