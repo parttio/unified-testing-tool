@@ -213,6 +213,8 @@ A failed test prints its User Steps to stdout, so the CI log shows them next to 
 
 The same text is attached to the failure, so Surefire's report (`target/surefire-reports/<test class>.txt`) and the IDE show it under the stack trace. Set `vaadin.testing.user-steps.log` to `all` to print the steps of passing tests too, or to `none`.
 
+Everything the Unified API prints is UTF-8, whatever the test JVM's locale *(unreleased)*. A console or a build tool that isn't UTF-8 shows its `“ ”`, `✔` and `✘` as `?` or garbled. With Maven, Maven itself writes the test output to the CI log, in the encoding of the shell it runs in: a container or a minimal CI image often has the POSIX locale. Run Maven with `LANG=C.UTF-8`, or with `MAVEN_OPTS=-Dstdout.encoding=UTF-8`. Setting `stdout.encoding` in Surefire's `argLine` doesn't help, since the test JVM isn't what writes the log. Surefire's report files are UTF-8 either way.
+
 ## The User Steps of a test
 
 Every test that injects a `UnifiedPage` writes two files to `<evidence dir>/<test class>/<test method>/`, passed or failed:

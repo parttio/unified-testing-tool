@@ -1,5 +1,7 @@
 package com.vaadin.testing.unified.report;
 
+import com.vaadin.testing.unified.internal.BuildOutput;
+
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
@@ -65,7 +67,7 @@ public final class CompareRuns {
         }
         // UTF-8 whatever the machine's default is: the output has “quotes” and is read by tools
         int status = run(rest.stream().map(Path::of).toList(), outDir, System.getenv("GITHUB_STEP_SUMMARY"),
-                new PrintStream(System.out, true, StandardCharsets.UTF_8), System.err);
+                BuildOutput.stdout(), System.err);
         System.exit(status);
     }
 
