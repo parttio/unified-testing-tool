@@ -258,6 +258,18 @@ public class FindableViewTest {
     }
 
     @Test
+    void insideATemplateAWrapperWithANamingFilterOfItsOwnIsListed() {
+        // the id comes first and a Wrapper's own naming filter (withSummaryText) after it: once a
+        // NullPointerException, "Not listed: details", whatever its summary (#942)
+        fake.add("order-details", "testId", "details")
+                .add("vaadin-details", "id", "shipping", "in", "details");
+
+        assertEquals(List.of("details  find(UnifiedDetails.class).withId(\"shipping\")"),
+                lines(page.findTemplate(OrderDetails.class).describe()).stream()
+                        .map(l -> l.replaceAll(" {2,}", "  ")).toList());
+    }
+
+    @Test
     void twoAlikeAreToldApartByAnotherFilterOrShownAsNotUnique() {
         fake.add("vaadin-button", "text", "Save", "data-testid", "billing-save")
                 .add("vaadin-button", "text", "Save", "data-testid", "shipping-save")
@@ -383,11 +395,11 @@ public class FindableViewTest {
     }
 
     @Test
-    void aGridOrADialogWithoutANameIsNoAccessibilityFinding() {
+    void aGridWithoutANameIsNoAccessibilityFindingButADialogIs() {
         fake.add("vaadin-dialog", "text", "CancelSave").add("vaadin-grid").add("vaadin-button");
 
         assertEquals(List.of(
-                "dialog            page.find(UnifiedDialog.class)",
+                "dialog (no name)  page.find(UnifiedDialog.class)",
                 "button (no name)  page.find(UnifiedButton.class)",
                 "grid              page.find(UnifiedGrid.class)"), lines(page.describe()));
     }

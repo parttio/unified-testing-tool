@@ -33,3 +33,14 @@ class DemoOrdersPanel extends DemoTemplate {
   }
 }
 if (!customElements.get('demo-orders-panel')) customElements.define('demo-orders-panel', DemoOrdersPanel);
+
+// A dialog bound by @Id, with no header title, as Bakery's storefront has it (#942)
+class DemoOrderEditor extends DemoTemplate {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = `
+      <vaadin-button id="open">New order</vaadin-button>
+      <vaadin-dialog id="dialog"></vaadin-dialog>`;
+  }
+}
+if (!customElements.get('demo-order-editor')) customElements.define('demo-order-editor', DemoOrderEditor);
