@@ -133,30 +133,47 @@ public final class LazyElement implements UnifiedElement {
 
     /**
      * The adapter's element if it and every scope around it can be singled out right now: no waiting at any level,
-     * no retry, and no read recorded. Empty when any of them can't, or a lookup throws. For the View Diffs, which
-     * read inside the Templates the User Steps acted in (#943).
+     * no retry, and no read recorded. For the View Diffs, which read inside the Templates the User Steps acted in
+     * (#943).
+     *
+     * @return the element; {@link Now#NONE} when one of the lookups matches nothing or throws;
+     *         {@link Now#AMBIGUOUS} when one of them, without an index, matches several (#1001)
      */
-    public Optional<UnifiedElement> concreteNowOrEmpty() {
+    public Now concreteNow() {
         if (!(source instanceof ElementSource s)) {
-            return Optional.empty();
+            return Now.NONE;
         }
         try {
             UnifiedElement parentElement = null;
             if (s.parent() != null) {
-                Optional<UnifiedElement> parent = s.parent().concreteNowOrEmpty();
-                if (parent.isEmpty()) {
-                    return Optional.empty();
+                Now parent = s.parent().concreteNow();
+                if (parent.element() == null) {
+                    return parent;
                 }
-                parentElement = parent.get();
+                parentElement = parent.element();
             }
             List<UnifiedElement> found = s.findIn(parentElement);
             if (index < 0) {
-                return found.size() == 1 ? Optional.of(found.get(0)) : Optional.empty();
+                return found.size() == 1 ? new Now(found.get(0), false)
+                        : found.isEmpty() ? Now.NONE : Now.AMBIGUOUS;
             }
-            return index < found.size() ? Optional.of(found.get(index)) : Optional.empty();
+            return index < found.size() ? new Now(found.get(index), false) : Now.NONE;
         } catch (RuntimeException e) {
-            return Optional.empty();
+            return Now.NONE;
         }
+    }
+
+    /**
+     * What {@link #concreteNow} found right now: the one element, none, or several where the lookup needs one.
+     *
+     * @param element the element; null when there is none or several
+     * @param ambiguous whether the lookup, or one around it, matched several
+     */
+    public record Now(UnifiedElement element, boolean ambiguous) {
+        /** Nothing matched. */
+        public static final Now NONE = new Now(null, false);
+        /** Several matched where the lookup singles out one. */
+        public static final Now AMBIGUOUS = new Now(null, true);
     }
 
     /**

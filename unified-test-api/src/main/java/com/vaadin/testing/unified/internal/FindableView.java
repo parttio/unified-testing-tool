@@ -605,8 +605,8 @@ public final class FindableView {
      * {@code describe()} on it lists them, read as {@link #batched} reads the page's, each with the lookup that
      * enters the Templates around it. Read only for those Templates, so a test that acts in none pays nothing, and
      * with the Testing Tool's lookups in a Template ({@link #listTypes}), not in the page's one round trip. A
-     * Template the page doesn't have now, or that can't be singled out, has nothing inside; one whose lookups throw
-     * is left out, so that what is inside it is no change. Reads only.
+     * Template the page doesn't have now has nothing inside; one whose lookup matches several (#1001), or whose
+     * lookups inside it throw, is left out, so that what is inside it is no change. Reads only.
      */
     private static Map<String, List<ViewComponent>> insideTemplates(TestRun run) {
         Map<String, LazyElement> actedIn = run.steps().templatesActedIn(run.window());
@@ -616,13 +616,17 @@ public final class FindableView {
         return run.steps().unrecorded(() -> {
             Map<String, List<ViewComponent>> inside = new java.util.LinkedHashMap<>();
             for (Map.Entry<String, LazyElement> t : actedIn.entrySet()) {
-                Optional<UnifiedElement> template = t.getValue().concreteNowOrEmpty();
-                if (template.isEmpty()) {
+                LazyElement.Now template = t.getValue().concreteNow();
+                if (template.ambiguous()) {
+                    // not read (#1001): which of them the step acted in is unknown, and none is the empty one
+                    continue;
+                }
+                if (template.element() == null) {
                     inside.put(t.getKey(), List.of());
                     continue;
                 }
                 try {
-                    List<OfType> types = listTypes(run, template.get(), true, new ArrayList<>(), new HashSet<>());
+                    List<OfType> types = listTypes(run, template.element(), true, new ArrayList<>(), new HashSet<>());
                     inside.put(t.getKey(), batched(run, types, enteredBy(run, t.getValue())));
                 } catch (RuntimeException | AssertionError e) {
                     // not read: what is inside it is no change
