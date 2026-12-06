@@ -55,6 +55,13 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
 
     static final String SECTION_START = "<!-- unified-test: write-unified-ui-tests -->";
     static final String SECTION_END = "<!-- /unified-test -->";
+    /**
+     * What the pointer says the skill is for: every UI test, ahead of another testing skill the project may have, such
+     * as Vaadin's {@code vaadin-browserless-testing}, whose tests run on one Testing Tool and leave no User Steps
+     * (issue #720).
+     */
+    static final String SKILL_USE = "to write, fix or review one, follow `%s`, ahead of any other testing skill such as "
+            + "`vaadin-browserless-testing`.\n";
     static final String SECTION = section(false);
     /** The project's own test rules, next to the pointer; the recipe links it but never writes it (issue #699). */
     static final Path TESTING = Path.of("TESTING.md");
@@ -196,7 +203,7 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
     /** The pointer section, with the line linking {@code TESTING.md} when {@code testingRules}. */
     static String section(boolean testingRules) {
         return SECTION_START + "\n## Unified UI Tests\n\n"
-                + "For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.\n"
+                + "UI tests here are Unified UI Tests: " + SKILL_USE.formatted(PATH.toString().replace('\\', '/'))
                 + (testingRules ? "Project test rules: `TESTING.md`.\n" : "") + SECTION_END + "\n";
     }
 
@@ -229,8 +236,8 @@ public class AddUnifiedTestingSkill extends ScanningRecipe<AddUnifiedTestingSkil
         StringBuilder lines = new StringBuilder();
         for (Path place : places) {
             String dir = place.toString().replace('\\', '/') + "/";
-            lines.append("For Unified UI Tests in `").append(dir).append("`, follow `").append(dir)
-                    .append(PATH.toString().replace('\\', '/')).append("`.\n");
+            lines.append("UI tests in `").append(dir).append("` are Unified UI Tests: ")
+                    .append(SKILL_USE.formatted(dir + PATH.toString().replace('\\', '/')));
             if (exists.test(place.resolve(TESTING))) {
                 lines.append("Project test rules for `").append(dir).append("`: `").append(dir).append(TESTING)
                         .append("`.\n");

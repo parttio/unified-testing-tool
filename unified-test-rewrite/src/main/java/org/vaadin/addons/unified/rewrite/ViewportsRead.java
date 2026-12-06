@@ -63,6 +63,11 @@ public class ViewportsRead extends Recipe {
                     statements.add(s);
                 }
                 c = c.withBody(c.getBody().withStatements(statements));
+                if (classNote != null) {
+                    boolean base = c.hasModifier(J.Modifier.Type.Abstract) || c.getBody().getStatements().stream()
+                            .noneMatch(st -> st instanceof J.MethodDeclaration md && Helpers.isBrowserTest(md));
+                    classNote = Viewports.classNote(classNote, base);
+                }
                 return forClass == null ? c : Viewports.startsAt(c, forClass, classNote);
             }
 

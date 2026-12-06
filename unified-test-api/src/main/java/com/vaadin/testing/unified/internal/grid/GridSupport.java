@@ -122,6 +122,7 @@ public final class GridSupport {
     static void record(UnifiedGrid grid, Supplier<Phrase> phrase, String action, Consumer<GridAccess> body) {
         TestRun run = runOf(grid);
         Wrappers.lazyElementOf(grid).aim();
+        Wrappers.lazyElementOf(grid).actsInItsTemplates();
         run.steps().action(phrase, run.window(), () -> act(grid, action, body));
     }
 

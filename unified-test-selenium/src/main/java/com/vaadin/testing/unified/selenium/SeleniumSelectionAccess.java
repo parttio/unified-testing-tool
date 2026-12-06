@@ -89,6 +89,7 @@ final class SeleniumSelectionAccess implements SelectionAccess {
         } finally {
             if (!wasOpen) {
                 session.js("arguments[0].opened = false;", element);
+                awaitDropDownClosed();
             }
         }
     }
@@ -154,11 +155,13 @@ final class SeleniumSelectionAccess implements SelectionAccess {
         if (items().contains(label)) {
             replaceable(() -> combo.selectByText(label));
             session.waitForVaadin();
+            awaitDropDownClosed();
             return true;
         }
         combo.setFilter("");
         combo.closePopup();
         session.waitForVaadin();
+        awaitDropDownClosed();
         return false;
     }
 
@@ -182,6 +185,9 @@ final class SeleniumSelectionAccess implements SelectionAccess {
             }
         });
         session.waitForVaadin();
+        if (kind != Kind.RADIO_BUTTON_GROUP) {
+            awaitDropDownClosed();
+        }
     }
 
     @Override
@@ -192,6 +198,39 @@ final class SeleniumSelectionAccess implements SelectionAccess {
             multi.closePopup();
         });
         session.waitForVaadin();
+        awaitDropDownClosed();
+    }
+
+    /**
+     * True once the combo box is closed and its drop-down is hidden: neither open nor still running its closing
+     * animation. A theme such as Lumo animates the closing; the combo box's {@code opened} is false at once, but its
+     * overlay keeps the {@code closing} attribute and covers what is below it until the animation ends (#983).
+     */
+    static final String DROP_DOWN_CLOSED = """
+            const c = arguments[0];
+            if (c.opened) return false;
+            const showing = (n) => n.localName.endsWith('-overlay') && (n.opened || n.hasAttribute('closing'));
+            const any = (root) => [...root.querySelectorAll('*')].some(n => showing(n) || (n.shadowRoot && any(n.shadowRoot)));
+            return !any(c) && !(c.shadowRoot && any(c.shadowRoot));""";
+
+    /**
+     * Waits, briefly, until the drop-down is closed, its closing animation included, so that the next action's
+     * target isn't covered by it: TestBench closes the combo box and returns at once, and a Selenium click fails on a
+     * covered component rather than waiting (#494). It waits a tenth of the timeout at most, as the Vaadin 8 adapter
+     * does (#969); after that, or on a field the app replaced meanwhile, it returns and the next action runs as before.
+     */
+    private void awaitDropDownClosed() {
+        long deadline = System.nanoTime() + session.timeout().toNanos() / 10;
+        try {
+            while (!Boolean.TRUE.equals(session.js(DROP_DOWN_CLOSED, element))) {
+                if (System.nanoTime() > deadline) {
+                    return;
+                }
+                java.util.concurrent.locks.LockSupport.parkNanos(10_000_000L);
+            }
+        } catch (StaleElementReferenceException | StaleElementException e) {
+            // the app replaced the field as it took the value (#377): nothing of the old one is left to close
+        }
     }
 
     /**

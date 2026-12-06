@@ -244,7 +244,7 @@ Next to them, a failed test leaves its failure evidence: `failure.png`, a screen
 | verb | the action: *open*, *click*, *fill*, *choose*, *check*, *select*, …; *see* or *see no* for an assertion |
 | component kind | the Wrapper in words: `UnifiedComboBox` → *combo box*. An add-on Wrapper can name its own ([Wrappers for your own components](custom-wrappers.md#its-words-in-the-reports)) |
 | name | the main filter: label, text or accessible name. Other filters follow in brackets: `(test id “billing”)` |
-| value | what was typed, chosen or expected. Password fields and `page.secret(..)` values show as `••••`; values over 80 characters are cut with `…` |
+| value | what was typed, chosen or expected. A password field's value and `page.secret(..)` values show as `••••`, a password field's label and error message as they are *(unreleased)*; values over 80 characters are cut with `…` |
 | scope | the container: `in dialog “Edit person”`, `in grid` |
 
 What the recorder can't see is never left out silently. Escape Hatch calls, `page.waitUntil(..)` and a `where(..)` written in the test show as one gap line, such as `… 1 call outside the Unified API (waitUntil)`.

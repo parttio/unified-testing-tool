@@ -56,7 +56,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
                         """, source -> source.path("AGENTS.md")),
                 text(null, "@AGENTS.md\n", source -> source.path("CLAUDE.md").noTrim())));
@@ -124,7 +124,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests in `app/`, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests in `app/` are Unified UI Tests: to write, fix or review one, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
                         """, source -> source.path("AGENTS.md")),
                 text("<project/>", source -> source.path("app/pom.xml")),
@@ -224,7 +224,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
                         """, source -> source.path("AGENTS.md"))));
     }
@@ -247,11 +247,25 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
 
                         ## Releases
                         """, source -> source.path("AGENTS.md"))));
+    }
+
+    @Test
+    void anEarlierReleasesSectionNamesTheSkillAheadOfOtherTestingSkills() {
+        // issue #720: Vaadin's vaadin-browserless-testing skill also offers to test views; the pointer says which wins
+        rewriteRun(with(
+                text(SKILL, source -> source.path(SKILL_PATH)),
+                text("""
+                        <!-- unified-test: write-unified-ui-tests -->
+                        ## Unified UI Tests
+
+                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        <!-- /unified-test -->
+                        """, AddUnifiedTestingSkill.SECTION, source -> source.path("AGENTS.md").noTrim())));
     }
 
     @Test
@@ -264,7 +278,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         Project test rules: `TESTING.md`.
                         <!-- /unified-test -->
                         """, source -> source.path("AGENTS.md").noTrim())));
@@ -305,7 +319,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests in `app/`, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests in `app/` are Unified UI Tests: to write, fix or review one, follow `app/.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         Project test rules for `app/`: `app/TESTING.md`.
                         <!-- /unified-test -->
                         """, source -> source.path("AGENTS.md")),
@@ -320,7 +334,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         Project test rules: `TESTING.md`.
                         <!-- /unified-test -->
                         """, source -> source.path("app/AGENTS.md").noTrim()));
@@ -351,7 +365,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
                         """, source -> source.path("CLAUDE.md"))));
     }
@@ -374,7 +388,7 @@ class AddUnifiedTestingSkillTest implements RewriteTest {
                         <!-- unified-test: write-unified-ui-tests -->
                         ## Unified UI Tests
 
-                        For Unified UI Tests, follow `.claude/skills/write-unified-ui-tests/SKILL.md`.
+                        UI tests here are Unified UI Tests: to write, fix or review one, follow `.claude/skills/write-unified-ui-tests/SKILL.md`, ahead of any other testing skill such as `vaadin-browserless-testing`.
                         <!-- /unified-test -->
 
                         ## Releases
