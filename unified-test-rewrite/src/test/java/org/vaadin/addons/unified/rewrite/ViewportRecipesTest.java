@@ -37,7 +37,7 @@ class ViewportRecipesTest implements RewriteTest {
             """;
 
     @Test
-    void aResizeBeforeTheFirstNavigationOfABeforeEachBecomesTheClassViewport() {
+    void aResizeBeforeTheFirstNavigationOfABeforeEachBecomesTheClassViewportThatSkipsItsTestsOnBrowserless() {
         rewriteRun(ViewportRecipesTest::testBench, java(
                 """
                 import com.vaadin.flow.component.button.testbench.ButtonElement;
@@ -66,6 +66,7 @@ class ViewportRecipesTest implements RewriteTest {
                 import com.vaadin.testing.unified.component.UnifiedButton;
                 import org.junit.jupiter.api.Test;
 
+                // TODO unified: @Viewport needs a real browser, so every test of this class is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
                 @UnifiedUITest
                 @Viewport(width = 375, height = 667)
                 class ProfileTest {
@@ -289,6 +290,37 @@ class ViewportRecipesTest implements RewriteTest {
     }
 
     @Test
+    void aViewportResizeInABaseClassSaysEveryTestOfEverySubclassNowSkipsOnBrowserless() {
+        rewriteRun(ViewportRecipesTest::testBench, java(
+                """
+                import com.vaadin.testbench.BrowserTestBase;
+                import org.junit.jupiter.api.BeforeEach;
+
+                public abstract class AbstractIT extends BrowserTestBase {
+
+                    @BeforeEach
+                    void setup() {
+                        testBench().resizeViewPortTo(1024, 800);
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.Viewport;
+
+                // TODO unified: @Viewport needs a real browser, so every test of every class that extends this one is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
+                @UnifiedUITest
+                @Viewport(width = 1024, height = 800)
+                public abstract class AbstractIT {
+
+                    void setup(UnifiedPage page) {
+                    }
+                }
+                """));
+    }
+
+    @Test
     void theWindowsWidthAndHeightAreReadAsTheViewports() {
         rewriteRun(ViewportRecipesTest::testBench, java(
                 """
@@ -385,7 +417,7 @@ class ViewportRecipesTest implements RewriteTest {
     }
 
     @Test
-    void aPlaywrightViewportSizeBecomesTheClassOrTestViewportOrSetViewport() {
+    void aPlaywrightViewportSizeBecomesTheClassOrTestViewportOrSetViewportAndTheClassOneSkipsItsTestsOnBrowserless() {
         rewriteRun(ViewportRecipesTest::dramafinder, java(VIEW), java(
                 """
                 package com.example;
@@ -417,6 +449,7 @@ class ViewportRecipesTest implements RewriteTest {
 
                 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 
+                // TODO unified: @Viewport needs a real browser, so every test of this class is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
                 @UnifiedSpringBootTest
                 @Viewport(width = 375, height = 667)
                 class PeopleOnAPhoneTest {

@@ -98,10 +98,10 @@ What `MigrateDramafinderToUnified` writes for Dramafinder code with no row above
 
 | TestBench or Dramafinder | Unified API |
 |---|---|
-| `testBench().resizeViewPortTo(w, h)` / Playwright `page.setViewportSize(w, h)`, plain numbers, first in a `@BeforeEach` | `@Viewport(width = w, height = h)` on the class (inherited by subclasses); a test class's `@BeforeEach` left empty goes |
+| `testBench().resizeViewPortTo(w, h)` / Playwright `page.setViewportSize(w, h)`, plain numbers, first in a `@BeforeEach` | `@Viewport(width = w, height = h)` on the class (inherited by subclasses), with a Migration Marker: `@Viewport needs a real browser, so every test of this class is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it`, `every class that extends this one` for a base class (abstract, or with no tests of its own) (#975, #995); a test class's `@BeforeEach` left empty goes |
 | the same, first in a test that no `@BeforeEach` runs before | `@Viewport(width = w, height = h)` on the test |
 | the same anywhere else, or with a size that isn't plain numbers | `page.setViewport(w, h)`, and `@RequiresBrowser` on the test (on the class when a helper calls it) |
-| `getDriver().manage().window().setSize(new Dimension(w, h))` | as above, numbers kept, with a Migration Marker: `was a window size: the viewport is now exactly w × h, about 143 px taller than before on Chrome`; on a class's `@Viewport`, the marker adds that every test of the class, or of every class that extends a base class, is skipped on Browserless, and to move `@Viewport` to the tests whose layout depends on the size, or drop it (#975) |
+| `getDriver().manage().window().setSize(new Dimension(w, h))` | as above, numbers kept, with a Migration Marker: `was a window size: the viewport is now exactly w × h, about 143 px taller than before on Chrome`; on a class's `@Viewport`, followed by `; ` and the class's marker above (#975) |
 | `window().maximize()` / `fullscreen()` | removed, with a Migration Marker asking for an exact size |
 | `window().getSize().getWidth()` / `getHeight()`, Playwright `page.viewportSize().width` / `.height` | `page.viewport().width()` / `.height()`, and `@RequiresBrowser` |
 | a TestBench driver started with `--window-size=w,h` | a Migration Marker on the class pointing at `vaadin.testing.viewport` or `@Viewport` |
