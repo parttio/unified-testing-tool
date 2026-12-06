@@ -235,6 +235,9 @@ public final class Wrappers {
                 TestRun run = element.run();
                 boolean voidAction = method.getReturnType() == void.class && !Phrases.isGetterName(method.getName());
                 element.aim(() -> StepCode.call(element, method, args));
+                if (voidAction) {
+                    element.actsInItsTemplates();
+                }
                 Object result = run.steps().wrapperCall(
                         () -> Phrases.forWrapperCall(wrapperType, element, method, args),
                         () -> Phrases.read(element), voidAction, run.window(), () -> {

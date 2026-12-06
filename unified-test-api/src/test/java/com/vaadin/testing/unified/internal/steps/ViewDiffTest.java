@@ -51,6 +51,38 @@ class ViewDiffTest {
                 0, "~ button “Save” → “Saving…”: enabled → disabled"), change);
     }
 
+    /** A view that also read inside the Template {@code template} (#943). */
+    private static ViewDiff.View inTemplate(String template, List<ViewComponent> page, ViewComponent... inside) {
+        return new ViewDiff.View("people", page, java.util.Map.of(template, List.of(inside)));
+    }
+
+    @Test
+    void aChangeInsideATemplateBothViewsReadIsAViewChange() {
+        ViewDiff.View before = inTemplate("panel", List.of(), c(node(20), "button", "Apply", null, "disabled"));
+        ViewDiff.View after = inTemplate("panel", List.of(), c(node(20), "button", "Apply", null));
+
+        assertEquals(List.of("~ button “Apply”: disabled → enabled"), lines(before, after));
+    }
+
+    @Test
+    void whatIsInsideATemplateOnlyOneViewReadIsNoChange() {
+        ViewDiff.View before = view(c(node(9), "button", "Help", null));
+        ViewDiff.View after = inTemplate("panel", List.of(c(node(9), "button", "Help", null)),
+                c(node(20), "button", "Apply", null, "disabled"));
+
+        assertTrue(ViewDiff.between(before, after, null).changedNothing());
+    }
+
+    @Test
+    void aComponentInATemplatesLightDomIsComparedOnceAsThePages() {
+        ViewDiff.View before = inTemplate("panel", List.of(c(node(9), "button", "Help", null)),
+                c(node(9), "button", "Help", null));
+        ViewDiff.View after = inTemplate("panel", List.of(c(node(9), "button", "Help", null, "disabled")),
+                c(node(9), "button", "Help", null, "disabled"));
+
+        assertEquals(List.of("~ button “Help”: enabled → disabled"), lines(before, after));
+    }
+
     @Test
     void nothingChangedIsAnEmptyViewDiff() {
         ViewDiff.View view = view(c(node(9), "button", "Save", null), c(node(7), "text field", "Name", "Alan"));

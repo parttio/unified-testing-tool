@@ -29,6 +29,7 @@ class DemoOrdersPanel extends DemoTemplate {
       <demo-search-bar id="search"></demo-search-bar>
       <vaadin-button id="new"></vaadin-button>
       <span id="status"></span>
+      <vaadin-button id="apply"></vaadin-button>
       <slot></slot>`;
   }
 }

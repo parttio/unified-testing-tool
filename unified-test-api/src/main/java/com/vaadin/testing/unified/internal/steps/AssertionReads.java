@@ -107,6 +107,10 @@ final class AssertionReads {
         }
         List<ViewComponent> found = view.components().stream()
                 .filter(c -> c.kind().equals(target.kind()) && (name == null || name.equals(c.name()))).toList();
+        if (name == null && found.size() > 1) {
+            List<ViewComponent> byId = found.stream().filter(c -> byId(target, c)).toList();
+            found = byId.isEmpty() ? found : byId;
+        }
         if (found.size() > 1 && target.scope() != null) {
             List<ViewComponent> inScope = found.stream()
                     .filter(c -> containerComponents(c, view).stream().anyMatch(s -> inScope(target.scope(), s)))
@@ -117,6 +121,17 @@ final class AssertionReads {
             found = List.of(found.get(target.position() - 1));
         }
         return found;
+    }
+
+    /**
+     * Whether a Step Target without a name names the component by its id, {@code button (id “apply”)}: the
+     * portable lookup inside a Template (ADR 0012), where a browser reads a name the server doesn't know (#943).
+     */
+    static boolean byId(StepTarget target, ViewComponent c) {
+        String id = c.lookup() == null ? null : c.lookup().id();
+        return target.name() == null && id != null && c.kind().equals(target.kind())
+                && target.filters().contains(StepTarget.words(new com.vaadin.testing.unified.spi.Filter(
+                        com.vaadin.testing.unified.spi.Filter.Kind.ID, null, id, true)));
     }
 
     /** The components of the view the Step Target's innermost scope is, such as a row's grid. */
