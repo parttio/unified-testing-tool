@@ -3582,7 +3582,7 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
                         import com.vaadin.testing.unified.selenium.TestBenchEscapeHatch;
                         import org.openqa.selenium.WebDriver;
 
-                        // TODO unified: was a window size: the viewport is now exactly 1024 × 800, about 143 px taller than before on Chrome
+                        // TODO unified: was a window size: the viewport is now exactly 1024 × 800, about 143 px taller than before on Chrome; @Viewport needs a real browser, so every test of every class that extends this one is skipped on Browserless: to keep them running there, move @Viewport to the tests whose layout depends on the size, or drop it
                         @UnifiedUITest
                         @Viewport(width = 1024, height = 800)
                         public abstract class AbstractIT<E extends TestBenchElement> {
