@@ -11,7 +11,8 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.timeout` | `10s` |
 | `vaadin.testing.viewport` | `1280x720`; `[name:]WIDTHxHEIGHT` such as `phone:375x667`: the exact Viewport of every test without `@Viewport`, in a browser ([Viewports](#viewports)) |
 | `vaadin.testing.layout-checks` | `off`; `on` measures the layout after every navigation, reload and `setViewport`, in a browser, and shows its Layout Findings on that User Step ([Layout](assertions-and-waiting.md#layout)) |
-| `vaadin.testing.findings.layout` | `report`; `fail` fails the User Step that measured a Layout Finding. *(unreleased)* New name of `vaadin.testing.layout-findings`, which still works |
+| `vaadin.testing.findings.layout` | `report`; `fail` fails the User Step that measured a Layout Finding. *(unreleased)* New name of `vaadin.testing.layout-findings` |
+| `vaadin.testing.layout-findings` | the old name of `vaadin.testing.findings.layout`, still read; setting both to different values fails every test |
 | `vaadin.testing.findings.no-check` | *(unreleased)* `report`; `fail` fails a passing test that ends without a check, when it closes, unless it used the Escape Hatch ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
 | `vaadin.testing.findings.errors` | *(unreleased)* `report`; `fail` fails a passing test that logged an error `hasNoErrors()` counts, when it closes ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
 | `vaadin.testing.layout-checks.screenshots` | `off`; `on` keeps a screenshot of the Viewport per measurement, with each finding's box |

@@ -354,7 +354,8 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.timeout` | `10s`: how long a lookup or assertion waits (`500ms`, `1m`) |
 | `vaadin.testing.viewport` | `1280x720`: in a browser, the exact Viewport of every test without `@Viewport` (`phone:375x667`) |
 | `vaadin.testing.layout-checks` | `off`: `on` measures the layout after each navigation, reload and `setViewport` and puts Layout Findings on that step |
-| `vaadin.testing.findings.layout` | `report`: `fail` fails the step that measured a Layout Finding (old name `vaadin.testing.layout-findings`) |
+| `vaadin.testing.findings.layout` | `report`: `fail` fails the step that measured a Layout Finding |
+| `vaadin.testing.layout-findings` | old name of `vaadin.testing.findings.layout`, still read; prefer the new one |
 | `vaadin.testing.findings.no-check` | `report`: `fail` fails a passing test that ends without a check (not one that used the Escape Hatch) when it closes |
 | `vaadin.testing.findings.errors` | `report`: `fail` fails a passing test that logged an error `hasNoErrors()` counts when it closes; let a known line through with `user-steps.ignored-errors` |
 | `vaadin.testing.layout-checks.screenshots` | `off`: `on` keeps a Viewport screenshot per measurement |
