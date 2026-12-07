@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A Video Walkthrough is recorded on Playwright, annotated by a player page, and served after the run like a Replay
@@ -49,4 +49,4 @@ A person reviewing a Unified UI Test, especially one an AI Agent wrote, wants to
 
 - `user-steps.json` gains each step's start time and Step Target box when the video is on. The time comes from the video's own start: counted from when the session was created, as in the prototype, it was about 0.2 s off.
 - A local run with the video on waits up to the idle timeout after its last test, unless Enter is pressed.
-- **Open:** whether Safari plays Playwright's VP8 `.webm`. If it doesn't, the video is converted to MP4 with the ffmpeg Playwright ships, and this ADR is amended.
+- The `.webm` is served as Playwright writes it, with no conversion: Chrome, Firefox and Safari play it (Safari checked on 2026-12-07).
