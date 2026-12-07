@@ -200,6 +200,10 @@ _Avoid_: Snapshot, ARIA snapshot, component tree, page dump
 A component a failed lookup almost matched (the same kind with a similar name, or another kind with the exact name), listed in the failure so the reader can see what the test should have asked for.
 _Avoid_: Candidate, suggestion, fuzzy match
 
+**Finding**:
+Something the reports say about a scenario that passed: it ends without a check, it logged an error, or a Layout Finding was seen. It only reports, unless its own setting, `vaadin.testing.findings.<kind>=fail`, makes it fail the test.
+_Avoid_: Warning, violation, issue, problem
+
 **Layout Finding**:
 A layout problem seen on a Unified Page at its current Viewport (it scrolls sideways, a component is clipped out of reach, or interactive components overlap), reported on the User Step where it was seen.
 _Avoid_: Violation, layout error, responsive finding, warning
