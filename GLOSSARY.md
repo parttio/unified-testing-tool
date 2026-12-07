@@ -201,8 +201,12 @@ A component a failed lookup almost matched (the same kind with a similar name, o
 _Avoid_: Candidate, suggestion, fuzzy match
 
 **Finding**:
-Something the reports say about a scenario that passed: it ends without a check, it logged an error, or a Layout Finding was seen. It only reports, unless its own setting, `vaadin.testing.findings.<kind>=fail`, makes it fail the test.
+Something the reports say about a scenario that passed: it ends without a check, it logged an error, it showed an Unnamed Control, or a Layout Finding was seen. It only reports, unless its own setting, `vaadin.testing.findings.<kind>=fail`, makes it fail the test.
 _Avoid_: Warning, violation, issue, problem
+
+**Unnamed Control**:
+A field, button or dialog on a Unified Page that has no label, text or accessible name, only a placeholder, test id or id at most: a Finding, reported under the User Step where it was first seen, because users of a screen reader can't name it either.
+_Avoid_: Unlabelled field, accessibility violation, nameless component
 
 **Layout Finding**:
 A layout problem seen on a Unified Page at its current Viewport (it scrolls sideways, a component is clipped out of reach, or interactive components overlap), reported on the User Step where it was seen.
