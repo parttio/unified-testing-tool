@@ -214,6 +214,18 @@ public final class UnifiedAssertions {
         }
     }
 
+    /** Unnamed Controls as a failure shows them, in the Findable View's words: one after the other, or none. */
+    record UnnamedControls(List<String> lines) {
+        boolean none() {
+            return lines.isEmpty();
+        }
+
+        @Override
+        public String toString() {
+            return lines.isEmpty() ? "no Unnamed Controls" : String.join("; ", lines);
+        }
+    }
+
     // ---------------------------------------------------------------- page
 
     public static final class PageAssert {
@@ -253,6 +265,22 @@ public final class UnifiedAssertions {
                     "to have no Layout Findings", null,
                     () -> new LayoutFindings(LayoutMeasurement.measure(run, null).findings()),
                     v -> ((LayoutFindings) v).none());
+            return this;
+        }
+
+        /**
+         * No Unnamed Control on the page: every field, button and dialog shown has a label, text or accessible name, so
+         * users of a screen reader can name it too. A placeholder, test id or id is no name (ADR 0038). Works on every
+         * Testing Tool, with or without View Diffs, and retries until the timeout.
+         */
+        public PageAssert hasNoUnnamedComponents() {
+            check(run, () -> Phrases.page("see no", "see no unnamed components"), () -> "the page",
+                    "to have no Unnamed Controls", null,
+                    () -> new UnnamedControls(com.vaadin.testing.unified.internal.FindableView.view(run).whole()
+                            .components().stream()
+                            .map(com.vaadin.testing.unified.internal.FindableView.ViewComponent::unnamedLine)
+                            .filter(java.util.Objects::nonNull).toList()),
+                    v -> ((UnnamedControls) v).none());
             return this;
         }
 

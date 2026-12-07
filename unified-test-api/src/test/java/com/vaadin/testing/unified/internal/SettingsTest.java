@@ -137,6 +137,8 @@ class SettingsTest {
         assertEquals(Settings.Findings.REPORT, settings(Map.of()).errorFindings());
         assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_NO_CHECK, " Fail ")).noCheckFindings());
         assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_ERRORS, "fail")).errorFindings());
+        assertEquals(Settings.Findings.REPORT, settings(Map.of()).unnamedFindings());
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_UNNAMED, "fail")).unnamedFindings());
         assertEquals(Settings.FINDINGS_NO_CHECK + ": expected report or fail, got on", assertThrows(
                 IllegalArgumentException.class, () -> settings(Map.of(Settings.FINDINGS_NO_CHECK, "on")).noCheckFindings())
                 .getMessage());

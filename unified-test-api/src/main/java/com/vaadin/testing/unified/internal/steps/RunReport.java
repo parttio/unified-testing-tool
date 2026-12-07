@@ -284,6 +284,11 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             h.append(" <span class=\"badge findings\">").append(findings)
                     .append(findings == 1 ? " Layout Finding" : " Layout Findings").append("</span>");
         }
+        int unnamed = s.unnamed().size();
+        if (unnamed > 0) {
+            h.append(" <span class=\"badge findings\">").append(unnamed)
+                    .append(unnamed == 1 ? " Unnamed Control" : " Unnamed Controls").append("</span>");
+        }
         if (s.videoFile() != null) {
             h.append(" <a class=\"badge video\" href=\"").append(href(WALKTHROUGH_FILE) + "#" + href(evidenceDir(s)))
                     .append("\" title=\"").append(WALKTHROUGH_TITLE).append("\">▶ Video Walkthrough</a>");
@@ -655,6 +660,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 }
                 viewChanges(h, entry);
                 layoutFindings(h, entry, dir, viewport);
+                unnamed(h, entry);
                 logs(h, entry);
                 h.append("</li>\n");
             }
@@ -779,6 +785,15 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                     .stripTrailingZeros().toPlainString());
         }
         return attribute.append('"').toString();
+    }
+
+    /** The amber lines of the Unnamed Controls a step first showed (ADR 0038), in the Findable View's words. */
+    private static void unnamed(StringBuilder h, Map<String, Object> entry) {
+        if (entry.get("unnamed") instanceof List<?> lines) {
+            for (Object line : lines) {
+                h.append("<div class=\"finding\">unnamed: ").append(esc(String.valueOf(line))).append("</div>");
+            }
+        }
     }
 
     /** How many Layout Findings a scenario's measured steps have. */

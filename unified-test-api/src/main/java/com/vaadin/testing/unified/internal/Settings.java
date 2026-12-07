@@ -32,6 +32,7 @@ public final class Settings {
     public static final String FINDINGS_LAYOUT = "vaadin.testing.findings.layout";
     public static final String FINDINGS_NO_CHECK = "vaadin.testing.findings.no-check";
     public static final String FINDINGS_ERRORS = "vaadin.testing.findings.errors";
+    public static final String FINDINGS_UNNAMED = "vaadin.testing.findings.unnamed";
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
     public static final String VIEW_DIFFS = "vaadin.testing.view-diffs";
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
@@ -135,6 +136,14 @@ public final class Settings {
      */
     public Findings errorFindings() {
         return findings(FINDINGS_ERRORS).orElse(Findings.REPORT);
+    }
+
+    /**
+     * {@code vaadin.testing.findings.unnamed}: {@code report} (the default) or {@code fail}, which fails a test that
+     * passed and showed an Unnamed Control (ADR 0038).
+     */
+    public Findings unnamedFindings() {
+        return findings(FINDINGS_UNNAMED).orElse(Findings.REPORT);
     }
 
     private Optional<Findings> findings(String key) {

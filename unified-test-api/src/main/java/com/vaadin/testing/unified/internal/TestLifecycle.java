@@ -346,6 +346,7 @@ public final class TestLifecycle {
         // an invalid value fails the test now, not after it ran (ADR 0037)
         settings.noCheckFindings();
         settings.errorFindings();
+        settings.unnamedFindings();
         settings.layoutFindings();
         TestingTool tool = settings.tool();
         if (replays(test)) {
@@ -634,11 +635,12 @@ public final class TestLifecycle {
         private FindingFailure findingFailure(TestId test) {
             boolean noCheck = settings.noCheckFindings() == Settings.Findings.FAIL;
             boolean errors = settings.errorFindings() == Settings.Findings.FAIL;
-            if (!noCheck && !errors) {
+            boolean unnamed = settings.unnamedFindings() == Settings.Findings.FAIL;
+            if (!noCheck && !errors && !unnamed) {
                 return null;
             }
             try {
-                return FindingFailure.of(noCheck, errors, steps, test == null ? null : test.className(),
+                return FindingFailure.of(noCheck, errors, unnamed, steps, test == null ? null : test.className(),
                         test == null ? null : test.methodName(), test == null ? null : test.displayName(),
                         settings.tool().id()).orElse(null);
             } catch (RuntimeException e) {

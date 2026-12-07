@@ -86,7 +86,7 @@ class ViewDiffsFilesTest {
 
     /** A line without the Assertion Status's marks, which {@code user-steps.json} keeps as data. */
     private static String unmarked(String line) {
-        return line.replaceFirst(" {3}(?:[✔⚠✗] .*|No assertion)$", "");
+        return line.replaceFirst("(?<=\\S) {3}(?:[✔⚠✗] .*|No assertion)$", "");
     }
 
     @Test
@@ -110,6 +110,10 @@ class ViewDiffsFilesTest {
                     fromJson.add("      (changed nothing)");
                 }
                 step.get("viewChanges").forEach(c -> fromJson.add("      " + c.get("text").asString()));
+            }
+            if (step.has("unnamed")) {
+                // the Unnamed Controls first seen after the step (ADR 0038)
+                step.get("unnamed").forEach(u -> fromJson.add("      ⚠ unnamed: " + u.asString()));
             }
         }
         assertEquals(text.stream().map(ViewDiffsFilesTest::unmarked).toList(), fromJson,

@@ -509,15 +509,16 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 ### Failing on a Finding
 
-*(unreleased)* The reports list Findings about passing scenarios: a scenario without a check, an error logged under a User Step, a Layout Finding. By default they only report. Each kind has a setting that makes it fail the test instead, with the same two values, `report` and `fail` ([ADR 0037](../adr/0037-a-finding-fails-a-passing-test-only-by-its-own-setting.md)):
+*(unreleased)* The reports list Findings about passing scenarios: a scenario without a check, an error logged under a User Step, an [Unnamed Control](#unnamed-controls), a Layout Finding. By default they only report. Each kind has a setting that makes it fail the test instead, with the same two values, `report` and `fail` ([ADR 0037](../adr/0037-a-finding-fails-a-passing-test-only-by-its-own-setting.md)):
 
 | Setting | With `fail` |
 |---|---|
 | `vaadin.testing.findings.no-check` | a passing scenario that ends without a check fails, unless it used the Escape Hatch: those stay counted apart, as [above](#scenarios-without-a-check) |
 | `vaadin.testing.findings.errors` | a passing scenario that logged an error line `hasNoErrors()` would count fails: the level follows `vaadin.testing.user-steps.server-log`, and a line `vaadin.testing.user-steps.ignored-errors` finds doesn't count |
+| `vaadin.testing.findings.unnamed` | a passing scenario that showed an [Unnamed Control](#unnamed-controls) fails |
 | `vaadin.testing.findings.layout` | a Layout Finding fails the User Step that measured it ([Layout](assertions-and-waiting.md#layout)); `vaadin.testing.layout-findings` is its old name |
 
-- **When.** `no-check` and `errors` fail the test when it closes, after its last step and its `@AfterEach` methods: only then is it known how the scenario ends. JUnit reports the test as failed. A test that already failed keeps its own failure, and a skipped one is never failed by a Finding.
+- **When.** `no-check`, `errors` and `unnamed` fail the test when it closes, after its last step and its `@AfterEach` methods: only then is it known how the scenario ends. JUnit reports the test as failed. A test that already failed keeps its own failure, and a skipped one is never failed by a Finding.
 - **What it says.** The failure names the Finding, the setting and what to do:
 
     ```text
@@ -527,6 +528,32 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 - **A failure like any other.** The scenario is failed in every report, with its failure evidence and its User Steps. No step failed, so there is no Replay line held before a failing step; the scenario's own Replay line, from its first step, stays.
 - **A test that logs an error on purpose** names the line in `vaadin.testing.user-steps.ignored-errors`. There is no per-test opt-out.
 - **Turn them on one at a time**, such as `errors` first, and `no-check` once the list under *Scenarios without a check* is empty. A value other than `report` or `fail` fails every test and names the setting.
+
+### Unnamed controls
+
+*(unreleased)* A field, button or dialog with no label, text or accessible name is one that users of a screen reader can't name either. The Findable View already prints it as `(no name)`; the reports now list it too, on every Testing Tool, so a project that tests only on Browserless gets this accessibility check as well ([ADR 0038](../adr/0038-unnamed-controls-are-findings-read-from-the-view-diff-views.md)):
+
+```text
+   1  open Profile
+      ⚠ unnamed: text field (no name; placeholder “Nickname”)
+   2  fill text field “Name” with “Alan”
+```
+
+- **Which.** A field or button with no label or text, and a dialog with no header. A field named only by its placeholder counts: the placeholder is gone once the user types. Hidden ones don't count.
+- **Once per test**, under the step after which it was first seen, in the Findable View's words.
+- **No extra cost.** They are read from the views [View Diffs](#what-each-action-changed) already take before every action. With `vaadin.testing.view-diffs=off` they are not looked for, and the run summary says so.
+- **Everywhere the steps are:** `user-steps.txt`, `user-steps.json` (`unnamed` on the step), amber under the step and a badge on the scenario in `report.html`, `summary.json`, and a section in the run summary:
+
+    ```markdown
+    #### Unnamed controls
+
+    1 scenario shows fields, buttons or dialogs with no label, text or accessible name, which users of a screen reader can't name either.
+
+    - **Edits the profile (ProfileTest)** · `text field (no name; placeholder “Nickname”)`
+    ```
+
+- **Check one page** with `assertThat(page).hasNoUnnamedComponents()`: it works with View Diffs off, and its failure lists them.
+- **Fail the run on them** with `vaadin.testing.findings.unnamed=fail` ([Failing on a Finding](#failing-on-a-finding)). Fix one by giving it a label, text, or `aria-label` (`setAriaLabel(..)`).
 
 ## The HTML report
 
@@ -671,6 +698,7 @@ JUnit configuration parameters (`junit-platform.properties`) or system propertie
 | `vaadin.testing.user-steps.ignored-errors` | unset; one Java regex: `hasNoErrors()` doesn't count an error line it finds; the line still shows ([above](#what-the-application-logged)) |
 | `vaadin.testing.findings.no-check` | *(unreleased)* `report`; `fail`: a passing scenario without a check fails ([above](#failing-on-a-finding)) |
 | `vaadin.testing.findings.errors` | *(unreleased)* `report`; `fail`: a passing scenario that logged an error fails ([above](#failing-on-a-finding)) |
+| `vaadin.testing.findings.unnamed` | *(unreleased)* `report`; `fail`: a passing scenario that showed an Unnamed Control fails ([below](#unnamed-controls)) |
 | `vaadin.testing.user-steps.baseline-dir` | unset; the base branch's evidence directory, such as its downloaded CI artifact: **Changed in this PR** shows how each changed scenario's User Steps differ from it |
 | `vaadin.testing.user-steps.compare-dir` | unset; the evidence directory of a run of the same tests on another Testing Tool: the run summary says which scenarios differ ([above](#compared-with-another-testing-tool)) |
 | `vaadin.testing.user-steps.snapshots` | `false`; `true`: a snapshot of the page after every User Step, in `steps/` |

@@ -76,6 +76,8 @@ public final class StepRecorder {
         private volatile String view;
         private com.vaadin.testing.unified.spi.Highlight highlight;
         private Layout layout;
+        /** The Unnamed Controls first seen after it (ADR 0038), as the reports show them. */
+        private final List<String> unnamed = new java.util.concurrent.CopyOnWriteArrayList<>();
         private volatile ViewDiff viewDiff;
         private volatile AssertionStatus assertionStatus;
         private volatile Step misplacedAfter;
@@ -129,6 +131,11 @@ public final class StepRecorder {
         public com.vaadin.testing.unified.spi.Highlight videoBox() { return videoBox; }
         /** What the automatic layout checks measured during the step; null when they didn't. */
         public Layout layout() { return layout; }
+        /**
+         * The Unnamed Controls a View Diff view first showed after this step, in the Findable View's words, {@code
+         * button (no name; test id “close”)} (ADR 0038); empty without any.
+         */
+        public List<String> unnamed() { return List.copyOf(unnamed); }
         /**
          * An action's View Diff (ADR 0027): what it changed, from the view just before it to the view just before
          * the next action or when the test method returned. Null when it is no action, View Diffs are off, it
@@ -1226,8 +1233,68 @@ public final class StepRecorder {
             return null;
         }
         ViewDiff.View view = take(window);
+        unnamed(view);
         end(window, view);
         return view;
+    }
+
+    /** Each Unnamed Control already reported in this test: its Flow node, else its kind and what it says. */
+    private final Set<Object> unnamedSeen = ConcurrentHashMap.newKeySet();
+    /** The Unnamed Controls of a view taken before any User Step, for the first one. */
+    private final List<String> unnamedBeforeFirstStep = new ArrayList<>();
+
+    /**
+     * The Unnamed Controls of a View Diff view not reported yet in this test, under the step that view follows: the
+     * last action, else the last step, else the first step to come (ADR 0038).
+     */
+    private void unnamed(ViewDiff.View view) {
+        if (view == null) {
+            return;
+        }
+        for (com.vaadin.testing.unified.internal.FindableView.ViewComponent c : view.whole().components()) {
+            String line = c.unnamedLine();
+            if (line == null || !unnamedSeen.add(c.key() != null ? c.key() : line)) {
+                continue;
+            }
+            LastAction action = lastAction;
+            Step after = action != null ? action.step() : lastStep(entries());
+            if (after != null) {
+                after.unnamed.add(mask(line));
+            } else {
+                synchronized (unnamedBeforeFirstStep) {
+                    unnamedBeforeFirstStep.add(mask(line));
+                }
+            }
+        }
+    }
+
+    /** The last User Step in these entries, groups entered; null for none. */
+    private static Step lastStep(List<Entry> entries) {
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            Step step = entries.get(i) instanceof Step s ? s
+                    : entries.get(i) instanceof Group g ? lastStep(g.children()) : null;
+            if (step != null) {
+                return step;
+            }
+        }
+        return null;
+    }
+
+    /** Every Unnamed Control the test reported, in the order first seen (ADR 0038). */
+    public List<String> unnamed() {
+        List<String> all = new ArrayList<>();
+        collectUnnamed(entries(), all);
+        return all;
+    }
+
+    private static void collectUnnamed(List<Entry> entries, List<String> all) {
+        for (Entry entry : entries) {
+            if (entry instanceof Step step) {
+                all.addAll(step.unnamed);
+            } else if (entry instanceof Group group) {
+                collectUnnamed(group.children(), all);
+            }
+        }
     }
 
     /** The view of the window's page; null when there is none or it can't be read. */
@@ -1337,7 +1404,9 @@ public final class StepRecorder {
             return;
         }
         for (String window : List.copyOf(pending.keySet())) {
-            end(window.isEmpty() ? null : window, take(window.isEmpty() ? null : window));
+            ViewDiff.View view = take(window.isEmpty() ? null : window);
+            unnamed(view);
+            end(window.isEmpty() ? null : window, view);
         }
         timelines.values().forEach(timeline -> {
             synchronized (timeline) {
@@ -1599,6 +1668,13 @@ public final class StepRecorder {
         Step step = new Step(container.nextIndex(), ++steps, phrase, window, f.callSite);
         step.retried = retried;
         step.layout = f.layout;
+        if (steps == 1) {
+            // the Unnamed Controls of a view taken before any User Step: under the first
+            synchronized (unnamedBeforeFirstStep) {
+                step.unnamed.addAll(unnamedBeforeFirstStep);
+                unnamedBeforeFirstStep.clear();
+            }
+        }
         last = step;
         step.durationNanos = System.nanoTime() - f.start;
         Long video = videoStartNanos;

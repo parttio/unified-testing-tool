@@ -78,6 +78,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         }
         comparisons.forEach(c -> compared(md, c));
         unchecked(md);
+        unnamed(md);
         return md.toString();
     }
 
@@ -323,6 +324,47 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         List<String> steps = unchecked.steps();
         String shown = String.join(", ", steps.stream().limit(3).map(step).toList());
         return "no check after: " + shown + (steps.size() > 3 ? " and " + (steps.size() - 3) + " more" : "");
+    }
+
+    /** At most this many scenarios with Unnamed Controls are listed, and this many of each one's; the rest counted. */
+    static final int UNNAMED_LISTED = 10;
+    static final int UNNAMED_PER_SCENARIO = 3;
+
+    /**
+     * The scenarios that showed an Unnamed Control (ADR 0038), each with its own in the Findable View's words; and
+     * how many scenarios took no View Diff view, so that their Unnamed Controls were not looked for.
+     */
+    private void unnamed(StringBuilder md) {
+        List<ScenarioResult> unnamed = scenarios.stream().filter(s -> !s.unnamed().isEmpty()).toList();
+        long notLookedFor = scenarios.stream().filter(s -> !s.aborted() && s.viewDiffsOff()).count();
+        if (unnamed.isEmpty() && notLookedFor == 0) {
+            return;
+        }
+        md.append("\n#### Unnamed controls\n\n");
+        if (!unnamed.isEmpty()) {
+            md.append(unnamed.size()).append(unnamed.size() == 1 ? " scenario shows" : " scenarios show")
+                    .append(" fields, buttons or dialogs with no label, text or accessible name, which users of a")
+                    .append(" screen reader can't name either.\n\n");
+            for (ScenarioResult s : unnamed.subList(0, Math.min(UNNAMED_LISTED, unnamed.size()))) {
+                List<String> lines = s.unnamed();
+                md.append("- **").append(markdown(title(s))).append("** · ")
+                        .append(String.join(", ", lines.stream().limit(UNNAMED_PER_SCENARIO).map(RunSummary::code)
+                                .toList()))
+                        .append(lines.size() > UNNAMED_PER_SCENARIO
+                                ? " and " + (lines.size() - UNNAMED_PER_SCENARIO) + " more" : "")
+                        .append('\n');
+            }
+            if (unnamed.size() > UNNAMED_LISTED) {
+                md.append("- … and ").append(unnamed.size() - UNNAMED_LISTED).append(" more, in `")
+                        .append(RunReport.FILE).append("`\n");
+            }
+        }
+        if (notLookedFor > 0) {
+            md.append(unnamed.isEmpty() ? "" : "\n").append("Not looked for in ").append(notLookedFor)
+                    .append(notLookedFor == 1 ? " scenario" : " scenarios")
+                    .append(": View Diffs are off (`vaadin.testing.view-diffs=off`), and the Unnamed Controls are read")
+                    .append(" from their views.\n");
+        }
     }
 
     private void changed(StringBuilder md) {
