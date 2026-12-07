@@ -5,6 +5,11 @@ import com.vaadin.testing.unified.Scope;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.component.UnifiedGenericComponent;
+import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedGrid.UnifiedGridRow;
+import com.vaadin.testing.unified.internal.ItemsView;
+import com.vaadin.testing.unified.internal.grid.GridSupport;
+import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.component.UnifiedTemplate;
 import com.vaadin.testing.unified.internal.FindableView;
 import com.vaadin.testing.unified.internal.LazyElement;
@@ -83,6 +88,11 @@ public final class Find {
         try {
             return run.steps().unrecorded(() -> {
                 try {
+                    int items = gridItems(calls);
+                    if (items > 0) {
+                        return gridAnswer(run, segments(run, calls.subList(0, items)),
+                                calls.subList(items, calls.size())).toString();
+                    }
                     return answer(run, segments(run, calls));
                 } catch (NotRunnable e) {
                     return Json.object().with("error", e.getMessage()).toString();
@@ -95,6 +105,120 @@ public final class Find {
 
     private static String answer(TestRun run, List<Segment> segments) {
         return lookupAnswer(segments).toString();
+    }
+
+    /** The calls that start a lookup on a grid's rows or columns, after the grid's own lookup (#808). */
+    static final Set<String> GRID_ITEMS = Set.of("row", "column", "columnWithId");
+
+    /** The filters of a row from {@code row()}. */
+    static final Set<String> ROW_FILTERS = Set.of("withCellText", "withCellTextContaining", "selected");
+
+    /** The index of the call that starts a lookup on a grid's rows or columns, or -1 when there is none. */
+    static int gridItems(List<Call> calls) {
+        for (int i = 1; i < calls.size(); i++) {
+            if (GRID_ITEMS.contains(calls.get(i).method())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * {@code find} of a grid's row or column (#808): the grid as any lookup, then {@code row(..)} with its filters, or
+     * {@code column(..)}: {@code matches} and each row {@code found} as the grid's view lists it, or on none
+     * {@code didYouMean}, the grid's texts or headers as lookups, closest first.
+     */
+    private static Json gridAnswer(TestRun run, List<Segment> gridSegments, List<Call> items) throws NotRunnable {
+        Segment last = gridSegments.get(gridSegments.size() - 1);
+        if (!(last.wrapper() instanceof UnifiedGrid grid)) {
+            throw new NotRunnable(items.get(0).method() + "(..) is no filter of " + simpleName(last.type())
+                    + ": find runs lookups only, no actions or reads");
+        }
+        int grids = Wrappers.lazyElementOf(grid).matchesNow().size();
+        if (grids != 1) {
+            Json answer = lookupAnswer(gridSegments);
+            return grids == 0 ? answer : Json.object().with("matches", 0)
+                    .with("scope", last.code() + " finds " + grids + ", not one");
+        }
+        String prefix = last.code() + ".";
+        String whole = prefix + LookupParser.code(items);
+        GridAccess access = grid.element().unwrap(GridAccess.class);
+        Call first = items.get(0);
+        if (!first.method().equals("row")) {
+            if (items.size() > 1) {
+                throw new NotRunnable(items.get(1).method() + "(..) is no filter of a column: find runs lookups only,"
+                        + " no actions or reads");
+            }
+            return columnAnswer(access, first, prefix, whole);
+        }
+        UnifiedGridRow row;
+        if (first.args().isEmpty()) {
+            row = grid.row();
+        } else if (first.args().size() == 1 && first.args().get(0) instanceof BigDecimal n) {
+            row = grid.row(n.intValue());
+        } else {
+            throw new NotRunnable("row(..) takes nothing or an index, as in row() or row(2): " + first);
+        }
+        for (Call call : items.subList(1, items.size())) {
+            if (!ROW_FILTERS.contains(call.method())) {
+                throw new NotRunnable(call.method() + "(..) is no filter of a row: its filters are "
+                        + String.join(", ", new TreeSet<>(ROW_FILTERS)) + "; find runs lookups only, no actions or reads");
+            }
+            row = (UnifiedGridRow) filter(row, UnifiedGridRow.class, call);
+        }
+        List<Integer> matching = new ArrayList<>(GridSupport.matchingNow(row));
+        if (matching.isEmpty()) {
+            return Json.object().with("matches", 0).with("didYouMean", GridSupport.nearMissLookups(row).stream()
+                    .map(code -> prefix + code).toList());
+        }
+        List<String> found = matching.stream().limit(MAX_ROWS_FOUND)
+                .map(i -> ItemsView.rowWords(run, access, i) + "   " + (matching.size() == 1 ? whole : prefix + "row(" + i + ")"))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (matching.size() > MAX_ROWS_FOUND) {
+            found.add("… " + (matching.size() - MAX_ROWS_FOUND) + " more rows");
+        }
+        return Json.object().with("matches", matching.size()).with("found", found);
+    }
+
+    /** At most this many rows are listed in {@code found}; the rest are counted. */
+    static final int MAX_ROWS_FOUND = 20;
+
+    /** {@code column("Name")}, {@code column(2)} or {@code columnWithId("name")} on the grid as it is now. */
+    private static Json columnAnswer(GridAccess access, Call call, String prefix, String whole) throws NotRunnable {
+        List<String> headers = access.columnHeaders();
+        if (call.args().size() != 1) {
+            throw new NotRunnable(call.method() + "(..) takes one argument: " + call);
+        }
+        Object arg = call.args().get(0);
+        if (call.method().equals("column") && arg instanceof BigDecimal n) {
+            int index = n.intValue();
+            return index >= 0 && index < headers.size()
+                    ? Json.object().with("matches", 1).with("found", List.of("column at index " + index + " “"
+                            + headers.get(index) + "”   " + whole))
+                    : Json.object().with("matches", 0).with("didYouMean", List.of())
+                            .with("note", "the grid has " + headers.size() + " visible columns, from index 0");
+        }
+        if (!(arg instanceof String name)) {
+            throw new NotRunnable(call.method() + "(..) takes a " + (call.method().equals("column")
+                    ? "header text or an index" : "column id") + ": " + call);
+        }
+        boolean byId = call.method().equals("columnWithId");
+        int index = byId ? access.columnIndexOfId(name) : headers.indexOf(name);
+        if (index >= 0) {
+            return Json.object().with("matches", 1).with("found", List.of("column “" + headers.get(index) + "”   "
+                    + whole));
+        }
+        if (byId) {
+            return Json.object().with("matches", 0).with("didYouMean", List.of());
+        }
+        List<NearMisses.Candidate<String>> candidates = headers.stream()
+                .map(h -> new NearMisses.Candidate<>("column", h, false, h)).toList();
+        return Json.object().with("matches", 0).with("didYouMean", NearMisses.rank(name, candidates, List.of())
+                .shown().stream().map(c -> prefix + "column(" + javaString(c.value()) + ")").toList());
+    }
+
+    private static String javaString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     /**
@@ -213,7 +337,8 @@ public final class Find {
     private static Object filter(Object wrapper, Class<?> type, Call call) throws NotRunnable {
         List<Method> named = Arrays.stream(type.getMethods())
                 .filter(m -> m.getName().equals(call.method()) && !Modifier.isStatic(m.getModifiers())).toList();
-        List<Method> filters = named.stream().filter(m -> isFilter(type, m)).toList();
+        List<Method> filters = named.stream().filter(m -> isFilter(type, m)
+                || type == UnifiedGridRow.class && m.getReturnType() == UnifiedGridRow.class).toList();
         if (filters.isEmpty()) {
             if (!named.isEmpty()) {
                 throw new NotRunnable(call.method() + "(..) is no filter of " + simpleName(type)

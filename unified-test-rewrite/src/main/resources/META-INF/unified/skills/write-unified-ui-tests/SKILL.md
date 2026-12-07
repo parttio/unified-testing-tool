@@ -309,8 +309,8 @@ scenario again and holds it before the failing step, on the live page.
    - `describe`: the page's Findable View, one component per line with the lookup that finds it; `← held step`
      marks the held step's target.
    - `find '<lookup>'`: a `page.find(..)` lookup as `describe` prints it, run on the page as it is now: `found`,
-     or `didYouMean`. Try the test's lookup and your fix here. A grid's rows are not in `describe`, and `find`
-     can't run a `row()` lookup: `step` instead, and read the Replay's `failure.view.txt`, which lists the rows.
+     or `didYouMean`. Try the test's lookup and your fix here. `describe` lists each grid's rows with their lookups,
+     and `find` runs a row lookup (`….row().withCellText("Name", "Alan Turing")`) or a column lookup.
    - `step` runs the held step: `"result": "passed"` and holds before the next one, or `"result": "failed"`, with
      the failure in one line (`"failure": "…: Expected …, found …"`) and `"held": true`: the Replay stays held before
      that same step, on the page the failure left. The whole failure is in the build's output, and its files in the
