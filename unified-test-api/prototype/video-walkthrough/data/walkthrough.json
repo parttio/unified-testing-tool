@@ -41,36 +41,6 @@
      "endMs": 2731
     }
    ]
-  },
-  "slowmo": {
-   "label": "slowMo 250 ms",
-   "video": "data/checkout-slowmo-250.webm",
-   "steps": [
-    {
-     "startMs": 131,
-     "endMs": 1620
-    },
-    {
-     "startMs": 1771,
-     "endMs": 2541
-    },
-    {
-     "startMs": 2586,
-     "endMs": 3200
-    },
-    {
-     "startMs": 3236,
-     "endMs": 3588
-    },
-    {
-     "startMs": 3596,
-     "endMs": 3685
-    },
-    {
-     "startMs": 3691,
-     "endMs": 3776
-    }
-   ]
   }
  },
  "steps": [

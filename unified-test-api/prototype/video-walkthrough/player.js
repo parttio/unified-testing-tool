@@ -1,12 +1,8 @@
-// PROTOTYPE #768, throwaway. One playback engine, three ways to show it (?variant=A|B|C).
+// PROTOTYPE #768, throwaway. The Video Walkthrough player: chapters beside the video (variant A, chosen 2026-12-07).
 import { LitElement, html, nothing } from 'lit';
 import '@vaadin/button/vaadin-button.js';
 import '@vaadin/badge/vaadin-badge.js';
-import '@vaadin/grid/vaadin-grid.js';
-import '@vaadin/tabs/vaadin-tabs.js';
-import { columnBodyRenderer } from '@vaadin/grid/lit.js';
 
-const VARIANTS = { A: 'Chapters beside the video', B: 'Subtitles over the video', C: 'Review table' };
 const HOLDS = [0, 800, 1500, 3000];
 
 // ------------------------------------------------------------------ the engine: one video, holds on each step
@@ -25,16 +21,7 @@ class Playback {
     this.held = new Set();  // steps already held in this pass, so a seek back doesn't hold twice in a row
   }
   get marks() { return this.data.recordings[this.recording].steps; }
-  // a blob: URL, so the video seeks whatever the server (python's http.server answers no range requests)
-  get src() { return this.blobs[this.recording] || ''; }
-  async loadBlobs() {
-    const blobs = {};
-    for (const [k, r] of Object.entries(this.data.recordings)) {
-      blobs[k] = URL.createObjectURL(await (await fetch(r.video)).blob());
-    }
-    this.blobs = blobs;
-    this.host.requestUpdate();
-  }
+  get src() { return this.data.recordings[this.recording].video; } // Serve.java answers range requests: it seeks
   attach(video) {
     if (this.video === video) return;
     this.video = video;
@@ -133,11 +120,6 @@ function controls(app, pb) {
     <vaadin-button theme="primary" @click=${() => pb.toggle()}>${pb.playing ? 'Pause' : 'Play'}</vaadin-button>
     <vaadin-button @click=${() => pb.step(-1)} title="Previous step (,)">‹ Step</vaadin-button>
     <vaadin-button @click=${() => pb.step(1)} title="Next step (.)">Step ›</vaadin-button>
-    <span class="group"><span class="lbl">Recording</span>
-      <vaadin-tabs selected=${pb.recording === 'normal' ? 0 : 1}
-        @selected-changed=${(e) => { const k = e.detail.value === 0 ? 'normal' : 'slowmo'; if (k !== pb.recording) pb.setRecording(k); }}>
-        <vaadin-tab>Normal speed</vaadin-tab><vaadin-tab>slowMo 250 ms</vaadin-tab>
-      </vaadin-tabs></span>
     <span class="group"><span class="lbl">Hold on each step</span>
       ${HOLDS.map((ms) => html`<vaadin-button theme=${pb.holdMs === ms ? 'primary small' : 'tertiary small'}
           @click=${() => { pb.holdMs = ms; app.requestUpdate(); }}>${ms === 0 ? 'none' : clock(ms)}</vaadin-button>`)}</span>
@@ -149,9 +131,9 @@ function controls(app, pb) {
   </div>`;
 }
 
-// ------------------------------------------------------------------ variant A: chapters beside the video
+// ------------------------------------------------------------------ chapters beside the video
 
-function variantA(app, pb) {
+function chapters(app, pb) {
   const steps = pb.data.steps;
   const s = steps[pb.current];
   return html`<div class="va">
@@ -171,110 +153,35 @@ function variantA(app, pb) {
   </div>`;
 }
 
-// ------------------------------------------------------------------ variant B: subtitles over the video
-
-function variantB(app, pb) {
-  const steps = pb.data.steps;
-  const s = steps[pb.current];
-  const total = Math.max(...pb.marks.map((m) => m.endMs)) + 400;
-  const sub = s ? html`<div class="vb-sub">
-      <div class="vb-line"><span class="mk">${mark(s)}</span> ${s.text}</div>
-      ${(s.viewChanges || []).filter((c) => c.checked !== null).length ? html`<div class="vb-chips">
-        ${s.viewChanges.filter((c) => c.checked !== null).map((c) => html`<span class="chip ${c.checked ? '' : 'warn'}">${c.text}${c.checked ? ' ✓' : ' · not checked'}</span>`)}
-      </div>` : nothing}
-    </div>` : nothing;
-  return html`<div class="vb">
-    ${stage(app, pb, sub)}
-    <div class="vb-timeline" title="Click a step to jump to it">
-      ${steps.map((st, i) => {
-        const m = pb.marks[i];
-        const left = m.startMs / total * 100, width = Math.max(1.5, (m.endMs - m.startMs) / total * 100);
-        return html`<div class="seg ${i === pb.current ? 'on' : ''} ${unchecked(st).length ? 'warn' : ''} ${isCheck(st) ? 'check' : ''}"
-            style="left:${left}%;width:${width}%" @click=${() => pb.seek(i)} title=${st.text}>${st.number}</div>`;
-      })}
-      <div class="playhead" style="left:${(pb.video ? pb.video.currentTime * 1000 : 0) / total * 100}%"></div>
-    </div>
-    <div class="vb-legend"><span class="seg-k"></span> action <span class="seg-k check"></span> check <span class="seg-k warn"></span> changed something no check reads</div>
-  </div>`;
-}
-
-// ------------------------------------------------------------------ variant C: review table under a small video
-
-function variantC(app, pb) {
-  const steps = pb.data.steps;
-  const s = steps[pb.current];
-  return html`<div class="vc">
-    <div class="vc-top">
-      <div class="vc-video">${stage(app, pb)}</div>
-      <div class="vc-card">
-        ${s ? html`<div class="vc-step">Step ${s.number} of ${steps.length} · ${clock(pb.marks[pb.current].startMs)}</div>
-          <h2><span class="mk">${mark(s)}</span> ${s.text}</h2>
-          <div class="vc-where">${s.callSite ? `${s.callSite.file}:${s.callSite.line}` : ''}</div>
-          <h3>View Changes</h3>
-          ${(s.viewChanges || []).length ? s.viewChanges.map((c) => changeLine(c)) : html`<div class="muted">None</div>`}
-          ${s.assertionStatus ? html`<div class="vc-status">${s.assertionStatus.text}</div>` : nothing}`
-          : html`<div class="muted">Press Play, or pick a step below.</div>`}
-      </div>
-    </div>
-    <vaadin-grid .items=${steps} all-rows-visible theme="compact row-stripes"
-      .selectedItems=${s ? [s] : []}
-      @active-item-changed=${(e) => { const it = e.detail.value; if (it) pb.seek(steps.indexOf(it)); }}>
-      <vaadin-grid-column header="#" width="3.5rem" flex-grow="0" ${columnBodyRenderer((st) => html`${st.number}`, [])}></vaadin-grid-column>
-      <vaadin-grid-column header="" width="2.5rem" flex-grow="0" ${columnBodyRenderer((st) => html`<span class="mk">${mark(st)}</span>`, [])}></vaadin-grid-column>
-      <vaadin-grid-column header="User Step" flex-grow="3" ${columnBodyRenderer((st) => html`${st.text}`, [])}></vaadin-grid-column>
-      <vaadin-grid-column header="View Changes" flex-grow="2" ${columnBodyRenderer((st) => {
-        const n = (st.viewChanges || []).length, u = unchecked(st).length;
-        return n ? html`${n} ${u ? html`<vaadin-badge theme="warning small">${u} not checked</vaadin-badge>` : nothing}` : html`<span class="muted">–</span>`;
-      }, [])}></vaadin-grid-column>
-      <vaadin-grid-column header="At" width="5rem" flex-grow="0" ${columnBodyRenderer((st) => html`${clock(pb.marks[steps.indexOf(st)].startMs)}`, [pb.recording])}></vaadin-grid-column>
-    </vaadin-grid>
-  </div>`;
-}
-
-// ------------------------------------------------------------------ the page and the variant switcher
+// ------------------------------------------------------------------ the page
 
 class WalkthroughApp extends LitElement {
   createRenderRoot() { return this; } // styled by player.css, like the console page
   constructor() {
     super();
-    this.variant = new URLSearchParams(location.search).get('variant') || 'A';
     this.showHighlight = true;
     this.pb = null;
-    fetch('data/walkthrough.json').then((r) => r.json()).then((d) => { this.pb = new Playback(this, d); this.pb.loadBlobs(); });
-    addEventListener('keydown', (e) => { // capture: vaadin-tabs keeps the keys it gets
+    fetch('data/walkthrough.json').then((r) => r.json()).then((d) => { this.pb = new Playback(this, d); this.requestUpdate(); });
+    addEventListener('keydown', (e) => {
       if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') this.cycle(e.key === 'ArrowLeft' ? -1 : 1);
-      else if (!this.pb) return;
+      if (!this.pb) return;
       else if (e.key === ' ') { e.preventDefault(); this.pb.toggle(); }
       else if (e.key === ',') this.pb.step(-1);
       else if (e.key === '.') this.pb.step(1);
       else if (e.key === 'h') { this.showHighlight = !this.showHighlight; this.requestUpdate(); }
     }, true);
   }
-  cycle(d) {
-    const keys = Object.keys(VARIANTS);
-    this.variant = keys[(keys.indexOf(this.variant) + d + keys.length) % keys.length];
-    history.replaceState(null, '', '?variant=' + this.variant);
-    if (this.pb) { this.pb.video = null; this.pb.playing = false; this.pb.current = -1; this.pb.held.clear(); }
-    this.requestUpdate();
-  }
   render() {
-    if (!this.pb || !this.pb.blobs) return html`<p class="muted">Loading…</p>`;
+    if (!this.pb) return html`<p class="muted">Loading…</p>`;
     const t = this.pb.data.test;
-    const body = { A: variantA, B: variantB, C: variantC }[this.variant](this, this.pb);
     return html`
       <header><div class="kind">Video Walkthrough <vaadin-badge theme="contrast small">prototype</vaadin-badge></div>
         <h1>${t.displayName}</h1>
         <div class="muted">${t.class.replace(/^.*\./, '')}.${t.method} · Playwright · ${t.viewport.width}×${t.viewport.height} · ${t.status}</div></header>
       ${controls(this, this.pb)}
-      <main>${body}</main>
+      <main>${chapters(this, this.pb)}</main>
       <p class="note">* hand-added View Change, not in the real run: shows how a change no check reads looks.
-        Keys: Space play/pause · , . previous/next step · h highlight · ← → variant.</p>
-      <nav class="switcher" aria-label="Prototype variants">
-        <button @click=${() => this.cycle(-1)} aria-label="Previous variant">←</button>
-        <span>${this.variant} (${VARIANTS[this.variant]})</span>
-        <button @click=${() => this.cycle(1)} aria-label="Next variant">→</button>
-      </nav>`;
+        Keys: Space play/pause · , . previous/next step · h highlight.</p>`;
   }
 }
 customElements.define('walkthrough-app', WalkthroughApp);
