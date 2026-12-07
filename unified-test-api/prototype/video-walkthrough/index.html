@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- PROTOTYPE #768, throwaway: the Video Walkthrough player, three variants switched with ?variant=A|B|C.
+     Question: how should captions, View Changes and pace look over a real Playwright recording?
+     Run: python3 -m http.server -d unified-test-api/prototype/video-walkthrough 8768, then open http://localhost:8768/
+     Same stack as the Unified Console page (ADR 0030): Lit and Vaadin web components from cdn.jsdelivr.net. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Walkthrough · PROTOTYPE</title>
+<script type="importmap">
+{"imports": {
+  "@vaadin/a11y-base/": "https://cdn.jsdelivr.net/npm/@vaadin/a11y-base@25.3.5/",
+  "@vaadin/badge/": "https://cdn.jsdelivr.net/npm/@vaadin/badge@25.3.5/",
+  "@vaadin/button/": "https://cdn.jsdelivr.net/npm/@vaadin/button@25.3.5/",
+  "@vaadin/component-base/": "https://cdn.jsdelivr.net/npm/@vaadin/component-base@25.3.5/",
+  "@vaadin/grid/": "https://cdn.jsdelivr.net/npm/@vaadin/grid@25.3.5/",
+  "@vaadin/checkbox/": "https://cdn.jsdelivr.net/npm/@vaadin/checkbox@25.3.5/",
+  "@vaadin/lit-renderer": "https://cdn.jsdelivr.net/npm/@vaadin/lit-renderer@25.3.5/src/lit-renderer.js",
+  "@vaadin/lit-renderer/": "https://cdn.jsdelivr.net/npm/@vaadin/lit-renderer@25.3.5/",
+  "@vaadin/tabs/": "https://cdn.jsdelivr.net/npm/@vaadin/tabs@25.3.5/",
+  "@vaadin/item/": "https://cdn.jsdelivr.net/npm/@vaadin/item@25.3.5/",
+  "@vaadin/vaadin-themable-mixin/": "https://cdn.jsdelivr.net/npm/@vaadin/vaadin-themable-mixin@25.3.5/",
+  "@vaadin/vaadin-usage-statistics/vaadin-usage-statistics.js": "https://cdn.jsdelivr.net/npm/@vaadin/vaadin-usage-statistics@2.1.3/vaadin-usage-statistics-optout.js",
+  "lit": "https://cdn.jsdelivr.net/npm/lit@3.3.3/index.js",
+  "lit/": "https://cdn.jsdelivr.net/npm/lit@3.3.3/",
+  "lit-html": "https://cdn.jsdelivr.net/npm/lit-html@3.3.3/lit-html.js",
+  "lit-html/": "https://cdn.jsdelivr.net/npm/lit-html@3.3.3/",
+  "lit-element/": "https://cdn.jsdelivr.net/npm/lit-element@4.2.2/",
+  "@lit/reactive-element": "https://cdn.jsdelivr.net/npm/@lit/reactive-element@2.1.2/reactive-element.js",
+  "@lit/reactive-element/": "https://cdn.jsdelivr.net/npm/@lit/reactive-element@2.1.2/",
+  "@open-wc/dedupe-mixin": "https://cdn.jsdelivr.net/npm/@open-wc/dedupe-mixin@1.4.0/index.js",
+  "@open-wc/dedupe-mixin/": "https://cdn.jsdelivr.net/npm/@open-wc/dedupe-mixin@1.4.0/"
+}}
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vaadin/aura@25.3.5/dist/aura.css">
+<link rel="stylesheet" href="player.css">
+<script type="module" src="player.js"></script>
+</head>
+<body>
+<walkthrough-app></walkthrough-app>
+</body>
+</html>

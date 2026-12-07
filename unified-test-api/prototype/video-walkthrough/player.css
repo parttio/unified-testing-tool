@@ -1,0 +1,67 @@
+/* PROTOTYPE #768, throwaway */
+body { margin: 0; padding: 1rem 1.5rem 5rem; font-family: var(--aura-font-family, system-ui, sans-serif); }
+header h1 { margin: .2rem 0; font-size: 1.3rem; }
+.kind { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
+.muted { opacity: .6; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .8rem 0; }
+.group { display: inline-flex; gap: .25rem; align-items: center; }
+.lbl { font-size: .8rem; opacity: .7; margin-right: .25rem; }
+.mk { font-weight: 700; display: inline-block; width: 1.2em; text-align: center; }
+.mk.ok { color: #1a7f37; }
+
+/* the video and what the player draws over it */
+.stage { position: relative; aspect-ratio: 16 / 9; background: #111; border-radius: 6px; overflow: hidden; }
+.stage video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.spot { position: absolute; outline: 3px solid #1f5fbf; box-shadow: 0 0 0 4px #fff, 0 0 0 9999px rgba(0, 0, 0, .35);
+  border-radius: 3px; pointer-events: none; transition: all .15s ease-out; }
+.hold-dot { position: absolute; top: .5rem; right: .5rem; background: rgba(0, 0, 0, .65); color: #fff; font-size: .75rem;
+  padding: .15rem .5rem; border-radius: 1rem; }
+
+.change { font-family: ui-monospace, monospace; font-size: .85rem; padding: .1rem 0; }
+.change.unchecked { color: #9a6700; }
+.change.nav { opacity: .55; }
+.tag { font-family: system-ui, sans-serif; font-size: .7rem; padding: 0 .4rem; border-radius: .6rem; background: #fff1c2; color: #7a5200; }
+.tag.ok { background: #dafbe1; color: #1a7f37; }
+
+/* A: chapters beside the video */
+.va { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(18rem, 1fr); gap: 1rem; }
+.va-caption { margin-top: .5rem; font-size: 1.15rem; min-height: 1.6em; }
+.va-caption .num { display: inline-block; min-width: 1.6em; text-align: center; background: #1f5fbf; color: #fff; border-radius: .3rem; margin-right: .3rem; }
+.va-chapters { list-style: none; margin: 0; padding: 0; border: 1px solid #0002; border-radius: 6px; overflow: auto; max-height: 70vh; }
+.va-chapters li { padding: .45rem .6rem; border-bottom: 1px solid #0001; cursor: pointer; }
+.va-chapters li.on { background: #1f5fbf14; box-shadow: inset 3px 0 #1f5fbf; }
+.va-chapters .row { display: flex; gap: .4rem; align-items: baseline; }
+.va-chapters .txt { flex: 1; }
+.va-chapters .t { font-size: .75rem; opacity: .6; }
+.va-chapters .changes { margin: .3rem 0 0 1.6rem; }
+
+/* B: subtitles over the video */
+.vb .stage { max-width: 1100px; }
+.vb-sub { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); max-width: 86%; text-align: center; }
+.vb-line { display: inline-block; background: rgba(0, 0, 0, .78); color: #fff; padding: .35rem .8rem; border-radius: .35rem; font-size: 1.2rem; }
+.vb-chips { margin-top: .35rem; display: flex; gap: .3rem; justify-content: center; flex-wrap: wrap; }
+.chip { background: rgba(0, 0, 0, .7); color: #fff; font-size: .8rem; font-family: ui-monospace, monospace; padding: .15rem .5rem; border-radius: 1rem; }
+.chip.warn { background: #ffd33d; color: #3b2300; }
+.vb-timeline { position: relative; height: 2rem; max-width: 1100px; margin-top: .5rem; background: #0000000d; border-radius: 4px; }
+.seg { position: absolute; top: .3rem; bottom: .3rem; background: #1f5fbf99; color: #fff; font-size: .7rem; text-align: center;
+  border-radius: 3px; cursor: pointer; line-height: 1.4rem; overflow: hidden; }
+.seg.check { background: #1a7f37aa; }
+.seg.warn { background: #d4a017; }
+.seg.on { outline: 2px solid #000; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #d00; pointer-events: none; }
+.vb-legend { font-size: .75rem; opacity: .75; margin-top: .3rem; display: flex; gap: .4rem; align-items: center; }
+.seg-k { display: inline-block; width: .9rem; height: .6rem; border-radius: 2px; background: #1f5fbf99; }
+.seg-k.check { background: #1a7f37aa; } .seg-k.warn { background: #d4a017; }
+
+/* C: review table under a small video */
+.vc-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.vc-card { border: 1px solid #0002; border-radius: 6px; padding: .8rem 1rem; }
+.vc-card h2 { font-size: 1.1rem; margin: .3rem 0; }
+.vc-card h3 { font-size: .8rem; text-transform: uppercase; opacity: .7; margin: .8rem 0 .2rem; }
+.vc-step, .vc-where { font-size: .8rem; opacity: .7; }
+.vc-status { margin-top: .6rem; font-size: .85rem; }
+
+.note { font-size: .75rem; opacity: .7; }
+.switcher { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); display: flex; gap: .6rem; align-items: center;
+  background: #111; color: #fff; padding: .4rem .8rem; border-radius: 2rem; box-shadow: 0 4px 16px #0005; font: 13px system-ui, sans-serif; z-index: 10; }
+.switcher button { background: #333; color: #fff; border: 0; border-radius: 1rem; padding: .2rem .6rem; cursor: pointer; }

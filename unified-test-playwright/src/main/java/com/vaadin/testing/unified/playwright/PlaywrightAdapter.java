@@ -61,7 +61,12 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
 
     private static AdapterSession open(AdapterContext context, Browser browser, Runnable release) {
         String baseUrl = context.baseUrl();
-        BrowserContext browserContext = browser.newContext();
+        // PROTOTYPE #768 (throwaway): -Dproto.video.dir records a .webm per test at the viewport size
+        String protoVideo = System.getProperty("proto.video.dir");
+        BrowserContext browserContext = protoVideo == null ? browser.newContext()
+                : browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions()
+                        .setRecordVideoDir(java.nio.file.Path.of(protoVideo))
+                        .setRecordVideoSize(1280, 720).setViewportSize(1280, 720));
         browserContext.setDefaultTimeout(context.timeout().toMillis()); // also for windows opened later
         // the scenario a Replay replays keeps its trace whatever the setting (ADR 0026)
         PlaywrightSession.TraceMode trace = context.replay() ? PlaywrightSession.TraceMode.ON
@@ -161,7 +166,8 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
                 if (executable.isEmpty()) {
                     browser.install(headless);
                 }
-                BrowserType.LaunchOptions options = new BrowserType.LaunchOptions().setHeadless(headless);
+                BrowserType.LaunchOptions options = new BrowserType.LaunchOptions().setHeadless(headless)
+                        .setSlowMo(Double.parseDouble(System.getProperty("proto.slowmo", "0"))); // PROTOTYPE #768
                 executable.ifPresent(path -> options.setExecutablePath(Path.of(path))
                         .setArgs(List.of("--no-sandbox")));
                 return new SharedBrowser(playwright, browser.type(playwright).launch(options));

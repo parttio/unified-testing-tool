@@ -1,0 +1,287 @@
+{
+ "test": {
+  "class": "demo.CheckoutTest",
+  "method": "picksTheFieldThroughItsContainer",
+  "displayName": "The user fills the billing and the shipping city, each in its own section",
+  "status": "passed",
+  "viewport": {
+   "name": "",
+   "width": 1280,
+   "height": 720,
+   "fixed": false
+  }
+ },
+ "recordings": {
+  "normal": {
+   "label": "Normal speed",
+   "video": "data/checkout-normal.webm",
+   "steps": [
+    {
+     "startMs": 184,
+     "endMs": 1651
+    },
+    {
+     "startMs": 1789,
+     "endMs": 2083
+    },
+    {
+     "startMs": 2154,
+     "endMs": 2294
+    },
+    {
+     "startMs": 2334,
+     "endMs": 2513
+    },
+    {
+     "startMs": 2519,
+     "endMs": 2652
+    },
+    {
+     "startMs": 2654,
+     "endMs": 2731
+    }
+   ]
+  },
+  "slowmo": {
+   "label": "slowMo 250 ms",
+   "video": "data/checkout-slowmo-250.webm",
+   "steps": [
+    {
+     "startMs": 131,
+     "endMs": 1620
+    },
+    {
+     "startMs": 1771,
+     "endMs": 2541
+    },
+    {
+     "startMs": 2586,
+     "endMs": 3200
+    },
+    {
+     "startMs": 3236,
+     "endMs": 3588
+    },
+    {
+     "startMs": 3596,
+     "endMs": 3685
+    },
+    {
+     "startMs": 3691,
+     "endMs": 3776
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "number": 1,
+   "text": "open Checkout",
+   "verb": "open",
+   "kind": null,
+   "status": "passed",
+   "highlight": null,
+   "viewChanges": [
+    {
+     "change": "+",
+     "kind": "text field",
+     "name": "Street",
+     "states": [],
+     "text": "+ text field “Street”",
+     "checked": null
+    },
+    {
+     "change": "+",
+     "kind": "text field",
+     "name": "City",
+     "states": [],
+     "text": "+ text field “City”",
+     "checked": null
+    },
+    {
+     "change": "+",
+     "kind": "text field",
+     "name": "Street",
+     "states": [],
+     "text": "+ text field “Street”",
+     "checked": null
+    },
+    {
+     "change": "+",
+     "kind": "text field",
+     "name": "City",
+     "states": [],
+     "text": "+ text field “City”",
+     "checked": null
+    },
+    {
+     "change": "+",
+     "kind": "button",
+     "name": "Save",
+     "states": [],
+     "text": "+ button “Save”",
+     "checked": null
+    },
+    {
+     "change": "+",
+     "kind": "button",
+     "name": "Cancel",
+     "states": [],
+     "text": "+ button “Cancel”",
+     "checked": null
+    }
+   ],
+   "assertionStatus": null,
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 22,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": false
+  },
+  {
+   "number": 2,
+   "text": "fill text field “City” with “Turku” in container (test id “billing”)",
+   "verb": "fill",
+   "kind": "text field",
+   "status": "passed",
+   "highlight": {
+    "x": 0.5063,
+    "y": 0.0167,
+    "width": 0.4844,
+    "height": 0.0778
+   },
+   "viewChanges": [],
+   "assertionStatus": {
+    "status": "asserted",
+    "asserted": 0,
+    "changes": 0,
+    "text": "Asserted"
+   },
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 26,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": false
+  },
+  {
+   "number": 3,
+   "text": "fill text field “City” with “Berlin” in container (id “shipping”)",
+   "verb": "fill",
+   "kind": "text field",
+   "status": "passed",
+   "highlight": {
+    "x": 0.5063,
+    "y": 0.1056,
+    "width": 0.4844,
+    "height": 0.0778
+   },
+   "viewChanges": [],
+   "assertionStatus": {
+    "status": "asserted",
+    "asserted": 0,
+    "changes": 0,
+    "text": "Asserted"
+   },
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 27,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": false
+  },
+  {
+   "number": 4,
+   "text": "click button “Save”",
+   "verb": "click",
+   "kind": "button",
+   "status": "passed",
+   "highlight": {
+    "x": 0.0094,
+    "y": 0.1944,
+    "width": 0.0384,
+    "height": 0.0444
+   },
+   "viewChanges": [
+    {
+     "change": "+",
+     "kind": "notification",
+     "name": "Billing: Turku, shipping: Berlin",
+     "states": [],
+     "text": "+ notification “Billing: Turku, shipping: Berlin”",
+     "checked": true
+    },
+    {
+     "change": "~",
+     "kind": "button",
+     "name": "Save",
+     "states": [],
+     "text": "~ button “Save”: enabled → disabled",
+     "handAdded": true,
+     "checked": false
+    }
+   ],
+   "assertionStatus": {
+    "status": "asserted",
+    "asserted": 1,
+    "changes": 1,
+    "text": "Asserted (1/1)"
+   },
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 28,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": false
+  },
+  {
+   "number": 5,
+   "text": "see notification “Billing: Turku, shipping: Berlin”",
+   "verb": "see",
+   "kind": "notification",
+   "status": "passed",
+   "highlight": {
+    "x": 0.0063,
+    "y": 0.9414,
+    "width": 0.25,
+    "height": 0.0475
+   },
+   "viewChanges": null,
+   "assertionStatus": null,
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 30,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": true
+  },
+  {
+   "number": 6,
+   "text": "see text field “City” with value “Turku” in container (test id “billing”)",
+   "verb": "see",
+   "kind": "text field",
+   "status": "passed",
+   "highlight": {
+    "x": 0.5063,
+    "y": 0.0167,
+    "width": 0.4844,
+    "height": 0.0778
+   },
+   "viewChanges": null,
+   "assertionStatus": null,
+   "callSite": {
+    "file": "CheckoutTest.java",
+    "line": 31,
+    "className": "demo.CheckoutTest",
+    "method": "picksTheFieldThroughItsContainer"
+   },
+   "check": true
+  }
+ ]
+}

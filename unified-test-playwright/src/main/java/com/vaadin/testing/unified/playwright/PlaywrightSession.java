@@ -771,13 +771,28 @@ final class PlaywrightSession implements AdapterSession {
 
     @Override
     public boolean tracesSteps() {
-        return trace != TraceMode.OFF;
+        return trace != TraceMode.OFF || PROTO_VIDEO; // PROTOTYPE #768
+    }
+
+    // PROTOTYPE #768 (throwaway): each step's start and end, in ms since the window opened, for the video player
+    private static final boolean PROTO_VIDEO = System.getProperty("proto.video.dir") != null;
+    private final long protoStart = System.nanoTime();
+    private final StringBuilder protoSteps = new StringBuilder();
+    private int protoDepth;
+
+    private void protoMark(String kind, String text) {
+        if (!PROTO_VIDEO) return;
+        long ms = (System.nanoTime() - protoStart) / 1_000_000;
+        protoSteps.append(kind).append('\t').append(ms).append('\t').append(protoDepth).append('\t')
+                .append(text == null ? "" : text.replace('\n', ' ')).append('\n');
     }
 
     /** A group in the trace: Playwright's trace viewer lists the step's actions under its words. */
     @Override
     public void stepStarted(String text) {
-        context.tracing().group(text);
+        protoMark("start", text);
+        protoDepth++;
+        if (trace != TraceMode.OFF) context.tracing().group(text);
         if (network != null) {
             network.stepStarted(text);
         }
@@ -785,7 +800,9 @@ final class PlaywrightSession implements AdapterSession {
 
     @Override
     public void stepEnded() {
-        context.tracing().groupEnd();
+        protoDepth--;
+        protoMark("end", null);
+        if (trace != TraceMode.OFF) context.tracing().groupEnd();
         if (network != null) {
             network.stepEnded();
         }
@@ -794,6 +811,12 @@ final class PlaywrightSession implements AdapterSession {
     /** Stops the trace: kept as {@code trace.zip} in the test's evidence directory when its mode says so. */
     @Override
     public List<Path> testEnded(Path testEvidenceDirectory, boolean failed) throws java.io.IOException {
+        if (PROTO_VIDEO && page.video() != null) { // PROTOTYPE #768
+            java.nio.file.Files.createDirectories(testEvidenceDirectory);
+            java.nio.file.Files.writeString(testEvidenceDirectory.resolve("proto-steps.tsv"), protoSteps);
+            java.nio.file.Files.writeString(testEvidenceDirectory.resolve("proto-video.txt"),
+                    page.video().path().toString());
+        }
         if (trace == TraceMode.OFF || !ownsContext) {
             return List.of();
         }
