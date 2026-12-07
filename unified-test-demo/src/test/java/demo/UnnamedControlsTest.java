@@ -40,6 +40,7 @@ class UnnamedControlsTest {
     @Tag("launched-only")
     static class OnTheProfile {
         @Test
+        @DisplayName("Typing a name on the profile")
         void typesAName(UnifiedPage page) {
             page.navigate(ProfileView.class);
             page.find(UnifiedTextField.class).withLabel("Name").setValue("Alan");
@@ -52,6 +53,7 @@ class UnnamedControlsTest {
     @Tag("launched-only")
     static class CheckingTheProfile {
         @Test
+        @DisplayName("Checking the profile names every control")
         void hasNoUnnamedComponents(UnifiedPage page) {
             page.navigate(ProfileView.class);
             assertThat(page).hasNoUnnamedComponents();
