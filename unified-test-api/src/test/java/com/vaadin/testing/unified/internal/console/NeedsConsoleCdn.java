@@ -23,6 +23,10 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  * no internet) the test is skipped, with a reason naming the host, after a check of a few seconds instead of the
  * page's own timeouts (#993). Where it can, as on CI, the test runs.
  *
+ * <p>On CI (the {@code CI} environment variable is {@code true}, as GitHub Actions sets it) a CDN that can't be
+ * reached fails the test instead, so a runner without it doesn't leave the console page untested in a green build
+ * (#1015). {@code -DrequireConsoleCdn=true} or {@code false} decides it either way.
+ *
  * <p>The same as {@code unified-test-playwright}'s, which this module's test classes don't reach: change both.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
@@ -38,12 +42,27 @@ public @interface NeedsConsoleCdn {
 
         @Override
         public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
-            return evaluate(URI.create(ConsoleEndpoint.CDN));
+            return evaluate(URI.create(ConsoleEndpoint.CDN), required());
         }
 
-        /** Whether {@code cdn} answers: any HTTP status below 400 to a request for its root. */
-        static ConditionEvaluationResult evaluate(URI cdn) {
-            return CHECKED.computeIfAbsent(cdn, Condition::check);
+        /** {@code -DrequireConsoleCdn}, else whether the build runs on CI. */
+        static boolean required() {
+            String property = System.getProperty("requireConsoleCdn");
+            return property != null ? Boolean.parseBoolean(property) : "true".equals(System.getenv("CI"));
+        }
+
+        /**
+         * Whether {@code cdn} answers: any HTTP status below 400 to a request for its root. When it doesn't and the
+         * CDN is {@code required}, throws, which fails the test.
+         */
+        static ConditionEvaluationResult evaluate(URI cdn, boolean required) {
+            ConditionEvaluationResult result = CHECKED.computeIfAbsent(cdn, Condition::check);
+            if (required && result.isDisabled()) {
+                throw new IllegalStateException(result.getReason().orElse("").replace(": skipped", "")
+                        + ". It is required here (CI, or -DrequireConsoleCdn=true): a skip would leave the console"
+                        + " page untested in a green build");
+            }
+            return result;
         }
 
         private static ConditionEvaluationResult check(URI cdn) {
