@@ -156,6 +156,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         if (!s.findings().isEmpty()) {
             json.key("findings").any(s.findings());
         }
+        if (!s.unnamed().isEmpty()) {
+            json.key("unnamed").any(s.unnamed());
+        }
         if (s.failed()) {
             failed(json, s);
         }

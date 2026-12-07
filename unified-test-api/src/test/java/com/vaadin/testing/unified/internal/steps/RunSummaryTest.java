@@ -447,6 +447,57 @@ class RunSummaryTest {
                 passing("seedsThenClicks", backend + "," + click).unchecked());
     }
 
+    private static String unnamedStep(String text, String... unnamed) {
+        return step("click", text).replace("}", ", \"unnamed\": [" + String.join(", ",
+                java.util.Arrays.stream(unnamed).map(u -> "\"" + u + "\"").toList()) + "]}");
+    }
+
+    @Test
+    void theSummaryListsTheScenariosWithUnnamedControlsEachWithItsOwn() {
+        String see = step("see", "see text “Saved”");
+        List<ScenarioResult> run = List.of(
+                passing("savesAName", unnamedStep("click button “Save”", "button (no name; test id “close”)",
+                        "text field (no name; placeholder “Nickname”)") + "," + see),
+                passing("savesNothing", step("click", "click button “Save”") + "," + see),
+                passing("opensFour", unnamedStep("click a", "button (no name)", "button (no name; id “b”)") + ","
+                        + unnamedStep("click c", "button (no name; id “c”)", "button (no name; id “d”)") + "," + see));
+
+        String md = new RunSummary("Browserless", run, 0, null).markdown();
+
+        assertEquals("""
+                ### Unified UI Tests · Browserless · 3 passed, 0 failed, 0 skipped
+
+                #### Unnamed controls
+
+                2 scenarios show fields, buttons or dialogs with no label, text or accessible name, which users of \
+                a screen reader can't name either.
+
+                - **opensFour (SaveTest)** · `button (no name)`, `button (no name; id “b”)`, `button (no name; id “c”)` and 1 more
+                - **savesAName (SaveTest)** · `button (no name; test id “close”)`, `text field (no name; placeholder “Nickname”)`
+                """, md);
+        assertEquals(List.of("button (no name; test id “close”)", "text field (no name; placeholder “Nickname”)"),
+                run.get(0).unnamed());
+    }
+
+    @Test
+    void aScenarioWithoutViewDiffsSaysItsUnnamedControlsWereNotLookedFor() {
+        ScenarioResult off = ScenarioResult.parse("""
+                {"schemaVersion": 1, "testClass": "demo.SaveTest", "testMethod": "fast", "displayName": "fast",
+                 "tool": "browserless", "status": "passed", "startedAt": "2026-11-16T10:00:09Z", "durationMs": 5,
+                 "viewDiffs": false, "steps": [%s]}
+                """.formatted(step("see", "see text “Saved”")), "evidence/SaveTest/fast/");
+
+        String md = new RunSummary("Browserless", List.of(off), 0, null).markdown();
+
+        assertTrue(md.endsWith("""
+                #### Unnamed controls
+
+                Not looked for in 1 scenario: View Diffs are off (`vaadin.testing.view-diffs=off`), and the Unnamed \
+                Controls are read from their views.
+                """), md);
+        assertTrue(off.viewDiffsOff());
+    }
+
     @Test
     void theSummaryListsPassingScenariosWithoutACheck() {
         String open = step("open", "open People");

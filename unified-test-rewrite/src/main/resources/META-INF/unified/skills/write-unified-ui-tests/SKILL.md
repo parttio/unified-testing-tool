@@ -358,6 +358,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.layout-findings` | old name of `vaadin.testing.findings.layout`, still read; prefer the new one |
 | `vaadin.testing.findings.no-check` | `report`: `fail` fails a passing test that ends without a check (not one that used the Escape Hatch) when it closes |
 | `vaadin.testing.findings.errors` | `report`: `fail` fails a passing test that logged an error `hasNoErrors()` counts when it closes; let a known line through with `user-steps.ignored-errors` |
+| `vaadin.testing.findings.unnamed` | `report`: `fail` fails a passing test that showed a field, button or dialog with no name (`⚠ unnamed:` under a step) when it closes |
 | `vaadin.testing.layout-checks.screenshots` | `off`: `on` keeps a Viewport screenshot per measurement |
 | `vaadin.testing.view-diffs` | `on`: a cheap view of the page before every action and when the test returns, so each action records what it changed (its View Diff); `off` takes none |
 | `vaadin.testing.evidence-dir` | `target/surefire-reports/unified-evidence`, also under Failsafe; read the build's value before looking for evidence |

@@ -180,7 +180,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
             return components.stream()
                     .map(c -> new ViewComponent(c.key(), c.kind(), c.name() == null ? null : mask.apply(c.name()),
                             c.value() == null ? null : mask.apply(c.value()), c.states().stream().map(mask).toList(),
-                            c.container(), masked(c.grid(), mask), c.lookup()))
+                            c.container(), masked(c.grid(), mask), c.lookup(),
+                            c.unnamed() == null ? null : mask.apply(c.unnamed())))
                     .toList();
         }
 

@@ -33,6 +33,7 @@ One Testing Tool per **run**. Test code never names it.
 | `vaadin.testing.findings.layout` | `report`, or `fail`: a Layout Finding fails the User Step that measured it; `vaadin.testing.layout-findings` is its old name, still read, and both set to different values fail every test | `report` |
 | `vaadin.testing.findings.no-check` | `report`, or `fail`: a passing test that ends without a check, and never used the Escape Hatch, fails when it closes ([ADR 0037](../adr/0037-a-finding-fails-a-passing-test-only-by-its-own-setting.md)) | `report` |
 | `vaadin.testing.findings.errors` | `report`, or `fail`: a passing test that logged an error line `hasNoErrors()` counts fails when it closes ([ADR 0037](../adr/0037-a-finding-fails-a-passing-test-only-by-its-own-setting.md)) | `report` |
+| `vaadin.testing.findings.unnamed` | `report`, or `fail`: a passing test that showed an Unnamed Control fails when it closes ([ADR 0038](../adr/0038-unnamed-controls-are-findings-read-from-the-view-diff-views.md)) | `report` |
 | `vaadin.testing.layout-checks.screenshots` | `on`: a screenshot of the Viewport per measurement | `off` |
 
 On JUnit, set them as JUnit configuration parameters, in `src/test/resources/junit-platform.properties`, or as system properties with `-D` from Maven, Gradle or the IDE.
