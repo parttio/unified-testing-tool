@@ -49,6 +49,24 @@ class RunReportTest {
     }
 
     @Test
+    void aRecordedScenarioLinksItsVideoWalkthroughAndItsVideoAndOneNotRecordedSaysWhy() {
+        String recorded = RunSummaryTest.EDIT_PERSON.replaceFirst("\"tool\": \"([a-z]+)\",",
+                "\"tool\": \"$1\", \"video\": {\"file\": \"video.webm\"},");
+        String missing = RunSummaryTest.EDIT_PERSON.replace("editsAPerson", "plain").replaceFirst(
+                "\"tool\": \"([a-z]+)\",", "\"tool\": \"$1\", \"video\": {\"missing\": \"Video Walkthrough needs "
+                        + "Playwright: selenium can't record one; run with -Dvaadin.testing.tool=playwright\"},");
+        String html = new RunReport(new RunSummary("Playwright", List.of(scenario(recorded, "EditPersonTest/editsAPerson"),
+                scenario(missing, "EditPersonTest/plain")), 0, null), s -> List.of()).html();
+
+        assertTrue(html.contains("<a class=\"badge video\" href=\"walkthrough.html#EditPersonTest/editsAPerson/\""),
+                html);
+        assertTrue(html.contains("<a href=\"EditPersonTest/editsAPerson/video.webm\">video.webm</a>"), html);
+        assertEquals(1, html.split("badge video").length - 1, html);
+        assertTrue(html.contains("<p class=\"why\">Video Walkthrough needs Playwright: selenium can&#39;t record one; "
+                + "run with -Dvaadin.testing.tool=playwright</p>"), html);
+    }
+
+    @Test
     void aMeasuredStepShowsItsLayoutFindingsEachWithItsBoxOnTheScreenshot() {
         String measured = RunSummaryTest.EDIT_PERSON
                 .replaceFirst("\"tool\": \"([a-z]+)\",", "\"tool\": \"$1\", \"viewport\": {\"name\": \"phone\", "

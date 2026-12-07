@@ -41,6 +41,20 @@ class SettingsTest {
     }
 
     @Test
+    void theVideoIsOffUnlessOnAndServedFifteenMinutesByDefault() {
+        assertFalse(settings(Map.of()).video());
+        assertTrue(settings(Map.of(Settings.VIDEO, "on")).video());
+        assertTrue(settings(Map.of(Settings.VIDEO, " ON ")).video());
+        assertFalse(settings(Map.of(Settings.VIDEO, "off")).video());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> settings(Map.of(Settings.VIDEO, "always")).video());
+        assertEquals("vaadin.testing.video: expected on or off, got always", e.getMessage());
+        assertEquals(java.time.Duration.ofMinutes(15), settings(Map.of()).videoIdleTimeout());
+        assertEquals(java.time.Duration.ofMinutes(2),
+                settings(Map.of(Settings.VIDEO_IDLE_TIMEOUT, "2m")).videoIdleTimeout());
+    }
+
+    @Test
     void replayFailedIsOffUnlessTrueAndMakesTheRunAReplay() {
         assertFalse(settings(Map.of()).replayFailed());
         assertFalse(settings(Map.of()).replaying());

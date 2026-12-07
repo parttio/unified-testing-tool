@@ -127,6 +127,8 @@ final class FakePage {
                         }
                         yield layoutOf((List<?>) args[0]);
                     }
+                    // where a Video Walkthrough shows the Step Target (ADR 0036)
+                    case "videoBox" -> com.vaadin.testing.unified.spi.Highlight.box(0.1, 0.2, 0.3, 0.4);
                     case "hashCode" -> 1;
                     default -> null;
                 }));

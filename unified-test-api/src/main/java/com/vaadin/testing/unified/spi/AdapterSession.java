@@ -15,6 +15,9 @@ import java.util.Optional;
  */
 public interface AdapterSession extends AutoCloseable {
 
+    /** The Video Walkthrough's file in the test's evidence directory (ADR 0036). */
+    String VIDEO_FILE = "video.webm";
+
     /** The components matching the spec right now, in document order. No waiting. */
     List<UnifiedElement> find(QuerySpec spec);
 
@@ -174,8 +177,26 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * When the Video Walkthrough this session records began, on {@link System#nanoTime()}'s clock: the instant its
+     * first frame shows (ADR 0036). Empty when it records none, as the default says. A User Step's place in the
+     * video is its start less this.
+     */
+    default java.util.OptionalLong videoStartNanos() {
+        return java.util.OptionalLong.empty();
+    }
+
+    /**
+     * The Step Target's box in the video, in fractions of the viewport, read when a User Step singles it out, before
+     * it acts (ADR 0036); null without one, as the default says. One round trip, never waiting.
+     */
+    default Highlight videoBox(UnifiedElement target) {
+        return null;
+    }
+
+    /**
      * The test has ended, before {@link #close()}: keep what the session recorded for it, such as Playwright's
-     * trace, in the test's evidence directory. The default keeps nothing.
+     * trace, in the test's evidence directory. The default keeps nothing. A Video Walkthrough is written by
+     * {@link #close()} as {@value #VIDEO_FILE}, since a recording is complete only once its page has closed.
      *
      * @param failed whether the test failed
      * @return the files written

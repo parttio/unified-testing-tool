@@ -52,4 +52,14 @@ public interface AdapterContext {
     default boolean replay() {
         return false;
     }
+
+    /**
+     * The size to record a Video Walkthrough of the test's first window at, the test's Viewport, when
+     * {@code vaadin.testing.video} is on (ADR 0036); empty otherwise. A Testing Tool that can record one does, from
+     * its page's first frame; one that can't ignores it, and the core reports why. The core sets it; a Test Runner
+     * integration leaves the default.
+     */
+    default Optional<com.vaadin.testing.unified.ViewportSize> video() {
+        return Optional.empty();
+    }
 }

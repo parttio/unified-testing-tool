@@ -2,6 +2,8 @@ package com.vaadin.testing.unified.internal.junit;
 
 import com.vaadin.testing.unified.internal.RunSummaryWriter;
 import com.vaadin.testing.unified.internal.Settings;
+import com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage;
+import com.vaadin.testing.unified.internal.walkthrough.WalkthroughServer;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -93,6 +95,15 @@ public final class RunSummaryListener implements TestExecutionListener {
         } catch (Exception | LinkageError e) {
             // a summary that can't be written never fails the run
             System.err.println("Unified UI Tests: the run summary could not be written: " + e);
+        }
+        // the run's Video Walkthroughs, served like a Replay's console until the person is done (ADR 0036)
+        try {
+            if (settings.video() && WalkthroughPage.hasVideo(settings.evidenceDir())) {
+                WalkthroughServer.serveAndWait(settings.evidenceDir(), settings.videoIdleTimeout(),
+                        com.vaadin.testing.unified.internal.BuildOutput.stdout(), System.getenv());
+            }
+        } catch (RuntimeException e) {
+            System.err.println("Unified UI Tests: the Video Walkthroughs could not be served: " + e);
         }
     }
 

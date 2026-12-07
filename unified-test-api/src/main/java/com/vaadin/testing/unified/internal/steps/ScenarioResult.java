@@ -31,12 +31,14 @@ import java.util.Optional;
  * @param findings the scenario's {@code findings}: the Assertion Statuses' (#830), each with its {@code kind},
  *        {@code stepIndex}, {@code stepNumber} and {@code text}; empty without any
  * @param parityCheck whether the test is marked {@code @ParityCheck} ({@code parityCheck}, ADR 0035)
+ * @param video the scenario's {@code video} (ADR 0036): its Video Walkthrough's {@code file}, or why there is none
+ *        ({@code missing}); null when none was asked for
  */
 public record ScenarioResult(String testClass, String testMethod, String displayName, String tool, String status,
         Instant startedAt, long durationMs, Map<String, Object> failure, List<Map<String, Object>> steps, int readsBeforeFirstEntry,
         String evidencePath, com.vaadin.testing.unified.ViewportSize viewport, boolean fixedViewport, String browser,
         Integer invocation, String replay, Map<String, Object> replayEvidence, List<Map<String, Object>> findings,
-        boolean parityCheck) {
+        boolean parityCheck, Map<String, Object> video) {
 
     public ScenarioResult {
         findings = findings == null ? List.of() : List.copyOf(findings);
@@ -68,7 +70,17 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 string(test, "browser"), test.get("invocation") instanceof Number i ? Integer.valueOf(i.intValue()) : null,
                 Optional.ofNullable(string(test, "replay")).orElse(failure == null ? null : string(failure, "replay")),
                 test.get("replayEvidence") instanceof Map<?, ?> r ? cast(r) : null, entries(test.get("findings")),
-                Boolean.TRUE.equals(test.get("parityCheck")));
+                Boolean.TRUE.equals(test.get("parityCheck")), test.get("video") instanceof Map<?, ?> v ? cast(v) : null);
+    }
+
+    /** Its Video Walkthrough's file in its evidence directory (ADR 0036); null without one. */
+    public String videoFile() {
+        return video == null ? null : string(video, "file");
+    }
+
+    /** Why the Video Walkthrough asked for was not recorded; null when it was, or none was asked for. */
+    public String videoMissing() {
+        return video == null ? null : string(video, "missing");
     }
 
     private static com.vaadin.testing.unified.ViewportSize viewport(Object json) {

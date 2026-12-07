@@ -171,6 +171,22 @@ class RunSummaryWriterTest {
     }
 
     @Test
+    void writesTheVideoWalkthroughPageBesideTheReportWhenAScenarioRecordedOne() throws Exception {
+        test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
+        writer(Map.of(), Map.of()).write(Set.of(), "1");
+        assertFalse(Files.exists(evidence().resolve("walkthrough.html")), "no scenario asked for a video");
+
+        Path file = evidence().resolve("EditPersonTest/edits/user-steps.json");
+        Files.writeString(file, Files.readString(file).replace("\"steps\":",
+                "\"video\": {\"file\": \"video.webm\"},\n \"steps\":"));
+        writer(Map.of(), Map.of()).write(Set.of(), "1");
+
+        assertTrue(Files.exists(evidence().resolve("walkthrough.html")));
+        assertTrue(com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage.hasVideo(evidence()));
+        assertTrue(Files.readString(evidence().resolve("report.html")).contains("href=\"walkthrough.html#EditPersonTest/edits/\""));
+    }
+
+    @Test
     void writesTheRunAsJsonNextToTheSummaryWithPathsRelativeToTheEvidenceDirectory() throws Exception {
         test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z", "failure.png");
         test("demo.OldTest", "fromAnEarlierRun", "failed", "2019-12-31T23:59:59Z");

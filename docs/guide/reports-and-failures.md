@@ -606,6 +606,8 @@ A trace is about 1 MB per test, a screenshot about 130 KB per step. With snapsho
 
 **A Replay turns all of it on for the one scenario it replays**, whatever these settings say, and adds more: the Findable View after every step (a *view* link on each step), the network requests (`network.txt`, Playwright), the application's own log lines down to DEBUG, and every browser console message, not only the errors. It all goes into the Replay's own directory, `replay/<Class>.<method>[n]/`, and its `report.html` lists it under "Evidence of this Replay", saying what the Testing Tool couldn't record: Selenium has no trace and doesn't see the network, Browserless has no browser at all. See [What a Replay keeps](../spec/12-readable-tests.md#what-a-replay-keeps).
 
+**To watch a test rather than read it**, record a [Video Walkthrough](video-walkthrough.md) on Playwright: `-Dvaadin.testing.video=on`. Its page plays the recording with the User Steps beside it as chapters.
+
 ## The GitHub job summary
 
 A complete workflow, and the setup for other CI servers, is in [Running in CI](ci-setup.md).

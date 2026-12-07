@@ -37,6 +37,8 @@ public final class Settings {
     public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
     public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
     public static final String REPLAY_FAILED = "vaadin.testing.replay.failed";
+    public static final String VIDEO = "vaadin.testing.video";
+    public static final String VIDEO_IDLE_TIMEOUT = "vaadin.testing.video.idle-timeout";
 
     /** What a Layout Finding of the automatic layout checks does: shows in the reports, or fails its User Step. */
     public enum LayoutFindings { REPORT, FAIL }
@@ -204,6 +206,26 @@ public final class Settings {
     /** {@code vaadin.testing.replay.idle-timeout}: how long a held Replay waits for a command; 15 minutes. */
     public Duration replayIdleTimeout() {
         return get(REPLAY_IDLE_TIMEOUT).map(v -> parseDuration(REPLAY_IDLE_TIMEOUT, v)).orElse(Duration.ofMinutes(15));
+    }
+
+    /**
+     * {@code vaadin.testing.video}: whether each test records a Video Walkthrough, on a Testing Tool that can
+     * (ADR 0036). {@code on} or {@code off}; off by default.
+     */
+    public boolean video() {
+        return get(VIDEO).map(v -> switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "on", "true" -> true;
+            case "off", "false", "" -> false;
+            default -> throw new IllegalArgumentException(VIDEO + ": expected on or off, got " + v);
+        }).orElse(false);
+    }
+
+    /**
+     * {@code vaadin.testing.video.idle-timeout}: how long the Video Walkthrough page is served after the run without
+     * a request from it; 15 minutes.
+     */
+    public Duration videoIdleTimeout() {
+        return get(VIDEO_IDLE_TIMEOUT).map(v -> parseDuration(VIDEO_IDLE_TIMEOUT, v)).orElse(Duration.ofMinutes(15));
     }
 
     /** These settings with some values replaced: a Replay for a person changes the Testing Tool's window. */
