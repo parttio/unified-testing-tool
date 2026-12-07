@@ -434,6 +434,18 @@ public final class TestLifecycle {
         }
         if (replay != null) {
             replay.page(page);
+            // taken over (#937), the recorder keeps the evidence of what the person does by hand, in moments
+            replay.exploration(new Replay.Exploration() {
+                @Override
+                public void started(String index) {
+                    steps.takenOver(index);
+                }
+
+                @Override
+                public boolean moment(int handActions, boolean withPage) {
+                    return steps.explored(handActions, withPage);
+                }
+            });
             replay.viewChanges(steps::viewChangesSoFar);
             replay.viewsAfter(steps::viewAfter, steps::hasViewAfter);
             replay.ranOn(tool.displayName(),
@@ -1222,6 +1234,11 @@ public final class TestLifecycle {
         @Override
         public void stopPick() {
             session.stopPick();
+        }
+
+        @Override
+        public int handActions() {
+            return realBrowser ? session.handActions() : -1;
         }
     }
 

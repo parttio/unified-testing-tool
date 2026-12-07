@@ -51,6 +51,10 @@ class ConsolePageHeldStepCardTest {
     Replay replay;
     Playwright playwright;
     volatile String consoleUrl;
+    /** Whether the held page is in a browser a person can explore in (#937): Take over is offered. */
+    volatile boolean inBrowser;
+    /** The person's hand actions in the held page not yet asked for. */
+    final java.util.concurrent.atomic.AtomicInteger hands = new java.util.concurrent.atomic.AtomicInteger();
 
     @AfterEach
     void close() {
@@ -226,6 +230,27 @@ class ConsolePageHeldStepCardTest {
             @Override
             public void clearSpotlight() {
             }
+
+            @Override
+            public boolean canPick() {
+                return inBrowser;
+            }
+
+            @Override
+            public int handActions() {
+                return inBrowser ? hands.getAndSet(0) : -1;
+            }
+        });
+        replay.exploration(new Replay.Exploration() {
+            @Override
+            public void started(String index) {
+                fake.steps.takenOver(index);
+            }
+
+            @Override
+            public boolean moment(int handActions, boolean withPage) {
+                return fake.steps.explored(handActions, withPage);
+            }
         });
         fake.steps.holds(replay);
         CompletableFuture<Void> test = CompletableFuture.runAsync(() -> {
@@ -254,6 +279,48 @@ class ConsolePageHeldStepCardTest {
             Thread.sleep(10);
         }
         return test;
+    }
+
+    @Test
+    void takeOverAsksFirstThenShowsTheExplorationWithOnlyEndLeft() throws Exception {
+        inBrowser = true;
+        CompletableFuture<Void> test = holdBefore("2");
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        open(page, consoleUrl);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
+
+        // asked first: nothing is taken over until confirmed
+        page.click("#take-over");
+        page.locator("#take-over-dialog vaadin-button[slot='confirm-button']").waitFor();
+        assertTrue(replay.takenOverAt() == null, "not before it is confirmed");
+        page.locator("#take-over-dialog vaadin-button[slot='confirm-button']").click();
+
+        page.waitForCondition(() -> page.locator("#held-kind").textContent().equals("Taken over before step 2"));
+        assertEquals("2", replay.takenOverAt());
+        assertTrue(page.locator("#where").textContent().startsWith("Taken over before step 2 · 0 moments"),
+                page.locator("#where").textContent());
+        assertTrue(page.locator("#take-over").isHidden());
+        assertTrue(page.locator("[data-cmd='finish']").isHidden());
+        assertTrue(page.locator("[data-cmd='resume']").isHidden());
+        assertTrue(page.locator("[data-cmd='end']").isVisible(), "end is left");
+        assertTrue(page.locator("#code").count() == 0, "no code to run any more");
+
+        // the person acts by hand: once the page settled, a moment is recorded, and the page says so
+        fake.add("vaadin-button", "text", "Delete");
+        hands.addAndGet(2);
+        page.waitForCondition(() -> page.locator("#explored").textContent().equals("1 moment recorded."),
+                new Page.WaitForConditionOptions().setTimeout(15_000));
+
+        page.click("[data-cmd='end']");
+        page.waitForCondition(() -> !page.locator("#ended").isHidden());
+        test.get(10, TimeUnit.SECONDS);
+        assertFalse(clicked(), "no step ran after the take-over: " + fake.actions);
+        assertEquals(1, fake.steps.moments().size());
+        assertEquals(2, fake.steps.moments().get(0).handActions());
+        assertEquals(List.of(), errors);
     }
 
     private boolean clicked() {

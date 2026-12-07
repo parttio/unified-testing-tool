@@ -7,7 +7,7 @@ import { state, StateElement } from './store.js';
 import { moveBy } from './commands.js';
 import { showSnapshot } from './page.js';
 
-const ICON = { ran: '✓', held: '▶', failed: '✗', toCome: '' };
+const ICON = { ran: '✓', held: '▶', failed: '✗', takenOver: '⇢', toCome: '' };
 /** The Replay's marks a row shows (#900): what it did to the step that the test doesn't have. */
 const TAGS = ['edited', 'bypassed'];
 
@@ -26,7 +26,7 @@ class Scenario extends StateElement {
     const s = state.status || {};
     const steps = s.steps || [];
     // Run to here: a step still to come, while the Replay is held
-    const runTo = (row) => row.state === 'toCome' && s.held !== false && !state.over;
+    const runTo = (row) => row.state === 'toCome' && s.held !== false && s.takenOver === undefined && !state.over;
     let task = null;
     const q = this.question;
     return html`<h2>Scenario</h2>

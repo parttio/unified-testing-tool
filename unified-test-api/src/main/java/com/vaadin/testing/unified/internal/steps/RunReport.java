@@ -331,7 +331,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             h.append("<li class=\"gap\">(no User Steps)</li>\n");
         }
         entries(h, s.steps(), evidenceDir(s), s.viewport(), s.replay());
-        h.append("</ol>\n<p class=\"files\"><a href=\"").append(href(evidenceDir(s) + UserStepsReport.TEXT_FILE))
+        h.append("</ol>\n");
+        takenOver(h, s);
+        h.append("<p class=\"files\"><a href=\"").append(href(evidenceDir(s) + UserStepsReport.TEXT_FILE))
                 .append("\">user-steps.txt</a> · <a href=\"").append(href(evidenceDir(s) + UserStepsReport.JSON_FILE))
                 .append("\">user-steps.json</a>");
         for (String trace : evidenceFiles.apply(s).stream().filter(RunReport::isTrace).toList()) {
@@ -391,7 +393,66 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                         packages.stream().map(p -> "<code>" + esc(p) + "</code>").toList()))
                 .append(": under each step</li>\n");
         replayItem(h, "Every browser console message", leftOut.get("console"), "under each step");
+        if (replay.get("takenOver") instanceof Map<?, ?>) {
+            h.append("<li>What happened while a person explored by hand, after taking the Replay over: ")
+                    .append("<a href=\"#taken-over\">below the steps</a></li>\n");
+        }
         h.append("</ul>\n</div>\n");
+    }
+
+    /**
+     * A Replay a person took over (#937), after its steps: where, and each moment of the exploration in the order it
+     * happened, with its hand actions, its screenshot, what changed on the page and the lines logged.
+     */
+    private void takenOver(StringBuilder h, ScenarioResult s) {
+        Map<String, Object> replay = s.replayEvidence();
+        if (replay == null || !(replay.get("takenOver") instanceof Map<?, ?> raw)) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> taken = (Map<String, Object>) raw;
+        List<Map<String, Object>> moments = ScenarioResult.entries(taken.get("moments"));
+        h.append("<section class=\"taken-over\" id=\"taken-over\">\n<h3>Taken over before step ")
+                .append(esc(orEmpty(ScenarioResult.string(taken, "before")))).append("</h3>\n")
+                .append("<p class=\"why\">A person explored the application by hand from here; the test ran no more ")
+                .append("steps. Each moment is the page once it settled after their hand actions.</p>\n");
+        if (moments.isEmpty()) {
+            h.append("<p class=\"why\">Nothing was recorded: no hand action, and nothing logged.</p>\n");
+        }
+        h.append("<ol class=\"moments\">\n");
+        java.time.format.DateTimeFormatter time = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault());
+        for (Map<String, Object> moment : moments) {
+            String at = ScenarioResult.string(moment, "at");
+            int actions = moment.get("handActions") instanceof Number n ? n.intValue() : 0;
+            h.append("<li><span class=\"at\">");
+            try {
+                h.append(at == null ? "" : time.format(java.time.Instant.parse(at)));
+            } catch (java.time.format.DateTimeParseException e) {
+                h.append(esc(at));
+            }
+            h.append("</span> · ").append(actions == 0 ? "no hand action"
+                    : actions + (actions == 1 ? " hand action" : " hand actions"));
+            String screenshot = ScenarioResult.string(moment, "screenshot");
+            if (screenshot != null) {
+                h.append(" · <a href=\"").append(href(evidenceDir(s) + screenshot)).append("\">screenshot</a>");
+            }
+            if (moment.get("changes") instanceof List<?> changes) {
+                if (changes.isEmpty()) {
+                    h.append("<div class=\"changes none\">changed nothing</div>");
+                } else {
+                    h.append("<details class=\"changes\" open><summary>").append(changes.size())
+                            .append(changes.size() == 1 ? " change" : " changes").append("</summary><ul>");
+                    for (Object change : changes) {
+                        h.append("<li>").append(esc(String.valueOf(change))).append("</li>");
+                    }
+                    h.append("</ul></details>");
+                }
+            }
+            logs(h, moment);
+            h.append("</li>\n");
+        }
+        h.append("</ol>\n</section>\n");
     }
 
     private static void replayItem(StringBuilder h, String what, String whyLeftOut, String where) {
@@ -947,6 +1008,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .log.info-line{opacity:.8}\
             .replay-evidence{margin:8px 0;font-size:13px}.replay-evidence h3{font-size:14px;margin:4px 0}\
             .replay-evidence ul{margin:4px 0;padding-left:20px}.replay-evidence .left-out{color:var(--muted)}\
+            .taken-over{margin:8px 0 12px;font-size:13px}.taken-over h3{font-size:14px;margin:4px 0}\
+            .taken-over ol.moments{margin:4px 0;padding-left:20px}.taken-over ol.moments>li{margin:6px 0}\
+            .taken-over .at{font-variant-numeric:tabular-nums}.taken-over .log{margin-left:0}\
             details.changes,.changes.none{grid-column:2/-1;font-size:12px;color:var(--muted)}\
             details.changes>summary{cursor:pointer;width:max-content}\
             details.changes ul{list-style:none;margin:2px 0;padding:0 0 0 14px;color:var(--text);\

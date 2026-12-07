@@ -812,6 +812,11 @@ public final class StepRecorder {
         if (++logLines > maxLogLines) {
             return;
         }
+        if (takenOverAt != null) {
+            // a Replay taken over (#937): the person's exploring caused it, not the step that ran last
+            logsWhileExploring.add(line);
+            return;
+        }
         if (running != null) {
             logsOfRunning.add(line);
         } else {
@@ -838,6 +843,129 @@ public final class StepRecorder {
             logsOfRunning.forEach(this::attach);
             logsOfRunning.clear();
         }
+    }
+
+    // ---------------------------------------------------------------- a Replay taken over (#937)
+
+    /**
+     * One moment of a Replay taken over (ADR 0026, #937): the page settled after the person's hand actions, or the
+     * Replay ended.
+     *
+     * @param at when it was recorded
+     * @param handActions the hand actions since the moment before; 0 when there were none (lines logged meanwhile)
+     * @param screenshot the page then, relative to the evidence directory ({@code steps/taken-over-1.png}); null
+     *        without one
+     * @param changes what changed on the page since the moment before, as View Changes; null when not read
+     * @param logs the log lines and console messages since the moment before
+     */
+    public record Moment(java.time.Instant at, int handActions, String screenshot, List<String> changes,
+            List<LogLine> logs) {
+    }
+
+    /** The index of the entry a Replay was taken over before; null when it wasn't. */
+    private volatile String takenOverAt;
+    private java.time.Instant takenOverSince;
+    private final List<Moment> moments = new ArrayList<>();
+    private final List<LogLine> logsWhileExploring = new ArrayList<>();
+    /** The page at the last moment, which the next one's changes start from; test thread only. */
+    private ViewDiff.View exploredView;
+
+    /** The most moments one Replay taken over keeps: an exploration left open doesn't fill the disk. */
+    public static final int MAX_MOMENTS = 500;
+
+    /**
+     * The Replay was taken over before the entry at {@code index} (#937): what is logged from now on goes to the
+     * exploration's moments. On the test thread.
+     */
+    public void takenOver(String index) {
+        // what the consoles got so far belongs to the steps that ran
+        sessions.forEach((window, session) -> console(session));
+        ViewDiff.View view = viewer == null ? null : take(null);
+        synchronized (this) {
+            takenOverSince = java.time.Instant.now();
+            takenOverAt = index;
+        }
+        exploredView = view;
+    }
+
+    /**
+     * Records one moment of the exploration (#937): the log lines and console messages since the last one, and,
+     * when {@code withPage}, the page's screenshot and View Changes once the person acted or the page changed.
+     * Nothing when nothing happened since the last moment. On the test thread.
+     *
+     * @return whether a moment was recorded
+     */
+    public boolean explored(int handActions, boolean withPage) {
+        if (takenOverAt == null) {
+            return false;
+        }
+        sessions.forEach((window, session) -> console(session));
+        List<String> changes = null;
+        String screenshot = null;
+        AdapterSession page = sessions.get("");
+        if (withPage && page != null) {
+            ViewDiff.View now = viewer == null ? null : take(null);
+            if (now != null && exploredView != null) {
+                ViewDiff diff = ViewDiff.between(exploredView, now, null, this::mask);
+                changes = diff.changes().isEmpty() ? List.of() : diff.listed().stream().map(this::mask).toList();
+            }
+            if (now != null) {
+                exploredView = now;
+            }
+            boolean changed = changes == null || !changes.isEmpty();
+            if (handActions > 0 || changed) {
+                screenshot = screenshot(page);
+            }
+        }
+        synchronized (this) {
+            boolean nothing = handActions <= 0 && logsWhileExploring.isEmpty() && (changes == null || changes.isEmpty());
+            if (nothing || moments.size() >= MAX_MOMENTS) {
+                return false;
+            }
+            moments.add(new Moment(java.time.Instant.now(), Math.max(handActions, 0), screenshot,
+                    changes == null ? null : List.copyOf(changes), List.copyOf(logsWhileExploring)));
+            logsWhileExploring.clear();
+            return true;
+        }
+    }
+
+    /** The page as a screenshot into the snapshots' directory, named for the next moment; null when it can't be. */
+    private String screenshot(AdapterSession page) {
+        Path dir = snapshotDir;
+        if (dir == null) {
+            return null;
+        }
+        String name;
+        synchronized (this) {
+            name = "taken-over-" + (moments.size() + 1) + ".png";
+        }
+        try {
+            java.nio.file.Files.createDirectories(dir);
+            page.screenshot(dir.resolve(name));
+            return SNAPSHOT_DIR + "/" + name;
+        } catch (java.io.IOException | RuntimeException | LinkageError e) {
+            return null; // the screenshot is a help, never a reason to stop the exploration
+        }
+    }
+
+    /** The index of the entry the Replay was taken over before (#937); null when it wasn't. */
+    public String takenOverAt() {
+        return takenOverAt;
+    }
+
+    /** When the Replay was taken over; null when it wasn't. */
+    public synchronized java.time.Instant takenOverSince() {
+        return takenOverSince;
+    }
+
+    /** The exploration's moments, in the order they happened (#937); empty when the Replay wasn't taken over. */
+    public synchronized List<Moment> moments() {
+        return List.copyOf(moments);
+    }
+
+    /** The lines logged since the last moment: none once the Replay ended, which records a last moment. */
+    public synchronized List<LogLine> logsWhileExploring() {
+        return List.copyOf(logsWhileExploring);
     }
 
     /** The lines logged during or after an entry, before the next one. */

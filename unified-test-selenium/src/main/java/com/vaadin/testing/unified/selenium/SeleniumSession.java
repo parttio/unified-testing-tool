@@ -826,6 +826,17 @@ final class SeleniumSession implements AdapterSession {
     }
 
     @Override
+    public int handActions() {
+        try {
+            Object seen = js("return (" + com.vaadin.testing.unified.spi.HandActions.COUNT + ")()");
+            return seen instanceof Number n ? n.intValue() : -1;
+        } catch (org.openqa.selenium.WebDriverException | StaleElementException e) {
+            // the window is gone, or navigating: it is asked again on the next look
+            return -1;
+        }
+    }
+
+    @Override
     public int picked() {
         try {
             Object state = js("return (" + com.vaadin.testing.unified.spi.Pick.STATE + ")()");

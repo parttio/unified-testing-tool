@@ -126,6 +126,8 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.key("edited").any(r.changes().edited());
         json.key("retried").any(r.changes().retried());
         json.key("bypassed").any(r.changes().bypassed());
+        // where a person took it over (#937): its verdict is taken-over
+        json.field("takenOverAt", r.takenOverAt());
         json.close('}');
     }
 

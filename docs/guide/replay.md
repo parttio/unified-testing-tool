@@ -78,6 +78,7 @@ Without `vaadin.testing.replay.headless`, a Replay is a person's:
 - **A failed step on the console page** *(unreleased)*: the held step's card shows the failure, `The Replay stays held before step 6. Edit and run again until it is green, or bypass it.`, and that the page is as the failed attempt left it, not rolled back. A **Bypass step 6** button shows only then ([When a step fails](#when-a-step-fails)); a step that returns a value the test uses can't be bypassed, and the card says so instead. The sidebar tags a step `edited` or `bypassed`, with ↷ for one bypassed ([#900](https://github.com/parttio/unified-testing-tool/issues/900)).
 - **Run to here** *(unreleased)*: click a step still to come in the sidebar; the console asks `Run to step 9?`, and **Run** sends `run-to` for it: every step before it runs, and the Replay holds before it, or stops held at the first one that fails. The steps that ran and the held one aren't offered: going back to them is a new Replay. Steps after a failed original run's failure are listed, and offered, once the Replay reaches them ([#904](https://github.com/parttio/unified-testing-tool/issues/904)).
 - **History** *(unreleased)*: one collapsed line per command you send, newest first: ✓ or ✗, the command, the step it was sent at and the code, such as `✓ step · step 6`. Expand a line for the whole answer; a step's View Changes show as `+` (appeared), `-` (vanished) and `~` (changed) lines. The tab counts the lines. They stay until **Clear history** (which keeps a command still waiting for its answer), for as long as the console page is open: nothing is written anywhere, the console token included, and a reload or another Replay starts empty.
+- **Take over** *(unreleased)*: explore the application by hand from where the Replay is held ([below](#taking-over-to-explore-by-hand)).
 - **A Browserless failure** moves to a visible Playwright browser when `unified-test-playwright` is on the test classpath. Without it, the JVM is held on Browserless, the build prints the console page's URL to open in any browser, and `describe` marks the target's line with `← held step`.
 
 Closing the console page doesn't end the Replay: the build prints its URL again. Closing the browser ends it (`Replay of ProfileViewTest#savesName ended: the browser was closed`).
@@ -99,11 +100,12 @@ The console page has a button for each. From a terminal, run the `Send commands`
 | `status` *(unreleased)* | where the Replay is held, with the held step's own code, and the scenario's steps, as the console page's sidebar shows them: each User Step and Backend Step with its `index`, `words`, `kind` (`action`, `assertion`, `backend`), User Task (`taskIndex`, `task`) and `state` (`ran`, `held`, `failed`, `toCome`), `originalFailure` on the step the original run failed at, and `marks` (`edited`, `retried`, `bypassed`) on a step the Replay changed; after a failure, `failure` and `bypassable` | `{"held": "before User Step 2.5: …", "code": "…", "steps": [{"index": "2.5", "words": "see text field “Total” with value “35”", "kind": "assertion", "state": "held", "taskIndex": "2", "task": "Order three"}, …], "stepsKnown": true, "heldStep": 6, "stepCount": 9}`; `stepsKnown` is false, with `stepsNote` saying why, when the steps to come aren't all known |
 | `finish` | runs to the end of the User Task the held step is in; stops held at the first failure *(unreleased)* | as `step`, without `changes` |
 | `run-to <index>` *(unreleased)* | runs every step before the one with that index (`run-to 9`, `run-to 2.3`) and holds before it; stops held at the first failure. Only forward: a step that ran, or the held one, is refused, since going back is a new Replay | as `finish`; `ran` is the first step it ran |
+| `take-over` *(unreleased)* | only in a person's Replay with a browser: the test runs no more steps, and you explore the application by hand while the Replay records the evidence ([below](#taking-over-to-explore-by-hand)). Afterwards only `describe`, `find`, `pick`, `status` and `end` are left | `{"takenOver": "3", "note": "…"}` |
 | `resume` | runs the rest of the test without holding | `{"resumed": true}` |
 | `end` | stops the test now | `{"ended": true}` |
 | `end all` | only for [the last run's failed scenarios](#the-last-runs-failed-scenarios): stops this one and skips the rest | `{"ended": true, "endedAll": true}` |
 
-`find` takes the lookups a test contains: strings in quotes, numbers, `true`, `false` and class literals, chained from `page.` (which may be left out, so a failure's `Did you mean` pastes as it is). It runs no other Java. A grid's rows are not among the lookups it runs (`{"error": "row(..) is no filter of UnifiedGrid: find runs lookups only, no actions or reads"}`), and `describe` lists a grid without its rows: to see the rows, `step` the held step and read the Replay's `failure.view.txt` when it fails. There are no commands that act on the page by hand: the page stays the test's.
+`find` takes the lookups a test contains: strings in quotes, numbers, `true`, `false` and class literals, chained from `page.` (which may be left out, so a failure's `Did you mean` pastes as it is). It runs no other Java. A grid's rows are not among the lookups it runs (`{"error": "row(..) is no filter of UnifiedGrid: find runs lookups only, no actions or reads"}`), and `describe` lists a grid without its rows: to see the rows, `step` the held step and read the Replay's `failure.view.txt` when it fails. There are no commands that act on the page by hand: the page stays the test's, until you [take over](#taking-over-to-explore-by-hand) *(unreleased)*.
 
 The `ProfileViewTest` Replay above, from a terminal:
 
@@ -159,6 +161,18 @@ $ java …/UnifiedConsole.java find 'withLabel(Email)'
 $ java …/UnifiedConsole.java finish
 {"error": "the held step is in no User Task; use step or resume"}
 ```
+
+## Taking over to explore by hand
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+A test's first steps are good set-up: sign in, open a view, fill two steps. From there you may want to click around to find a new use case or a bug. Hold the Replay where you want to start (`-Dvaadin.testing.replay.step=3`, or **Run to here**), then press **Take over** in the console page's top bar and confirm ([#937](https://github.com/parttio/unified-testing-tool/issues/937)).
+
+- **The test runs no more steps.** The browser window is yours: click, type and navigate in the application as you like. The held step never runs, and `step`, `run`, `simulate`, `bypass`, `finish`, `run-to` and `resume` are refused. **Page now**, `describe`, `find` and **Pick in browser** still read the page as it is, and `end` ends the Replay. Taking over can't be undone.
+- **The evidence keeps recording.** Each time the page settles, a second after your last hand action, the Replay records a moment: the time, how many hand actions there were, a screenshot, what changed on the page since the moment before (as View Changes), and the server log lines and browser console messages since then. The console page counts them: `Taken over before step 3 · 4 moments recorded`. The last moment, when the Replay ends, takes what was logged since.
+- **In the Replay's report**, the moments follow the steps under *Taken over before step 3*, in the order they happened; `user-steps.txt` lists them after the steps, and `user-steps.json` has them as `replayEvidence.takenOver`. The steps before it, with the Replay line and the step you took over at, are how a bug you found is reproduced.
+- **It needs a browser a person sees**: Playwright or Selenium, or Browserless when `unified-test-playwright` is on the classpath. A headless Replay, an AI Agent's `UnifiedConsole.java`, and the [last run's failed scenarios](#the-last-runs-failed-scenarios) don't offer it.
+- **The verdict is `taken-over`**: the test has no pass or fail of its own after it. Your hand actions aren't recorded as User Steps, and no test is written from them.
 
 ## For an AI Agent
 
@@ -242,6 +256,7 @@ Replay held before User Step 3: fill text field “E-mail” with “alice@examp
 
 - **`end`**: the test stops at once. A test stopped before its end is reported as an error, `Replay ended: ended by the end command`, so the build fails whatever the scenario would have done; read the verdict, not the build's result. Held before a step that failed, `end` lets that step's failure go on instead *(unreleased)*. The header still says where it held, though that step never ran: `…, held before User Step 3 of 3`.
 - **`resume`**: the test runs to its end, and the build passes or fails as the test does. A failure in a Replay prints its own Replay line, with the Testing Tool it ran on.
+- **Taken over** *(unreleased)*: `end`, the idle timeout, closing the browser or stopping the build end it, as below; a hand action in the browser counts as activity, so the idle timeout doesn't end it while you explore.
 - **The idle timeout**: with no command for 15 minutes (`vaadin.testing.replay.idle-timeout`), it ends as `end` does: `Replay of ProfileViewTest#savesName ended: no command for 15 min`. Among the last run's failed scenarios, it also skips the rest.
 - **The browser closed**, in a person's Replay; or the build stopped (Ctrl+C). `console.json` and `UnifiedConsole.java`, which hold the token, are deleted in every case.
 - **The step never reached**: the test passed or failed before it, and nothing was held:
@@ -276,6 +291,7 @@ Replay of ProfileViewTest › The user saves a name and an email and sees a conf
 | `passes-locally` | CI failed, and it passes here: CI's data, machine or timing differ |
 | `passed-elsewhere` | it passed on another Testing Tool or browser: replay on the run's own to tell |
 | `passed` | the replayed scenario had passed |
+| `taken-over` *(unreleased)* | a person [took it over](#taking-over-to-explore-by-hand) and explored by hand: read the moments in its report. `takenOverAt` in the `replay` object of its `summary.json` names the step |
 | `passed-with-changes` *(unreleased)* | it passed only because a step was edited, retried or bypassed (`edited`, `retried`, `bypassed` in the `replay` object of its `summary.json`). Not a pass: report the edit as a change the test needs, or the failure as a bug |
 
 There is no verdict after `end` or the idle timeout (`Verdict: none — the Replay was ended before the test's end`), except held before a step that failed *(unreleased)*: the test then fails with that step's failure, compared as any failure. The table's full wording is in [A Replay's report](reports-and-failures.md#a-replays-report), and the `replay` object of its `summary.json` in the spec, [14. Replay](../spec/14-replay.md).

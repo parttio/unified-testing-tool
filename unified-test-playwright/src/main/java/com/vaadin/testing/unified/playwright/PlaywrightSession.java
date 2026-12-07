@@ -1054,6 +1054,16 @@ final class PlaywrightSession implements AdapterSession {
     }
 
     @Override
+    public int handActions() {
+        try {
+            return ((Number) page.evaluate(com.vaadin.testing.unified.spi.HandActions.COUNT)).intValue();
+        } catch (com.microsoft.playwright.PlaywrightException | ClassCastException | NullPointerException e) {
+            // the page is gone, or navigating: it is asked again on the next look
+            return -1;
+        }
+    }
+
+    @Override
     public int picked() {
         try {
             return ((Number) page.evaluate(com.vaadin.testing.unified.spi.Pick.STATE)).intValue();
