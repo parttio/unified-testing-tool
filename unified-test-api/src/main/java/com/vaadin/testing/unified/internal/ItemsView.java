@@ -32,7 +32,15 @@ public final class ItemsView {
 
     public static String ofGrid(UnifiedGrid grid) {
         LazyElement element = Wrappers.lazyElementOf(grid);
-        return grid(element.run(), grid.element(), StepTarget.scopeOf(element));
+        return grid(element.run(), grid.element(), StepTarget.scopeOf(element), "");
+    }
+
+    /**
+     * The grid's section of a Replay's {@code describe} (#808): its columns and rows, each lookup after
+     * {@code gridLookup}, the page's lookup of the grid, so that {@code find} takes it as it is.
+     */
+    public static String ofGridOnPage(TestRun run, UnifiedElement grid, String scope, String gridLookup) {
+        return grid(run, grid, scope, gridLookup + ".");
     }
 
     /**
@@ -51,7 +59,7 @@ public final class ItemsView {
         try {
             if ((kind.equals("row") || kind.equals("selected row"))
                     && element.tryUnwrap(GridAccess.class).isPresent()) {
-                return grid(run, element, scope);
+                return grid(run, element, scope, "");
             }
             if ((kind.equals("message") || kind.equals("last message"))
                     && element.tryUnwrap(MessageListAccess.class).isPresent()) {
@@ -63,7 +71,8 @@ public final class ItemsView {
         return null;
     }
 
-    private static String grid(TestRun run, UnifiedElement element, String scope) {
+    /** The grid's view; {@code prefix} before each lookup, empty for lookups on the grid. */
+    private static String grid(TestRun run, UnifiedElement element, String scope, String prefix) {
         return run.steps().mask(run.steps().unrecorded(() -> {
             GridAccess access = element.unwrap(GridAccess.class);
 
@@ -72,8 +81,8 @@ public final class ItemsView {
             List<Line> lines = new ArrayList<>();
             for (int c = 0; c < headers.size(); c++) {
                 String header = normalize(headers.get(c));
-                lines.add(header.isEmpty() ? new Line("column at index " + c, "column(" + c + ")")
-                        : new Line("column “" + header + "”", "column(\"" + header + "\")"));
+                lines.add(header.isEmpty() ? new Line("column at index " + c, prefix + "column(" + c + ")")
+                        : new Line("column “" + header + "”", prefix + "column(\"" + header + "\")"));
             }
             // a column the Testing Tool can't read (a renderer Browserless can't, #692) shows a placeholder and
             // finds no row, so that the rest of the grid is still listed
@@ -98,13 +107,15 @@ public final class ItemsView {
                     cells.add(text == null ? unreadable : cut(text));
                 }
                 lines.add(new Line("row " + r + ": " + String.join(" | ", cells),
-                        rowLookup(headers, columns, r)));
+                        prefix + rowLookup(headers, columns, r)));
             }
             if (count > shown) {
-                lines.add(new Line("… " + (count - shown) + " more rows", "row()  (" + count + " rows in all)"));
+                lines.add(new Line("… " + (count - shown) + " more rows",
+                        prefix + "row()  (" + count + " rows in all)"));
             }
             StringBuilder view = new StringBuilder("Findable view of " + scope + " on "
-                    + run.toolName() + ", " + count + (count == 1 ? " row" : " rows") + "; lookups are on it\n");
+                    + run.toolName() + ", " + count + (count == 1 ? " row" : " rows")
+                    + (prefix.isEmpty() ? "; lookups are on it\n" : "\n"));
             FindableView.appendLines(view, lines);
             return view.toString();
         }));
@@ -156,6 +167,19 @@ public final class ItemsView {
         String byUser = "message().withUserName(\"" + user + "\")";
         return same.size() == 1 ? byUser : same.get(same.size() - 1) == index ? byUser + ".last()"
                 : "message(" + index + ")";
+    }
+
+    /**
+     * {@code row 1: Alan Turing | alan@example.com}, the row as the grid's view lists it, for a Replay's
+     * {@code find} (#808); a column the Testing Tool can't read shows a placeholder. Secrets are masked.
+     */
+    public static String rowWords(TestRun run, GridAccess access, int row) {
+        List<String> cells = new ArrayList<>();
+        for (int c = 0; c < access.columnHeaders().size(); c++) {
+            String text = cellText(access, row, c);
+            cells.add(text == null ? "(renderer " + displayName(run.tool()) + " can't read)" : cut(text));
+        }
+        return run.steps().mask("row " + row + ": " + String.join(" | ", cells));
     }
 
     /** The cell's normalized text, or null when the Testing Tool can't read its column. */

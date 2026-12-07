@@ -1353,6 +1353,9 @@ public final class Replay implements StepRecorder.Holds {
             UnifiedElement marked = heldTarget;
             String view = marked != null && page instanceof UnifiedPageImpl impl
                     ? FindableView.ofPage(impl.run(), marked) : page.describe();
+            if (page instanceof UnifiedPageImpl impl && view.contains("find(UnifiedGrid.class)")) {
+                view += FindableView.gridSections(impl.run());
+            }
             return Json.object().with("view", view.lines().toList()).toString();
         } catch (RuntimeException e) {
             return Json.object().with("error", "the page could not be described: " + e).toString();

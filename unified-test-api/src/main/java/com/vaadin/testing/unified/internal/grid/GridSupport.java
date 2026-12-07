@@ -11,6 +11,8 @@ import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.LazyScope;
 import com.vaadin.testing.unified.internal.TestRun;
 import com.vaadin.testing.unified.internal.Wrappers;
+import com.vaadin.testing.unified.internal.failures.FailureParts;
+import com.vaadin.testing.unified.internal.failures.NearMisses;
 import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.GridAccess;
 import java.util.ArrayList;
@@ -79,6 +81,11 @@ public final class GridSupport {
     /** The column as the code that finds it, {@code column("Name")}, for failure messages. */
     public static String codeOf(UnifiedGridColumn column) {
         return column instanceof Column c ? c.code() : column.toString();
+    }
+
+    /** The indexes of the rows a row matches right now, in order; no waiting. */
+    public static List<Integer> matchingNow(UnifiedGridRow row) {
+        return ((Row) row).matching(access(row.grid()));
     }
 
     /** How many rows a row from {@link UnifiedGrid#row()} matches right now; no waiting. */
@@ -154,8 +161,36 @@ public final class GridSupport {
 
     // ---------------------------------------------------------------- rows
 
+    /**
+     * The Near Misses of a row no row matches: {@code result}'s candidates are texts for the filter at
+     * {@code filter}.
+     */
+    record Misses(Row row, int filter, NearMisses.Result<String> result) {
+        /** The row's code with that filter's text replaced by the candidate's. */
+        String lookup(NearMisses.Candidate<String> candidate) {
+            List<CellFilter> fixed = new ArrayList<>(row.filters());
+            fixed.set(filter, row.filters().get(filter).withValue(candidate.value()));
+            return new Row(row.grid(), null, fixed, row.selectedOnly()).code();
+        }
+    }
+
+    /**
+     * For a Replay's {@code find} (#808): a row lookup's Near Misses as lookups on the grid, closest first, as
+     * {@code row().withCellText("Name", "Alan Turing")}; empty when there are none.
+     */
+    public static List<String> nearMissLookups(UnifiedGridRow row) {
+        if (!(row instanceof Row r)) {
+            return List.of();
+        }
+        Misses misses = r.misses(access(r.grid()));
+        return misses == null ? List.of() : misses.result().shown().stream().map(misses::lookup).toList();
+    }
+
+    /** Above this many rows, a row miss has no Near Misses: reading every cell costs too much. */
+    static final int MAX_ROWS_FOR_NEAR_MISSES = 200;
+
     /** A cell filter on one column, or on any column when {@code column} is null. */
-    private record CellFilter(String column, Filter filter) {
+    record CellFilter(String column, Filter filter) {
         /** {@code Name is “Alan Turing”}, {@code a cell contains “Turing”}. */
         String words() {
             return (column == null ? "a cell" : column) + (filter.exact() ? " is " : " contains ")
@@ -166,6 +201,32 @@ public final class GridSupport {
         public String toString() {
             return (filter.exact() ? "withCellText" : "withCellTextContaining") + "("
                     + (column == null ? "" : "\"" + column + "\", ") + "\"" + filter.value() + "\")";
+        }
+
+        /** The distinct texts of its column, or of every column, in row order; columns that can't be read skipped. */
+        List<String> texts(GridAccess access) {
+            java.util.LinkedHashSet<String> texts = new java.util.LinkedHashSet<>();
+            List<Integer> columns = new ArrayList<>();
+            if (column != null) {
+                columns.add(columnIndex(access, column));
+            } else {
+                for (int c = 0; c < access.columnHeaders().size(); c++) {
+                    columns.add(c);
+                }
+            }
+            for (int c : columns) {
+                try {
+                    access.columnTexts(c).forEach(t -> texts.add(t == null ? "" : t.strip().replaceAll("\\s+", " ")));
+                } catch (UnsupportedOperationException e) {
+                    // a renderer the Testing Tool can't read
+                }
+            }
+            return List.copyOf(texts);
+        }
+
+        /** The same filter, for another text. */
+        CellFilter withValue(String value) {
+            return new CellFilter(column, new Filter(filter.kind(), filter.name(), value, filter.exact()));
         }
 
         List<Integer> matching(GridAccess access) {
@@ -250,8 +311,54 @@ public final class GridSupport {
                 List<Integer> rows = matching(access(grid));
                 last[0] = rows.size();
                 return rows.size() == 1 ? rows.get(0) : null;
-            }, () -> com.vaadin.testing.unified.internal.failures.FailureParts.of(
-                    "exactly one " + target().renderWithScope(), last[0] == 0 ? "none" : String.valueOf(last[0])));
+            }, () -> {
+                FailureParts parts = FailureParts.of("exactly one " + target().renderWithScope(),
+                        last[0] == 0 ? "none" : String.valueOf(last[0]));
+                if (last[0] == 0) {
+                    nearMisses(parts);
+                }
+                return parts;
+            });
+        }
+
+        /**
+         * A row no row matches (#808): the first filter that alone matches no row, and the texts it could have
+         * matched, as Near Misses, {@code row where Name is “Alan Turing”}, with {@code Did you mean} when one is
+         * clearly best. None above {@link #MAX_ROWS_FOR_NEAR_MISSES} rows, or when each filter matches some row.
+         */
+        private void nearMisses(FailureParts parts) {
+            try {
+                Misses misses = misses(access(grid));
+                if (misses == null) {
+                    return;
+                }
+                parts.nearMisses(misses.result().rendered());
+                if (misses.result().suggestion() != null) {
+                    parts.suggestion(misses.lookup(misses.result().suggestion()));
+                    parts.lookup(code());
+                }
+            } catch (RuntimeException e) {
+                // the failure is written without Near Misses
+            }
+        }
+
+        /** The Near Misses of the first filter that alone matches no row, ranked; null when there are none. */
+        Misses misses(GridAccess access) {
+            if (fixedIndex != null || access.rowCount() > MAX_ROWS_FOR_NEAR_MISSES) {
+                return null;
+            }
+            for (int i = 0; i < filters.size(); i++) {
+                CellFilter filter = filters.get(i);
+                if (!filter.matching(access).isEmpty()) {
+                    continue;
+                }
+                String kind = "row where " + (filter.column() == null ? "a cell" : filter.column())
+                        + (filter.filter().exact() ? " is" : " contains");
+                List<NearMisses.Candidate<String>> candidates = filter.texts(access).stream()
+                        .map(text -> new NearMisses.Candidate<>(kind, text, false, text)).toList();
+                return new Misses(this, i, NearMisses.rank(filter.filter().value(), candidates, List.of()));
+            }
+            return null;
         }
 
         // ------------------------------------------------------------ actions (Auto-Wait)

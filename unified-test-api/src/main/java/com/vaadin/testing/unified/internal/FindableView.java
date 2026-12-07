@@ -271,6 +271,37 @@ public final class FindableView {
         });
     }
 
+    /** At most this many grids get a section in a Replay's {@code describe}. */
+    static final int MAX_GRID_SECTIONS = 3;
+
+    /**
+     * For a Replay's {@code describe} (#808): a section per grid on the page, at most {@value #MAX_GRID_SECTIONS},
+     * each after an empty line, with its columns and rows and their lookups from {@code page.}, as
+     * {@code failure.view.txt} lists the grid a failed row step was about. Empty when there is none.
+     */
+    public static String gridSections(TestRun run) {
+        List<UnifiedElement> elements = new ArrayList<>();
+        Rows rows = rowsOfPage(run, null, elements);
+        StringBuilder sections = new StringBuilder();
+        int grids = 0;
+        for (int i = 0; i < rows.rows().size() && grids < MAX_GRID_SECTIONS; i++) {
+            UnifiedElement element = elements.get(i);
+            Row row = rows.rows().get(i);
+            if (element == null || element.tryUnwrap(com.vaadin.testing.unified.spi.GridAccess.class).isEmpty()) {
+                continue;
+            }
+            String scope = row.kind() + (row.name() == null || row.name().isEmpty() ? "" : " “" + row.name() + "”");
+            try {
+                String section = ItemsView.ofGridOnPage(run, element, scope, row.lookup());
+                sections.append('\n').append(section);
+                grids++;
+            } catch (RuntimeException e) {
+                // the page's view without this grid's section
+            }
+        }
+        return sections.toString();
+    }
+
     /**
      * The page's view as a Replay keeps it after each step (#902): the text {@link #ofPage(TestRun)} prints, for
      * {@code steps/<number>.view.txt}, and the rows {@link #rowsOfPage} answers, which the console page shows as the

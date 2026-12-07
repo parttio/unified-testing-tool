@@ -61,7 +61,8 @@ When a lookup finds nothing, the failure lists what is there instead, so you can
 - components of the same kind in the same scope, with the property the filter matched on: at most 5, closest first (the same text ignoring case, then containing it, then by spelling);
 - then up to 3 components of another kind with the exact name the test wanted (`combo box “Email”`);
 - hidden components, marked `(hidden)`;
-- when the scope itself is missing (a dialog that isn't open), the Near Misses of the scope.
+- when the scope itself is missing (a dialog that isn't open), the Near Misses of the scope;
+- *(unreleased)* for a grid row no row matches, the grid's texts in the column the test named, `row where Name is “Alan Turing”`, with `Did you mean  row().withCellText("Name", "Alan Turing")` when one is clearly best ([#808](https://github.com/parttio/unified-testing-tool/issues/808)). Not for a grid of more than 200 rows.
 
 ### Did you mean
 
