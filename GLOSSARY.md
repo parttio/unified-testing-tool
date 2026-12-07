@@ -172,6 +172,10 @@ _Avoid_: Baseline, golden run, reference run
 Running a scenario again, with every kind of evidence on, and holding before a chosen User Step or Backend Step (the failing one by default) so a person or an AI Agent can look at the page, step through it, and try lookups; for a person in a visible browser, on Browserless with the JVM held open.
 _Avoid_: Rerun, recording, debug mode, time travel
 
+**Video Walkthrough**:
+A recording of one Unified UI Test's run in a browser, played back for a person with its User Steps as chapters, its Step Targets highlighted and its View Changes listed, to review what the test does.
+_Avoid_: Video receipt, screencast, demo video, test recording
+
 **Unified Console**:
 Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: a page next to the browser for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
 _Avoid_: Replay Console, Replay CLI, debugger, REPL
