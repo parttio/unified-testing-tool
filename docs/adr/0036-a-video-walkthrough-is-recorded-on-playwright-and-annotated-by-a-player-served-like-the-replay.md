@@ -23,7 +23,8 @@ A person reviewing a Unified UI Test, especially one an AI Agent wrote, wants to
 - **A failing test keeps its video.** It ends on the failed User Step, with its message as the last caption. It is not failure evidence: for that there are the trace and the Replay.
 - **Served after the run, like a Replay (ADR 0026).**
   - When the run ends, one endpoint is started on 127.0.0.1. It answers range requests, which a `<video>` needs to seek. The run prints one link, to a page that lists the recorded tests.
-  - The endpoint ends on Enter, when the build stops, or after `vaadin.testing.video.idle-timeout` (15 minutes) without a request from the page.
+  - The endpoint serves the evidence directory read only, and refuses a request whose `Host` is not `127.0.0.1` or `localhost`, so another site's page can't read it through DNS rebinding.
+  - The endpoint ends when the page's *Stop serving* button is pressed, when the build stops, or after `vaadin.testing.video.idle-timeout` (15 minutes) without a request from the page. Enter, as first decided, can't end it: the run summary is written in a Surefire fork, whose standard input is not the terminal.
   - The player is its own page, not part of `report.html`, built like the console page (ADR 0030): Lit and Vaadin web components from the CDN. `report.html` stays one file that works offline, and links to the walkthrough.
 - **On CI nothing is served.** With `CI` or `GITHUB_ACTIONS` set, the run prints where the videos are. The files are written either way.
 
@@ -48,5 +49,5 @@ A person reviewing a Unified UI Test, especially one an AI Agent wrote, wants to
 ## Consequences
 
 - `user-steps.json` gains each step's start time and Step Target box when the video is on. The time comes from the video's own start: counted from when the session was created, as in the prototype, it was about 0.2 s off.
-- A local run with the video on waits up to the idle timeout after its last test, unless Enter is pressed.
+- A local run with the video on waits up to the idle timeout after its last test, unless *Stop serving* is pressed on the page.
 - The `.webm` is served as Playwright writes it, with no conversion: Chrome, Firefox and Safari play it (Safari checked on 2026-12-07).

@@ -65,6 +65,7 @@ nav:
       - Read and review:
           - Reading reports and failures: guide/reports-and-failures.md
           - Replaying a failure: guide/replay.md
+          - Watching a test: guide/video-walkthrough.md
           - Reviewing a test: guide/reviewing-tests.md
           - Troubleshooting: guide/troubleshooting.md
       - Run:
