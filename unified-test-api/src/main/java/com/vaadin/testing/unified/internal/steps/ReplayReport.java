@@ -25,13 +25,14 @@ import java.util.Objects;
  * @param verdict one of {@link #VERDICTS}; null when there is none to give (see {@code verdictLine})
  * @param verdictLine the verdict as the header says it, after {@code Verdict: }
  * @param changes the steps the Replay edited, retried or bypassed (#908)
+ * @param takenOverAt the index of the entry a person took the Replay over before (#937); null when no one did
  */
 public record ReplayReport(String of, String scenario, String heldBefore, String held, String tool, String browser,
-        String window, Origin origin, String verdict, String verdictLine, Changes changes) {
+        String window, Origin origin, String verdict, String verdictLine, Changes changes, String takenOverAt) {
 
     /** Every verdict a Replay may give. */
     public static final List<String> VERDICTS = List.of("flaky", "passes-locally", "fails-at-same-step",
-            "fails-at-other-step", "passed-elsewhere", "passed", "passed-with-changes");
+            "fails-at-other-step", "passed-elsewhere", "passed", "passed-with-changes", "taken-over");
 
     /**
      * The steps a Replay changed (ADR 0026, #908), by index, in the order the test ran them: {@code edited}, code ran
@@ -189,10 +190,29 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
                     replay.browser(), origin.status(), origin.failedAt(), origin.startedAt());
         }
         Changes changes = Changes.of(replay);
-        String verdict = verdict(replay, origin, changes);
+        String takenOver = takenOverAt(replay);
+        String verdict = takenOver != null ? "taken-over" : verdict(replay, origin, changes);
         return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore, held),
                 replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin, changes),
-                changes);
+                changes, takenOver);
+    }
+
+    /**
+     * Where a person took the Replay over (#937), from its {@code user-steps.json}'s {@code replayEvidence.takenOver};
+     * null when no one did.
+     */
+    static String takenOverAt(ScenarioResult replay) {
+        Map<String, Object> taken = takenOver(replay);
+        return taken == null ? null : ScenarioResult.string(taken, "before");
+    }
+
+    /** The {@code replayEvidence.takenOver} object of a Replay's {@code user-steps.json}; null when no one took over. */
+    static Map<String, Object> takenOver(ScenarioResult replay) {
+        Map<String, Object> evidence = replay.replayEvidence();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> taken = evidence != null && evidence.get("takenOver") instanceof Map<?, ?> t
+                ? (Map<String, Object>) t : null;
+        return taken;
     }
 
     /** The header, one line each, as {@code report.html} shows it and the build prints it. */
@@ -288,6 +308,12 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
                     : "nothing is known about the run being replayed");
         }
         return verdict + " — " + switch (verdict) {
+            case "taken-over" -> {
+                int moments = ScenarioResult.entries(takenOver(replay).get("moments")).size();
+                yield "a person took it over before step " + takenOverAt(replay) + " and explored by hand ("
+                        + moments + (moments == 1 ? " moment" : " moments") + " of evidence). The test has no pass "
+                        + "or fail of its own after it";
+            }
             case "flaky" -> "passed on the same machine, tool and browser";
             case "passes-locally" -> "passed locally on " + here + "; CI failed" + at(origin.failedAt())
                     + ". Not called flaky: CI's data, machine or timing may differ";

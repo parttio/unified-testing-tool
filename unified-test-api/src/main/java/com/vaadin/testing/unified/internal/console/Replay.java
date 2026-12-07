@@ -46,6 +46,10 @@ import java.util.stream.Stream;
  * <li>{@code bypass}, held before a step that failed, moves past it without running it again (#908).</li>
  * <li>{@code resume} runs the rest of the test without holding; {@code end} stops it at once.</li>
  * <li>{@code end all}, in a Replay of one of the last run's failed scenarios (#782), stops it and skips the rest.</li>
+ * <li>{@code take-over}, in a person's Replay with a browser, ends the test where it is held so the person can explore
+ * the application by hand (ADR 0026, #937): the test runs no more steps, and only {@code describe}, {@code find},
+ * {@code pick}, {@code status} and {@code end} are left. While the person explores, each time the page settles after
+ * their hand actions the {@link Exploration} records a moment of evidence; hand actions keep the idle timeout off.</li>
  * </ul>
  * A step that fails once the Replay let it go keeps the Replay held before that same step, on the page as the failed
  * attempt left it (#908): it can be run again, edited or not, which takes the failed attempt's place in the
@@ -132,6 +136,35 @@ public final class Replay implements StepRecorder.Holds {
         /** Stops picking, before anything runs on the page. */
         default void stopPick() {
         }
+
+        /**
+         * How many hand actions (clicks, keys, typing, scrolling) the person made in the replayed page since this was
+         * last asked, for a Replay taken over (#937); -1 when it can't tell, as on Browserless, which has no page.
+         */
+        default int handActions() {
+            return -1;
+        }
+    }
+
+    /**
+     * What a Replay taken over records while the person explores by hand (ADR 0026, #937): the evidence it keeps on
+     * recording, in moments, in the order they happened. Every method is called on the test thread, and never throws.
+     */
+    public interface Exploration {
+        /**
+         * The Replay was taken over before the entry at {@code index}: what is logged from now on is the
+         * exploration's, not that of the step that ran last.
+         */
+        void started(String index);
+
+        /**
+         * One moment of the exploration: the page settled after {@code handActions} hand actions, or the Replay ends.
+         * It gets the log lines and console messages since the last moment, and, when {@code withPage}, a screenshot
+         * and what changed on the page since the last moment.
+         *
+         * @return whether a moment was recorded: false when nothing happened since the last one
+         */
+        boolean moment(int handActions, boolean withPage);
     }
 
     /**
@@ -146,8 +179,13 @@ public final class Replay implements StepRecorder.Holds {
         void letClose();
     }
 
-    /** How often a held Replay looks whether the person closed a window. */
+    /** How often a held Replay looks whether the person closed a window, or, taken over, made a hand action. */
     private static final Duration WATCH = Duration.ofMillis(250);
+    /** How long the page stays without a hand action before a Replay taken over records a moment (#937). */
+    static final Duration SETTLE = Duration.ofSeconds(1);
+    /** The commands left once the Replay is taken over (#937): they only read, or end it. */
+    private static final java.util.Set<String> AFTER_TAKE_OVER = java.util.Set.of("describe", "find", "status", "pick",
+            "end");
     /** An index as the recorder numbers entries: {@code 4}, {@code 2.1}. */
     private static final Pattern INDEX = Pattern.compile("\\d+(\\.\\d+)*");
 
@@ -347,6 +385,30 @@ public final class Replay implements StepRecorder.Holds {
         this.page = page;
     }
 
+    /** What a Replay taken over records while the person explores (#937); without it, take-over records nothing. */
+    public void exploration(Exploration exploration) {
+        this.exploration = exploration;
+    }
+
+    // ---------------------------------------------------------------- taken over (#937)
+
+    private Exploration exploration;
+    /** The index of the entry the Replay was taken over before; null until it is. */
+    private volatile String takenOverAt;
+    /** Its number among the scenario's steps, as the console page shows it; 0 when not known. */
+    private volatile int takenOverStep;
+    /** How many moments the exploration recorded, for the console page. */
+    private volatile int moments;
+    /** The hand actions since the last moment; test thread only. */
+    private int handActions;
+    /** When the last hand action was seen; test thread only. */
+    private long lastHandAction;
+
+    /** The index of the entry it was taken over before; null when it never was. */
+    public String takenOverAt() {
+        return takenOverAt;
+    }
+
     // ---------------------------------------------------------------- the recorder's hooks
 
     @Override
@@ -542,10 +604,16 @@ public final class Replay implements StepRecorder.Holds {
                     if (run(command, heldBefore)) {
                         return;
                     }
-                } else if (System.nanoTime() - idleSince >= idleTimeout.toNanos()) {
+                    continue;
+                }
+                if (takenOverAt != null && explore()) {
+                    // a hand action is activity: the person is there (#937)
+                    idleSince = System.nanoTime();
+                }
+                if (System.nanoTime() - idleSince >= idleTimeout.toNanos()) {
                     // no one is there: the next failed scenarios would wait as long
                     endedAll = oneOfSeveral;
-                    end("no command for " + minutes(idleTimeout)
+                    end("no command " + (takenOverAt != null ? "or hand action " : "") + "for " + minutes(idleTimeout)
                             + (oneOfSeveral ? "; the remaining failed scenarios are skipped" : ""));
                     return;
                 } else if (watchWindows()) {
@@ -679,7 +747,21 @@ public final class Replay implements StepRecorder.Holds {
     String status() {
         String where = heldWhere;
         Json status = Json.object().with("held", where == null ? false : where);
-        if (where != null) {
+        String takenOver = takenOverAt;
+        if (where != null && takenOver != null) {
+            // taken over (#937): nothing is held to run, edit or bypass
+            status.with("takenOver", takenOver).with("explored", moments);
+            if (takenOverStep > 0) {
+                status.with("takenOverStep", takenOverStep);
+            }
+            if (pickable) {
+                status.with("pick", true);
+            }
+        } else if (where != null) {
+            if (noTakeOver() == null) {
+                // the console page shows Take over only where a person can explore in a browser (#937)
+                status.with("takeOver", true);
+            }
             String failed = failureLine;
             if (failed != null) {
                 // the console page shows Bypass only after a failure, and only when the step can be bypassed (#900)
@@ -715,6 +797,11 @@ public final class Replay implements StepRecorder.Holds {
     private boolean run(Command command, String heldBefore) {
         String[] words = command.line().strip().split("\\s+", 2);
         String verb = words[0].toLowerCase(Locale.ROOT);
+        if (takenOverAt != null && !AFTER_TAKE_OVER.contains(verb)) {
+            command.answer().complete(Json.object().with("error", "the Replay was taken over at step " + takenOverAt
+                    + ": the test runs no more steps; describe, find, pick, status and end are left").toString());
+            return false;
+        }
         if (picking != null && !READS_ONLY.contains(verb)) {
             // nothing runs on the page while the person picks in it
             stopPicking();
@@ -788,9 +875,14 @@ public final class Replay implements StepRecorder.Holds {
                 pick(command, words.length > 1 ? words[1].strip() : "");
                 return false;
             }
+            case "take-over" -> {
+                takeOver(command, heldBefore);
+                return false;
+            }
             default -> {
                 command.answer().complete(Json.object().with("error", "unknown command “" + command.line().strip()
-                        + "”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, pick, resume and end")
+                        + "”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, pick, "
+                        + "take-over, resume and end")
                         .toString());
                 return false;
             }
@@ -946,6 +1038,104 @@ public final class Replay implements StepRecorder.Holds {
             // the page is gone, or changed: nothing left to take away
         }
         waiting.complete(answer.toString());
+    }
+
+    /** Why {@code take-over} isn't offered here; null when it is. */
+    private String noTakeOver() {
+        if (window == null) {
+            return "take-over needs a person's window: this Replay has none (vaadin.testing.replay.headless)";
+        }
+        if (!pickable) {
+            return "take-over needs a browser to explore in: Browserless has none";
+        }
+        if (oneOfSeveral) {
+            return "take-over isn't offered while replaying the last run's failed scenarios: end goes on to the next one";
+        }
+        return null;
+    }
+
+    /**
+     * {@code take-over} (#937): the test runs no more steps, and the person explores the application by hand in its
+     * browser, while the Replay records evidence; {@code end} ends it. It stays on the test thread, held, so the
+     * application and its browser stay as they are.
+     */
+    private void takeOver(Command command, String heldBefore) {
+        String refused = takenOverAt != null ? "the Replay was taken over at step " + takenOverAt + " already"
+                : noTakeOver();
+        if (refused != null) {
+            command.answer().complete(Json.object().with("error", refused).toString());
+            return;
+        }
+        stopPicking();
+        clearSpotlight();
+        // the page is the person's: its notifications close as they would (#890)
+        letNotificationsClose();
+        clearFailure();
+        heldCode = null;
+        heldTarget = null;
+        targetNote = null;
+        takenOverStep = scenarioSteps.heldStep();
+        scenarioSteps.takenOver(heldBefore);
+        try {
+            // the count starts now: what the console's own window did before isn't the person's exploring
+            window.handActions();
+        } catch (RuntimeException e) {
+            // it is asked again on every look
+        }
+        handActions = 0;
+        if (exploration != null) {
+            try {
+                exploration.started(heldBefore);
+            } catch (RuntimeException e) {
+                // the evidence is a help: the person can still explore
+            }
+        }
+        heldWhere = "taken over before " + heldNext;
+        takenOverAt = heldBefore;
+        command.answer().complete(Json.object().with("takenOver", heldBefore).with("note", "the test runs no more "
+                + "steps: explore the application in its browser; the Replay records the evidence, and end ends it")
+                .toString());
+        out.println("Replay of " + scenario + " taken over before " + heldNext + ": explore the application in its "
+                + "browser. The test runs no more steps; evidence is recorded until the Replay ends (end).");
+        out.flush();
+    }
+
+    /**
+     * Looks at the person's hand actions while taken over, and records a moment once the page settled after some.
+     * True when there was a hand action since it last looked.
+     */
+    private boolean explore() {
+        int seen;
+        try {
+            seen = window.handActions();
+        } catch (RuntimeException e) {
+            seen = -1;
+        }
+        long now = System.nanoTime();
+        if (seen > 0) {
+            handActions += seen;
+            lastHandAction = now;
+        }
+        if (handActions > 0 && now - lastHandAction >= SETTLE.toNanos()) {
+            moment(true);
+        }
+        return seen > 0;
+    }
+
+    /** Records a moment of the exploration, if anything happened since the last one. */
+    private void moment(boolean withPage) {
+        int count = handActions;
+        handActions = 0;
+        if (exploration == null) {
+            return;
+        }
+        try {
+            if (exploration.moment(count, withPage)) {
+                moments++;
+            }
+        } catch (RuntimeException e) {
+            // the evidence is a help, never a reason to stop the exploration
+        }
     }
 
     private void release(Command command, Mode next, String heldBefore) {
@@ -1120,6 +1310,10 @@ public final class Replay implements StepRecorder.Holds {
      */
     private void end(String why) {
         mode = Mode.ENDED;
+        if (takenOverAt != null) {
+            // what happened since the last moment, with the page while there still is one
+            moment(!browserClosed);
+        }
         out.println("Replay of " + scenario + " ended: " + why);
         answerWaiting(Json.object().with("ended", true));
         close();

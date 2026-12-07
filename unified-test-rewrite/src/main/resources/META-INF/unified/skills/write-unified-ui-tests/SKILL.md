@@ -327,6 +327,9 @@ scenario again and holds it before the failing step, on the live page.
      (a retry doesn't roll it back); `bypass` moves past it without running it, `bypassed`.
    - An edit, a retry or a bypass never makes the test green: report an edit as a proposed change to the test, or
      the failure as a bug in the application.
+   - `take-over` is for a person exploring by hand in a browser: your headless Replay refuses it. A Replay a person
+     took over has the verdict `taken-over`, which says nothing about the test: read the moments in its
+     `user-steps.txt` (after the steps) for what they found.
 4. **End** it with `end`, every time, or with `resume` to run the rest (after a failure, the step runs again first);
    the build then finishes. Ended held before a step that failed, the test fails with that failure, as in the run.
    Ended before that, it is reported as an error, `Replay ended: …`: that is the Replay, not a new failure.
@@ -366,7 +369,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.replay.step` | unset; a step's index (`3`, `2.1`): a Replay holds each test before that User Step or Backend Step (see Replay a failure). On Gradle, a Replay that runs to the end without `Replay held` means `build.gradle` lacks the snippet that forwards `-D` to the tests (CI guide, *Replaying a CI failure*) |
 | `vaadin.testing.replay.invocation` | unset; with `replay.step`, hold only in run `[n]` of a parameterized test |
 | `vaadin.testing.replay.commit` | unset; in a failure's Replay line from CI: the commit CI ran. On another checkout the Replay warns and carries on, and may stop at another step |
-| `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, `passed-with-changes`, in the `replay` object of its `summary.json`) compares with it |
+| `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, `passed-with-changes`, `taken-over`, in the `replay` object of its `summary.json`) compares with it |
 | `vaadin.testing.replay.headless` | `false`; `true` when you (an AI Agent) replay: no window, commands through `UnifiedConsole.java` only |
 | `vaadin.testing.replay.idle-timeout` | `15m`: with no command for this long, the Replay ends as `end` does |
 | `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios (its `summary.json`) one after another, each held before its Replay line's step, every other test skipped; `end` or `resume` goes on to the next, `end all` skips the rest. Rerun with the run's own settings |

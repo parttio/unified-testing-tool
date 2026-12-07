@@ -889,7 +889,7 @@ class ReplayTest {
         start("1", false);
         awaitHeld();
 
-        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, pick, resume and end\"}",
+        assertEquals("{\"error\": \"unknown command “jump 3”; the commands are step, run, simulate, bypass, finish, run-to, describe, find, status, pick, take-over, resume and end\"}",
                 send("jump 3"));
         send("end");
     }
@@ -1043,6 +1043,171 @@ class ReplayTest {
         public void stopPick() {
             calls.add("stop pick");
         }
+
+        /** The person's hand actions in the replayed page not yet asked for (#937). */
+        final java.util.concurrent.atomic.AtomicInteger hands = new java.util.concurrent.atomic.AtomicInteger();
+
+        @Override
+        public int handActions() {
+            return canPick ? hands.getAndSet(0) : -1;
+        }
+    }
+
+    // ---------------------------------------------------------------- taken over (#937)
+
+    /** What the Replay told the exploration, in order: {@code started 2.1}, {@code moment 3 with page}. */
+    final List<String> explored = Collections.synchronizedList(new ArrayList<>());
+
+    /** A person's Replay in a browser, with an exploration that notes what it is told. */
+    private void startToTakeOver(String target, boolean saveFails, Duration idleTimeout) {
+        window = new FakeWindow();
+        window.canPick = true;
+        start(target, saveFails, idleTimeout);
+        replay.exploration(new Replay.Exploration() {
+            @Override
+            public void started(String index) {
+                explored.add("started " + index);
+            }
+
+            @Override
+            public boolean moment(int handActions, boolean withPage) {
+                explored.add("moment " + handActions + (withPage ? " with page" : " without page"));
+                return true;
+            }
+        });
+    }
+
+    private void awaitExplored(String what) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!explored.contains(what)) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("never “" + what + "”: " + explored);
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    @Test
+    void takeOverEndsTheTestWhereItIsHeldAndLeavesOnlyCommandsThatReadOrEnd() throws Exception {
+        startToTakeOver("2.1", false, Duration.ofMinutes(15));
+        awaitHeld();
+        assertTrue(replay.status().contains("\"takeOver\": true"), replay.status());
+
+        String answer = send("take-over");
+
+        assertTrue(answer.startsWith("{\"takenOver\": \"2.1\", \"note\": \"the test runs no more steps"), answer);
+        assertEquals(List.of("started 2.1"), List.copyOf(explored));
+        assertTrue(output().contains("taken over before User Step 2.1: click row “Alan Turing”: explore the application"),
+                output());
+        String status = where(replay.status());
+        assertTrue(status.contains("\"held\": \"taken over before User Step 2.1: click row “Alan Turing”\""), status);
+        assertTrue(status.contains("\"takenOver\": \"2.1\", \"explored\": 0"), status);
+        assertFalse(status.contains("takeOver\": true"), status);
+        assertTrue(replay.status().contains("{\"index\": \"2.1\", \"words\": \"click row “Alan Turing”\", "
+                + "\"kind\": \"action\", \"state\": \"takenOver\""), "it never ran: " + replay.status());
+        assertEquals("{\"error\": \"the Replay was taken over at step 2.1: the test runs no more steps; describe, find, "
+                + "pick, status and end are left\"}", send("step"));
+        assertTrue(send("take-over").contains("taken over at step 2.1"));
+        assertTrue(send("describe").contains("Findable view"), "describe still reads the page");
+
+        assertEquals("{\"ended\": true}", send("end"));
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+        assertInstanceOf(Replay.Ended.class, failure);
+        assertEquals(List.of("open PeopleView"), ran.subList(0, ran.size() - 1), "no step ran after the take-over");
+        assertEquals("2.1", replay.takenOverAt());
+        assertEquals("moment 0 with page", explored.get(explored.size() - 1), "the end records what is left");
+    }
+
+    @Test
+    void handActionsRecordAMomentOnceThePageSettles() throws Exception {
+        startToTakeOver("2.1", false, Duration.ofMinutes(15));
+        awaitHeld();
+        send("take-over");
+
+        window.hands.addAndGet(3);
+        awaitExplored("moment 3 with page");
+
+        assertTrue(replay.status().contains("\"explored\": 1"), replay.status());
+        send("end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void handActionsKeepTheIdleTimeoutOffUntilThePersonStops() throws Exception {
+        startToTakeOver("2.1", false, Duration.ofMillis(800));
+        awaitHeld();
+        send("take-over");
+
+        long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1600);
+        while (System.nanoTime() < until) {
+            window.hands.incrementAndGet();
+            Thread.sleep(100);
+        }
+        assertFalse(test.isDone(), "the person is there: " + output());
+
+        Throwable failure = test.get(10, TimeUnit.SECONDS);
+        assertInstanceOf(Replay.Ended.class, failure);
+        assertTrue(output().contains("ended: no command or hand action for 0 s"), output());
+    }
+
+    @Test
+    void aFailedHeldStepTakenOverEndsAsEndedNotWithItsFailure() throws Exception {
+        startToTakeOver("2.2", true, Duration.ofMinutes(15));
+        awaitHeld();
+        send("step");
+        assertTrue(replay.status().contains("\"failure\""), replay.status());
+
+        send("take-over");
+        assertFalse(where(replay.status()).contains("\"failure\""), replay.status());
+        send("end");
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS),
+                "a person explored after it: the step's failure isn't how the test ended");
+    }
+
+    @Test
+    void closingTheBrowserAfterATakeOverRecordsTheLastMomentWithoutThePage() throws Exception {
+        startToTakeOver("2.1", false, Duration.ofMinutes(15));
+        awaitHeld();
+        send("take-over");
+
+        window.browserClosed = true;
+
+        assertInstanceOf(Replay.Ended.class, test.get(10, TimeUnit.SECONDS));
+        assertEquals("moment 0 without page", explored.get(explored.size() - 1));
+    }
+
+    @Test
+    void takeOverIsRefusedWithoutAPersonsBrowser() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+        assertEquals("{\"error\": \"take-over needs a person's window: this Replay has none "
+                + "(vaadin.testing.replay.headless)\"}", send("take-over"));
+        assertFalse(replay.status().contains("takeOver"), replay.status());
+        send("end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void takeOverIsRefusedOnBrowserless() throws Exception {
+        window = new FakeWindow();
+        start("2.1", false);
+        awaitHeld();
+        assertEquals("{\"error\": \"take-over needs a browser to explore in: Browserless has none\"}",
+                send("take-over"));
+        send("end");
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void takeOverIsRefusedWhileReplayingTheLastRunsFailedScenarios() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        start("2.1", false, Duration.ofMinutes(15), true);
+        awaitHeld();
+        assertTrue(send("take-over").contains("isn't offered while replaying the last run's failed scenarios"));
+        send("end");
+        test.get(10, TimeUnit.SECONDS);
     }
 
     private static com.vaadin.testing.unified.UnifiedElement element(String name) {

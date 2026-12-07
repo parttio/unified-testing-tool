@@ -314,6 +314,15 @@ public interface AdapterSession extends AutoCloseable {
     default void stopPick() {
     }
 
+    /**
+     * How many hand actions a person made in the page since this was last called, with {@link HandActions#COUNT}:
+     * what a Replay taken over (#937) watches, on the test thread, while the person explores. One round trip, never
+     * throwing. -1 when the Testing Tool has no page a person acts in, as the default says (Browserless).
+     */
+    default int handActions() {
+        return -1;
+    }
+
     /** Another window of the same user and session. This session closes it when it closes. */
     AdapterSession openWindow();
 

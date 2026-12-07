@@ -13,6 +13,7 @@ const HINT = { action: 'locate and spotlight, don’t act', assertion: 'evaluate
 class HeldStep extends StateElement {
   render() {
     const s = state.status, h = state.held;
+    if (s && s.takenOver !== undefined) return this.takenOver(s);
     const row = heldRow(s);
     const title = heldTitle(s);
     // held before a step: the code can be edited and run
@@ -58,6 +59,21 @@ class HeldStep extends StateElement {
           s && s.heldStep ? 'Bypass step ' + s.heldStep : 'Bypass'}</vaadin-button>
       </div>
       <div id="held-result" aria-live="polite">${result(h.result)}</div>
+      <p id="ended" class="aura-accent-red aura-accent-surface" ?hidden=${!state.over}>${state.endedWhy}</p>
+    </section>`;
+  }
+
+  /** Taken over (#937): nothing is held to run; the person explores in the browser until they end the Replay. */
+  takenOver(s) {
+    const moments = s.explored || 0;
+    return html`<section id="held-step" class="aura-accent-blue" aria-label="Taken over">
+      <h2 id="held-kind">Taken over before step ${s.takenOverStep || s.takenOver}</h2>
+      <h3 id="held-words">Explore the application in its browser window</h3>
+      <p id="taken-over-hint">The test runs no more steps. Click, type and navigate in the application as you like: the
+        Replay records the server logs, the console messages, a screenshot and what changed on the page each time the
+        page settles after what you did. End the Replay when you are done; its report lists what was recorded.</p>
+      <p class="muted" id="explored" aria-live="polite">${moments === 0 ? 'Nothing recorded yet.'
+        : moments + (moments === 1 ? ' moment recorded.' : ' moments recorded.')}</p>
       <p id="ended" class="aura-accent-red aura-accent-surface" ?hidden=${!state.over}>${state.endedWhy}</p>
     </section>`;
   }

@@ -190,6 +190,15 @@ final class ScenarioSteps {
         held = index;
     }
 
+    /** The step a person took the Replay over before (#937): it never runs. */
+    private String takenOver;
+
+    /** A person took the Replay over before this step (#937): its row says so, not that it ran or is held. */
+    synchronized void takenOver(String index) {
+        takenOver = index;
+        held = null;
+    }
+
     // ---------------------------------------------------------------- what the console shows
 
     /** The last step's index when every step is known, for {@code run-to} (#904); null when they aren't. */
@@ -218,7 +227,7 @@ final class ScenarioSteps {
 
     /**
      * The list as the console answers it: {@code steps}, one object per row with its {@code index}, {@code words},
-     * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed} or {@code toCome}), its User Task as
+     * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed}, {@code takenOver} (#937) or {@code toCome}), its User Task as
      * {@code taskIndex} and {@code task}, and the original run's failure as {@code originalFailure} on the row it
      * failed at, and the Replay's {@code marks} on it ({@code edited}, {@code retried}, {@code bypassed}), when it has
      * any; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
@@ -277,6 +286,9 @@ final class ScenarioSteps {
         }
         if (index.equals(held)) {
             return "held";
+        }
+        if (index.equals(takenOver)) {
+            return "takenOver";
         }
         return reached.containsKey(index) ? "ran" : "toCome";
     }

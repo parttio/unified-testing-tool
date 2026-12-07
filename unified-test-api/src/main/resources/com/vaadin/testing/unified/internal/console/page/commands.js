@@ -93,7 +93,9 @@ export function send(command) {
 /** A command of the top bar or the sidebar: sent, and the page read again when the test moved. */
 export function moveBy(command) {
   return send(command).then(function (answer) {
-    if (answer && (answer.heldBefore !== undefined || answer.heldAfter !== undefined)) describe();
+    if (answer && (answer.heldBefore !== undefined || answer.heldAfter !== undefined || answer.takenOver !== undefined)) {
+      describe();
+    }
     return answer;
   });
 }
@@ -113,7 +115,8 @@ export function status(afterCommand) {
       changed();
       // held somewhere else than the page last read: a step ran from elsewhere, such as the build's console program
       // (while a command runs, the page is read once it answers; until then this is seen again)
-      const at = s.held === false ? null : String(s.held) + '|' + (s.failure || '');
+      // taken over (#937), the page changes by hand: read again with every moment recorded
+      const at = s.held === false ? null : String(s.held) + '|' + (s.failure || '') + '|' + (s.explored || 0);
       if (at === null || state.busy) return;
       const moved = heldAt !== null && at !== heldAt;
       heldAt = at;

@@ -1,5 +1,5 @@
 // The top bar: the scenario, where the Replay is held, the commands that move it on (asked first while an edit isn't
-// copied), and Copy prompt.
+// copied), Take over (#937, confirmed first), and Copy prompt.
 import { html, nothing, render } from 'lit';
 import { state, scenario, changed, StateElement } from './store.js';
 import { post, moveBy } from './commands.js';
@@ -12,6 +12,11 @@ function whereLine() {
   const s = state.status;
   if (state.over) return 'The Replay has ended.';
   if (!s) return 'Connecting…';
+  if (s.takenOver !== undefined) {
+    const moments = s.explored || 0;
+    return 'Taken over before step ' + (s.takenOverStep || s.takenOver) + ' · ' + moments
+      + (moments === 1 ? ' moment' : ' moments') + ' recorded';
+  }
   let line = heldLine(s);
   if (s.held !== false && (s.tool || s.browser)) line += ' · ' + [s.tool, s.browser].filter(Boolean).join(' · ');
   return line;
@@ -19,7 +24,7 @@ function whereLine() {
 
 /** End or resume, while an edit isn't copied: asked first (#899). */
 function command(cmd) {
-  const edits = /^(end|resume)\b/.test(cmd) ? uncopiedEdits() : [];
+  const edits = /^(end|resume|take-over)\b/.test(cmd) ? uncopiedEdits() : [];
   if (!edits.length) {
     moveBy(cmd);
     return;
@@ -52,8 +57,11 @@ class TopBar extends StateElement {
 
   render() {
     const disabled = state.busy || state.over;
+    const s = state.status || {};
+    // taken over (#937): the test runs no more steps, so only end is left
+    const takenOver = s.takenOver !== undefined;
     const button = (cmd, title, label, theme) => html`<vaadin-button data-cmd=${cmd} theme=${theme || nothing} title=${title}
-      ?disabled=${disabled} @click=${() => command(cmd)}>${label}</vaadin-button>`;
+      ?hidden=${takenOver && cmd !== 'end'} ?disabled=${disabled} @click=${() => command(cmd)}>${label}</vaadin-button>`;
     return html`<div class="title">
         <h1>${scenario}</h1>
         <p class="muted" id="where">${whereLine()}</p>
@@ -61,13 +69,21 @@ class TopBar extends StateElement {
       <div class="commands">
         ${button('finish', 'Run to the end of the User Task', 'finish')}
         ${button('resume', 'Run the rest of the test without holding', 'resume')}
-        ${button('end', 'Stop the test now', 'end', 'error')}
+        <vaadin-button id="take-over" ?hidden=${!s.takeOver || takenOver} ?disabled=${disabled}
+          title="End the test here and explore the application by hand in its browser, while the Replay records the evidence"
+          @click=${() => { this.asking = true; this.requestUpdate(); }}>Take over</vaadin-button>
+        ${button('end', takenOver ? 'End the Replay: the evidence recorded so far goes into its report' : 'Stop the test now',
+          'end', 'error')}
         <vaadin-button data-cmd="end all" id="end-all" theme="error" ?hidden=${!(state.status && state.status.endAll)}
           title="Stop the test now and skip the remaining failed scenarios" ?disabled=${disabled}
           @click=${() => command('end all')}>end all</vaadin-button>
         <vaadin-button id="copy-prompt" theme="tertiary" ?disabled=${disabled} @click=${copyPrompt}
           title="Copy the held step, its failure, the current code and the page view, as a prompt for an AI Agent">Copy prompt</vaadin-button>
-      </div>`;
+      </div>
+      <vaadin-confirm-dialog id="take-over-dialog" header="Take over the Replay?" confirm-text="Take over" cancel-button-visible
+        message="The test runs no more steps: you explore the application by hand in its browser. The Replay records the evidence (server logs, console messages, screenshots, what changed on the page) until you end it. This can’t be undone."
+        .opened=${!!this.asking} @opened-changed=${(e) => { if (!e.detail.value && this.asking) { this.asking = false; this.requestUpdate(); } }}
+        @confirm=${() => command('take-over')}></vaadin-confirm-dialog>`;
   }
 }
 

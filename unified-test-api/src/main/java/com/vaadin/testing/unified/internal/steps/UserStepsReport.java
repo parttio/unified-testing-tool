@@ -84,6 +84,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
         logs(sb, steps.logsBeforeFirstEntry(), 1);
         text(sb, entries, 1, viewChanges);
+        takenOver(sb);
         if (steps.logLinesLeftOut() > 0) {
             sb.append(INDENT).append(LOG_MARK).append(" … ").append(steps.logLinesLeftOut())
                     .append(" more log lines left out\n");
@@ -458,6 +459,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                 json.close('}');
             });
             json.close(']');
+            takenOver(json);
             json.close('}');
         }
         List<AssertionStatus.Finding> findings = steps.assertionFindings();
@@ -717,6 +719,68 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
         logs(json, "logs", steps.logs(entry));
     }
+
+    /**
+     * A Replay taken over (#937): {@code "takenOver": {"before": "3", "since": …, "moments": [{"at": …,
+     * "handActions": 4, "screenshot": "steps/taken-over-1.png", "changes": […], "logs": […]}, …]}}, the moments in
+     * the order they happened. Nothing for a Replay that wasn't.
+     */
+    private void takenOver(Json json) {
+        String before = steps.takenOverAt();
+        if (before == null) {
+            return;
+        }
+        json.key("takenOver").open('{');
+        json.field("before", before);
+        java.time.Instant since = steps.takenOverSince();
+        json.optional("since", since == null ? null : since.toString());
+        json.key("moments").open('[');
+        for (StepRecorder.Moment moment : steps.moments()) {
+            json.open('{');
+            json.field("at", moment.at().toString());
+            json.field("handActions", moment.handActions());
+            json.optional("screenshot", moment.screenshot());
+            if (moment.changes() != null) {
+                json.key("changes").open('[');
+                moment.changes().forEach(json::value);
+                json.close(']');
+            }
+            logs(json, "logs", moment.logs());
+            json.close('}');
+        }
+        json.close(']');
+        json.close('}');
+    }
+
+    /**
+     * A Replay taken over (#937), after its steps: {@code ⇢ taken over before step 3, explored by hand}, then each
+     * moment with its hand actions, its View Changes and its log lines.
+     */
+    private void takenOver(StringBuilder sb) {
+        String before = steps.takenOverAt();
+        if (before == null) {
+            return;
+        }
+        List<StepRecorder.Moment> moments = steps.moments();
+        sb.append(INDENT).append(TAKEN_OVER_MARK).append(" taken over before step ").append(before)
+                .append(", explored by hand: ").append(moments.size()).append(moments.size() == 1 ? " moment" : " moments")
+                .append('\n');
+        java.time.format.DateTimeFormatter time = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault());
+        for (StepRecorder.Moment moment : moments) {
+            sb.append(indent(2)).append(time.format(moment.at())).append(" · ")
+                    .append(moment.handActions() == 0 ? "no hand action"
+                            : moment.handActions() + (moment.handActions() == 1 ? " hand action" : " hand actions"))
+                    .append('\n');
+            if (moment.changes() != null) {
+                viewChanges(sb, moment.changes(), 3);
+            }
+            logs(sb, moment.logs(), 3);
+        }
+    }
+
+    /** Marks where a Replay was taken over (#937). */
+    static final String TAKEN_OVER_MARK = "⇢";
 
     private void logs(Json json, String key, List<StepRecorder.LogLine> lines) {
         if (lines.isEmpty()) {
