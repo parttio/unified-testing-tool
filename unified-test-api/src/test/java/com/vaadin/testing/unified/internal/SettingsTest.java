@@ -125,10 +125,33 @@ class SettingsTest {
         assertEquals(false, settings(Map.of()).layoutChecks());
         assertEquals(true, settings(Map.of(Settings.LAYOUT_CHECKS, " ON ")).layoutChecks());
         assertEquals(false, settings(Map.of(Settings.LAYOUT_CHECKS, "off")).layoutChecks());
-        assertEquals(Settings.LayoutFindings.REPORT, settings(Map.of()).layoutFindings());
-        assertEquals(Settings.LayoutFindings.FAIL, settings(Map.of(Settings.LAYOUT_FINDINGS, "fail")).layoutFindings());
+        assertEquals(Settings.Findings.REPORT, settings(Map.of()).layoutFindings());
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.LAYOUT_FINDINGS, "fail")).layoutFindings());
         assertEquals(false, settings(Map.of()).layoutChecksScreenshots());
         assertEquals(true, settings(Map.of(Settings.LAYOUT_CHECKS_SCREENSHOTS, "on")).layoutChecksScreenshots());
+    }
+
+    @Test
+    void everyKindOfFindingOnlyReportsByDefaultAndFailsWhenAsked() {
+        assertEquals(Settings.Findings.REPORT, settings(Map.of()).noCheckFindings());
+        assertEquals(Settings.Findings.REPORT, settings(Map.of()).errorFindings());
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_NO_CHECK, " Fail ")).noCheckFindings());
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_ERRORS, "fail")).errorFindings());
+        assertEquals(Settings.FINDINGS_NO_CHECK + ": expected report or fail, got on", assertThrows(
+                IllegalArgumentException.class, () -> settings(Map.of(Settings.FINDINGS_NO_CHECK, "on")).noCheckFindings())
+                .getMessage());
+    }
+
+    @Test
+    void layoutFindingsHaveANewNameAndKeepTheOld() {
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.FINDINGS_LAYOUT, "fail")).layoutFindings());
+        assertEquals(Settings.Findings.FAIL, settings(Map.of(Settings.LAYOUT_FINDINGS, "fail")).layoutFindings());
+        assertEquals(Settings.Findings.FAIL,
+                settings(Map.of(Settings.FINDINGS_LAYOUT, "fail", Settings.LAYOUT_FINDINGS, "FAIL")).layoutFindings());
+        assertEquals("vaadin.testing.findings.layout and its old name vaadin.testing.layout-findings differ: set only "
+                + "vaadin.testing.findings.layout", assertThrows(IllegalArgumentException.class,
+                        () -> settings(Map.of(Settings.FINDINGS_LAYOUT, "report", Settings.LAYOUT_FINDINGS, "fail"))
+                                .layoutFindings()).getMessage());
     }
 
     @Test

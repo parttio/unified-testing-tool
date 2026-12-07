@@ -27,7 +27,11 @@ public final class Settings {
     public static final String USER_STEPS_SNAPSHOTS = "vaadin.testing.user-steps.snapshots";
     public static final String VIEWPORT = "vaadin.testing.viewport";
     public static final String LAYOUT_CHECKS = "vaadin.testing.layout-checks";
+    /** The old name of {@link #FINDINGS_LAYOUT}, still read (ADR 0037). */
     public static final String LAYOUT_FINDINGS = "vaadin.testing.layout-findings";
+    public static final String FINDINGS_LAYOUT = "vaadin.testing.findings.layout";
+    public static final String FINDINGS_NO_CHECK = "vaadin.testing.findings.no-check";
+    public static final String FINDINGS_ERRORS = "vaadin.testing.findings.errors";
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
     public static final String VIEW_DIFFS = "vaadin.testing.view-diffs";
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
@@ -40,8 +44,11 @@ public final class Settings {
     public static final String VIDEO = "vaadin.testing.video";
     public static final String VIDEO_IDLE_TIMEOUT = "vaadin.testing.video.idle-timeout";
 
-    /** What a Layout Finding of the automatic layout checks does: shows in the reports, or fails its User Step. */
-    public enum LayoutFindings { REPORT, FAIL }
+    /**
+     * What a kind of Finding does (ADR 0037): shows in the reports, or fails the test. A Layout Finding fails the User
+     * Step that measured it; the others fail a test that passed when it closes.
+     */
+    public enum Findings { REPORT, FAIL }
 
     /** Which tests print their User Steps to stdout, the CI log. */
     public enum UserStepsLog { ALL, FAILED, NONE }
@@ -99,13 +106,43 @@ public final class Settings {
         return onOff(LAYOUT_CHECKS);
     }
 
-    /** {@code vaadin.testing.layout-findings}: {@code report} (the default) or {@code fail}. */
-    public LayoutFindings layoutFindings() {
-        return get(LAYOUT_FINDINGS).map(v -> switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "report" -> LayoutFindings.REPORT;
-            case "fail" -> LayoutFindings.FAIL;
-            default -> throw new IllegalArgumentException(LAYOUT_FINDINGS + ": expected report or fail, got " + v);
-        }).orElse(LayoutFindings.REPORT);
+    /**
+     * {@code vaadin.testing.findings.layout}, or its old name {@code vaadin.testing.layout-findings}: {@code report}
+     * (the default) or {@code fail}, which fails the User Step that measured a Layout Finding. Both set to different
+     * values is an error.
+     */
+    public Findings layoutFindings() {
+        Optional<Findings> current = findings(FINDINGS_LAYOUT);
+        Optional<Findings> old = findings(LAYOUT_FINDINGS);
+        if (current.isPresent() && old.isPresent() && current.get() != old.get()) {
+            throw new IllegalArgumentException(FINDINGS_LAYOUT + " and its old name " + LAYOUT_FINDINGS
+                    + " differ: set only " + FINDINGS_LAYOUT);
+        }
+        return current.or(() -> old).orElse(Findings.REPORT);
+    }
+
+    /**
+     * {@code vaadin.testing.findings.no-check}: {@code report} (the default) or {@code fail}, which fails a test that
+     * passed and ends without a check, unless it used the Escape Hatch (ADR 0037).
+     */
+    public Findings noCheckFindings() {
+        return findings(FINDINGS_NO_CHECK).orElse(Findings.REPORT);
+    }
+
+    /**
+     * {@code vaadin.testing.findings.errors}: {@code report} (the default) or {@code fail}, which fails a test that
+     * passed and logged an error line {@code hasNoErrors()} counts (ADR 0037).
+     */
+    public Findings errorFindings() {
+        return findings(FINDINGS_ERRORS).orElse(Findings.REPORT);
+    }
+
+    private Optional<Findings> findings(String key) {
+        return get(key).map(v -> switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "report" -> Findings.REPORT;
+            case "fail" -> Findings.FAIL;
+            default -> throw new IllegalArgumentException(key + ": expected report or fail, got " + v);
+        });
     }
 
     /** {@code vaadin.testing.layout-checks.screenshots}: {@code on} keeps a screenshot per measurement; {@code off}. */
