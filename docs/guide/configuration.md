@@ -11,7 +11,9 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.timeout` | `10s` |
 | `vaadin.testing.viewport` | `1280x720`; `[name:]WIDTHxHEIGHT` such as `phone:375x667`: the exact Viewport of every test without `@Viewport`, in a browser ([Viewports](#viewports)) |
 | `vaadin.testing.layout-checks` | `off`; `on` measures the layout after every navigation, reload and `setViewport`, in a browser, and shows its Layout Findings on that User Step ([Layout](assertions-and-waiting.md#layout)) |
-| `vaadin.testing.layout-findings` | `report`; `fail` fails the User Step that measured a Layout Finding |
+| `vaadin.testing.findings.layout` | `report`; `fail` fails the User Step that measured a Layout Finding. *(unreleased)* New name of `vaadin.testing.layout-findings`, which still works |
+| `vaadin.testing.findings.no-check` | *(unreleased)* `report`; `fail` fails a passing test that ends without a check, when it closes, unless it used the Escape Hatch ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
+| `vaadin.testing.findings.errors` | *(unreleased)* `report`; `fail` fails a passing test that logged an error `hasNoErrors()` counts, when it closes ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
 | `vaadin.testing.layout-checks.screenshots` | `off`; `on` keeps a screenshot of the Viewport per measurement, with each finding's box |
 | `vaadin.testing.view-diffs` | `on`, on every Testing Tool: one cheap view of the page just before every action User Step and one when the test method returns, so that each action records its View Diff, what it changed; `off` takes no view at all. A Replay turns it on for its scenario ([What each action changed](reports-and-failures.md#what-each-action-changed), [View Diffs](../spec/12-readable-tests.md#view-diffs), [ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)) |
 | `vaadin.testing.evidence-dir` | `target/surefire-reports/unified-evidence` |

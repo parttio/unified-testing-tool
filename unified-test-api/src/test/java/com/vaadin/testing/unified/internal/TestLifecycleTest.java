@@ -477,6 +477,105 @@ class TestLifecycleTest {
         assertTrue(Files.exists(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("user-steps.json")));
     }
 
+    // ---------------------------------------------------------------- Findings that fail (ADR 0037)
+
+    @Test
+    void aPassingTestWithoutACheckOnlyReportsItByDefault() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null), steps, SAVES);
+        step(steps, "click button “Save”");
+
+        assertEquals(List.of(), test.close(null, SAVES));
+        assertTrue(userStepsJson("saves").contains("\"status\": \"passed\""), userStepsJson("saves"));
+    }
+
+    @Test
+    void noCheckFailFailsAPassingTestThatEndsWithoutACheckWhenItCloses() throws Exception {
+        StepRecorder steps = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(Settings.FINDINGS_NO_CHECK, "fail"))
+                .open(new PlainContext(Plain.class, null), steps, SAVES);
+        steps.check(() -> com.vaadin.testing.unified.internal.steps.Phrase.template("see", "see text “Profile”", null, List.of()), null,
+                () -> null);
+        step(steps, "click button “Save”");
+
+        com.vaadin.testing.unified.internal.steps.FindingFailure failure = assertThrows(
+                com.vaadin.testing.unified.internal.steps.FindingFailure.class, () -> test.close(null, SAVES));
+
+        assertTrue(failure.getMessage().startsWith("The test passed, but a Finding fails it: No check after: "
+                + "click button “Save” (vaadin.testing.findings.no-check=fail)."), failure.getMessage());
+        // a failure like any other: in the reports, with its evidence and the User Steps
+        String json = userStepsJson("saves");
+        assertTrue(json.contains("\"status\": \"failed\""), json);
+        assertTrue(Files.exists(evidenceDir.resolve("ProfileTest").resolve("saves").resolve("failure.view.txt")));
+        assertTrue(java.util.Arrays.stream(failure.getSuppressed())
+                .anyMatch(s -> s.getMessage().startsWith("User Steps (")), "the User Steps are on the failure");
+        // no step failed: nothing held before a failing step, but the scenario keeps its own line
+        assertFalse(java.util.Arrays.stream(failure.getSuppressed())
+                .anyMatch(s -> s.getMessage().startsWith("Replay: ")));
+        assertTrue(json.contains("\"replay\": "), json);
+    }
+
+    @Test
+    void noCheckFailLeavesATestThatEndsOnACheckOrUsedTheEscapeHatchAlone() throws Exception {
+        StepRecorder checked = new StepRecorder();
+        TestLifecycle.OpenTest test = lifecycle("browserless", Map.of(Settings.FINDINGS_NO_CHECK, "fail"))
+                .open(new PlainContext(Plain.class, null), checked, SAVES);
+        step(checked, "click button “Save”");
+        checked.check(() -> com.vaadin.testing.unified.internal.steps.Phrase.template("see", "see text “Saved”", null, List.of()), null,
+                () -> null);
+        assertEquals(List.of(), test.close(null, SAVES));
+
+        StepRecorder escaped = new StepRecorder();
+        test = lifecycle("browserless", Map.of(Settings.FINDINGS_NO_CHECK, "fail"))
+                .open(new PlainContext(Plain.class, null), escaped, SAVES);
+        step(escaped, "click button “Save”");
+        escaped.gap("Escape Hatch", null);
+        step(escaped, "click button “Close”");
+        assertEquals(List.of(), test.close(null, SAVES));
+        assertTrue(userStepsJson("saves").contains("\"status\": \"passed\""), userStepsJson("saves"));
+    }
+
+    @Test
+    void errorsFailFailsAPassingTestThatLoggedAnErrorUnlessTheRegexIgnoresIt() throws Exception {
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", "Uncaught TypeError: x"));
+        TestLifecycle.OpenTest test = lifecycle("playwright", Map.of(Settings.FINDINGS_ERRORS, "fail"))
+                .open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        test.page().navigate("profile");
+
+        com.vaadin.testing.unified.internal.steps.FindingFailure failure = assertThrows(
+                com.vaadin.testing.unified.internal.steps.FindingFailure.class, () -> test.close(null, SAVES));
+        assertTrue(failure.getMessage().startsWith("The test passed, but a Finding fails it: 1 error logged: "
+                + "console ERROR: Uncaught TypeError: x (vaadin.testing.findings.errors=fail)."), failure.getMessage());
+        assertEquals("close", session.calls.get(session.calls.size() - 1), "the session is closed all the same");
+
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", "Uncaught TypeError: x"));
+        TestLifecycle.OpenTest ignoring = lifecycle("playwright", Map.of(Settings.FINDINGS_ERRORS, "fail",
+                Settings.USER_STEPS_IGNORED_ERRORS, "TypeError")).open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+        ignoring.page().navigate("profile");
+        assertEquals(List.of(), ignoring.close(null, SAVES));
+    }
+
+    @Test
+    void aFailedTestKeepsItsOwnFailureWhateverTheFindings() throws Exception {
+        session.console.add(new com.vaadin.testing.unified.spi.ConsoleMessage("ERROR", "Uncaught TypeError: x"));
+        TestLifecycle.OpenTest test = lifecycle("playwright", Map.of(Settings.FINDINGS_ERRORS, "fail",
+                Settings.FINDINGS_NO_CHECK, "fail")).open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES);
+        AssertionError failure = new AssertionError("expected 'Saved'");
+
+        test.close(failure, SAVES);
+
+        assertEquals("expected 'Saved'", failure.getMessage());
+    }
+
+    @Test
+    void aMistypedFindingsSettingFailsTheTestWhenItOpens() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> lifecycle("browserless", Map.of(Settings.FINDINGS_ERRORS, "warn"))
+                        .open(new PlainContext(Plain.class, null), new StepRecorder(), SAVES));
+        assertEquals("vaadin.testing.findings.errors: expected report or fail, got warn", e.getMessage());
+    }
+
     @Test
     void writesTheFailureEvidenceOnAFailedTestAndNamesItOnTheFailure() throws Exception {
         TestLifecycle.OpenTest test = lifecycle("playwright").open(new PlainContext(Plain.class, null), new StepRecorder());

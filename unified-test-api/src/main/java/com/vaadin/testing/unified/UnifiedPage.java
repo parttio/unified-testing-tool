@@ -48,7 +48,7 @@ public interface UnifiedPage extends Scope, HasEscapeHatch {
     /**
      * Measures the layout now, as the User Step "check the layout": its Layout Findings show on that step in the
      * reports, for a moment the automatic layout checks don't measure, such as after opening the drawer (ADR 0011).
-     * With {@code vaadin.testing.layout-findings=fail}, a finding fails the step. Needs {@link RequiresBrowser}.
+     * With {@code vaadin.testing.findings.layout=fail}, a finding fails the step. Needs {@link RequiresBrowser}.
      */
     void checkLayout();
 
