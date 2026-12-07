@@ -394,6 +394,15 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         json.field("startedAt", steps.startedAt().toString());
         json.field("durationMs", steps.durationNanos() / 1_000_000);
         json.field("stepCount", steps.stepCount());
+        if (steps.videoRecorded()) {
+            json.key("video").open('{');
+            json.field("file", com.vaadin.testing.unified.spi.AdapterSession.VIDEO_FILE);
+            json.close('}');
+        } else if (steps.videoMissing() != null) {
+            json.key("video").open('{');
+            json.field("missing", steps.videoMissing());
+            json.close('}');
+        }
         if (steps.readsBeforeFirstEntry() > 0) {
             json.field("readsBeforeFirstEntry", steps.readsBeforeFirstEntry());
         }
@@ -509,6 +518,7 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     json.optional("snapshot", step.snapshot());
                     json.optional("view", step.view());
                     highlight(json, step.highlight());
+                    video(json, step);
                     layout(json, step.layout());
                     viewChanges(json, step.viewDiff(), step.assertionStatus());
                     assertionStatus(json, step);
@@ -664,12 +674,30 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
     }
 
+    /**
+     * Where a step starts in the Video Walkthrough, and its Step Target's box there before it acted (ADR 0036);
+     * nothing without a video.
+     */
+    private static void video(Json json, Step step) {
+        if (step.videoStartMillis() < 0) {
+            return;
+        }
+        json.key("video").open('{');
+        json.field("startMs", step.videoStartMillis());
+        highlight(json, "box", step.videoBox());
+        json.close('}');
+    }
+
     /** Where a screenshot shows its Step Target: a box in fractions of the image, or why there is none. */
     static void highlight(Json json, com.vaadin.testing.unified.spi.Highlight highlight) {
+        highlight(json, "highlight", highlight);
+    }
+
+    private static void highlight(Json json, String key, com.vaadin.testing.unified.spi.Highlight highlight) {
         if (highlight == null) {
             return;
         }
-        json.key("highlight").open('{');
+        json.key(key).open('{');
         if (highlight.missing() != null) {
             json.field("missing", highlight.missing());
         } else {

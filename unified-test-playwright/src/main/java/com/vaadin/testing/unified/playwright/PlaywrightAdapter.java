@@ -61,7 +61,14 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
 
     private static AdapterSession open(AdapterContext context, Browser browser, Runnable release) {
         String baseUrl = context.baseUrl();
-        BrowserContext browserContext = browser.newContext();
+        // a Video Walkthrough (ADR 0036): every page of the context is recorded at the Viewport, its first kept
+        java.util.Optional<com.vaadin.testing.unified.ViewportSize> video = context.video();
+        java.nio.file.Path videoDirectory = video.isPresent() ? temporaryVideoDirectory() : null;
+        BrowserContext browserContext = videoDirectory == null ? browser.newContext()
+                : browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions()
+                        .setViewportSize(video.get().width(), video.get().height())
+                        .setRecordVideoDir(videoDirectory)
+                        .setRecordVideoSize(video.get().width(), video.get().height()));
         browserContext.setDefaultTimeout(context.timeout().toMillis()); // also for windows opened later
         // the scenario a Replay replays keeps its trace whatever the setting (ADR 0026)
         PlaywrightSession.TraceMode trace = context.replay() ? PlaywrightSession.TraceMode.ON
@@ -77,11 +84,22 @@ public final class PlaywrightAdapter implements TestingToolAdapter {
         if (context.replay()) {
             session.recordNetwork();
         }
+        if (videoDirectory != null) {
+            session.recordsVideo(videoDirectory);
+        }
         // @WithMockUser / @WithUserDetails: log the browser in before the test body
         if (LoginSupport.isAvailable()) {
             LoginSupport.testUserUrl(baseUrl).ifPresent(session::logIn);
         }
         return session;
+    }
+
+    private static java.nio.file.Path temporaryVideoDirectory() {
+        try {
+            return java.nio.file.Files.createTempDirectory("unified-video");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("No directory for the Video Walkthrough", e);
+        }
     }
 
     /**

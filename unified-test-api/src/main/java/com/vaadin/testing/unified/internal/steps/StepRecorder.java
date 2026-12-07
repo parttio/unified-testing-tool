@@ -87,6 +87,10 @@ public final class StepRecorder {
         private volatile boolean bypassed;
         /** A failed step's Step Target, for the failure's evidence; null otherwise. */
         private transient com.vaadin.testing.unified.UnifiedElement target;
+        /** Where it starts in the Video Walkthrough, in ms (ADR 0036); -1 without one. */
+        private long videoStartMillis = -1;
+        /** Its Step Target's box in the Video Walkthrough, read when it singled it out; null without one. */
+        private com.vaadin.testing.unified.spi.Highlight videoBox;
 
         Step(String index, int number, Phrase phrase, String window, CallSite callSite) {
             this.index = index;
@@ -116,6 +120,13 @@ public final class StepRecorder {
         public String view() { return view; }
         /** Where its screenshot shows its Step Target; null without one. */
         public com.vaadin.testing.unified.spi.Highlight highlight() { return highlight; }
+        /** Where it starts in the test's Video Walkthrough, in ms from its first frame; -1 without one. */
+        public long videoStartMillis() { return videoStartMillis; }
+        /**
+         * Its Step Target's box in the Video Walkthrough, read before it acted (ADR 0036); null without a video, a
+         * Step Target, or when it ran in another window than the recorded one.
+         */
+        public com.vaadin.testing.unified.spi.Highlight videoBox() { return videoBox; }
         /** What the automatic layout checks measured during the step; null when they didn't. */
         public Layout layout() { return layout; }
         /**
@@ -260,6 +271,10 @@ public final class StepRecorder {
         final List<Supplier<Phrase>> followUps = new ArrayList<>();
         /** The layout measured during the step by the automatic layout checks, or null. */
         Layout layout;
+        /** The window the step runs in, null for the test's first: the one a Video Walkthrough records. */
+        String window;
+        /** The Step Target's box in the Video Walkthrough, read when it was singled out; null otherwise. */
+        com.vaadin.testing.unified.spi.Highlight videoBox;
     }
 
     /**
@@ -345,6 +360,14 @@ public final class StepRecorder {
         Frame f = frame.get();
         if (f != null) {
             f.target = element;
+            if (videoStartNanos != null && f.window == null) {
+                AdapterSession session = sessions.get("");
+                try {
+                    f.videoBox = session == null ? null : session.videoBox(element);
+                } catch (RuntimeException e) {
+                    f.videoBox = null; // the video shows the step without its box; the test goes on
+                }
+            }
         }
     }
 
@@ -715,6 +738,7 @@ public final class StepRecorder {
                 before = voidAction ? viewBeforeAction(window) : null;
             }
             Frame f = new Frame();
+            f.window = window;
             frame.set(f);
             started(f);
             // a void Wrapper method is a User Step whatever it does; a getter is known to be one only at the end
@@ -978,6 +1002,7 @@ public final class StepRecorder {
             ViewDiff.View before = action ? viewBeforeAction(window) : null;
             Frame f = new Frame();
             f.step = true;
+            f.window = window;
             frame.set(f);
             started(f);
             AdapterSession traced = traceStart(window, () -> phrase.get().render());
@@ -1448,6 +1473,11 @@ public final class StepRecorder {
         step.layout = f.layout;
         last = step;
         step.durationNanos = System.nanoTime() - f.start;
+        Long video = videoStartNanos;
+        if (video != null) {
+            step.videoStartMillis = Math.max(0, (f.start - video) / 1_000_000);
+            step.videoBox = f.videoBox;
+        }
         if (error != null) {
             step.status = Status.FAILED;
             step.error = error;
@@ -1658,9 +1688,35 @@ public final class StepRecorder {
     }
 
     private String browser;
+    /** When the Video Walkthrough began, on {@link System#nanoTime()}'s clock; null without one (ADR 0036). */
+    private volatile Long videoStartNanos;
+    /** Why no Video Walkthrough was recorded though it was asked for; null otherwise. */
+    private String videoMissing;
     private Integer invocation;
     private Revision revision;
     private boolean parityCheck;
+
+    /** The test records a Video Walkthrough, whose first frame showed at {@code startNanos} (ADR 0036). */
+    public void video(long startNanos) {
+        this.videoStartNanos = startNanos;
+        this.videoMissing = null;
+    }
+
+    /** A Video Walkthrough was asked for and is not recorded, for this reason. */
+    public void videoMissing(String reason) {
+        this.videoStartNanos = null;
+        this.videoMissing = reason;
+    }
+
+    /** Whether the test records a Video Walkthrough. */
+    public boolean videoRecorded() {
+        return videoStartNanos != null;
+    }
+
+    /** Why a Video Walkthrough asked for is not recorded; null when it is, or none was asked for. */
+    public String videoMissing() {
+        return videoMissing;
+    }
 
     /** The browser the test ran in, as a failure message names it ({@code chromium}); not called without one. */
     public void browser(String name) {

@@ -46,6 +46,51 @@ public class UserStepsReportTest {
     }
 
     @Test
+    void aVideoWalkthroughPlacesEachUserStepAndItsStepTargetInTheVideo() {
+        fake.steps.video(System.nanoTime() - 2_000_000_000L); // its first frame showed two seconds ago
+        fake.page.find(UnifiedTextField.class).withLabel("Name").setValue("Alan");
+        fake.page.find(UnifiedButton.class).withText("Save").click();
+        fake.steps.finish();
+
+        JsonNode json = new ObjectMapper().readTree(new UserStepsReport("demo.EditPersonTest", "editsAPerson",
+                "Editing a person", "playwright", "passed", null, fake.steps).json());
+
+        assertEquals("video.webm", json.get("video").get("file").asString());
+        JsonNode fill = json.get("steps").get(0).get("video");
+        JsonNode click = json.get("steps").get(1).get("video");
+        assertTrue(fill.get("startMs").asLong() >= 2000, fill.toString());
+        assertTrue(click.get("startMs").asLong() >= fill.get("startMs").asLong(), click.toString());
+        assertEquals(0.1, fill.get("box").get("x").asDouble());
+        assertEquals(0.4, click.get("box").get("height").asDouble());
+    }
+
+    @Test
+    void aVideoWalkthroughNotRecordedSaysWhyAndPlacesNoStep() {
+        fake.steps.videoMissing("Video Walkthrough needs Playwright: Browserless has no browser to record");
+        fake.page.find(UnifiedButton.class).withText("Save").click();
+        fake.steps.finish();
+
+        JsonNode json = new ObjectMapper().readTree(new UserStepsReport("demo.EditPersonTest", "editsAPerson",
+                "Editing a person", "browserless", "passed", null, fake.steps).json());
+
+        assertEquals("Video Walkthrough needs Playwright: Browserless has no browser to record",
+                json.get("video").get("missing").asString());
+        assertFalse(json.get("steps").get(0).has("video"));
+    }
+
+    @Test
+    void withoutAVideoWalkthroughTheReportHasNoVideo() {
+        fake.page.find(UnifiedButton.class).withText("Save").click();
+        fake.steps.finish();
+
+        JsonNode json = new ObjectMapper().readTree(new UserStepsReport("demo.EditPersonTest", "editsAPerson",
+                "Editing a person", "browserless", "passed", null, fake.steps).json());
+
+        assertFalse(json.has("video"));
+        assertFalse(json.get("steps").get(0).has("video"));
+    }
+
+    @Test
     void textListsTheStepsAndMarksTheFailedOne() {
         String text = report(runFailingScenario()).text();
         List<String> lines = text.lines().toList();

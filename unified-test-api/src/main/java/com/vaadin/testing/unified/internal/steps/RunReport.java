@@ -284,10 +284,17 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             h.append(" <span class=\"badge findings\">").append(findings)
                     .append(findings == 1 ? " Layout Finding" : " Layout Findings").append("</span>");
         }
+        if (s.videoFile() != null) {
+            h.append(" <a class=\"badge video\" href=\"").append(href(WALKTHROUGH_FILE) + "#" + href(evidenceDir(s)))
+                    .append("\" title=\"").append(WALKTHROUGH_TITLE).append("\">▶ Video Walkthrough</a>");
+        }
         if (s.durationMs() > 0) {
             h.append(" <span class=\"dur\">").append(duration(s.durationMs())).append("</span>");
         }
         h.append("</summary>\n");
+        if (s.videoMissing() != null) {
+            h.append("<p class=\"why\">").append(esc(s.videoMissing())).append("</p>\n");
+        }
         if (unchecked.isPresent() && !unchecked.get().all()) {
             h.append("<p class=\"why\">").append(esc(RunSummary.uncheckedLine(unchecked.get(), t -> "“" + t + "”")))
                     .append("</p>\n");
@@ -331,11 +338,21 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             h.append(" · <a href=\"").append(href(trace)).append("\" title=\"").append(TRACE_TITLE)
                     .append("\">trace.zip</a>");
         }
+        if (s.videoFile() != null) {
+            h.append(" · <a href=\"").append(href(evidenceDir(s) + s.videoFile())).append("\">")
+                    .append(esc(s.videoFile())).append("</a>");
+        }
         for (String network : evidenceFiles.apply(s).stream().filter(RunReport::isNetwork).toList()) {
             h.append(" · <a href=\"").append(href(network)).append("\">").append(NETWORK_FILE).append("</a>");
         }
         h.append("</p>\n</details>\n");
     }
+
+    /** The Video Walkthrough page, beside the report in the evidence directory (ADR 0036). */
+    public static final String WALKTHROUGH_FILE = "walkthrough.html";
+
+    private static final String WALKTHROUGH_TITLE = "The recording of this test, with its User Steps as chapters: "
+            + "served by the run that recorded it, at the link it printed";
 
     private static final String TRACE_TITLE = "Playwright trace: open it at trace.playwright.dev, or with Playwright's "
             + "show-trace";
@@ -944,6 +961,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             ul.changed-by li.more{color:var(--muted)}\
             .finding{margin:2px 0 2px 28px;font-size:12px;color:#9a6700;overflow-wrap:anywhere}\
             .badge.findings{background:#fff8e1;color:#9a6700}\
+            a.badge.video{background:#e7f0fb;color:#1f5fbf;text-decoration:none}\
             .difference{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}\
             .difference p{margin:0 0 4px}\
             .why{margin:0 0 8px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}

@@ -347,7 +347,13 @@ public final class TestLifecycle {
             context = new ReplayContext(context, java.util.Map.of(), true);
             steps.recordEverything();
         }
+        if (settings.video()) {
+            context = new VideoContext(context, viewport(context));
+        }
         AdapterSession session = adapters.apply(tool).open(context);
+        if (settings.video()) {
+            recordsVideo(steps, session, tool);
+        }
         if (context.replay()) {
             steps.replayEvidence(new StepRecorder.ReplayEvidence(List.copyOf(ApplicationPackages.of(context)),
                     leftOutOfReplay(session)));
@@ -453,6 +459,31 @@ public final class TestLifecycle {
     private boolean needsItsViewport(AdapterContext context) {
         return find(context.testMethod().orElse(null), context.testClass().orElse(null), Viewport.class).isPresent()
                 || settings.get(Settings.VIEWPORT).isPresent();
+    }
+
+    /** Whether the session records the Video Walkthrough asked for, and why not when it doesn't (ADR 0036). */
+    private static void recordsVideo(StepRecorder steps, AdapterSession session, TestingTool tool) {
+        java.util.OptionalLong start;
+        try {
+            start = session.videoStartNanos();
+        } catch (RuntimeException e) {
+            start = java.util.OptionalLong.empty();
+        }
+        if (start.isPresent()) {
+            steps.video(start.getAsLong());
+        } else {
+            steps.videoMissing(videoMissing(tool));
+        }
+    }
+
+    /** Why a Testing Tool records no Video Walkthrough, with what to run instead. */
+    static String videoMissing(TestingTool tool) {
+        String why = switch (tool) {
+            case BROWSERLESS -> "Browserless has no browser to record";
+            case PLAYWRIGHT -> "Playwright couldn't record this test";
+            default -> tool.id() + " can't record one";
+        };
+        return "Video Walkthrough needs Playwright: " + why + "; run with -D" + Settings.TOOL + "=playwright";
     }
 
     ViewportSize viewport(AdapterContext context) {
@@ -1084,6 +1115,54 @@ public final class TestLifecycle {
         @Override
         public boolean replay() {
             return replayed || context.replay();
+        }
+    }
+
+    /** A Test Runner's context that asks the Testing Tool for a Video Walkthrough at the test's Viewport (ADR 0036). */
+    private record VideoContext(AdapterContext context, ViewportSize size) implements AdapterContext {
+        @Override
+        public Optional<String> configuration(String key) {
+            return context.configuration(key);
+        }
+
+        @Override
+        public java.time.Duration timeout() {
+            return context.timeout();
+        }
+
+        @Override
+        public Optional<Class<?>> testClass() {
+            return context.testClass();
+        }
+
+        @Override
+        public Optional<java.lang.reflect.Method> testMethod() {
+            return context.testMethod();
+        }
+
+        @Override
+        public <T extends AutoCloseable> T runScoped(Class<T> key, java.util.function.Supplier<T> create) {
+            return context.runScoped(key, create);
+        }
+
+        @Override
+        public Optional<Object> springContext() {
+            return context.springContext();
+        }
+
+        @Override
+        public String baseUrl() {
+            return context.baseUrl();
+        }
+
+        @Override
+        public boolean replay() {
+            return context.replay();
+        }
+
+        @Override
+        public Optional<ViewportSize> video() {
+            return Optional.of(size);
         }
     }
 

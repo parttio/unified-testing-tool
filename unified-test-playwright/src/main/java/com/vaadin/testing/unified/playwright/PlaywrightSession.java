@@ -794,6 +794,9 @@ final class PlaywrightSession implements AdapterSession {
     /** Stops the trace: kept as {@code trace.zip} in the test's evidence directory when its mode says so. */
     @Override
     public List<Path> testEnded(Path testEvidenceDirectory, boolean failed) throws java.io.IOException {
+        if (videoDirectory != null) {
+            videoFile = testEvidenceDirectory.resolve(VIDEO_FILE); // written by close(), once the page has closed
+        }
         if (trace == TraceMode.OFF || !ownsContext) {
             return List.of();
         }
@@ -814,6 +817,59 @@ final class PlaywrightSession implements AdapterSession {
     }
 
     static final String TRACE_FILE = "trace.zip";
+
+    // ---------------------------------------------------------------- a Video Walkthrough (ADR 0036)
+
+    /** Where Playwright writes the context's videos, one per page; null when it records none. */
+    private java.nio.file.Path videoDirectory;
+    /** When the page's video began, on {@link System#nanoTime()}'s clock. */
+    private long videoStart;
+    /** Where the page's video is kept once it has closed: the test's evidence directory; null until it ends. */
+    private java.nio.file.Path videoFile;
+
+    /**
+     * This session's context records its pages into {@code directory}. Its first page's video starts with the page
+     * itself, which is when its document's clock started: {@code performance.now()} is the time since, read once.
+     */
+    void recordsVideo(java.nio.file.Path directory) {
+        videoDirectory = directory;
+        long before = System.nanoTime();
+        double since = ((Number) page.evaluate("performance.now()")).doubleValue();
+        long after = System.nanoTime();
+        videoStart = before + (after - before) / 2 - (long) (since * 1_000_000);
+    }
+
+    @Override
+    public java.util.OptionalLong videoStartNanos() {
+        return videoDirectory == null ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(videoStart);
+    }
+
+    @Override
+    public com.vaadin.testing.unified.spi.Highlight videoBox(com.vaadin.testing.unified.UnifiedElement target) {
+        return videoDirectory == null ? null : highlight(target, false);
+    }
+
+    /** Keeps the first page's video, complete only once its context has closed; drops the other pages'. */
+    private void keepVideo() {
+        if (videoDirectory == null) {
+            return;
+        }
+        try {
+            if (videoFile != null && page.video() != null) {
+                java.nio.file.Files.createDirectories(videoFile.getParent());
+                page.video().saveAs(videoFile);
+            }
+        } catch (RuntimeException | java.io.IOException e) {
+            System.err.println("The Video Walkthrough could not be kept: " + e);
+        } finally {
+            try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(videoDirectory)) {
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            } catch (java.io.IOException | RuntimeException e) {
+                // a temporary file left behind
+            }
+            videoDirectory = null;
+        }
+    }
 
     @Override
     public void pressKey(String key) {
@@ -878,6 +934,7 @@ final class PlaywrightSession implements AdapterSession {
             } else {
                 page.close();
             }
+            keepVideo();
         } finally {
             release.run();
         }

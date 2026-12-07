@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.internal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,6 +62,8 @@ class TestLifecycleTest {
                 com.vaadin.testing.unified.spi.ReplayEvidence.class);
         /** The browser the session names; null for none. */
         String browser;
+        /** When the session's Video Walkthrough began; null when it records none. */
+        Long videoStart;
         /** What the server has heard, one answer per call, the last repeated; none: the app doesn't tell. */
         final List<com.vaadin.testing.unified.ViewportSize> heard = new java.util.ArrayList<>();
 
@@ -107,6 +110,8 @@ class TestLifecycleTest {
                             case "openWindow", "openAsUser", "openNewSession" -> proxy;
                             case "isAt" -> false;
                             case "browserName" -> browser;
+                            case "videoStartNanos" -> videoStart == null ? java.util.OptionalLong.empty()
+                                    : java.util.OptionalLong.of(videoStart);
                             case "consoleMessages" -> drain(m -> true);
                             case "leftOutOfReplay" -> leftOut;
                             case "consoleErrors" -> drain(m -> m.level().equals("ERROR")).stream()
@@ -325,6 +330,38 @@ class TestLifecycleTest {
     /** How many views the test took: each is one call for every Wrapper type at once. */
     private long views() {
         return session.calls.stream().filter(c -> c.startsWith("findEach")).count();
+    }
+
+    @Test
+    void aVideoIsAskedForAtTheTestsViewportOnlyWhenTheSettingIsOn() throws Exception {
+        lifecycle("playwright").open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), new StepRecorder(),
+                SAVES).close(null, SAVES);
+        assertEquals(Optional.empty(), opened.get(0).video());
+
+        lifecycle("playwright", Map.of(Settings.VIDEO, "on", Settings.VIEWPORT, "800x600"))
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), new StepRecorder(), SAVES)
+                .close(null, SAVES);
+        assertEquals(Optional.of(new com.vaadin.testing.unified.ViewportSize("", 800, 600)), opened.get(1).video());
+    }
+
+    @Test
+    void aSessionThatRecordsTheVideoGivesItsStartAndOneThatDoesntSaysWhy() throws Exception {
+        session.videoStart = 42L;
+        StepRecorder recorded = new StepRecorder();
+        lifecycle("playwright", Map.of(Settings.VIDEO, "on"))
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), recorded, SAVES).close(null, SAVES);
+        assertTrue(recorded.videoRecorded());
+        assertNull(recorded.videoMissing());
+
+        session.videoStart = null;
+        StepRecorder missing = new StepRecorder();
+        lifecycle("browserless", Map.of(Settings.VIDEO, "on"))
+                .open(new PlainContext(Plain.class, method(Plain.class, "anyTool")), missing, SAVES).close(null, SAVES);
+        assertFalse(missing.videoRecorded());
+        assertEquals("Video Walkthrough needs Playwright: Browserless has no browser to record;"
+                + " run with -Dvaadin.testing.tool=playwright", missing.videoMissing());
+        assertEquals("Video Walkthrough needs Playwright: selenium can't record one;"
+                + " run with -Dvaadin.testing.tool=playwright", TestLifecycle.videoMissing(TestingTool.SELENIUM));
     }
 
     @Test
