@@ -95,6 +95,10 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
                     json.field("commit", c.otherRevisions().get(0).commit());
                     json.optional("uncommittedChanges", c.otherRevisions().get(0).uncommitted());
                 }
+                // the lines summary.md and the report open the comparison with
+                json.field("lead", summary.comparedLead(c));
+                json.field("commitLine", summary.sameCodeLine(c, commit -> commit));
+                ParityCheckSection.of(summary.tool(), c).ifPresent(p -> parityCheck(json, p));
                 json.close('}');
             }
             json.close(']');
@@ -122,6 +126,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.bool("ci", r.origin().ci());
         json.close('}');
         json.field("verdict", r.verdict());
+        // the lines a Replay's summary.md and report open with; origin.reportPage links the original run's report
+        json.key("header").any(r.header());
+        json.field("reportPage", r.origin().ci() ? null : r.origin().reportPage());
         // the steps it changed (#908): a pass with any of them is passed-with-changes
         json.key("edited").any(r.changes().edited());
         json.key("retried").any(r.changes().retried());
@@ -165,6 +172,60 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         if (s.failed()) {
             failed(json, s);
         }
+        recordings(json, s);
+        json.close('}');
+    }
+
+    /** Its Playwright trace and, in a Replay, its network requests, where this run kept them. */
+    private void recordings(Json json, ScenarioResult s) {
+        for (String file : evidenceFiles.apply(s)) {
+            if (file.endsWith(".zip")) {
+                json.field("trace", file);
+            } else if (file.equals(com.vaadin.testing.unified.internal.report.UnifiedReport.NETWORK_FILE) || file.endsWith("/" + com.vaadin.testing.unified.internal.report.UnifiedReport.NETWORK_FILE)) {
+                json.field("network", file);
+            }
+        }
+    }
+
+    /**
+     * A Parity Check (ADR 0035) as {@code summary.md} has it: the verdict, then its scenarios by side, each by its
+     * {@code evidenceDir}, with how it ended on each side and, on the migrated app only, the Migration Constraint its
+     * failure points at.
+     */
+    private static void parityCheck(Json json, ParityCheckSection p) {
+        json.key("parityCheck").open('{');
+        json.field("title", p.title());
+        json.field("verdict", p.verdict());
+        json.field("passBoth", p.passBoth());
+        json.field("scenarios", p.scenarios().size());
+        json.key("groups").open('[');
+        parityGroup(json, p, "Fails on the migrated app only", p.failedMigratedOnly(), true);
+        parityGroup(json, p, "Fails on both", p.failedBoth(), false);
+        parityGroup(json, p, "Fails on " + ParityCheckSection.VAADIN_8 + " only", p.failedVaadin8Only(), false);
+        parityGroup(json, p, "Different User Steps", p.differentSteps(), false);
+        json.close(']');
+        json.close('}');
+    }
+
+    private static void parityGroup(Json json, ParityCheckSection p, String heading,
+            List<RunComparison.Difference> listed, boolean hints) {
+        if (listed.isEmpty()) {
+            return;
+        }
+        json.open('{');
+        json.field("heading", heading);
+        json.key("scenarios").open('[');
+        for (RunComparison.Difference d : listed) {
+            json.open('{');
+            json.field("evidenceDir", d.here().evidenceKey() + "/");
+            json.field("sides", p.sides(d));
+            if (hints) {
+                ParityCheckSection.hint(d.here(), d.there())
+                        .ifPresent(hint -> json.field("hint", hint.text(code -> "`" + code + "`")));
+            }
+            json.close('}');
+        }
+        json.close(']');
         json.close('}');
     }
 
@@ -191,6 +252,18 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
             json.key("stepsDiff").open('{');
             json.field("added", diff.added());
             json.field("removed", diff.removed());
+            json.key("lines").open('[');
+            for (StepsDiff.Line line : diff.lines()) {
+                json.open('{');
+                json.field("kind", switch (line.kind()) {
+                    case ADDED -> "added";
+                    case REMOVED -> "removed";
+                    case SAME -> "same";
+                });
+                json.field("text", line.text());
+                json.close('}');
+            }
+            json.close(']');
             json.close('}');
         });
     }
@@ -230,6 +303,11 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
                 .map(step -> ScenarioResult.string(step, "text")).ifPresent(text -> json.field("failedStep", text));
         if (s.failure() != null) {
             json.key("failure").any(s.failure());
+            // the failure's Changed by as its message says it: the action, then at most five View Changes (#832)
+            List<String> changedBy = ScenarioResult.changedBy(s.failure());
+            if (changedBy != null) {
+                json.key("changedByLines").any(changedBy);
+            }
         }
         List<String> evidence = evidenceFiles.apply(s);
         if (!evidence.isEmpty()) {

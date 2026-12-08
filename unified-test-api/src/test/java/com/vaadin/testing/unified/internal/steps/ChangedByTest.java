@@ -235,15 +235,19 @@ class ChangedByTest {
     }
 
     @Test
-    void theReportHasItAfterFound() {
+    void summaryJsonHasItsLinesForTheReport() {
         UnifiedAssertionError failure = saveThenFail();
 
-        String html = new RunReport(new RunSummary("Browserless", List.of(readBack(failure)), 0, null),
-                s -> List.of()).html();
+        assertEquals(List.of("click button “Save” (User Step 2):", "~ button “Save”: enabled → disabled",
+                "+ button “Undo”"), changedByLines(readBack(failure)));
+    }
 
-        assertTrue(html.contains("<dt>Changed by</dt><dd>click button “Save” (User Step 2):<ul class=\"changed-by\">"
-                + "<li>~ button “Save”: enabled → disabled</li><li>+ button “Undo”</li></ul></dd>"), html);
-        assertTrue(html.indexOf("<dt>Found</dt>") < html.indexOf("<dt>Changed by</dt>"), html);
+    /** The failure's Changed by as summary.json gives it to the report: the action, then its View Changes. */
+    @SuppressWarnings("unchecked")
+    private static List<Object> changedByLines(ScenarioResult read) {
+        Map<String, Object> json = (Map<String, Object>) JsonReader.parse(new RunSummaryJson(
+                new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).json());
+        return (List<Object>) ((List<Map<String, Object>>) json.get("scenarios")).get(0).get("changedByLines");
     }
 
     @Test
@@ -269,8 +273,7 @@ class ChangedByTest {
         ScenarioResult read = readBack(failure);
 
         assertTrue(report(failure).text().contains("\n     Changed by    click button “Save” (User Step 2): nothing\n"));
-        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
-                .contains("<dt>Changed by</dt><dd>click button “Save” (User Step 2): nothing</dd>"));
+        assertEquals(List.of("click button “Save” (User Step 2): nothing"), changedByLines(read));
         assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
                 .contains("\n- Changed by: `click button “Save”` (User Step 2): nothing\n"));
     }
@@ -305,9 +308,8 @@ class ChangedByTest {
         assertTrue(report(failure).text().contains(
                 "\n     Changed by    fill text field “Name” with “Ada” (User Step 2): only what it typed\n"),
                 report(failure).text());
-        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
-                .contains("<dt>Changed by</dt><dd>fill text field “Name” with “Ada” (User Step 2): "
-                        + "only what it typed</dd>"));
+        assertEquals(List.of("fill text field “Name” with “Ada” (User Step 2): only what it typed"),
+                changedByLines(read));
         assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
                 .contains("\n- Changed by: `fill text field “Name” with “Ada”` (User Step 2): only what it typed\n"));
     }
@@ -329,8 +331,9 @@ class ChangedByTest {
 
         assertTrue(report(failure).text().contains("                     + button “Item 5”\n"
                 + "                     … 2 more in user-steps.json\n"));
-        assertTrue(new RunReport(new RunSummary("Browserless", List.of(read), 0, null), s -> List.of()).html()
-                .contains("<li>+ button “Item 5”</li><li class=\"more\">… 2 more in user-steps.json</li></ul>"));
+        List<Object> lines = changedByLines(read);
+        assertEquals(List.of("+ button “Item 5”", "… 2 more in user-steps.json"), lines.subList(lines.size() - 2,
+                lines.size()));
         assertTrue(new RunSummary("Browserless", List.of(read), 0, null).markdown()
                 .contains("  - `+ button “Item 5”`\n  - … 2 more in user-steps.json\n"));
     }

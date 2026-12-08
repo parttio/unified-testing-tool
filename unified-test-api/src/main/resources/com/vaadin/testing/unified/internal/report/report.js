@@ -1,0 +1,888 @@
+/*
+ * The Unified Report (ADR 0039): a run's evidence for a person, opened from disk.
+ *
+ * It reads window.unifiedReport, which data.js sets: the run's summary.json and each scenario's user-steps.json as
+ * they are. Two views, in the URL's hash so that a link or the Back button can return to them:
+ *  - the run: filters in the side panel (Failed, Needs a look, Changed in this PR, …) and a searchable grid of the
+ *    filtered scenarios;
+ *  - a scenario: the side panel becomes it (why it failed, then its User Steps), the main area the selected step's
+ *    evidence, in sections that stay open from step to step.
+ * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
+ * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
+ */
+(function () {
+  'use strict';
+
+  const R = window.unifiedReport;
+  if (!R || !R.summary) {
+    document.getElementById('missing').hidden = false;
+    return;
+  }
+  const SUM = R.summary;
+  const app = document.getElementById('app');
+  const drawer = document.getElementById('drawer');
+  const main = document.getElementById('main');
+
+  // ---------------------------------------------------------------------------------------------- words and marks
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  /** A relative link to a file of the evidence directory, each segment encoded ($ in a nested class's name). */
+  const href = (path) => String(path).split('/').map(encodeURIComponent).join('/');
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const TOOLS = { browserless: 'Browserless', playwright: 'Playwright', selenium: 'Selenium', vaadin8: 'Vaadin 8' };
+  const toolName = (id) => TOOLS[id] || id || '';
+
+  function duration(ms) {
+    if (ms == null) return '';
+    if (ms < 1000) return `${ms} ms`;
+    if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+    return `${Math.floor(ms / 60000)} min ${Math.floor((ms % 60000) / 1000)} s`;
+  }
+
+  function when(iso) {
+    const d = new Date(iso);
+    return isNaN(d) || d.getTime() <= 0 ? '' : d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+  }
+
+  function statusMark(status) {
+    const [mark, cls, label] = { passed: ['✔', 'ok', 'passed'], failed: ['✘', 'ko', 'failed'] }[status] || ['–', 'muted', status || 'aborted'];
+    return `<span class="mark ${cls}" role="img" aria-label="${esc(label)}">${mark}</span>`;
+  }
+
+  /** An action's Assertion Status as user-steps.txt marks it: ✔ 3/3, ⚠ Partly asserted (1/3), …; null for none. */
+  function assertionMark(e) {
+    const a = e.assertionStatus;
+    if (a && a.status) {
+      const n = a.changes, k = a.asserted;
+      switch (a.status) {
+        case 'asserted': return n ? `✔ ${k}/${n}` : null;
+        case 'partly-asserted': return `⚠ Partly asserted (${k}/${n})`;
+        case 'not-asserted': return `✗ Not asserted (${k}/${n})`;
+        case 'changed-nothing': return '✗ Changed nothing';
+      }
+    }
+    if (e.misplacedAssertion && e.misplacedAssertion.text) return '⚠ ' + e.misplacedAssertion.text;
+    return null;
+  }
+  function assertionBadge(e) {
+    const mark = assertionMark(e);
+    if (!mark) return '';
+    const key = e.assertionStatus ? e.assertionStatus.status : 'misplaced';
+    return `<span class="astatus ${esc(key)}">${esc(mark)}</span>`;
+  }
+
+  /** The View Change lines user-steps.txt lists: at most 10, then “… n more”; null for a step without a View Diff. */
+  function viewChangeLines(e) {
+    if (!Array.isArray(e.viewChanges) || (e.viewChanges.length === 0 && e.statedChange)) return null;
+    const total = e.viewChanges.length + (e.viewChangesLeftOut || 0);
+    const lines = e.viewChanges.slice(0, 10).map((c) => ({ text: c.text || '', noAssertion: !!c.noAssertion, suggestion: c.noAssertion ? c.suggestion : null }));
+    if (total > lines.length) lines.push({ text: `… ${total - lines.length} more`, more: true });
+    return lines;
+  }
+
+  /** {@code UnifiedAssertionError: Expected …, found …}, as summary.md says a failure in one line. */
+  function errorLine(failure) {
+    if (!failure) return '';
+    const simple = String(failure.type || 'failure').replace(/.*\./, '');
+    if (failure.expected) return `${simple}: Expected ${failure.expected}${failure.found ? ', found ' + failure.found : ''}`;
+    const first = String(failure.message || '').split('\n').map((l) => l.trim()).find((l) => l);
+    return first ? `${simple}: ${first}` : simple;
+  }
+
+  const site = (c) => c ? `${c.file || c.className}${c.line >= 0 ? ':' + c.line : ''} (${c.method})` : '';
+  const where = (e) => e.callSite && e.callSite.file && e.callSite.line != null ? `${e.callSite.file}:${e.callSite.line}` : null;
+
+  // ---------------------------------------------------------------------------------------------- the scenarios
+
+  const SCENARIOS = SUM.scenarios.map((s, i) => {
+    const us = (R.userSteps || {})[s.evidenceDir] || {};
+    return Object.assign({}, s, { i, us, steps: us.steps || [] });
+  });
+  const byDir = new Map(SCENARIOS.map((s) => [s.evidenceDir, s]));
+  const shortClass = (sc) => String(sc.testClass || '').replace(/^.*\./, '').replace(/\$/g, ' › ');
+
+  /**
+   * The scenario's entries in reading order. A User Task is a heading over the steps it holds; a Backend Step is a
+   * step a Replay can hold before, over the User Steps it ran, which it can't; a gap is a muted line.
+   */
+  function rows(sc) {
+    if (sc._rows) return sc._rows;
+    const out = [];
+    (function walk(entries, depth, task, inBackend) {
+      for (const e of entries || []) {
+        if (e.type === 'group') {
+          out.push({ row: 'task', e, depth });
+          walk(e.steps, depth + 1, e.name, inBackend);
+        } else if (e.type === 'backend') {
+          out.push({ row: 'step', e, depth, task, backend: true, replayable: !inBackend, text: 'backend: ' + (e.name || '') });
+          walk(e.steps, depth + 1, task, true);
+        } else if (e.type === 'gap') {
+          out.push({ row: 'gap', e, depth });
+        } else {
+          out.push({ row: 'step', e, depth, task, replayable: !inBackend, text: e.text || '' });
+        }
+      }
+    })(sc.steps, 0, null, false);
+    sc._rows = out;
+    return out;
+  }
+  const stepRows = (sc) => rows(sc).filter((r) => r.row === 'step');
+  const failedRow = (sc) => {
+    const at = sc.us.failure && sc.us.failure.stepIndex;
+    return stepRows(sc).find((r) => at != null ? r.e.index === at : r.e.status === 'failed');
+  };
+
+  function searchText(sc) {
+    if (sc._search == null) {
+      sc._search = [sc.displayName, shortClass(sc), sc.testMethod, ...rows(sc).map((r) => r.text || (r.e && r.e.name) || (r.e && r.e.text) || '')]
+        .join('\n').toLowerCase();
+    }
+    return sc._search;
+  }
+
+  /** What a reviewer should look at in a scenario: a line per kind, never one per step. */
+  function attention(sc) {
+    const out = [];
+    const kinds = {};
+    for (const f of sc.findings || []) kinds[f.kind] = (kinds[f.kind] || 0) + 1;
+    const words = {
+      'not-asserted': ['action not asserted', 'actions not asserted'], 'partly-asserted': ['action partly asserted', 'actions partly asserted'],
+      'changed-nothing': ['action changed nothing', 'actions changed nothing'], 'misplaced-assertion': ['misplaced assertion', 'misplaced assertions'],
+    };
+    for (const [k, n] of Object.entries(kinds)) out.push({ level: 'warning', text: plural(n, ...(words[k] || [k, k])) });
+    const layout = layoutFindingCount(sc);
+    if (layout) out.push({ level: 'warning', text: plural(layout, 'Layout Finding', 'Layout Findings') });
+    if ((sc.unnamed || []).length) out.push({ level: 'warning', text: plural(sc.unnamed.length, 'Unnamed Control', 'Unnamed Controls') });
+    if (sc.unchecked) out.push({ level: 'warning', text: sc.escapeHatch ? 'Escape Hatch, no check seen' : sc.unchecked === 'all' ? 'no check' : 'ends without a check' });
+    for (const d of sc.differsOn || []) {
+      out.push({ level: 'info', text: d.status !== sc.status ? `${d.status} on ${toolName(d.tool)}` : `different steps on ${toolName(d.tool)}` });
+    }
+    return out;
+  }
+  function layoutFindingCount(sc) {
+    if (sc._layout == null) {
+      sc._layout = 0;
+      for (const r of stepRows(sc)) sc._layout += (r.e.layout && r.e.layout.findings || []).length;
+    }
+    return sc._layout;
+  }
+  const badges = (list) => list.map((a) => `<span class="badge ${a.level}">${esc(a.text)}</span>`).join(' ');
+
+  // ---------------------------------------------------------------------------------------------- the views' state
+
+  const changedRun = SUM.changedSince != null;
+  const VIEWS = [];
+  const needsLook = (s) => s.status === 'failed' || attention(s).length > 0;
+  VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
+  if (changedRun) {
+    VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change), cls: '' });
+  }
+  VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter(needsLook), cls: 'warning' });
+  const unchecked = SCENARIOS.filter((s) => s.unchecked);
+  if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
+  for (const c of SUM.comparedWith || []) {
+    if (c.parityCheck) {
+      const list = [];
+      for (const g of c.parityCheck.groups || []) for (const p of g.scenarios || []) {
+        const s = byDir.get(p.evidenceDir);
+        if (s) list.push(Object.assign(Object.create(s), { parity: p, group: g.heading }));
+      }
+      VIEWS.push({ id: 'compare-' + c.tool, label: 'Parity Check', list, compared: c, cls: '' });
+    } else {
+      VIEWS.push({ id: 'compare-' + c.tool, label: `Compared with ${toolName(c.tool)}`, list: SCENARIOS.filter((s) => (s.differsOn || []).some((d) => d.tool === c.tool)), compared: c, cls: '' });
+    }
+  }
+  VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
+  VIEWS.push({ id: 'all', label: 'All scenarios', list: SCENARIOS, cls: '' });
+  const view = (id) => VIEWS.find((v) => v.id === id);
+  const firstView = (changedRun && view('changed').list.length ? view('changed') : null)
+    || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
+
+  // open: which evidence sections are open, kept from step to step and scenario to scenario
+  const S = { view: firstView.id, query: '', open: { page: true, changes: true, failure: true } };
+
+  /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const v = p.get('view');
+    S.view = v && view(v) ? v : firstView.id;
+    S.query = (p.get('q') || '').trim().toLowerCase();
+    S.scenario = p.get('scenario') ? byDir.get(p.get('scenario')) || null : null;
+    S.step = p.get('step');
+  }
+  function writeHash(push) {
+    const p = new URLSearchParams();
+    if (S.scenario) p.set('scenario', S.scenario.evidenceDir);
+    if (S.scenario && S.step) p.set('step', S.step);
+    if (S.view !== firstView.id) p.set('view', S.view);
+    if (S.query) p.set('q', S.query);
+    const hash = '#' + p.toString();
+    if (hash === location.hash || (hash === '#' && !location.hash)) return;
+    if (push) history.pushState(null, '', hash);
+    else history.replaceState(null, '', hash);
+  }
+  function render() {
+    if (S.scenario) scenarioView();
+    else runView();
+  }
+  addEventListener('popstate', () => { readHash(); render(); });
+
+  // ---------------------------------------------------------------------------------------------- the run
+
+  const matches = (sc) => !S.query || searchText(sc).includes(S.query);
+  const visible = () => view(S.view).list.filter(matches);
+
+  function hit(text, q) {
+    const t = String(text || '');
+    const i = q ? t.toLowerCase().indexOf(q) : -1;
+    if (i < 0) return esc(t);
+    return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
+  }
+
+  function runHead() {
+    const tool = toolName(SUM.tool) + (SUM.browser ? ` (${SUM.browser})` : '');
+    const started = SUM.startedAt ? `started ${when(SUM.startedAt)}, ${duration(SUM.durationMs)}` : '';
+    const commit = SUM.commit ? `commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
+    return `<div class="runhead"><div class="tool">${SUM.replay ? 'Replay on ' : 'Run on '}${esc(tool)}</div>
+      <div class="counts"><span class="ok">${SUM.passed} passed</span><span class="ko">${SUM.failed} failed</span><span class="muted">${SUM.skipped} skipped</span></div>
+      <div class="muted small">${[started, commit].filter(Boolean).join(' · ')}</div></div>`;
+  }
+
+  function replayHeader() {
+    const r = SUM.replay;
+    if (!r || !r.header) return '';
+    const lines = r.header.map((line) => {
+      const shown = esc(line);
+      return r.reportPage && line.startsWith('  Original run: ' + r.reportPage)
+        ? shown.replace(esc(r.reportPage), `<a href="${href(r.reportPage)}">${esc(r.reportPage)}</a>`) : shown;
+    });
+    return `<pre class="replay-header">${lines.join('\n')}</pre>`;
+  }
+
+  /** What the view is about, above its grid. */
+  function lead(v) {
+    const c = v.compared;
+    if (c && c.parityCheck) {
+      return `<p class="lead">${esc(c.parityCheck.verdict)}</p><p class="lead">${c.sameCode === false ? '<strong>Not the same code.</strong> ' : ''}${esc(c.commitLine || '')}</p>`
+        + (c.parityCheck.scenarios ? '' : '<p class="lead">No scenario that ran on both apps is marked <code>@ParityCheck</code>.</p>');
+    }
+    if (c) return `<p class="lead">${esc(c.lead || '')}</p><p class="lead">${c.sameCode === false ? '<strong>Not the same code.</strong> ' : ''}${esc(c.commitLine || '')}</p>`;
+    if (v.id === 'changed') {
+      const n = v.list.length;
+      return `<p class="lead">${n ? plural(n, 'scenario calls', 'scenarios call') : 'No scenario calls'} code changed since <code>${esc(SUM.changedSince)}</code>.</p>`;
+    }
+    if (v.id === 'unchecked') {
+      const hatch = v.list.filter((s) => s.escapeHatch).length;
+      return `<p class="lead">Passing scenarios that end on User Steps nothing checks: no <code>see</code> step follows them, and the test reads no value after them.`
+        + (hatch ? ` ${plural(hatch, 'of them uses', 'of them use')} the Escape Hatch: their checks may be assertions the report can't see. Move checks of the UI to <code>assertThat(..)</code>, and declare the others with <code>page.backendStep(..)</code>.` : '') + '</p>';
+    }
+    if (v.id === 'look') return '<p class="lead">Failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
+    return '';
+  }
+
+  /** The grid's third column: what to look at in the row, for its view. */
+  function lookCell(sc, v) {
+    if (sc.parity) return `${esc(sc.parity.sides)}${sc.parity.hint ? `<div class="small muted">Hint: ${inlineCode(sc.parity.hint)}</div>` : ''}<div class="small muted">${esc(sc.group)}</div>`;
+    if (v.compared) {
+      const d = (sc.differsOn || []).find((x) => x.tool === v.compared.tool);
+      return d ? `${esc(d.status === sc.status ? sc.status + ' on both, different User Steps' : `${sc.status} on ${toolName(SUM.tool)}, ${d.status} on ${toolName(d.tool)}`)}${d.partsAt ? `<div class="small muted">parts at step ${d.partsAt.step}</div>` : ''}` : '';
+    }
+    const parts = [];
+    if (v.id === 'changed' || (changedRun && sc.change)) {
+      parts.push(`<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)}</span>`);
+      if (sc.stepsDiff) parts.push(sc.stepsDiff.added || sc.stepsDiff.removed ? `<span class="small"><span class="ok">+${sc.stepsDiff.added}</span> <span class="ko">−${sc.stepsDiff.removed}</span> against the base run</span>` : '<span class="small muted">same User Steps as the base run</span>');
+    }
+    if (sc.status === 'failed') parts.push(`at <code>${esc(sc.failedStep || 'no User Step')}</code>`);
+    parts.push(badges(attention(sc)));
+    return parts.join(' ');
+  }
+  /** `code` in a hint, as summary.json phrases it, shown as code. */
+  const inlineCode = (text) => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  function runView() {
+    S.scenario = null;
+    S.step = null;
+    document.title = `Unified UI Tests · ${toolName(SUM.tool)}`;
+    const v = view(S.view);
+    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${VIEWS.map((x) =>
+      `<vaadin-side-nav-item data-view="${esc(x.id)}">${esc(x.label)}<span class="badge ${x.list.length ? x.cls : ''}" slot="suffix">${x.list.length}</span></vaadin-side-nav-item>`).join('')}</vaadin-side-nav>`
+      + `<p class="small muted files">Also: <a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a></p>`;
+    const nav = drawer.querySelector('#nav');
+    nav.querySelectorAll('vaadin-side-nav-item').forEach((item) => setCurrent(item, item.dataset.view === S.view));
+    nav.addEventListener('click', (e) => {
+      const item = e.target.closest('vaadin-side-nav-item');
+      if (item) {
+        S.view = item.dataset.view;
+        writeHash(true);
+        runView();
+      }
+    });
+    const compared = !!v.compared;
+    main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
+      <div class="listbar"><vaadin-text-field id="search" placeholder="Search scenarios, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search scenarios, test classes and steps">
+        <vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field><span class="muted" id="count" role="status"></span></div>
+      <vaadin-grid id="grid" theme="row-stripes wrap-cell-content" aria-label="${esc(v.label)}">
+        <vaadin-grid-column id="c-st" width="3rem" flex-grow="0" header=""></vaadin-grid-column>
+        <vaadin-grid-column id="c-name" header="Scenario" flex-grow="3"></vaadin-grid-column>
+        <vaadin-grid-column id="c-look" header="${compared ? (v.compared.parityCheck ? 'On both apps' : 'On ' + esc(toolName(v.compared.tool))) : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
+        <vaadin-grid-column id="c-time" header="Time" width="5.5rem" flex-grow="0" text-align="end"></vaadin-grid-column>
+      </vaadin-grid>
+      <p class="muted" id="empty" hidden></p>`;
+    const grid = main.querySelector('#grid');
+    const search = main.querySelector('#search');
+    main.querySelector('#c-st').renderer = (root, _, m) => { root.innerHTML = statusMark(m.item.status); };
+    main.querySelector('#c-name').renderer = (root, _, m) => {
+      const sc = m.item, q = S.query;
+      let inStep = '';
+      if (q && !(String(sc.displayName) + '\n' + shortClass(sc) + '\n' + sc.testMethod).toLowerCase().includes(q)) {
+        const r = stepRows(sc).find((x) => x.text.toLowerCase().includes(q));
+        inStep = r ? ` · step ${esc(r.e.number ?? r.e.index)}: ${hit(r.text, q)}` : '';
+      }
+      root.innerHTML = `<div class="cell-name"><span>${hit(sc.displayName, q)}</span><small>${hit(shortClass(sc), q)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''}${inStep}</small></div>`;
+    };
+    main.querySelector('#c-look').renderer = (root, _, m) => { root.innerHTML = lookCell(m.item, v); };
+    main.querySelector('#c-time').renderer = (root, _, m) => { root.textContent = duration(m.item.durationMs); };
+    const filter = () => {
+      const items = v.list.filter(matches);
+      grid.items = items;
+      main.querySelector('#count').textContent = `${items.length} of ${v.list.length}`;
+      const empty = main.querySelector('#empty');
+      empty.hidden = items.length > 0;
+      grid.hidden = items.length === 0;
+      empty.textContent = v.list.length ? 'No scenario matches.' : { failed: 'No scenario failed.', look: 'Nothing to look at.', changed: '' }[v.id] ?? 'None.';
+    };
+    search.value = S.query;
+    search.addEventListener('value-changed', (e) => {
+      S.query = String(e.detail.value || '').trim().toLowerCase();
+      writeHash(false);
+      filter();
+      grid.requestContentUpdate();
+    });
+    filter();
+    grid.addEventListener('active-item-changed', (e) => {
+      const sc = e.detail.value;
+      // a Parity Check's row wraps its scenario
+      if (sc) open(byDir.get(sc.evidenceDir) || sc);
+    });
+    app.drawerOpened = app.overlay ? app.drawerOpened : true;
+    if (!S.query) requestAnimationFrame(() => search.focus());
+  }
+
+  function setCurrent(item, current) {
+    if (typeof item._setCurrent === 'function') item._setCurrent(current);
+    else item.toggleAttribute('current', current);
+  }
+
+  function open(sc, step) {
+    S.scenario = sc;
+    S.step = step || null;
+    writeHash(true);
+    scenarioView();
+  }
+
+  // ---------------------------------------------------------------------------------------------- a scenario
+
+  function scenarioView() {
+    const sc = S.scenario;
+    const all = stepRows(sc);
+    let st = (S.step && all.find((r) => r.e.index === S.step)) || failedRow(sc) || all[0] || null;
+    S.step = st ? st.e.index : null;
+    document.title = `${sc.displayName} · Unified UI Tests`;
+    const list = visible(), i = list.findIndex((x) => x.evidenceDir === sc.evidenceDir), prev = list[i - 1], next = list[i + 1];
+    let d = `<div class="nav-row">
+        <vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>
+        <span class="spacer"></span>
+        ${i >= 0 ? `<span class="small muted">${i + 1} of ${list.length}</span>` : ''}
+        <vaadin-button theme="tertiary small icon" id="prev-sc" ${prev ? '' : 'disabled'} aria-label="Previous scenario" title="Previous scenario"><vaadin-icon icon="vaadin:angle-up"></vaadin-icon></vaadin-button>
+        <vaadin-button theme="tertiary small icon" id="next-sc" ${next ? '' : 'disabled'} aria-label="Next scenario" title="Next scenario"><vaadin-icon icon="vaadin:angle-down"></vaadin-icon></vaadin-button>
+      </div>
+      <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
+      <div class="small muted">${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this scenario ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
+    if (sc.status === 'failed') d += `<h3>Why it failed</h3>${failureBox(sc)}`;
+    const look = attention(sc);
+    if (look.length || sc.change) d += `<h3>To look at</h3>${toLook(sc)}`;
+    d += sideFiles(sc);
+    d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}<div id="steps" role="listbox" aria-label="User Steps">`;
+    for (const r of rows(sc)) {
+      const pad = `style="margin-inline-start:${r.depth * 0.9}rem"`;
+      if (r.row === 'task') {
+        d += `<div class="stask ${r.e.status === 'failed' ? 'ko' : ''}" ${pad}><vaadin-icon icon="vaadin:folder-open-o"></vaadin-icon>${esc(r.e.name)}</div>`;
+      } else if (r.row === 'gap') {
+        d += `<div class="sgap small muted" ${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}</div>`;
+      } else {
+        const failed = r.e.status === 'failed', sel = st && r.e.index === st.e.index;
+        d += `<div class="sstep ${sel ? 'sel' : ''} ${r.backend ? 'backend' : ''}" role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-i="${esc(r.e.index)}" ${pad}>
+          <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(r.e.index)}">${esc(r.e.number ?? r.e.index)}</span>
+          <span class="txt">${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.text)} ${assertionBadge(r.e)}${failed ? ' <span class="mark ko" aria-label="failed">✘</span>' : ''}</span></div>`;
+      }
+    }
+    if (!all.length) d += '<p class="muted">(no User Steps)</p>';
+    d += '</div>' + takenOver(sc);
+    drawer.innerHTML = d;
+    drawer.querySelector('#back').onclick = back;
+    drawer.querySelector('#prev-sc').onclick = () => prev && open(byDir.get(prev.evidenceDir) || prev);
+    drawer.querySelector('#next-sc').onclick = () => next && open(byDir.get(next.evidenceDir) || next);
+    drawer.querySelectorAll('.sstep').forEach((el) => (el.onclick = () => selectStep(el.dataset.i)));
+    const diff = drawer.querySelector('#steps-diff');
+    if (diff) diff.addEventListener('opened-changed', (e) => (S.open.diff = e.detail.value));
+    loadTexts(sc, () => S.scenario === sc && stepView());
+    stepView();
+    const sel = drawer.querySelector('.sstep.sel');
+    if (sel) sel.scrollIntoView({ block: 'nearest' });
+  }
+
+  function back() {
+    S.scenario = null;
+    S.step = null;
+    writeHash(true);
+    runView();
+  }
+
+  function selectStep(index) {
+    S.step = index;
+    writeHash(false);
+    drawer.querySelectorAll('.sstep').forEach((el) => {
+      const sel = el.dataset.i === index;
+      el.classList.toggle('sel', sel);
+      el.setAttribute('aria-selected', sel);
+      el.tabIndex = sel ? 0 : -1;
+      if (sel) el.scrollIntoView({ block: 'nearest' });
+    });
+    stepView();
+  }
+
+  const viewportText = (v) => `${v.name ? v.name + ' ' : ''}${v.width} × ${v.height}${v.fixed ? ' (fixed)' : ''}`;
+
+  /** The failure, as its failure message has it: Failed at, Expected, Found, Changed by, Nearby, Did you mean, Code. */
+  function failureBox(sc) {
+    const f = sc.us.failure || sc.failure;
+    if (!f) return '<p class="muted">The run recorded no failure.</p>';
+    const row = (k, v) => (v ? `<tr><th scope="row">${k}</th><td>${v}</td></tr>` : '');
+    const at = failedRow(sc);
+    // as the failure message says it, from summary.json: the action, then at most five of its View Changes
+    const lines = sc.changedByLines || [];
+    const changedBy = lines.length ? esc(lines[0]) + (lines.length > 1
+      ? '<ul class="changes">' + lines.slice(1).map((l) => `<li class="${l.startsWith('… ') ? 'more' : ''}"><code>${esc(l)}</code></li>`).join('') + '</ul>' : '') : '';
+    return `<div class="failure"><table class="kv">
+      ${row('Failed at', at ? `User Step ${esc(at.e.number ?? at.e.index)}: ${esc(at.text)}` : 'outside any User Step')}
+      ${f.expected ? row('Expected', esc(f.expected)) + row('Found', esc(f.found)) : row('Error', `<code>${esc(errorLine(f))}</code>`)}
+      ${row('Changed by', changedBy)}
+      ${row('Nearby', esc((f.nearMisses || []).join(', ')))}
+      ${row('Did you mean', f.suggestion ? `<code>${esc(f.suggestion)}</code>` : '')}
+      ${row('Code', (f.codePath || []).length ? `<code>${esc(f.codePath.slice().reverse().map(site).join(' ← '))}</code>` : '')}
+    </table>${f.message ? `<details class="message"><summary>The whole message</summary><pre>${esc(f.message)}</pre></details>` : ''}</div>`;
+  }
+
+  /** A passing scenario's lines to look at, and under Changed in this PR why it is there and its steps' diff. */
+  function toLook(sc) {
+    let h = `<div class="badges">${sc.change ? `<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)} in this PR</span> ` : ''}${badges(attention(sc))}</div>`;
+    if (sc.unchecked && sc.unchecked !== 'all' && (sc.uncheckedSteps || []).length) {
+      const steps = sc.uncheckedSteps;
+      h += `<p class="small">No check after: ${steps.slice(0, 3).map((s) => `“${esc(s)}”`).join(', ')}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}</p>`;
+    }
+    if ((sc.unnamed || []).length) h += `<p class="small">Unnamed: ${sc.unnamed.map((u) => `<code>${esc(u)}</code>`).join(', ')}</p>`;
+    for (const d of sc.differsOn || []) {
+      h += `<p class="small">On ${esc(toolName(d.tool))}: ${esc(d.status)}${d.partsAt ? `; parts at step ${esc(d.partsAt.step)}: ${d.partsAt.here ? `<code>${esc(d.partsAt.here)}</code>` : 'no more steps'} here, ${d.partsAt.there ? `<code>${esc(d.partsAt.there)}</code>` : 'no more steps'} there` : ''}${d.failure ? `; <code>${esc(errorLine(d.failure))}</code>` : ''}</p>`;
+    }
+    if (sc.calledFromChangedFiles) {
+      h += `<p class="small">Called from changed files: ${sc.calledFromChangedFiles.map((w) => `<code>${esc(w.file)}</code>${w.methods && w.methods.length ? ' (' + esc(w.methods.join(', ')) + ')' : ''}`).join(', ')}</p>`;
+    }
+    if (sc.stepsDiff && sc.stepsDiff.lines && (sc.stepsDiff.added || sc.stepsDiff.removed)) {
+      h += `<vaadin-details id="steps-diff" theme="small" ${S.open.diff ? 'opened' : ''}><vaadin-details-summary slot="summary">User Steps against the base run: <span class="ok">+${sc.stepsDiff.added}</span> <span class="ko">−${sc.stepsDiff.removed}</span></vaadin-details-summary>
+        <pre class="diff">${sc.stepsDiff.lines.map((l) => `<span class="${l.kind}">${l.kind === 'added' ? '+ ' : l.kind === 'removed' ? '- ' : '  '}${esc(l.text)}</span>`).join('')}</pre></vaadin-details>`;
+    } else if (sc.change === 'changed' && sc.stepsDiff) {
+      h += '<p class="small muted">Same User Steps as the base run.</p>';
+    }
+    if (sc.us.video && sc.us.video.missing) h += `<p class="small muted">${esc(sc.us.video.missing)}</p>`;
+    return h;
+  }
+
+  /** The scenario's files, for whoever wants them as they are. */
+  function sideFiles(sc) {
+    const dir = sc.evidenceDir;
+    const links = [`<a href="${href(dir + 'user-steps.txt')}">user-steps.txt</a>`, `<a href="${href(dir + 'user-steps.json')}">user-steps.json</a>`];
+    if (sc.trace) links.push(`<a href="${href(sc.trace)}" title="Playwright trace: open it at trace.playwright.dev, or with Playwright's show-trace">trace.zip</a>`);
+    if (sc.us.video && sc.us.video.file) {
+      links.push(`<a href="${href(dir + sc.us.video.file)}">${esc(sc.us.video.file)}</a>`);
+      links.push(`<a href="walkthrough.html#${href(dir)}" title="The recording of this test, with its User Steps as chapters: served by the run that recorded it, at the link it printed">Video Walkthrough</a>`);
+    }
+    if (sc.network) links.push(`<a href="${href(sc.network)}">network.txt</a>`);
+    return `<p class="small files">${links.join(' · ')}</p>` + replayEvidence(sc);
+  }
+
+  /** What a Replay recorded of the scenario (ADR 0026), or why it left a kind out. */
+  function replayEvidence(sc) {
+    const r = sc.us.replayEvidence;
+    if (!r) return '';
+    const leftOut = {};
+    for (const l of r.leftOut || []) leftOut[l.evidence] = l.why;
+    const item = (what, key, where) => leftOut[key] ? `<li class="muted">${what}: <strong>left out</strong>, ${esc(leftOut[key])}</li>` : `<li>${what}: ${where}</li>`;
+    const packages = r.debugPackages || [];
+    return `<vaadin-details theme="small" class="replay-evidence"><vaadin-details-summary slot="summary">Evidence of this Replay</vaadin-details-summary><ul class="small">
+      <li>A snapshot after every User Step, with its Step Target: the page section of each step</li>
+      <li>The Findable View after every User Step</li>
+      ${item("Playwright's trace", 'trace', sc.trace ? `<a href="${href(sc.trace)}">trace.zip</a>` : 'not kept')}
+      ${item('Network requests', 'network', sc.network ? `<a href="${href(sc.network)}">network.txt</a>` : 'not kept')}
+      <li>The application's log lines, down to DEBUG for ${packages.length ? packages.map((p) => `<code>${esc(p)}</code>`).join(', ') : 'none of its packages (none known)'}: under each step</li>
+      ${item('Every browser console message', 'console', 'under each step')}
+    </ul></vaadin-details>`;
+  }
+
+  /** A Replay a person took over (#937), after its steps: each moment of their exploration. */
+  function takenOver(sc) {
+    const r = sc.us.replayEvidence, t = r && r.takenOver;
+    if (!t) return '';
+    const moments = t.moments || [];
+    return `<h3 id="taken-over">Taken over before step ${esc(t.before)}</h3>
+      <p class="small muted">A person explored the application by hand from here; the test ran no more steps. Each moment is the page once it settled after their hand actions.</p>
+      ${moments.length ? '' : '<p class="small muted">Nothing was recorded: no hand action, and nothing logged.</p>'}
+      <ol class="moments small">${moments.map((m) => `<li><span class="at">${esc(m.at ? new Date(m.at).toLocaleTimeString() : '')}</span> · ${m.handActions ? plural(m.handActions, 'hand action', 'hand actions') : 'no hand action'}
+        ${m.screenshot ? ` · <a href="${href(sc.evidenceDir + m.screenshot)}">screenshot</a>` : ''}
+        ${Array.isArray(m.changes) ? (m.changes.length ? `<ul class="changes">${m.changes.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>` : '<div class="muted">changed nothing</div>') : ''}
+        ${logLines(m.logs)}</li>`).join('')}</ol>`;
+  }
+
+  // ---------------------------------------------------------------------------------------------- one step
+
+  /** The text evidence of a scenario, by its path in the scenario's directory; set by its report-texts.js. */
+  const TEXTS = {};
+  const WAITING = {};
+  R.texts = (dir, texts) => {
+    TEXTS[dir] = texts || {};
+    (WAITING[dir] || []).forEach((f) => f());
+    delete WAITING[dir];
+  };
+  function loadTexts(sc, then) {
+    const dir = sc.evidenceDir;
+    if (TEXTS[dir]) return;
+    if (WAITING[dir]) { WAITING[dir].push(then); return; }
+    WAITING[dir] = [then];
+    const script = document.createElement('script');
+    script.src = href(dir + 'report-texts.js');
+    script.onerror = () => R.texts(dir, {});
+    document.head.append(script);
+  }
+  const text = (sc, name) => (TEXTS[sc.evidenceDir] || {})[name];
+  const textsLoaded = (sc) => !!TEXTS[sc.evidenceDir];
+
+  /** The evidence of one step, one section per kind, each with a line that says what it holds. */
+  function evidence(sc, r) {
+    const e = r.e, failed = e.status === 'failed' && failedRow(sc) === r, out = [];
+    const f = sc.us.failure || {};
+    // summary.json's evidence: the failure's files that are there, relative to the evidence directory
+    const failureFiles = failed ? (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length)) : [];
+    const png = failed ? failureFiles.find((x) => x.endsWith('.png')) : e.snapshot && e.snapshot.endsWith('.png') ? e.snapshot : null;
+    const tree = failed ? failureFiles.find((x) => x.endsWith('.tree.txt')) : e.snapshot && e.snapshot.endsWith('.tree.txt') ? e.snapshot : null;
+    const box = failed ? f.highlight : e.highlight;
+    if (png) {
+      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: box && box.width != null ? 'screenshot, the step’s target outlined' : box && box.missing ? `screenshot; the target: ${box.missing}` : 'screenshot',
+        body: () => shot(sc.evidenceDir + png, box, failed ? `The page when ${sc.displayName} failed` : `The page after step ${e.number}`) });
+    } else if (tree) {
+      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: 'component tree, the step’s target marked',
+        body: () => treeView(sc, tree) });
+    } else {
+      out.push({ id: 'page', title: 'The page after this step', hint: 'not kept', body: () => `<p class="muted">No snapshot of this step was kept. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, or Replay it: a Replay keeps one after every step.</p>` });
+    }
+    const lines = viewChangeLines(e);
+    const mark = assertionMark(e);
+    const n = e.viewChanges ? e.viewChanges.length + (e.viewChangesLeftOut || 0) : 0;
+    out.push({ id: 'changes', title: 'What it changed',
+      hint: lines ? (n ? plural(n, 'change', 'changes') : 'nothing') + (mark ? ' · ' + mark : '') : e.statedChange ? 'only what it typed' : r.backend ? 'a Backend Step: no View Diff' : /^see( no)? /.test(r.text) ? 'a check: it changes nothing' : 'no View Diff for this step',
+      body: () => changes(e, r) });
+    const layout = e.layout && e.layout.findings || [];
+    if (layout.length || (e.unnamed || []).length) {
+      out.push({ id: 'findings', title: 'Findings', hint: [layout.length ? plural(layout.length, 'Layout Finding', 'Layout Findings') : '', (e.unnamed || []).length ? plural(e.unnamed.length, 'Unnamed Control', 'Unnamed Controls') : ''].filter(Boolean).join(' · '),
+        body: () => findings(sc, e) });
+    }
+    const viewFile = failed ? failureFiles.find((x) => x.endsWith('.view.txt')) : e.view;
+    if (viewFile) {
+      out.push({ id: 'view', title: 'What the test could find', hint: 'the Findable View: each component, the lookup that singles it out',
+        body: () => textBlock(sc, viewFile, 'findable') });
+    }
+    const logs = e.logs || [];
+    if (logs.length) {
+      const warnings = logs.filter((l) => l.level === 'ERROR' || l.level === 'WARN').length;
+      out.push({ id: 'logs', title: 'Logs', hint: plural(logs.length, 'line', 'lines') + (warnings ? ` · ${plural(warnings, 'warning or error', 'warnings or errors')}` : ''), body: () => logLines(logs) });
+    }
+    for (const d of sc.differsOn || []) {
+      out.push({ id: 'other-' + d.tool, title: `On ${toolName(d.tool)}`, hint: `${d.status}${d.partsAt ? `, parts at step ${d.partsAt.step}` : ''}`, body: () => otherTool(sc, d) });
+    }
+    if (sc.network) out.push({ id: 'network', title: 'Network requests', hint: 'the whole Replay', body: () => textBlock(sc, 'network.txt', 'network') });
+    const video = sc.us.video && sc.us.video.file;
+    if (video) {
+      out.push({ id: 'video', title: 'Video', hint: e.video && e.video.startMs != null ? 'from where this step starts' : 'the whole test',
+        body: () => `<video controls preload="metadata" src="${href(sc.evidenceDir + video)}" data-start="${e.video && e.video.startMs != null ? e.video.startMs / 1000 : 0}"></video>` });
+    }
+    return out;
+  }
+
+  function stepView() {
+    const sc = S.scenario;
+    const all = stepRows(sc);
+    const k = all.findIndex((r) => r.e.index === S.step);
+    const r = all[k];
+    if (!r) {
+      main.innerHTML = '<p class="muted">This scenario has no User Step.</p>';
+      return;
+    }
+    const e = r.e, failed = e.status === 'failed';
+    const ev = evidence(sc, r);
+    const replay = replayLine(sc, r);
+    main.innerHTML = `<div class="stephead">
+        <span class="num ${failed ? 'ko' : 'sel'}">${esc(e.number ?? e.index)}</span>
+        <h2>${failed ? 'Failed at' : 'After'} step ${esc(e.number ?? e.index)} of ${all.length}: <code>${esc(r.text)}</code></h2>
+        <vaadin-button theme="tertiary small" id="open-all">Open all</vaadin-button>
+        <vaadin-button theme="tertiary small" id="close-all">Close all</vaadin-button>
+        ${replay ? `<vaadin-button theme="tertiary small" id="replay" title="Copies a command that runs the scenario again and holds before this step"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Replay before this step</vaadin-button>` : ''}
+      </div>
+      <div class="small muted stepmeta">${[r.task ? `in “${esc(r.task)}”` : '', e.window ? esc(e.window) : '', duration(e.durationMs), esc(site(e.callSite))].filter(Boolean).join(' · ')}</div>
+      <div id="replay-line" hidden></div>
+      ${failed && e.error ? `<p class="error">${esc(e.error)}</p>` : ''}
+      <div class="sections">${ev.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
+          <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
+          <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
+    if (S.shown !== sc.evidenceDir + '#' + e.index) {
+      main.scrollTop = 0;
+      S.shown = sc.evidenceDir + '#' + e.index;
+    }
+    main.querySelectorAll('vaadin-details').forEach((el) => el.addEventListener('opened-changed', (event) => {
+      const id = el.dataset.id, was = !!S.open[id];
+      S.open[id] = event.detail.value;
+      if (event.detail.value && !was) {
+        el.querySelector('.sec-body').innerHTML = ev.find((x) => x.id === id).body();
+        started(el);
+      }
+    }));
+    main.querySelectorAll('vaadin-details').forEach(started);
+    main.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
+    main.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
+    if (replay) main.querySelector('#replay').onclick = () => copyLine(replay);
+    const target = main.querySelector('.tree .target');
+    if (target) target.scrollIntoView({ block: 'center' });
+  }
+
+  /** A video starts where its step starts. */
+  function started(el) {
+    const video = el.querySelector('video[data-start]');
+    if (video && !video.dataset.seeked) {
+      video.dataset.seeked = '1';
+      video.addEventListener('loadedmetadata', () => { video.currentTime = Number(video.dataset.start) || 0; }, { once: true });
+    }
+  }
+
+  function shot(file, box, alt) {
+    const outline = box && box.width != null
+      ? `<span class="target" style="left:${box.x * 100}%;top:${box.y * 100}%;width:${box.width * 100}%;height:${box.height * 100}%"></span>` : '';
+    return `<a class="shot" href="${href(file)}" title="Open the screenshot"><img src="${href(file)}" alt="${esc(alt)}" loading="lazy">${outline}</a>`;
+  }
+
+  /** What an action changed, as its View Diff says, the changes no assertion reads marked, with what to assert. */
+  function changes(e, r) {
+    let h = '';
+    if (e.misplacedAssertion && e.misplacedAssertion.text) {
+      h += `<p class="warn">⚠ ${esc(e.misplacedAssertion.text)}</p>`;
+      if (e.misplacedAssertion.suggestion) h += `<p class="suggest">suggest: ${esc(e.misplacedAssertion.suggestion)}</p>`;
+    }
+    const lines = viewChangeLines(e);
+    const mark = assertionBadge(e);
+    if (!lines) {
+      return h + `<p class="muted">${e.statedChange ? 'It changed only what it typed.' : r.backend ? 'A Backend Step runs outside the page: no View Diff.' : /^see( no)? /.test(r.text) ? 'A check: it changes nothing.' : 'No View Diff was recorded for this step.'}</p>`;
+    }
+    if (!lines.length) return h + `<p>It changed nothing a user sees. ${mark}</p>`;
+    const at = where(e);
+    return h + (mark ? `<p>${mark}</p>` : '') + '<ul class="changes">' + lines.map((l) => `<li class="${l.more ? 'more' : ''}"><code>${esc(l.text)}</code>${l.noAssertion ? ' <span class="badge warning">No assertion</span>' : ''}`
+      + (l.suggestion ? `<div class="suggest"><vaadin-icon icon="vaadin:lightbulb"></vaadin-icon>suggest: <code>${esc(l.suggestion)}</code><vaadin-button theme="tertiary small icon" class="copy" data-copy="${esc(l.suggestion)}" aria-label="Copy the suggested assertion" title="Copy the suggested assertion"><vaadin-icon icon="vaadin:copy-o"></vaadin-icon></vaadin-button>${at ? ` after ${esc(at)}` : ''}</div>` : '') + '</li>').join('') + '</ul>';
+  }
+
+  /** A measured step's Layout Findings over its screenshot (ADR 0011), and the Unnamed Controls it first showed. */
+  function findings(sc, e) {
+    let h = '';
+    const layout = e.layout || {};
+    const vp = sc.us.viewport;
+    const icons = { scroll: '⇿', clipped: '▭', overlap: '⧉' };
+    if ((layout.findings || []).length) {
+      h += '<ul class="findings">' + layout.findings.map((f) => `<li>${icons[f.kind] || '•'} ${esc(f.text)}</li>`).join('') + '</ul>';
+      if (layout.screenshot) {
+        const boxes = vp ? layout.findings.filter((f) => Array.isArray(f.box) && f.box.length === 4).map((f) =>
+          `<span class="target finding" title="${esc(f.text)}" style="left:${f.box[0] / vp.width * 100}%;top:${f.box[1] / vp.height * 100}%;width:${f.box[2] / vp.width * 100}%;height:${f.box[3] / vp.height * 100}%"></span>`).join('') : '';
+        h += `<a class="shot" href="${href(sc.evidenceDir + layout.screenshot)}"><img src="${href(sc.evidenceDir + layout.screenshot)}" alt="The page the Layout Findings were measured on" loading="lazy">${boxes}</a>`;
+      }
+    }
+    if ((e.unnamed || []).length) {
+      h += '<p class="small muted">Controls with no name, which a screen reader can’t name either (ADR 0038):</p><ul class="findings">' + e.unnamed.map((u) => `<li><code>${esc(u)}</code></li>`).join('') + '</ul>';
+    }
+    return h;
+  }
+
+  function logLines(logs) {
+    if (!(logs || []).length) return '';
+    return '<ul class="logs">' + logs.map((l) => {
+      const cls = l.level === 'ERROR' ? 'error-line' : l.level === 'WARN' ? 'warn-line' : 'info-line';
+      return `<li class="${cls}">${cls === 'info-line' ? '·' : '⚠'} ${esc(l.text)}</li>`;
+    }).join('') + '</ul>';
+  }
+
+  function textBlock(sc, name, cls) {
+    const t = text(sc, name);
+    if (t == null) {
+      return textsLoaded(sc) ? `<p class="muted">Not in the report: <a href="${href(sc.evidenceDir + name)}">${esc(name)}</a></p>` : '<p class="muted">Loading…</p>';
+    }
+    return `<pre class="text ${cls}">${esc(t)}</pre><p class="small"><a href="${href(sc.evidenceDir + name)}">${esc(name)}</a></p>`;
+  }
+
+  /** How the scenario went on another Testing Tool, as summary.json's differsOn says. */
+  function otherTool(sc, d) {
+    const name = toolName(d.tool);
+    let h = `<p>${statusMark(d.status)} ${esc(d.status)} on ${esc(name)}, ${esc(sc.status)} here.</p>`;
+    if (d.partsAt) {
+      h += `<table class="kv"><tr><th scope="row">Parts at</th><td>step ${esc(d.partsAt.step)}</td></tr>
+        <tr><th scope="row">Here</th><td>${d.partsAt.here ? `<code>${esc(d.partsAt.here)}</code>` : 'no more steps'}</td></tr>
+        <tr><th scope="row">On ${esc(name)}</th><td>${d.partsAt.there ? `<code>${esc(d.partsAt.there)}</code>` : 'no more steps'}</td></tr></table>`;
+    }
+    if (d.failure) h += `<p class="small"><code>${esc(errorLine(d.failure))}</code></p>`;
+    return h;
+  }
+
+  // ---------------------------------------------------------------------------------------------- component trees
+
+  /**
+   * A component tree as Browserless writes it (<name>.tree.txt: a Location: line, then Karibu's pretty tree), as
+   * foldable nodes: each component's type, then the attributes that name it, the rest muted. The line marked
+   * “← this step” is the Step Target.
+   */
+  const NAMING = new Set(['label', 'caption', 'text', 'value', 'placeholder', 'title', 'header', 'helperText', 'errorMessage', 'ariaLabel', '@aria-label', 'href', 'src', 'alt']);
+  const TARGET_MARK = '  ← this step';
+
+  function treeView(sc, name) {
+    const t = text(sc, name);
+    if (t == null) return textBlock(sc, name, 'tree');
+    const tree = parseTree(t);
+    return `${tree.location != null ? `<p class="small muted">Location: <code>${esc(tree.location)}</code></p>` : ''}<div class="tree" role="tree">${tree.roots.map(treeNode).join('')}</div>
+      <p class="small"><a href="${href(sc.evidenceDir + name)}">${esc(name)}</a></p>`;
+  }
+
+  /** The tree's Location: and its root components, as TreePage read them: Karibu draws with box characters or ASCII. */
+  function parseTree(t) {
+    const lines = t.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+    let location = null, i = 0;
+    if (lines[0] && lines[0].startsWith('Location:')) {
+      location = lines[0].slice('Location:'.length).trim();
+      i = 1;
+    }
+    const roots = [], stack = [];
+    let last = null;
+    for (; i < lines.length; i++) {
+      const line = lines[i];
+      const start = labelStart(line);
+      if (start < 0) {
+        if (last) last.label += '\n' + line; // a value with a line break: the line goes on its component's label
+        else if (line.trim()) {
+          last = { label: line.trim(), children: [] };
+          roots.push(last);
+          stack.length = 0;
+          stack.push(last);
+        }
+        continue;
+      }
+      const node = { label: line.slice(start), children: [] };
+      while (stack.length > start / 4 - 1) stack.pop(); // the label comes after its own "├── "
+      (stack.length ? stack[stack.length - 1].children : roots).push(node);
+      stack.push(node);
+      last = node;
+    }
+    return { location, roots };
+  }
+  function labelStart(line) {
+    let i = 0;
+    while (i < line.length && (line[i] === ' ' || line[i] === '│' || line[i] === '|') && !line.startsWith('|-- ', i)) i++;
+    for (const branch of ['├── ', '└── ', '|-- ', '\\-- ']) if (line.startsWith(branch, i)) return i + 4;
+    return -1;
+  }
+
+  function treeNode(node) {
+    const target = node.label.endsWith(TARGET_MARK);
+    const label = target ? node.label.slice(0, -TARGET_MARK.length) : node.label;
+    const line = `<span class="${target ? 'target-line' : ''}">${component(label)}${target ? ' <span class="badge">this step</span>' : ''}</span>`;
+    if (!node.children.length) return `<div class="leaf${target ? ' target' : ''}" role="treeitem">${line}</div>`;
+    return `<details open role="treeitem"${target ? ' class="target"' : ''}><summary>${line}</summary><div class="kids" role="group">${node.children.map(treeNode).join('')}</div></details>`;
+  }
+
+  /** {@code TextField[label='Name', value='', #id, DISABLED]}: the type bold, naming attributes first. */
+  function component(label) {
+    const m = /^([^[\s]+)\[([\s\S]*)\]$/.exec(label);
+    if (!m) return esc(label);
+    const parts = splitAttributes(m[2]);
+    const naming = [], rest = [];
+    for (const p of parts) {
+      const eq = p.indexOf('=');
+      const key = eq > 0 ? p.slice(0, eq) : '';
+      (NAMING.has(key) || /^#/.test(p) || /\{.*\}$/.test(p) ? naming : rest).push(p);
+    }
+    return `<b>${esc(m[1])}</b> ${naming.map((p) => `<span class="attr">${esc(p)}</span>`).join(' ')}${rest.length ? ` <span class="attr muted">${esc(rest.join(', '))}</span>` : ''}`;
+  }
+
+  /** Attributes split at the commas between them, not at those inside a quoted value or braces. */
+  function splitAttributes(text) {
+    const out = [];
+    let depth = 0, quote = false, start = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === "'" && (i === 0 || text[i - 1] !== '\\')) quote = !quote;
+      else if (!quote && (c === '{' || c === '[')) depth++;
+      else if (!quote && (c === '}' || c === ']')) depth--;
+      else if (!quote && depth === 0 && c === ',' && text[i + 1] === ' ') {
+        out.push(text.slice(start, i));
+        start = i + 2;
+      }
+    }
+    if (text.slice(start)) out.push(text.slice(start));
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------------------------- Replay lines
+
+  /** The scenario's Replay line, held before this step (#781); null inside a Backend Step, or without a line. */
+  function replayLine(sc, r) {
+    const line = sc.us.replay || (sc.us.failure && sc.us.failure.replay);
+    if (!line || !r.replayable) return null;
+    return line.replace(/ -Dvaadin\.testing\.replay\.step=\S+/, ' -Dvaadin.testing.replay.step=' + shell(r.e.index));
+  }
+  const shell = (v) => /^[A-Za-z0-9_.,:/=@%+-]+$/.test(v) ? v : "'" + v.replace(/'/g, "'\\''") + "'";
+  const GRADLE_NOTE = 'needs the build.gradle snippet that forwards -D to the tests';
+  const GRADLE_SNIPPET_URL = 'https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure';
+
+  /** Copies the line, and shows it, so that it can be copied by hand where the browser refuses. */
+  function copyLine(line) {
+    const box = main.querySelector('#replay-line');
+    const note = line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '';
+    const show = (copied) => {
+      box.hidden = false;
+      box.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. Run it in the project to hold the test before this step:' : 'Copy it, and run it in the project to hold the test before this step:'}</p><code class="replay-line">${esc(line)}</code>${note}`;
+    };
+    copy(line).then(() => show(true), () => show(false));
+  }
+  function copy(text) {
+    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
+  }
+  main.addEventListener('click', (e) => {
+    const button = e.target.closest('.copy[data-copy]');
+    if (button) copy(button.dataset.copy).then(() => { button.title = 'Copied'; }, () => {});
+  });
+
+  // ---------------------------------------------------------------------------------------------- keys
+
+  addEventListener('keydown', (e) => {
+    if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea')) return;
+    if (e.key === 'Escape') { back(); return; }
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (n) {
+      e.preventDefault();
+      selectStep(n.e.index);
+    }
+  });
+
+  readHash();
+  render();
+  app.hidden = false;
+})();

@@ -15,8 +15,7 @@ const outdir = new URL('../src/main/resources/com/vaadin/testing/unified/interna
 const version = JSON.parse(readFileSync(require.resolve('@vaadin/grid/package.json'), 'utf8')).version;
 
 // The icons the report shows, by their name in Vaadin's icon set; the rest of its 600 stay out of the bundle.
-const ICONS = ['angle-down', 'angle-up', 'arrow-left', 'arrow-right', 'check', 'close-small', 'copy-o', 'film',
-  'folder-open-o', 'lightbulb', 'list', 'picture', 'play', 'search', 'warning'];
+const ICONS = ['angle-down', 'angle-up', 'arrow-left', 'copy-o', 'folder-open-o', 'lightbulb', 'play', 'search'];
 
 // Opened from a file:// or 127.0.0.1, the components take the page for development mode, where they would send
 // usage statistics to vaadin.com: the package's own opt-out instead.

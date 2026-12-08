@@ -472,7 +472,7 @@ public record ScenarioResult(String testClass, String testMethod, String display
         return s == null ? "" : s;
     }
 
-    static List<Map<String, Object>> entries(Object value) {
+    public static List<Map<String, Object>> entries(Object value) {
         List<Map<String, Object>> list = new ArrayList<>();
         if (value instanceof List<?> items) {
             for (Object item : items) {

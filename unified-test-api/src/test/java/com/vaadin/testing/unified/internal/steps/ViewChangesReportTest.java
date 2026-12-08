@@ -65,11 +65,6 @@ class ViewChangesReportTest {
         return String.join("\n", text.lines().filter(l -> !l.strip().startsWith("suggest: ")).toList()) + "\n";
     }
 
-    /** The page without the suggested assertions (#831), which SuggestedAssertionsTest covers. */
-    private static String withoutSuggestionsHtml(String html) {
-        return html.replaceAll("<div class=\"suggest\">.*?</div>", "");
-    }
-
     @Test
     void textListsAnActionsViewChangesUnderIt() {
         saveThenFill();
@@ -200,34 +195,6 @@ class ViewChangesReportTest {
 
         assertFalse(outsideAPr.contains("Undo"), outsideAPr);
         assertFalse(otherFileChanged.contains("Undo"), otherFileChanged);
-    }
-
-    @Test
-    void reportFoldsThemBehindTheirCount() {
-        saveThenFill();
-
-        String html = withoutSuggestionsHtml(new RunReport(new RunSummary("Browserless",
-                List.of(readBack("passed")), 0, null), s -> List.of()).html());
-
-        assertTrue(html.contains("<summary>2 changes · <span class=\"status partly-asserted\">⚠ Partly asserted (1/2)"
-                + "</span></summary><ul><li>~ button “Save”: enabled → disabled</li><li>+ button “Undo” "
-                + "<span class=\"no-assertion\">No assertion</span></li></ul></details>"), html);
-        assertFalse(html.contains("changes none"), "the fill lists nothing but the value it states: " + html);
-        assertTrue(java.util.regex.Pattern.compile("see button “Save” disabled</span><span class=\"meta\">"
-                + "<span class=\"dur\">\\d+ ms</span><span class=\"site\">[^<]*</span></span></li>").matcher(html)
-                .find(), "the assertion has none: " + html);
-    }
-
-    @Test
-    void reportListsTenAndCountsTheRestUnderTheFullCount() {
-        showTwelve();
-
-        String html = withoutSuggestionsHtml(new RunReport(new RunSummary("Browserless",
-                List.of(readBack("passed")), 0, null), s -> List.of()).html());
-
-        assertTrue(html.contains("<summary>12 changes · <span class=\"status not-asserted\">"), html);
-        assertTrue(html.contains("<li>+ button “Item 10” <span class=\"no-assertion\">No assertion</span></li>"
-                + "<li class=\"more\">… 2 more</li></ul>"), html);
     }
 
     @Test

@@ -699,17 +699,20 @@ class TestLifecycleTest {
         test.close(null, SAVES);
 
         Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
-        String report = Files.readString(replay.resolve("report.html"));
-        assertTrue(report.contains("Replay of ProfileTest › saves, set to hold before step 9, which it never reached"),
-                report);
-        assertTrue(report.contains("Original run: <a href=\"../../report.html\">../../report.html</a>"
-                + " (failed at User Step 1, 2026-11-29 14:02 UTC)"), report);
-        assertTrue(report.contains("Verdict: flaky — passed on the same machine, tool and browser"), report);
+        // the header its report.html and summary.md open with, the original run's report linked
+        Map<String, Object> object = withoutNulls(replayObject(replay));
+        String header = String.join("\n", (List<String>) object.remove("header"));
+        assertTrue(header.contains("Replay of ProfileTest › saves, set to hold before step 9, which it never reached"),
+                header);
+        assertTrue(header.contains("Original run: ../../report.html (failed at User Step 1, 2026-11-29 14:02 UTC)"),
+                header);
+        assertEquals("../../report.html", object.remove("reportPage"));
+        assertTrue(header.contains("Verdict: flaky — passed on the same machine, tool and browser"), header);
         assertEquals(Map.of("of", "ProfileTest#saves", "heldBefore", "9", "tool", "browserless", "verdict", "flaky",
                 "origin", Map.of("report", "../../summary.json", "commit", "8b04e77", "ci", false),
                 "edited", List.of(), "retried", List.of(), "bypassed", List.of(),
-                "handActions", List.of()),
-                withoutNulls(replayObject(replay)));
+                "handActions", List.of()), object);
+        assertTrue(Files.readString(replay.resolve("report.html")).startsWith("<!doctype html>"));
         assertTrue(replayObject(replay).containsKey("browser"), "browser is null on Browserless, not left out");
         assertEquals("the run's report", Files.readString(evidenceDir.resolve("report.html")), "never changed");
     }
@@ -728,9 +731,11 @@ class TestLifecycleTest {
         test.close(null, SAVES);
 
         Path replay = evidenceDir.resolve("replay").resolve("ProfileTest.saves");
-        String report = Files.readString(replay.resolve("report.html"));
-        assertTrue(report.contains("Original run: CI at 3f2a9c1 (its report is in the CI run&#39;s artifacts)"),
-                report);
+        List<String> header = (List<String>) replayObject(replay).get("header");
+        assertTrue(header.contains("  Original run: CI at 3f2a9c1 (its report is in the CI run's artifacts)"),
+                header.toString());
+        assertTrue(replayObject(replay).containsKey("reportPage") && replayObject(replay).get("reportPage") == null,
+                "nothing to link to");
         Map<String, Object> origin = (Map<String, Object>) replayObject(replay).get("origin");
         assertTrue(origin.containsKey("report") && origin.get("report") == null, origin.toString());
         assertEquals("3f2a9c1", origin.get("commit"));
@@ -1099,7 +1104,7 @@ class TestLifecycleTest {
         assertTrue(test.get(10, java.util.concurrent.TimeUnit.SECONDS) instanceof StepRecorder.ReplayEnded);
         String header = "Replay of ProfileTest › saves, held before User Step 1 of 1";
         assertTrue(output.get().contains(header + "\n"), output.get());
-        assertTrue(Files.readString(replayDir.resolve("report.html")).contains(header), "report.html");
+        assertTrue(Files.readString(replayDir.resolve("summary.json")).contains(header), "summary.json, for report.html");
         assertTrue(Files.readString(replayDir.resolve("summary.md")).contains(header), "summary.md");
         assertFalse(output.get().contains("never reached"), output.get());
     }

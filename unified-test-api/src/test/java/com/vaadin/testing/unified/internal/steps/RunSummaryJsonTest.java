@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.internal.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
@@ -171,7 +172,16 @@ class RunSummaryJsonTest {
         assertEquals("changed", changed.get("change"));
         assertEquals(List.of(Map.of("file", "PeopleTasks.java", "methods", List.of("editPerson"))),
                 changed.get("calledFromChangedFiles"));
-        assertEquals(Map.of("added", 1L, "removed", 1L), changed.get("stepsDiff"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> diff = (Map<String, Object>) changed.get("stepsDiff");
+        assertEquals(1L, diff.get("added"));
+        assertEquals(1L, diff.get("removed"));
+        // the lines the report shows, as summary.md's diff has them
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> lines = (List<Map<String, Object>>) diff.get("lines");
+        assertEquals(List.of(Map.of("kind", "removed", "text", "open Home"), Map.of("kind", "added", "text", "open People")),
+                lines.subList(0, 2));
+        assertTrue(lines.subList(2, lines.size()).stream().allMatch(l -> "same".equals(l.get("kind"))), lines.toString());
 
         Map<String, Object> added = scenarioOf(run, "paysByCard");
         assertEquals("new", added.get("change"));

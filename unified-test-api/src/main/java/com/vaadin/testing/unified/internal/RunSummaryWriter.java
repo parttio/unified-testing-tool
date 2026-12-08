@@ -1,15 +1,14 @@
 package com.vaadin.testing.unified.internal;
 
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import com.vaadin.testing.unified.internal.steps.BaseRun;
 import com.vaadin.testing.unified.internal.steps.ChangedFiles;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
 import com.vaadin.testing.unified.internal.steps.ReplayReport;
-import com.vaadin.testing.unified.internal.steps.RunReport;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
-import com.vaadin.testing.unified.internal.steps.TreePage;
 import com.vaadin.testing.unified.internal.steps.UserStepsReport;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -136,12 +135,10 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Path file = evidenceDir.resolve(RunSummary.FILE);
         Files.createDirectories(evidenceDir);
         Files.writeString(file, markdown, StandardCharsets.UTF_8);
-        scenarios.forEach(s -> treePages(evidenceDir, s));
         Function<ScenarioResult, List<String>> evidence = s -> evidence(evidenceDir, s);
-        Files.writeString(evidenceDir.resolve(RunReport.FILE), new RunReport(summary, evidence, replay).html(),
-                StandardCharsets.UTF_8);
-        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE),
-                new RunSummaryJson(summary, evidence, commandLineSettings, replay).json(), StandardCharsets.UTF_8);
+        String json = new RunSummaryJson(summary, evidence, commandLineSettings, replay).json();
+        Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), json, StandardCharsets.UTF_8);
+        UnifiedReport.write(evidenceDir, json, scenarios);
         if (replayOf == null) {
             com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage.write(evidenceDir, scenarios);
         }
@@ -256,53 +253,13 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     }
 
     /**
-     * A readable page beside each of the scenario's component trees ({@code .tree.txt}: Browserless's snapshots and
-     * failure evidence), for the report to show; a tree whose page can't be written keeps its text only.
-     */
-    private void treePages(Path evidenceDir, ScenarioResult scenario) {
-        List<Path> trees = new ArrayList<>();
-        failureEvidence(evidenceDir, scenario).stream().filter(TreePage::isTree).map(evidenceDir::resolve)
-                .forEach(trees::add);
-        Path scenarioDir = Path.of(scenario.evidencePath());
-        snapshots(scenario.steps()).stream().filter(TreePage::isTree).map(scenarioDir::resolve).forEach(trees::add);
-        for (Path tree : trees) {
-            try {
-                if (Files.isRegularFile(tree)) {
-                    TreePage.writeBeside(tree);
-                }
-            } catch (IOException | RuntimeException e) {
-                log.accept("no readable page for " + tree + " (" + e.getMessage() + ")");
-            }
-        }
-    }
-
-    /** The steps' snapshots, groups' steps included, as paths relative to the scenario's evidence directory. */
-    private static List<String> snapshots(List<Map<String, Object>> entries) {
-        List<String> files = new ArrayList<>();
-        for (Map<String, Object> entry : entries) {
-            if (entry.get("snapshot") instanceof String snapshot) {
-                files.add(snapshot);
-            }
-            if (entry.get("steps") instanceof List<?> steps) {
-                files.addAll(snapshots(steps.stream().filter(Map.class::isInstance)
-                        .map(m -> {
-                            @SuppressWarnings("unchecked")
-                            Map<String, Object> step = (Map<String, Object>) m;
-                            return step;
-                        }).toList()));
-            }
-        }
-        return files;
-    }
-
-    /**
      * A scenario's failure evidence, then its Playwright trace and, in a Replay, its network requests, if this run
      * kept them.
      */
     private List<String> evidence(Path evidenceDir, ScenarioResult scenario) {
         List<String> files = new ArrayList<>(failureEvidence(evidenceDir, scenario));
         Path scenarioDir = Path.of(scenario.evidencePath());
-        for (String recording : List.of("trace.zip", RunReport.NETWORK_FILE)) {
+        for (String recording : List.of("trace.zip", UnifiedReport.NETWORK_FILE)) {
             Path file = scenarioDir.resolve(recording);
             if (Files.isRegularFile(file) && isFromThisRun(file)) {
                 files.add(evidenceDir.relativize(file).toString().replace('\\', '/'));

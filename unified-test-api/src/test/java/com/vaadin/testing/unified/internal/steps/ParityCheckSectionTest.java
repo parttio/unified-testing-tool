@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -201,26 +202,32 @@ class ParityCheckSectionTest {
     }
 
     @Test
-    void reportHtmlShowsTheParityCheckWithItsHints() {
+    @SuppressWarnings("unchecked")
+    void summaryJsonHasTheParityCheckWithItsSidesInOrderAndItsHints() {
         RunSummary summary = new RunSummary("Playwright", migrated(), 0, null, null,
                 RunComparison.of("playwright", migrated(), vaadin8()));
 
-        String html = new RunReport(summary, s -> List.of()).html();
+        Map<String, Object> json = (Map<String, Object>) JsonReader.parse(new RunSummaryJson(summary, s -> List.of()).json());
 
-        assertTrue(html.contains("<h2>Parity Check: Playwright (migrated app) compared with Vaadin 8</h2>\n"
-                + "<p class=\"lead\">Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only;"
-                + " 1 fails on Vaadin 8 only</p>"), html);
-        int migratedOnly = html.indexOf("<h3>Fails on the migrated app only</h3>");
-        int both = html.indexOf("<h3>Fails on both</h3>");
-        int vaadin8Only = html.indexOf("<h3>Fails on Vaadin 8 only</h3>");
-        int steps = html.indexOf("<h3>Different User Steps</h3>");
-        assertTrue(0 < migratedOnly && migratedOnly < both && both < vaadin8Only && vaadin8Only < steps, html);
-        assertTrue(html.contains("<p class=\"why\">Hint: keep the Vaadin 8 app&#39;s visible texts")
-                || html.contains("<p class=\"why\">Hint: keep the Vaadin 8 app's visible texts"), html);
-        assertTrue(html.contains("<span class=\"badge\">passed on Playwright, failed on Vaadin 8 · not supported on"
-                + " Vaadin 8</span>"), html);
-        assertTrue(!html.contains("<span class=\"name\">unmarked</span>") || html.indexOf("<span class=\"name\">unmarked")
-                < migratedOnly, "the unmarked scenario is in Failed scenarios only");
+        Map<String, Object> compared = ((List<Map<String, Object>>) json.get("comparedWith")).get(0);
+        Map<String, Object> parity = (Map<String, Object>) compared.get("parityCheck");
+        assertEquals("Parity Check: Playwright (migrated app) compared with Vaadin 8", parity.get("title"));
+        assertEquals("Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8"
+                + " only", parity.get("verdict"));
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) parity.get("groups");
+        assertEquals(List.of("Fails on the migrated app only", "Fails on both", "Fails on Vaadin 8 only",
+                "Different User Steps"), groups.stream().map(g -> g.get("heading")).toList());
+        Map<String, Object> regression = ((List<Map<String, Object>>) groups.get(0).get("scenarios")).get(0);
+        assertTrue(String.valueOf(regression.get("hint")).startsWith("keep the Vaadin 8 app's visible texts"),
+                regression.toString());
+        List<Object> sides = groups.stream().flatMap(g -> ((List<Map<String, Object>>) g.get("scenarios")).stream())
+                .map(sc -> sc.get("sides")).toList();
+        assertTrue(sides.contains("passed on Playwright, failed on Vaadin 8 · not supported on Vaadin 8"), sides.toString());
+        // each one names its scenario as summary.json's scenarios do, so the report can open it
+        List<Object> dirs = ((List<Map<String, Object>>) json.get("scenarios")).stream().map(sc -> sc.get("evidenceDir"))
+                .toList();
+        assertTrue(dirs.contains(regression.get("evidenceDir")), regression + " in " + dirs);
+        assertEquals(summary.comparedLead(summary.comparisons().get(0)), compared.get("lead"));
     }
 
     // ---------------------------------------------------------------- hints

@@ -200,20 +200,20 @@ public final class ViewportComparisonReport {
         StringBuilder h = new StringBuilder(16_384);
         h.append("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
                 .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-                .append("<title>Viewport Comparison · ").append(RunReport.esc(shown(c.tool()))).append("</title>\n<style>")
+                .append("<title>Viewport Comparison · ").append(esc(shown(c.tool()))).append("</title>\n<style>")
                 .append(CSS).append("</style>\n</head>\n<body>\n<main>\n");
-        h.append("<h1>Viewport Comparison <span class=\"tool\">").append(RunReport.esc(shown(c.tool())))
+        h.append("<h1>Viewport Comparison <span class=\"tool\">").append(esc(shown(c.tool())))
                 .append("</span></h1>\n<p class=\"lead\">Each size against the widest, ")
-                .append(RunReport.esc(String.valueOf(c.reference()))).append(". Click a cell for that size.</p>\n");
+                .append(esc(String.valueOf(c.reference()))).append(". Click a cell for that size.</p>\n");
         h.append("<table class=\"matrix\">\n<thead><tr><th>Scenario</th>");
         for (ViewportSize v : c.sizes()) {
-            h.append("<th>").append(RunReport.esc(v.toString())).append(v.equals(c.reference()) ? " · reference" : "")
+            h.append("<th>").append(esc(v.toString())).append(v.equals(c.reference()) ? " · reference" : "")
                     .append("</th>");
         }
         h.append("</tr></thead>\n<tbody>\n");
         for (int i = 0; i < c.scenarios().size(); i++) {
             ViewportComparison.Scenario s = c.scenarios().get(i);
-            h.append("<tr><td>").append(RunReport.esc(name(s))).append("</td>");
+            h.append("<tr><td>").append(esc(name(s))).append("</td>");
             for (int j = 0; j < c.sizes().size(); j++) {
                 h.append("<td class=\"cell\" data-detail=\"s").append(i).append('-').append(j).append("\">")
                         .append(pills(s, c.sizes().get(j).toString())).append("</td>");
@@ -222,7 +222,7 @@ public final class ViewportComparisonReport {
         }
         h.append("</tbody>\n</table>\n");
         if (!c.fixed().isEmpty()) {
-            h.append("<p class=\"lead\">Not compared, fixed Viewport: ").append(RunReport.esc(String.join(", ",
+            h.append("<p class=\"lead\">Not compared, fixed Viewport: ").append(esc(String.join(", ",
                     c.fixed().stream().map(s -> name(s) + " at " + String.join("", s.status().keySet())).toList())))
                     .append("</p>\n");
         }
@@ -271,14 +271,14 @@ public final class ViewportComparisonReport {
             String id, Path outDir) {
         String reference = c.reference().toString();
         h.append("<section class=\"detail\" id=\"").append(id).append("\" hidden>\n<h2>")
-                .append(RunReport.esc(name(s))).append(" · ").append(RunReport.esc(size))
-                .append(size.equals(reference) ? "" : " against " + RunReport.esc(reference)).append("</h2>\n");
+                .append(esc(name(s))).append(" · ").append(esc(size))
+                .append(size.equals(reference) ? "" : " against " + esc(reference)).append("</h2>\n");
         for (ViewportComparison.Point p : s.points()) {
             ViewportComparison.AtSize at = p.atSize().get(size);
             if (at == null) {
                 continue;
             }
-            h.append("<p class=\"point\">Point ").append(p.number()).append(" · <b>").append(RunReport.esc(p.step()))
+            h.append("<p class=\"point\">Point ").append(p.number()).append(" · <b>").append(esc(p.step()))
                     .append("</b></p>\n<div class=\"pair\">");
             ViewportComparison.AtSize atReference = p.atSize().get(reference);
             if (!size.equals(reference) && atReference != null) {
@@ -287,11 +287,11 @@ public final class ViewportComparisonReport {
             image(h, at.screenshot(), size, outDir);
             h.append("<div class=\"lines\">");
             for (String f : at.findings()) {
-                h.append("<div class=\"finding\">").append(icon(f)).append(' ').append(RunReport.esc(f)).append("</div>");
+                h.append("<div class=\"finding\">").append(icon(f)).append(' ').append(esc(f)).append("</div>");
             }
             for (ViewportComparison.Lost l : at.lost()) {
                 h.append(l.explained() ? "<div class=\"lost explained\">◌ " : "<div class=\"lost\">− ")
-                        .append(RunReport.esc(l.line())).append(" <small>").append(RunReport.esc(l.why()))
+                        .append(esc(l.line())).append(" <small>").append(esc(l.why()))
                         .append(l.explained() ? "" : ", needs review").append("</small></div>");
             }
             if (at.findings().isEmpty() && at.lost().isEmpty()) {
@@ -308,8 +308,8 @@ public final class ViewportComparisonReport {
         if (screenshot == null) {
             return;
         }
-        h.append("<figure><img src=\"").append(RunReport.esc(link(screenshot, outDir))).append("\" alt=\"")
-                .append(RunReport.esc(size)).append("\"><figcaption>").append(RunReport.esc(size))
+        h.append("<figure><img src=\"").append(esc(link(screenshot, outDir))).append("\" alt=\"")
+                .append(esc(size)).append("\"><figcaption>").append(esc(size))
                 .append("</figcaption></figure>");
     }
 
@@ -327,7 +327,7 @@ public final class ViewportComparisonReport {
         int shared = parting == null ? ref.size() : parting.position() - 1;
         h.append("<details class=\"steps\"><summary>User Steps</summary><ol>");
         for (int k = 0; k < shared && k < ref.size(); k++) {
-            h.append("<li>").append(RunReport.esc(ref.get(k))).append(measuredPills(s, ref.get(k))).append("</li>");
+            h.append("<li>").append(esc(ref.get(k))).append(measuredPills(s, ref.get(k))).append("</li>");
         }
         h.append("</ol>");
         if (parting != null) {
@@ -340,9 +340,9 @@ public final class ViewportComparisonReport {
     }
 
     private static void fork(StringBuilder h, String size, List<String> lines, int from) {
-        h.append("<div><h4>").append(RunReport.esc(size)).append("</h4><ol start=\"").append(from + 1).append("\">");
+        h.append("<div><h4>").append(esc(size)).append("</h4><ol start=\"").append(from + 1).append("\">");
         for (int k = from; k < lines.size(); k++) {
-            h.append("<li>").append(RunReport.esc(lines.get(k))).append("</li>");
+            h.append("<li>").append(esc(lines.get(k))).append("</li>");
         }
         h.append("</ol></div>");
     }
@@ -357,7 +357,7 @@ public final class ViewportComparisonReport {
             p.atSize().forEach((size, at) -> {
                 int lost = (int) at.lost().stream().filter(l -> !l.explained()).count();
                 h.append(" <span class=\"pill ").append(at.findings().isEmpty() && lost == 0 ? "ok" : "f").append("\">")
-                        .append(RunReport.esc(size)).append(at.findings().isEmpty() ? "" : " " + at.findings().size() + " ⚠")
+                        .append(esc(size)).append(at.findings().isEmpty() ? "" : " " + at.findings().size() + " ⚠")
                         .append(lost == 0 ? "" : " " + lost + " lost").append(at.findings().isEmpty() && lost == 0 ? " ✔" : "")
                         .append("</span>");
             });
@@ -411,4 +411,13 @@ public final class ViewportComparisonReport {
               if (detail) { detail.hidden = false; detail.scrollIntoView({block: 'nearest'}); }
             });
             """;
+
+    /** Text in HTML, in an element or a quoted attribute. */
+    static String esc(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
 }

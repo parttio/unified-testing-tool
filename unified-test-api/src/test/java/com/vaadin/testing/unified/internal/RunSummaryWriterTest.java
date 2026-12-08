@@ -114,7 +114,7 @@ class RunSummaryWriterTest {
     }
 
     @Test
-    void writesAReadablePageBesideEachComponentTreeTheReportShows() throws Exception {
+    void putsEachComponentTreeTheReportShowsInTheScenariosTextsAndWritesNoPageOfItsOwn() throws Exception {
         test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z", "failure.tree.txt");
         Path json = evidence().resolve("EditPersonTest/edits/user-steps.json");
         Files.writeString(json.resolveSibling("failure.tree.txt"), "Location: /\n\n└── UI[]\n");
@@ -125,14 +125,13 @@ class RunSummaryWriterTest {
 
         writer(Map.of(), Map.of()).write(Set.of(), "1");
 
-        String step = Files.readString(json.resolveSibling("steps/001.tree.html"));
-        assertTrue(step.contains("<code>/people</code>"), step);
-        assertTrue(Files.exists(json.resolveSibling("failure.tree.html")));
-        String html = Files.readString(evidence().resolve("report.html"), StandardCharsets.UTF_8);
-        assertTrue(html.contains("href=\"EditPersonTest/edits/steps/001.tree.html\" data-tree"), html);
-        // the page is no failure evidence of its own
-        assertTrue(html.contains("EditPersonTest/edits/failure.tree.txt"), html);
-        assertFalse(html.contains("<a href=\"EditPersonTest/edits/failure.tree.html\">"), html);
+        // the report renders the trees from their text, which a page opened from a file loads with a <script>
+        String texts = Files.readString(json.resolveSibling("report-texts.js"), StandardCharsets.UTF_8);
+        assertTrue(texts.startsWith("unifiedReport.texts(\"EditPersonTest/edits/\", {"), texts);
+        assertTrue(texts.contains("\"steps/001.tree.txt\": \"Location: /people\\n\\n└── UI[]\\n\""), texts);
+        assertTrue(texts.contains("\"failure.tree.txt\": \"Location: /\\n"), texts);
+        assertFalse(Files.exists(json.resolveSibling("steps/001.tree.html")));
+        assertFalse(Files.exists(json.resolveSibling("failure.tree.html")));
     }
 
     @Test
@@ -161,13 +160,31 @@ class RunSummaryWriterTest {
 
         writer(Map.of(), Map.of()).write(Set.of(), "1");
 
+        // the Unified Report: its page, the page's files, and the run's data for it (ADR 0039)
         String html = Files.readString(evidence().resolve("report.html"), StandardCharsets.UTF_8);
         assertTrue(html.startsWith("<!doctype html>"), html);
-        assertTrue(html.contains("<img src=\"EditPersonTest/edits/failure.png\""), html);
-        assertTrue(html.contains("EditPersonTest/edits/failure.view.txt"), html);
-        // a file user-steps.json names but that is gone, and a passing scenario's earlier evidence, are not linked
-        assertFalse(html.contains("failure.gone.txt"), html);
-        assertFalse(html.contains("editsAll/failure.tree.txt"), html);
+        assertTrue(html.contains("<script defer src=\"data.js\"></script>"), html);
+        for (String asset : List.of("vaadin-components.js", "aura.css", "report.js", "report.css")) {
+            assertTrue(Files.size(evidence().resolve("report").resolve(asset)) > 0, asset);
+        }
+        String data = Files.readString(evidence().resolve("data.js"), StandardCharsets.UTF_8);
+        assertTrue(data.contains("window.unifiedReport = {summary: {"), data);
+        assertTrue(data.contains("\"EditPersonTest/edits/\": {"), "its user-steps.json: " + data);
+        // the failure's evidence as summary.json lists it: a file user-steps.json names but that is gone, and a
+        // passing scenario's earlier evidence, are not in it
+        @SuppressWarnings("unchecked")
+        Map<String, Object> run = (Map<String, Object>) com.vaadin.testing.unified.internal.steps.JsonReader.parse(
+                Files.readString(evidence().resolve("summary.json")));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> edits = ((List<Map<String, Object>>) run.get("scenarios")).stream()
+                .filter(sc -> "edits".equals(sc.get("testMethod"))).findFirst().orElseThrow();
+        assertEquals(List.of("EditPersonTest/edits/failure.png", "EditPersonTest/edits/failure.view.txt"),
+                edits.get("evidence"));
+        assertTrue(data.contains(Files.readString(evidence().resolve("summary.json")).strip()), "summary.json as it is");
+        assertFalse(data.contains("editsAll/failure.tree.txt"), data);
+        String texts = Files.readString(evidence().resolve("EditPersonTest/edits/report-texts.js"));
+        assertTrue(texts.contains("\"failure.view.txt\""), texts);
+        assertFalse(texts.contains("failure.gone.txt"), texts);
     }
 
     @Test
@@ -183,7 +200,7 @@ class RunSummaryWriterTest {
 
         assertTrue(Files.exists(evidence().resolve("walkthrough.html")));
         assertTrue(com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage.hasVideo(evidence()));
-        assertTrue(Files.readString(evidence().resolve("report.html")).contains("href=\"walkthrough.html#EditPersonTest/edits/\""));
+        assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"video\": {\"file\": \"video.webm\"}"));
     }
 
     @Test
@@ -291,7 +308,7 @@ class RunSummaryWriterTest {
         String data = Files.readString(evidence().resolve("summary.json"), StandardCharsets.UTF_8);
         assertTrue(data.contains("\"comparedWith\": ["), data);
         assertTrue(data.contains("\"differsOn\": ["), data);
-        assertTrue(Files.readString(evidence().resolve("report.html")).contains("<h2>Compared with Browserless</h2>"));
+        assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"lead\": \"1 scenario ran on both Testing Tools"));
         assertEquals(List.of(), log);
     }
 
@@ -342,8 +359,8 @@ class RunSummaryWriterTest {
         assertTrue(otherCommit.contains("\n**Not the same code.** This run is of commit `1f5fbf0`, the Browserless run of "
                 + "commit `9999999`. A difference below may come from the code, not from the Testing Tool.\n"), otherCommit);
         assertTrue(Files.readString(evidence().resolve("summary.json")).contains("\"sameCode\": false"));
-        assertTrue(Files.readString(evidence().resolve("report.html")).contains("<strong>Not the same code.</strong> "
-                + "This run is of commit <code>1f5fbf0</code>"));
+        assertTrue(Files.readString(evidence().resolve("summary.json")).contains("\"commitLine\": \"This run is of commit "
+                + "1f5fbf0, the Browserless run of commit 9999999."));
     }
 
     @Test

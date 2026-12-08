@@ -131,14 +131,6 @@ class TakenOverTest {
         assertEquals("2", report.takenOverAt());
         assertEquals("  Verdict: taken-over — a person took it over before step 2 and explored by hand (2 moments of "
                 + "evidence). The test has no pass or fail of its own after it", report.header().get(3));
-
-        String html = new RunReport(new RunSummary("Playwright", List.of(replay), 0, null), s -> List.of(), report).html();
-        assertTrue(html.contains("<section class=\"taken-over\" id=\"taken-over\">\n<h3>Taken over before step 2</h3>"),
-                html);
-        assertTrue(html.contains("3 hand actions · <a href=\"replay/EditPersonTest.editsAPerson/steps/taken-over-1.png\">"
-                + "screenshot</a>"), html);
-        assertTrue(html.contains("Could not delete Alan"), html);
-        assertTrue(html.contains("<a href=\"#taken-over\">below the steps</a>"), html);
     }
 
     @Test
