@@ -20,7 +20,7 @@
   }
   const SUM = R.summary;
   const app = document.getElementById('app');
-  const drawer = document.getElementById('drawer');
+  const drawer = document.getElementById('side');
   const main = document.getElementById('main');
 
   // ---------------------------------------------------------------------------------------------- words and marks
@@ -761,7 +761,7 @@
       <p class="small"><a href="${href(sc.evidenceDir + name)}">${esc(name)}</a></p>`;
   }
 
-  /** The tree's Location: and its root components, as TreePage read them: Karibu draws with box characters or ASCII. */
+  /** The tree's Location: and its root components, as Karibu prints them, with box characters or ASCII. */
   function parseTree(t) {
     const lines = t.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
     let location = null, i = 0;

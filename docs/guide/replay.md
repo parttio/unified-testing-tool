@@ -39,7 +39,7 @@ The line has the scenario's Testing Tool, browser and Viewport, the run's own `-
 
 - **In the failure message**, as above, and in the CI log.
 - **In `summary.md`** and the GitHub job summary, in a code block with a copy button, and in `summary.json` (`failure.replay`). See [Reading reports and failures](reports-and-failures.md).
-- **On every step in `report.html`**, passing scenarios too: the ⧉ button copies the scenario's line set to hold before that step. Use it to stand on the page a few steps before the failure, or to see a passing scenario's page.
+- **On every step in `report.html`**, passing scenarios too: *Replay before this step* copies the scenario's line set to hold before that step. Use it to stand on the page a few steps before the failure, or to see a passing scenario's page.
 - **From CI.** A line printed in CI also carries the commit CI ran (`vaadin.testing.replay.commit`) and where and how CI's run ended (`vaadin.testing.replay.origin`). Run it in a checkout of that commit; nothing is downloaded from CI. On another commit the Replay says so, and carries on:
 
   ```
