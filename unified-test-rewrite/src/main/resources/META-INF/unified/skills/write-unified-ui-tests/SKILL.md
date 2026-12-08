@@ -330,6 +330,8 @@ scenario again and holds it before the failing step, on the live page.
    - `take-over` is for a person exploring by hand in a browser: your headless Replay refuses it. A Replay a person
      took over has the verdict `taken-over`, which says nothing about the test: read the moments in its
      `user-steps.txt` (after the steps) for what they found.
+   - `note '<text>'` writes into the Replay's conversation, saved with its evidence: write your hypothesis before
+     you act on it, and your conclusion before you end.
 4. **End** it with `end`, every time, or with `resume` to run the rest (after a failure, the step runs again first);
    the build then finishes. Ended held before a step that failed, the test fails with that failure, as in the run.
    Ended before that, it is reported as an error, `Replay ended: …`: that is the Replay, not a new failure.
@@ -339,8 +341,24 @@ A step that fails in the run and passes in the Replay (`"result": "passed"`, `Ve
 is a **flaky** test: report it to the person who asked, with the Replay's `report.html` path, and leave the test
 as it is. `Verdict: passed-elsewhere` means the Replay ran on another Testing Tool: replay on the line's own to tell.
 `Verdict: passed-with-changes` is **not a pass**: the Replay passed only because a step was edited, retried or
-bypassed (`edited`, `retried`, `bypassed` in the `replay` object of its `summary.json`). Report what it would take,
+bypassed, or after the held page was used by hand (`edited`, `retried`, `bypassed`, `handActions` in the `replay`
+object of its `summary.json`). Report what it would take,
 and leave the test as it is.
+
+#### Paired with a person
+
+A person may hold the Replay and ask you to work in it with them: they give you the Replay's
+`UnifiedConsole.java` path, without `-Dvaadin.testing.replay.headless`. Then:
+
+- **The person drives** unless they say otherwise. `step`, `run`, `simulate`, `bypass`, `finish`, `run-to`,
+  `resume` and `take-over` are theirs, and refused to you with `"driver": "person"`; `describe`, `find`, `status`,
+  `pick`, `note` and `end` are yours. Ask for the drive with `note '…'`: only the person hands it over, with
+  **Let the agent drive**. When an answer says `the person drives now`, stop acting: send no more acts until they
+  hand it back.
+- **Read `fromPerson`** in every answer: what the person said (`note: …`) or did since your last command. Answer
+  their notes with `note`, and use `note` for your hypothesis and conclusion as above. `conversation` gives it all.
+- **A `warning`** that the page was used by hand means the page may no longer be the test's: a pass after it is
+  `passed-with-changes`, not a pass.
 
 ## Configuration
 
@@ -375,6 +393,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.replay.commit` | unset; in a failure's Replay line from CI: the commit CI ran. On another checkout the Replay warns and carries on, and may stop at another step |
 | `vaadin.testing.replay.origin` | unset; in a Replay line from CI: where CI ran and how it ended (`selenium/chrome,failed:3`). Keep it when you edit the tool or browser: the Replay's verdict (`flaky`, `passes-locally`, `passed-elsewhere`, `fails-at-same-step`, `fails-at-other-step`, `passed`, `passed-with-changes`, `taken-over`, in the `replay` object of its `summary.json`) compares with it |
 | `vaadin.testing.replay.headless` | `false`; `true` when you (an AI Agent) replay: no window, commands through `UnifiedConsole.java` only |
+| `vaadin.testing.replay.driver` | `person`; `agent`: in a person's Replay, you drive from the start (see Paired with a person) |
 | `vaadin.testing.replay.idle-timeout` | `15m`: with no command for this long, the Replay ends as `end` does |
 | `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios (its `summary.json`) one after another, each held before its Replay line's step, every other test skipped; `end` or `resume` goes on to the next, `end all` skips the rest. Rerun with the run's own settings |
 | `vaadin.testing.video` | `off`; `on` records a Video Walkthrough of each test on Playwright for a person to watch, then waits up to `vaadin.testing.video.idle-timeout` (`15m`) for them: turn it on only when a person asks to watch a test |

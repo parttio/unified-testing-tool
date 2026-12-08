@@ -2,7 +2,7 @@
 // live Found line, edited, Copy line, Reset), Run step or Simulate, Bypass, the result, and the end of the Replay.
 import { html } from 'lit';
 import { state, StateElement } from './store.js';
-import { moveBy } from './commands.js';
+import { moveBy, agentDrives } from './commands.js';
 import { heldRow, heldTitle, heldFailed, targetLine, isEdited, setCode, setSimulate, resetCode, runHeld, copyLine }
   from './held-code.js';
 import { result } from './held-result.js';
@@ -20,7 +20,8 @@ class HeldStep extends StateElement {
     const holding = !!s && s.held !== false && !!row;
     const held = holding && !state.over;
     const backend = h.kind === 'backend';
-    const disabled = state.busy || state.over;
+    // while the AI Agent drives, the step is its own (#905)
+    const disabled = state.busy || state.over || agentDrives();
     const sim = h.simulate && !backend;
     const target = targetLine(s);
     return html`<section id="held-step" class="aura-accent-yellow" aria-label="The held step">

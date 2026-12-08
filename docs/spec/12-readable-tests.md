@@ -441,7 +441,7 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `fails-at-other-step` | both failed, at different User Steps | `fails at User Step 4; the run failed at User Step 3` |
   | `passed` | the replayed scenario had passed (a Replay of a passing test's step) | `the replayed scenario had passed; the Replay passed` (or `fails at User Step 4`) |
 | `taken-over` *(unreleased)* | a person took the Replay over and explored by hand ([#937](https://github.com/parttio/unified-testing-tool/issues/937)), whatever happened before: the test has no pass or fail of its own after it | `a person took it over before step 3 and explored by hand (4 moments of evidence). The test has no pass or fail of its own after it` |
-| `passed-with-changes` *(unreleased)* | the Replay passed with a step edited, retried or bypassed ([#908](https://github.com/parttio/unified-testing-tool/issues/908)), wherever it ran and however the run ended: never `flaky`, `passes-locally`, `passed-elsewhere` or `passed` | `passed only with changes the test doesn't have: User Step 3 edited and retried, User Step 4 bypassed. Not a pass of the test as it is` |
+| `passed-with-changes` *(unreleased)* | the Replay passed with a step edited, retried or bypassed ([#908](https://github.com/parttio/unified-testing-tool/issues/908)), or after the held page was used by hand ([#905](https://github.com/parttio/unified-testing-tool/issues/905)), wherever it ran and however the run ended: never `flaky`, `passes-locally`, `passed-elsewhere` or `passed` | `passed only with changes the test doesn't have: User Step 3 edited and retried, User Step 4 bypassed. Not a pass of the test as it is` |
 
   There is none (`null`, `Verdict: none — …`) when the origin is not known, or when the test didn't run to its end: `end`, the idle timeout, or an aborted test. Ended held before a step that failed *(unreleased)*, the test fails with that step's failure, and the verdict compares it as any failure.
 - **The `replay` object** of its `summary.json`:
@@ -466,6 +466,8 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `verdict` | string or null | one of the verdicts above |
   | `takenOverAt` | string or null | *(unreleased)* the index of the step a person took the Replay over before; `null` when no one did. Its moments are `replayEvidence.takenOver` in the Replay's `user-steps.json` |
   | `edited`, `retried`, `bypassed` | array of strings | *(unreleased)* the indexes of the steps the Replay edited, ran again after they failed while held, or moved past, as `index` and the marks of the same names in its `user-steps.json`; `[]` for none. Any of them makes a pass `passed-with-changes` |
+  | `handActions` | array of strings | *(unreleased)* the indexes of the steps the held page was used by hand before ([#905](https://github.com/parttio/unified-testing-tool/issues/905)), as `replayEvidence.handActionsBefore` in its `user-steps.json`; `[]` for none. Any makes a pass `passed-with-changes` |
+  | `driver` | string or null | *(unreleased)* who drove the Replay last, `person` or `agent` ([Pairing](14-replay.md#pairing)); `null` when it never held |
 
 ## Findable View
 

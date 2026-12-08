@@ -338,6 +338,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         entries(h, s.steps(), evidenceDir(s), s.viewport(), s.replay());
         h.append("</ol>\n");
         takenOver(h, s);
+        conversation(h, s);
         h.append("<p class=\"files\"><a href=\"").append(href(evidenceDir(s) + UserStepsReport.TEXT_FILE))
                 .append("\">user-steps.txt</a> · <a href=\"").append(href(evidenceDir(s) + UserStepsReport.JSON_FILE))
                 .append("\">user-steps.json</a>");
@@ -402,6 +403,11 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             h.append("<li>What happened while a person explored by hand, after taking the Replay over: ")
                     .append("<a href=\"#taken-over\">below the steps</a></li>\n");
         }
+        if (!ScenarioResult.entries(replay.get("conversation")).isEmpty()) {
+            h.append("<li>The conversation of the person and the AI Agent: <a href=\"#conversation\">below the ")
+                    .append("steps</a>, with each answer in <code>conversation.json</code> next to the Replay's ")
+                    .append("<code>console.json</code></li>\n");
+        }
         h.append("</ul>\n</div>\n");
     }
 
@@ -456,6 +462,47 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             }
             logs(h, moment);
             h.append("</li>\n");
+        }
+        h.append("</ol>\n</section>\n");
+    }
+
+    /**
+     * The conversation of a Replay a person and an AI Agent paired on (#905), after its steps: who drove last, then
+     * each note, change of Driver, hand action and AI Agent command in the order it happened.
+     */
+    private void conversation(StringBuilder h, ScenarioResult s) {
+        Map<String, Object> replay = s.replayEvidence();
+        List<Map<String, Object>> entries = replay == null ? List.of()
+                : ScenarioResult.entries(replay.get("conversation"));
+        if (entries.isEmpty()) {
+            return;
+        }
+        String driver = ScenarioResult.string(replay, "driver");
+        h.append("<section class=\"conversation\" id=\"conversation\">\n<h3>Conversation</h3>\n");
+        if (driver != null) {
+            h.append("<p class=\"why\">").append("agent".equals(driver) ? "The AI Agent" : "The person")
+                    .append(" drove last.</p>\n");
+        }
+        h.append("<ol class=\"said\">\n");
+        java.time.format.DateTimeFormatter time = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault());
+        for (Map<String, Object> entry : entries) {
+            String at = ScenarioResult.string(entry, "at");
+            String from = "agent".equals(ScenarioResult.string(entry, "from")) ? "AI Agent" : "Person";
+            String kind = orEmpty(ScenarioResult.string(entry, "kind"));
+            String text = orEmpty(ScenarioResult.string(entry, "text"));
+            h.append("<li class=\"").append(esc(kind)).append("\"><span class=\"at\">");
+            try {
+                h.append(at == null ? "" : time.format(java.time.Instant.parse(at)));
+            } catch (java.time.format.DateTimeParseException e) {
+                h.append(esc(at));
+            }
+            h.append("</span> <strong>").append(from).append("</strong> ").append(switch (kind) {
+                case "note" -> esc(text);
+                case "driver" -> "agent".equals(text) ? "let the AI Agent drive" : "took the drive back";
+                case "hands" -> "used the page by hand before step " + esc(text);
+                default -> "ran <code>" + esc(text) + "</code>";
+            }).append("</li>\n");
         }
         h.append("</ol>\n</section>\n");
     }
@@ -1026,6 +1073,9 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             .taken-over{margin:8px 0 12px;font-size:13px}.taken-over h3{font-size:14px;margin:4px 0}\
             .taken-over ol.moments{margin:4px 0;padding-left:20px}.taken-over ol.moments>li{margin:6px 0}\
             .taken-over .at{font-variant-numeric:tabular-nums}.taken-over .log{margin-left:0}\
+            .conversation{margin:8px 0 12px;font-size:13px}.conversation h3{font-size:14px;margin:4px 0}\
+            .conversation ol.said{margin:4px 0;padding-left:20px}.conversation .at{font-variant-numeric:tabular-nums;\
+            color:var(--muted)}.conversation li.hands,.conversation li.driver{color:var(--muted)}\
             details.changes,.changes.none{grid-column:2/-1;font-size:12px;color:var(--muted)}\
             details.changes>summary{cursor:pointer;width:max-content}\
             details.changes ul{list-style:none;margin:2px 0;padding:0 0 0 14px;color:var(--text);\

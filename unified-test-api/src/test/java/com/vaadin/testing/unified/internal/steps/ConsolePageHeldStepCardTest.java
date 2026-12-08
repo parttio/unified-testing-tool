@@ -323,6 +323,66 @@ class ConsolePageHeldStepCardTest {
         assertEquals(List.of(), errors);
     }
 
+    @Test
+    void thePersonSeesTheAgentsNoteAndHandsItTheDriveThenTakesItBack() throws Exception {
+        CompletableFuture<Void> test = holdBefore("2");
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+        open(page, consoleUrl);
+        page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 2"));
+        assertTrue(page.locator("#driver").count() == 0, "no badge while no AI agent is in the Replay");
+
+        // the AI agent speaks: the page shows who drives and, in the Conversation, what it said
+        assertEquals("{\"noted\": 1}", asAgent("note 'the Save button never enables'"));
+        page.waitForCondition(() -> page.locator("#driver-badge").count() > 0
+                && page.locator("#driver-badge").textContent().strip().equals("You are driving"),
+                new Page.WaitForConditionOptions().setTimeout(10_000));
+        page.click("#history-tab");
+        page.waitForCondition(() -> page.locator("#history-panel").textContent().contains("the Save button never enables"));
+
+        // the person answers with a note of their own, which the AI agent hears in its next answer
+        page.locator("#note-field input").fill("try the Name field first");
+        page.click("#send-note");
+        page.waitForCondition(() -> page.locator("#history-panel").textContent().contains("try the Name field first"));
+        assertTrue(asAgent("status").contains("note: try the Name field first"), "the AI agent hears it");
+
+        // the person lets the AI agent drive: their acts are off, end stays
+        page.click("#let-agent-drive");
+        page.waitForCondition(() -> page.locator("#driver-badge").textContent().strip().equals("AI agent is driving"));
+        assertTrue(page.locator("#step").isDisabled(), "Run step is the AI agent's");
+        assertTrue(page.locator("[data-cmd='finish']").isDisabled());
+        assertFalse(page.locator("[data-cmd='end']").isDisabled(), "end stays");
+        assertTrue(asAgent("step").contains("\"result\": \"passed\""), "the AI agent runs step 2");
+
+        // and takes it back
+        page.click("#drive");
+        page.waitForCondition(() -> page.locator("#driver-badge").textContent().strip().equals("You are driving"));
+        assertTrue(asAgent("step").contains("the person drives this Replay"), "refused");
+        page.waitForCondition(() -> !page.locator("#step").isDisabled());
+
+        page.click("[data-cmd='end']");
+        page.waitForCondition(() -> !page.locator("#ended").isHidden());
+        test.get(10, TimeUnit.SECONDS);
+        assertEquals(List.of(), errors);
+    }
+
+    /** A command as {@code UnifiedConsole.java} sends it: the AI agent's (#905). */
+    private String asAgent(String command) throws Exception {
+        String json = java.nio.file.Files.readString(directory.resolve("console.json"));
+        java.util.regex.Matcher port = java.util.regex.Pattern.compile("\"port\": (\\d+)").matcher(json);
+        java.util.regex.Matcher token = java.util.regex.Pattern.compile("\"token\": \"([0-9a-f]+)\"").matcher(json);
+        assertTrue(port.find() && token.find(), json);
+        java.net.http.HttpRequest request = java.net.http.HttpRequest
+                .newBuilder(java.net.URI.create("http://127.0.0.1:" + port.group(1) + "/command"))
+                .header("X-Replay-Token", token.group(1)).header("X-Replay-From", "agent")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(command)).build();
+        try (java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient()) {
+            return client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).body().strip();
+        }
+    }
+
     private boolean clicked() {
         return fake.actions.stream().anyMatch(a -> a.startsWith("click"));
     }

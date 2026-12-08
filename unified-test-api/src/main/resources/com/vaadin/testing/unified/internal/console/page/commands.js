@@ -30,6 +30,14 @@ const STEP_COMMANDS = { step: { code: true }, run: { code: true }, simulate: { c
 
 let entries = 0;
 
+/** Whether the AI Agent drives (#905): the commands that act on the test are its own, and off here. */
+export function agentDrives() {
+  return !!state.status && state.status.driver === 'agent';
+}
+
+/** The commands only the Driver may send, as the endpoint has them. */
+const ACTS = ['step', 'run', 'simulate', 'bypass', 'finish', 'run-to', 'resume', 'take-over'];
+
 /** A History entry for `command`, sent while held as `s` says. */
 function entry(command, s) {
   const words = command.trim().split(/\s+/), verb = words[0];
@@ -42,8 +50,8 @@ function entry(command, s) {
     to = stepNumber(s, given);
     code = '';
   }
-  return { id: ++entries, verb: verb, step: held && s.heldStep ? s.heldStep : null, to: to, code: code,
-    answer: undefined };
+  return { id: ++entries, at: Date.now(), verb: verb, step: held && s.heldStep ? s.heldStep : null, to: to,
+    code: code, answer: undefined };
 }
 
 /** A row's number in the sidebar, from its index; the index itself when it isn't listed. */
@@ -62,6 +70,7 @@ function answered(line, answer) {
 /** Sends one command; its answer goes to the History, and the status is read again. Null or undefined: none. */
 export function send(command) {
   if (state.busy || state.over) return Promise.resolve();
+  if (agentDrives() && ACTS.indexOf(command.trim().split(/\s+/)[0]) >= 0) return Promise.resolve();
   const line = entry(command, state.status || {});
   state.history.unshift(line);
   setBusy(true);
@@ -113,6 +122,7 @@ export function status(afterCommand) {
     .then(function (s) {
       state.status = s;
       changed();
+      if ((s.said || 0) > state.said) readConversation();
       // held somewhere else than the page last read: a step ran from elsewhere, such as the build's console program
       // (while a command runs, the page is read once it answers; until then this is seen again)
       // taken over (#937), the page changes by hand: read again with every moment recorded
@@ -123,6 +133,37 @@ export function status(afterCommand) {
       if (moved && !afterCommand) describe();
     })
     .catch(function () { ended(); });
+}
+
+// ---------------------------------------------------------------- the conversation (#905)
+
+let reading = false;
+
+/** Reads the conversation's new entries, but the person's own commands: those are History lines already. */
+function readConversation() {
+  if (reading) return;
+  reading = true;
+  fetch('/conversation?after=' + state.said + '&token=' + encodeURIComponent(token), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (c) {
+      (c.entries || []).forEach(function (e) {
+        if (e.number <= state.said) return;
+        state.said = e.number;
+        if (!(e.from === 'person' && e.kind === 'command')) state.conversation.push(e);
+      });
+      changed();
+    })
+    .catch(function () { /* read again with the next status */ })
+    .then(function () { reading = false; });
+}
+
+/** A note to the AI Agent, or `drive` / `let-agent-drive`: answered by the endpoint at once, then read back. */
+export function talk(command) {
+  if (state.over) return Promise.resolve();
+  return post(command)
+    .then(function (r) { return r.json(); })
+    .then(function (answer) { return status().then(function () { return answer; }); })
+    .catch(function () { return { error: 'No answer: the Replay is gone.' }; });
 }
 
 // ---------------------------------------------------------------- the page's rows (#898)

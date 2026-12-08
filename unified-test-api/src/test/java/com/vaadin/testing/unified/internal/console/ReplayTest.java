@@ -54,6 +54,8 @@ class ReplayTest {
     volatile List<com.vaadin.testing.unified.UnifiedElement> rows;
     /** The person's window, for a Replay for a person; null for an AI Agent's. */
     FakeWindow window;
+    /** {@code vaadin.testing.replay.driver} for the Replay; null: not set. */
+    String driver;
     /** Whether the page has notifications the Replay keeps open while held (#890): noted in {@link #ran}. */
     boolean notifications;
     /** What step 2.2 throws when it fails. */
@@ -68,6 +70,14 @@ class ReplayTest {
     @AfterEach
     void closeTheReplay() {
         if (replay != null) {
+            if (replay.held() && replay.endpoint() != null) {
+                // a test that leaves its Replay held would keep a pool thread held until the idle timeout
+                try {
+                    send("end");
+                } catch (Exception e) {
+                    // closed below
+                }
+            }
             replay.close();
         }
     }
@@ -179,6 +189,9 @@ class ReplayTest {
         if (window != null) {
             replay.window(window);
         }
+        if (driver != null) {
+            replay.driver(driver);
+        }
         if (pickTargets != null) {
             replay.pickTargets(pickTargets);
         }
@@ -247,6 +260,14 @@ class ReplayTest {
             request.header(ConsoleEndpoint.TOKEN_HEADER, token);
         }
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** A command as {@code UnifiedConsole.java} sends it: the AI Agent's (#905). */
+    private String sendAsAgent(String command) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + "/command"))
+                .header(ConsoleEndpoint.TOKEN_HEADER, token()).header(ConsoleEndpoint.FROM_HEADER, "agent")
+                .POST(HttpRequest.BodyPublishers.ofString(command)).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString()).body().strip();
     }
 
     private String consoleJson() throws Exception {
@@ -1668,5 +1689,109 @@ class ReplayTest {
         assertEquals("{\"error\": \"pick needs a person's window: this Replay has none "
                 + "(vaadin.testing.replay.headless)\"}", send("pick"));
         send("end");
+    }
+
+    // ---------------------------------------------------------------- pairing (#905)
+
+    /** A person's Replay, held before 2.1, with a browser whose hand actions are counted. */
+    private void startPaired() throws Exception {
+        window = new FakeWindow();
+        window.canPick = true;
+        start("2.1", false);
+        awaitHeld();
+    }
+
+    @Test
+    void thePersonDrivesTheirReplayAndTheAgentCanOnlyReadAndTalk() throws Exception {
+        startPaired();
+
+        String refused = sendAsAgent("step");
+        assertTrue(refused.contains("\"error\": \"the person drives this Replay: step is theirs"), refused);
+        assertTrue(refused.contains("\"driver\": \"person\""), refused);
+        assertTrue(sendAsAgent("describe").contains("\"view\""));
+        assertEquals("{\"noted\": 3}", sendAsAgent("note 'the dialog never opens'"));
+
+        assertTrue(send("step").contains("\"result\": \"passed\""));
+    }
+
+    @Test
+    void onlyThePersonHandsTheDriveToTheAgentAndTakesItBack() throws Exception {
+        startPaired();
+
+        assertTrue(sendAsAgent("drive").contains("only the person changes who drives"));
+        assertEquals("{\"driver\": \"agent\"}", send("let-agent-drive"));
+        assertTrue(replay.status().contains("\"driver\": \"agent\""), replay.status());
+
+        assertTrue(send("step").contains("the AI Agent drives this Replay: press Drive to drive it yourself"));
+        assertTrue(sendAsAgent("step").contains("\"result\": \"passed\""));
+
+        assertEquals("{\"driver\": \"person\"}", send("drive"));
+        assertTrue(sendAsAgent("step").contains("the person drives this Replay"));
+    }
+
+    @Test
+    void theAgentHearsThePersonInItsNextAnswerOnly() throws Exception {
+        startPaired();
+        send("let-agent-drive");
+        send("note 'look at the dialog first'");
+
+        String first = sendAsAgent("status");
+        assertTrue(first.contains("\"fromPerson\": [\"the AI Agent drives now: act as you see fit\", "
+                + "\"note: look at the dialog first\"]"), first);
+        assertFalse(sendAsAgent("status").contains("fromPerson"));
+    }
+
+    @Test
+    void theAgentCanBeSetToDriveFirst() throws Exception {
+        driver = "agent";
+        startPaired();
+
+        assertTrue(replay.status().contains("\"driver\": \"agent\""), replay.status());
+        assertTrue(sendAsAgent("step").contains("\"result\": \"passed\""));
+    }
+
+    @Test
+    void aHeadlessReplayIsTheAgentsWhateverItsCommandsSay() throws Exception {
+        start("2.1", false);
+        awaitHeld();
+
+        assertTrue(send("step").contains("\"result\": \"passed\""));
+        assertTrue(send("drive").contains("no person is in this Replay"));
+    }
+
+    @Test
+    void thePageUsedByHandWhileHeldWarnsBothSidesOnceAndMarksTheStep() throws Exception {
+        startPaired();
+        window.hands.set(2);
+
+        String person = send("status");
+        assertTrue(person.contains("\"warning\": \"the page was used by hand before step 2.1: it may no longer be "
+                + "the test's\""), person);
+        assertFalse(send("status").contains("warning"));
+        String agent = sendAsAgent("status");
+        assertTrue(agent.contains("\"warning\""), agent);
+        assertTrue(agent.contains("the page was used by hand before step 2.1"), agent);
+        assertEquals(List.of("2.1"), replay.handActionsBefore());
+        assertTrue(replay.status().contains("\"handActions\": [\"2.1\"]"), replay.status());
+    }
+
+    @Test
+    void theConversationIsKeptForThePageAndSavedWithTheEvidence() throws Exception {
+        startPaired();
+        sendAsAgent("note 'app bug: Save reverts the name'");
+        send("step");
+
+        HttpRequest read = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + "/conversation?after=0"))
+                .header(ConsoleEndpoint.TOKEN_HEADER, token()).GET().build();
+        String conversation = client.send(read, HttpResponse.BodyHandlers.ofString()).body();
+        assertTrue(conversation.startsWith("{\"driver\": \"person\", \"entries\": [{\"number\": 1"), conversation);
+        assertTrue(conversation.contains("\"from\": \"agent\", \"kind\": \"note\", \"text\": \"app bug: Save "
+                + "reverts the name\""), conversation);
+        assertTrue(conversation.contains("\"from\": \"person\", \"kind\": \"command\", \"text\": \"step\", "
+                + "\"answer\": {"), conversation);
+
+        String saved = Files.readString(directory.resolve(Replay.CONVERSATION_JSON));
+        assertTrue(saved.contains("app bug: Save reverts the name"), saved);
+        assertTrue(replay.status().contains("\"said\": 2"), replay.status());
     }
 }

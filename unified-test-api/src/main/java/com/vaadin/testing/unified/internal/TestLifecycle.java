@@ -968,6 +968,7 @@ public final class TestLifecycle {
             BuildOutput.stdout().println(replayNote);
         }
         Replay replay = new Replay(step.get(), scenario, directory, settings.replayIdleTimeout(), BuildOutput.stdout());
+        replay.driver(settings.replayDriver());
         if (settings.replayFailed()) {
             replay.oneOfSeveral();
         }

@@ -4,7 +4,7 @@
 import { html, nothing } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { state, StateElement } from './store.js';
-import { moveBy } from './commands.js';
+import { moveBy, agentDrives } from './commands.js';
 import { showSnapshot } from './page.js';
 
 const ICON = { ran: '✓', held: '▶', failed: '✗', takenOver: '⇢', toCome: '' };
@@ -26,7 +26,9 @@ class Scenario extends StateElement {
     const s = state.status || {};
     const steps = s.steps || [];
     // Run to here: a step still to come, while the Replay is held
-    const runTo = (row) => row.state === 'toCome' && s.held !== false && s.takenOver === undefined && !state.over;
+    // not while the AI Agent drives (#905)
+    const runTo = (row) => row.state === 'toCome' && s.held !== false && s.takenOver === undefined && !state.over
+      && !agentDrives();
     let task = null;
     const q = this.question;
     return html`<h2>Scenario</h2>
@@ -60,6 +62,7 @@ class Scenario extends StateElement {
   }
 
   step(row, number, runTo) {
+    const s = state.status || {};
     const marks = row.marks || [];
     const bypassed = marks.indexOf('bypassed') >= 0;
     const snapshot = state.page.snapshot;
@@ -75,7 +78,9 @@ class Scenario extends StateElement {
         aria-pressed=${viewable ? String(viewing) : nothing} title=${title}
       ><span class="ic">${bypassed && row.state === 'ran' ? '↷' : ICON[row.state] || ''}</span><span>${number + '. ' + row.words}${
         row.kind === 'backend' ? badge('backend') : nothing}${row.originalFailure ? badge('failed before', 'error') : nothing}${
-        TAGS.filter((mark) => marks.indexOf(mark) >= 0).map((mark) => badge(mark, 'warning'))}</span>${
+        TAGS.filter((mark) => marks.indexOf(mark) >= 0).map((mark) => badge(mark, 'warning'))}${
+        // the page was used by hand before it, while held (#905)
+        (s.handActions || []).indexOf(row.index) >= 0 ? badge('used by hand', 'warning') : nothing}</span>${
         row.originalFailure ? html`<span class="of">${row.originalFailure}</span>` : nothing}</li>`;
   }
 

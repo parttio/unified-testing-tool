@@ -126,6 +126,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.key("edited").any(r.changes().edited());
         json.key("retried").any(r.changes().retried());
         json.key("bypassed").any(r.changes().bypassed());
+        // pairing (#905): the steps the page was used by hand before while held, and who drove last
+        json.key("handActions").any(r.changes().handActions());
+        json.field("driver", r.driver());
         // where a person took it over (#937): its verdict is taken-over
         json.field("takenOverAt", r.takenOverAt());
         json.close('}');

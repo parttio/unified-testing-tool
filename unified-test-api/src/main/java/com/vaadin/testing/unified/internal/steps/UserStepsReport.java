@@ -468,6 +468,26 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             });
             json.close(']');
             takenOver(json);
+            // pairing (#905): who drove last, and the steps the page was used by hand before while held
+            json.optional("driver", steps.driver());
+            List<String> hands = steps.handActionsBefore();
+            if (!hands.isEmpty()) {
+                json.key("handActionsBefore").open('[');
+                hands.forEach(json::value);
+                json.close(']');
+            }
+            List<java.util.Map<String, String>> conversation = steps.conversation();
+            if (!conversation.isEmpty()) {
+                json.key("conversation").open('[');
+                for (java.util.Map<String, String> entry : conversation) {
+                    json.open('{');
+                    for (String key : List.of("at", "from", "kind", "text")) {
+                        json.field(key, entry.get(key));
+                    }
+                    json.close('}');
+                }
+                json.close(']');
+            }
             json.close('}');
         }
         List<AssertionStatus.Finding> findings = steps.assertionFindings();

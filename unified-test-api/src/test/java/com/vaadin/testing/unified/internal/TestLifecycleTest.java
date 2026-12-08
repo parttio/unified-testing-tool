@@ -707,7 +707,8 @@ class TestLifecycleTest {
         assertTrue(report.contains("Verdict: flaky — passed on the same machine, tool and browser"), report);
         assertEquals(Map.of("of", "ProfileTest#saves", "heldBefore", "9", "tool", "browserless", "verdict", "flaky",
                 "origin", Map.of("report", "../../summary.json", "commit", "8b04e77", "ci", false),
-                "edited", List.of(), "retried", List.of(), "bypassed", List.of()),
+                "edited", List.of(), "retried", List.of(), "bypassed", List.of(),
+                "handActions", List.of()),
                 withoutNulls(replayObject(replay)));
         assertTrue(replayObject(replay).containsKey("browser"), "browser is null on Browserless, not left out");
         assertEquals("the run's report", Files.readString(evidenceDir.resolve("report.html")), "never changed");

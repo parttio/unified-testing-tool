@@ -2,7 +2,7 @@
 // copied), Take over (#937, confirmed first), and Copy prompt.
 import { html, nothing, render } from 'lit';
 import { state, scenario, changed, StateElement } from './store.js';
-import { post, moveBy } from './commands.js';
+import { post, moveBy, agentDrives, talk } from './commands.js';
 import { heldRow, heldLine, heldTitle, heldFailed, targetLine, isEdited, oneLine, uncopiedEdits } from './held-code.js';
 import { result } from './held-result.js';
 import { copyText, notify } from './clipboard.js';
@@ -58,10 +58,12 @@ class TopBar extends StateElement {
   render() {
     const disabled = state.busy || state.over;
     const s = state.status || {};
+    // the AI Agent drives (#905): only end is left here, and Drive
+    const acts = disabled || agentDrives();
     // taken over (#937): the test runs no more steps, so only end is left
     const takenOver = s.takenOver !== undefined;
     const button = (cmd, title, label, theme) => html`<vaadin-button data-cmd=${cmd} theme=${theme || nothing} title=${title}
-      ?hidden=${takenOver && cmd !== 'end'} ?disabled=${disabled} @click=${() => command(cmd)}>${label}</vaadin-button>`;
+      ?hidden=${takenOver && cmd !== 'end'} ?disabled=${cmd === 'end' ? disabled : acts} @click=${() => command(cmd)}>${label}</vaadin-button>`;
     return html`<div class="title">
         <h1>${scenario}</h1>
         <p class="muted" id="where">${whereLine()}</p>
@@ -69,7 +71,8 @@ class TopBar extends StateElement {
       <div class="commands">
         ${button('finish', 'Run to the end of the User Task', 'finish')}
         ${button('resume', 'Run the rest of the test without holding', 'resume')}
-        <vaadin-button id="take-over" ?hidden=${!s.takeOver || takenOver} ?disabled=${disabled}
+        ${driverBadge(s)}
+        <vaadin-button id="take-over" ?hidden=${!s.takeOver || takenOver} ?disabled=${acts}
           title="End the test here and explore the application by hand in its browser, while the Replay records the evidence"
           @click=${() => { this.asking = true; this.requestUpdate(); }}>Take over</vaadin-button>
         ${button('end', takenOver ? 'End the Replay: the evidence recorded so far goes into its report' : 'Stop the test now',
@@ -85,6 +88,24 @@ class TopBar extends StateElement {
         .opened=${!!this.asking} @opened-changed=${(e) => { if (!e.detail.value && this.asking) { this.asking = false; this.requestUpdate(); } }}
         @confirm=${() => command('take-over')}></vaadin-confirm-dialog>`;
   }
+}
+
+// ---------------------------------------------------------------- the Driver (#905)
+
+/**
+ * Who drives, once an AI Agent is in the Replay (it drives, or it has said or run anything): a badge, with Drive to
+ * take the commands back, or Let the agent drive to hand them over. Nothing while the person is alone.
+ */
+function driverBadge(s) {
+  const agentThere = s.driver === 'agent' || state.conversation.some(function (e) { return e.from === 'agent'; });
+  if (!agentThere || state.over || s.takenOver !== undefined) return nothing;
+  const agent = s.driver === 'agent';
+  return html`<span class="driver" id="driver"><vaadin-badge theme=${agent ? 'contrast' : 'success'} id="driver-badge">${
+      agent ? 'AI agent is driving' : 'You are driving'}</vaadin-badge>${agent
+    ? html`<vaadin-button id="drive" theme="primary" title="Take the commands back: the AI Agent's running command finishes first"
+        @click=${() => talk('drive')}>Drive</vaadin-button>`
+    : html`<vaadin-button id="let-agent-drive" title="Hand the commands to the AI Agent: you can still read, pick and write notes"
+        ?disabled=${state.busy} @click=${() => talk('let-agent-drive')}>Let the agent drive</vaadin-button>`}</span>`;
 }
 
 // ---------------------------------------------------------------- Copy prompt
