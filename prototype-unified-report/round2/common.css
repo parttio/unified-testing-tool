@@ -1,0 +1,27 @@
+/* shared by the three variants (PROTOTYPE, #1030) */
+.muted { color: var(--vaadin-text-color-secondary); }
+.st-icon { width: 1.1em; height: 1.1em; flex: none; }
+.st-icon.ok { color: var(--aura-green-text); }
+.st-icon.ko { color: var(--aura-red-text); }
+.st-icon.muted { color: var(--vaadin-text-color-secondary); }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--aura-font-size-s); }
+pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
+.shot { position: relative; overflow: hidden; border: 1px solid var(--vaadin-border-color-secondary); border-radius: var(--vaadin-radius-m); line-height: 0; }
+.shot img { width: 100%; display: block; }
+.target { position: absolute; outline: 3px solid var(--aura-orange); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--vaadin-text-color) 22%, transparent); border-radius: var(--vaadin-radius-s); }
+.no-shot { display: flex; gap: var(--vaadin-gap-s); align-items: center; padding: var(--vaadin-padding-l); border: 1px dashed var(--vaadin-border-color-secondary); border-radius: var(--vaadin-radius-m); color: var(--vaadin-text-color-secondary); }
+ul.changes { margin: var(--vaadin-gap-xs) 0; padding-inline-start: var(--vaadin-padding-l); }
+ul.changes li { margin: var(--vaadin-gap-xs) 0; }
+.suggest { display: flex; gap: var(--vaadin-gap-xs); align-items: center; color: var(--vaadin-text-color-secondary); }
+.suggest vaadin-icon { width: 1em; height: 1em; }
+.failure { background: var(--aura-accent-surface); border: 1px solid var(--aura-accent-border-color); border-radius: var(--vaadin-radius-m); padding: var(--vaadin-padding-s) var(--vaadin-padding-m); }
+table.kv { border-collapse: collapse; width: 100%; }
+table.kv th { text-align: start; vertical-align: top; font-weight: var(--aura-font-weight-medium); color: var(--vaadin-text-color-secondary); padding: var(--vaadin-gap-xs) var(--vaadin-gap-m) var(--vaadin-gap-xs) 0; white-space: nowrap; }
+table.kv td { padding: var(--vaadin-gap-xs) 0; }
+pre.tree { background: var(--vaadin-background-container); padding: var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m); }
+pre.tree mark { background: var(--aura-accent-surface); color: inherit; font-weight: var(--aura-font-weight-semibold); }
+.num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; height: 1.6rem; border-radius: 50%; flex: none;
+  font-size: var(--aura-font-size-xs); font-weight: var(--aura-font-weight-semibold); background: var(--vaadin-background-container-strong); }
+.num.ko { background: var(--aura-red); color: var(--aura-accent-contrast-color); }
+.sel .num, .num.sel { background: var(--aura-accent-color); color: var(--aura-accent-contrast-color); }
+video { width: 100%; border-radius: var(--vaadin-radius-m); }

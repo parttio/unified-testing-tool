@@ -18,3 +18,17 @@ It writes `unified-report.html` and `unified-report-data.js` into the first dire
 Text evidence (trees, Findable Views, `network.txt`) goes into the data inline; screenshots and videos stay files.
 
 Not for main: fold the chosen design into #1033, then drop this folder.
+
+## Round 2: Vaadin components, overview and detail apart
+
+Round 1 put the list, the steps and the evidence side by side, and it was hard to tell how the panels relate.
+Round 2 builds three pages from real Vaadin 25 components (Aura theme), each with the run's overview and a
+scenario's detail apart, and the steps always vertical:
+
+1. **Dialog**: a grid of scenarios; a scenario opens in a large dialog, steps left, the page after the selected step right.
+2. **Storyboard**: a scenario is a page of its own, why it failed first, then every step with its own picture.
+3. **Focus**: an app shell; opening a scenario turns the side panel into its steps.
+
+```bash
+SKILL_DIR=<vaadin-aura-prototyping skill> prototype-unified-report/round2/rebuild.sh <playwright evidence dir> <browserless evidence dir>
+```

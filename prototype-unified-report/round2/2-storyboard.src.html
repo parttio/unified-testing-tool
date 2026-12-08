@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2 · Scenario page, read top to bottom</title>
+  <meta name="description" content="Two pages. The run page lists what needs a look. A scenario gets a page of its own that reads like a storyboard: why it failed first, then every step in order, each with its own picture and changes beside it, so nothing depends on a selection elsewhere." />
+  <!-- vaadin -->
+  <style>
+    /*CSS*/
+    .page { max-width: 68rem; margin: 0 auto; padding: var(--vaadin-padding-l); display: flex; flex-direction: column; gap: var(--vaadin-gap-m); }
+    h1 { margin: 0; font-size: var(--aura-font-size-xl); }
+    h2 { margin: var(--vaadin-gap-l) 0 var(--vaadin-gap-s); font-size: var(--aura-font-size-l); }
+    .summary { display: flex; flex-wrap: wrap; gap: var(--vaadin-gap-s); align-items: center; }
+    .group-head { display: flex; align-items: baseline; gap: var(--vaadin-gap-s); }
+    .item { display: flex; gap: var(--vaadin-gap-s); align-items: center; padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
+      border-bottom: 1px solid var(--vaadin-border-color-secondary); cursor: pointer; }
+    .item:hover { background: var(--vaadin-background-container); }
+    .item .name { flex: 1; display: flex; flex-direction: column; }
+    .item .name small { color: var(--vaadin-text-color-secondary); }
+    .item vaadin-icon.go { color: var(--vaadin-text-color-secondary); }
+    .listbox { border: 1px solid var(--vaadin-border-color-secondary); border-radius: var(--vaadin-radius-l); overflow: hidden; }
+
+    /* the scenario page */
+    .topbar { display: flex; gap: var(--vaadin-gap-s); align-items: center; flex-wrap: wrap; }
+    .topbar vaadin-breadcrumbs { flex: 1; }
+    .why { display: grid; grid-template-columns: 1fr 1fr; gap: var(--vaadin-gap-l); align-items: start; }
+    .story { position: relative; }
+    .beat { display: grid; grid-template-columns: 2.2rem 1fr 18rem; gap: var(--vaadin-gap-m); padding: var(--vaadin-padding-m) 0; position: relative; }
+    .beat + .beat { border-top: 1px solid var(--vaadin-border-color-secondary); }
+    .beat .rail { display: flex; flex-direction: column; align-items: center; }
+    .beat .text { min-width: 0; }
+    .beat .text .line { font-weight: var(--aura-font-weight-medium); display: flex; gap: var(--vaadin-gap-s); align-items: center; flex-wrap: wrap; }
+    .beat.failed { background: var(--aura-accent-surface); border-radius: var(--vaadin-radius-l); padding-inline: var(--vaadin-padding-s); }
+    .beat .thumb { cursor: zoom-in; }
+    .beat .thumb .no-shot { padding: var(--vaadin-padding-s); font-size: var(--aura-font-size-s); }
+    .task-head { margin: var(--vaadin-gap-l) 0 0; display: flex; gap: var(--vaadin-gap-s); align-items: center; font-weight: var(--aura-font-weight-semibold); }
+    .other { font-size: var(--aura-font-size-s); }
+    @media (max-width: 50rem) { .why { grid-template-columns: 1fr; } .beat { grid-template-columns: 2.2rem 1fr; } .beat .thumb { grid-column: 2; } }
+  </style>
+</head>
+<body>
+  <div class="page" data-page="run"></div>
+  <div class="page" data-page="scenario" hidden></div>
+  <vaadin-dialog id="zoom" width="80vw"></vaadin-dialog>
+
+  <script type="module">
+    /*DATA*/
+    /*COMMON*/
+    const R = DATA.run;
+    const FAILED = SCENARIOS.filter((s) => s.status === 'failed');
+    const LOOK = SCENARIOS.filter((s) => s.status !== 'failed' && needsReview(s));
+    const FINE = SCENARIOS.filter((s) => s.status !== 'failed' && !needsReview(s));
+    const ORDER = [...FAILED, ...LOOK, ...FINE];
+    const runPage = document.querySelector('[data-page=run]'), scPage = document.querySelector('[data-page=scenario]');
+
+    function show(page) { runPage.hidden = page !== 'run'; scPage.hidden = page !== 'scenario'; scrollTo(0, 0); }
+    function item(sc) {
+      return `<div class="item" data-d="${esc(sc.evidenceDir)}">${statusIcon(sc.status)}
+        <div class="name"><span>${esc(sc.displayName)}</span><small>${esc(shortClass(sc))}${sc.status === 'failed' ? ' · failed at ' + esc(sc.failedStep || '') : ''}</small></div>
+        ${attentionBadges(sc)}<vaadin-icon class="go" icon="vaadin:angle-right"></vaadin-icon></div>`;
+    }
+    const cw = (R.comparedWith || [])[0];
+    runPage.innerHTML = `<h1>Unified UI Tests on Playwright</h1>
+      <div class="summary"><vaadin-badge theme="error filled">${R.failed} failed</vaadin-badge><vaadin-badge theme="success">${R.passed} passed</vaadin-badge>
+        <vaadin-badge>${R.skipped} skipped</vaadin-badge><span class="muted">chromium · 1280 × 720 · ${ms(R.durationMs)} · commit ${R.commit.slice(0, 7)}</span></div>
+      ${cw ? `<vaadin-card theme="outlined"><div slot="title">Compared with Browserless</div><div>${cw.both} scenarios ran on both: ${cw.endDifferently} end differently, ${cw.takeDifferentSteps} take other steps. Each scenario page shows the Browserless step next to its own.</div></vaadin-card>` : ''}
+      <vaadin-text-field id="search" placeholder="Search scenarios and steps" clear-button-visible><vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field>
+      <div id="groups"></div>`;
+    function groups() {
+      const q = (runPage.querySelector('#search').value || '').toLowerCase();
+      const f = (l) => l.filter((s) => !q || (s.displayName + ' ' + steps(s).map((x) => x.text).join(' ')).toLowerCase().includes(q));
+      const g = (title, l, open) => `<vaadin-details ${open ? 'opened' : ''} theme="filled"><vaadin-details-summary slot="summary"><span class="group-head"><b>${title}</b><span class="muted">${l.length}</span></span></vaadin-details-summary>
+        <div class="listbox">${l.map(item).join('') || '<div class="item muted">None</div>'}</div></vaadin-details>`;
+      runPage.querySelector('#groups').innerHTML = g('Failed', f(FAILED), true) + g('Passed, with something to look at', f(LOOK), true) + g('Passed', f(FINE), false);
+    }
+    runPage.querySelector('#search').addEventListener('value-changed', groups);
+    groups();
+    runPage.addEventListener('click', (e) => { const it = e.target.closest('.item[data-d]'); if (it) openScenario(SCENARIOS.find((s) => s.evidenceDir === it.dataset.d)); });
+
+    function beat(sc, r, n) {
+      const failed = r.status === 'failed';
+      const pic = failed ? failurePicture(sc) : picture(sc, r), box = failed ? sc.failure?.highlight : r.highlight;
+      const twin = sc.other ? twinStep(sc, r) : null;
+      return `<div class="beat ${failed ? 'failed aura-accent-red' : ''}" style="margin-inline-start:${r.depth * 1.5}rem">
+        <div class="rail"><span class="num ${failed ? 'ko' : ''}">${r.number}</span></div>
+        <div class="text">
+          <div class="line">${statusIcon(r.status)}<code>${esc(r.text)}</code>${assertionBadge(r)}${failed ? '<vaadin-badge theme="error">failed here</vaadin-badge>' : ''}</div>
+          ${failed ? '<p>The test stopped here. See “Why it failed” above.</p>' : changes(r)}
+          ${twin ? `<div class="other muted">On Browserless: ${statusIcon(twin.step.status)} ${twin.step.text === r.text ? 'the same step' : '<code>' + esc(twin.step.text) + '</code>'}</div>` : ''}
+          <vaadin-button theme="tertiary small" data-replay="${r.index}"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Replay before this step</vaadin-button>
+        </div>
+        <div class="thumb" data-zoom="${r.index}">${shot(pic, box)}</div>
+      </div>`;
+    }
+    function openScenario(sc) {
+      const i = ORDER.indexOf(sc), prev = ORDER[i - 1], next = ORDER[i + 1];
+      let h = `<div class="topbar">
+          <vaadin-breadcrumbs><vaadin-breadcrumbs-item id="crumb-run">Run on Playwright</vaadin-breadcrumbs-item><vaadin-breadcrumbs-item>${esc(shortClass(sc))}</vaadin-breadcrumbs-item><vaadin-breadcrumbs-item>${esc(sc.testMethod)}</vaadin-breadcrumbs-item></vaadin-breadcrumbs>
+          <vaadin-button theme="tertiary" id="prev" ${prev ? '' : 'disabled'}><vaadin-icon icon="vaadin:angle-left" slot="prefix"></vaadin-icon>Previous</vaadin-button>
+          <span class="muted">${i + 1} of ${ORDER.length}</span>
+          <vaadin-button theme="tertiary" id="next" ${next ? '' : 'disabled'}>Next<vaadin-icon icon="vaadin:angle-right" slot="suffix"></vaadin-icon></vaadin-button></div>
+        <h1>${statusIcon(sc.status)} ${esc(sc.displayName)}</h1>
+        <div class="summary"><span class="muted">${esc(sc.testClass)}#${esc(sc.testMethod)} · ${ms(sc.durationMs)}</span>${attentionBadges(sc)}</div>`;
+      if (sc.status === 'failed') {
+        h += `<h2>Why it failed</h2><div class="why"><div>${failureBox(sc)}<p><vaadin-button theme="primary" id="replay-fail"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Copy the Replay line</vaadin-button></p></div>
+          <div><div class="muted">The page when it failed, the step's target outlined</div>${shot(failurePicture(sc), sc.failure.highlight)}</div></div>`;
+      }
+      h += `<h2>Step by step</h2><p class="muted">Each step shows what it did, what it changed on the page, and the page right after it. Click a picture to enlarge it.</p><div class="story">`;
+      for (const r of rows(sc)) {
+        if (r.row === 'task') h += `<div class="task-head" style="margin-inline-start:${r.depth * 1.5}rem"><vaadin-icon icon="vaadin:folder-open-o"></vaadin-icon>${esc(r.name)}</div>`;
+        else if (r.row === 'step') h += beat(sc, r);
+        else h += `<div class="beat muted"><div class="rail"><span class="num">…</span></div><div class="text">${esc(r.reason)} (${r.count}×): not a User Step</div></div>`;
+      }
+      if (sc.video) h += `<h2>The whole run as a video</h2><video controls src="${sc.video}"></video>`;
+      h += '</div>';
+      scPage.innerHTML = h; show('scenario');
+      scPage.querySelector('#crumb-run').onclick = () => show('run');
+      scPage.querySelector('#prev').onclick = () => prev && openScenario(prev);
+      scPage.querySelector('#next').onclick = () => next && openScenario(next);
+      scPage.querySelector('#replay-fail')?.addEventListener('click', () => copyReplay(sc));
+      scPage.querySelectorAll('[data-replay]').forEach((b) => (b.onclick = () => copyReplay(sc, b.dataset.replay)));
+      scPage.querySelectorAll('[data-zoom]').forEach((t) => (t.onclick = () => zoom(sc, steps(sc).find((x) => x.index === t.dataset.zoom))));
+    }
+    const zoomDlg = document.getElementById('zoom');
+    let Z = null;
+    function zoom(sc, r) { Z = { sc, r }; zoomDlg.headerTitle = `After step ${r.number}: ${r.text}`; zoomDlg.opened = true; zoomDlg.requestContentUpdate(); }
+    zoomDlg.renderer = (root) => {
+      if (!Z) return;
+      const failed = Z.r.status === 'failed';
+      root.innerHTML = shot(failed ? failurePicture(Z.sc) : picture(Z.sc, Z.r), failed ? Z.sc.failure?.highlight : Z.r.highlight);
+    };
+    zoomDlg.footerRenderer = (root) => {
+      if (root.firstElementChild) return;
+      root.innerHTML = '<vaadin-button>Close</vaadin-button>';
+      root.firstElementChild.onclick = () => (zoomDlg.opened = false);
+    };
+  </script>
+</body>
+</html>

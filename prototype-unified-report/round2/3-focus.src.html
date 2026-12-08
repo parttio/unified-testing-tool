@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3 · Focus mode: the side panel becomes the steps</title>
+  <meta name="description" content="An app shell. On the run, the side panel filters the scenarios. Open one and the side panel turns into its steps, top to bottom, while the main area shows one step at a time, large: the list of other tests is gone until you go back." />
+  <!-- vaadin -->
+  <style>
+    /*CSS*/
+    vaadin-app-layout { height: 100%; --vaadin-app-layout-drawer-width: 22rem; }
+    .brand { white-space: nowrap; margin: 0; font-size: var(--aura-font-size-l); padding-inline: var(--vaadin-padding-m); }
+    .nav-wrap { padding: var(--vaadin-padding-s); display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
+    .side-title { font-weight: var(--aura-font-weight-semibold); padding: 0 var(--vaadin-padding-s); display: flex; gap: var(--vaadin-gap-s); align-items: flex-start; }
+    .side-sub { padding: 0 var(--vaadin-padding-s); font-size: var(--aura-font-size-s); color: var(--vaadin-text-color-secondary); }
+    .content { padding: var(--vaadin-padding-l); display: flex; flex-direction: column; gap: var(--vaadin-gap-m); height: 100%; box-sizing: border-box; }
+    .content h1 { margin: 0; font-size: var(--aura-font-size-xl); }
+    vaadin-grid { flex: 1; min-height: 16rem; }
+    .cell-name { display: flex; flex-direction: column; padding-block: var(--vaadin-gap-xs); }
+    .cell-name small { color: var(--vaadin-text-color-secondary); }
+    /* the steps in the side panel */
+    .sstep { display: flex; gap: var(--vaadin-gap-s); align-items: flex-start; padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m); cursor: pointer; }
+    .sstep:hover { background: var(--vaadin-background-container); }
+    .sstep.sel { background: var(--aura-accent-surface); outline: 1px solid var(--aura-accent-border-color); }
+    .sstep .txt { flex: 1; font-size: var(--aura-font-size-s); padding-top: var(--vaadin-gap-xs); }
+    .stask { font-size: var(--aura-font-size-s); font-weight: var(--aura-font-weight-semibold); margin: var(--vaadin-gap-s) var(--vaadin-padding-s) 0; color: var(--vaadin-text-color-secondary); }
+    /* one step, large */
+    .stephead { display: flex; gap: var(--vaadin-gap-m); align-items: center; flex-wrap: wrap; }
+    .stephead h1 { flex: 1; font-size: var(--aura-font-size-l); }
+    .stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--vaadin-gap-l); align-items: start; }
+    .stage aside { display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
+    @media (max-width: 60rem) { .stage { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <vaadin-app-layout>
+    <vaadin-drawer-toggle slot="navbar"></vaadin-drawer-toggle>
+    <h1 class="brand" slot="navbar">Unified Report</h1>
+    <vaadin-breadcrumbs slot="navbar" id="crumbs"></vaadin-breadcrumbs>
+    <div class="nav-wrap" slot="drawer" id="drawer"></div>
+    <div class="content" id="main"></div>
+  </vaadin-app-layout>
+
+  <script type="module">
+    /*DATA*/
+    /*COMMON*/
+    const R = DATA.run, drawer = document.getElementById('drawer'), main = document.getElementById('main'), crumbs = document.getElementById('crumbs');
+    const FILTERS = {
+      look: ['Needs a look', SCENARIOS.filter(needsReview), 'vaadin:eye'],
+      failed: ['Failed', SCENARIOS.filter((s) => s.status === 'failed'), 'vaadin:close-circle'],
+      passed: ['Passed', SCENARIOS.filter((s) => s.status === 'passed'), 'vaadin:check-circle'],
+      all: ['All scenarios', SCENARIOS, 'vaadin:list'],
+      compare: ['Compared with Browserless', SCENARIOS.filter((s) => s.other), 'vaadin:split'],
+    };
+    const S = { filter: 'look', sc: null, step: null };
+
+    // ---- the run: the side panel filters, the main area lists ----
+    function runView() {
+      S.sc = null;
+      crumbs.innerHTML = '<vaadin-breadcrumbs-item>Run on Playwright</vaadin-breadcrumbs-item>';
+      drawer.innerHTML = `<div class="side-sub">chromium · 1280 × 720 · ${ms(R.durationMs)}</div>
+        <vaadin-side-nav id="nav">${Object.entries(FILTERS).map(([k, [label, list, icon]]) =>
+          `<vaadin-side-nav-item data-view="${k}"><vaadin-icon icon="${icon}" slot="prefix"></vaadin-icon>${label}<vaadin-badge slot="suffix" theme="small ${k === 'failed' ? 'error' : ''}">${list.length}</vaadin-badge></vaadin-side-nav-item>`).join('')}</vaadin-side-nav>`;
+      const nav = drawer.querySelector('#nav');
+      nav.querySelectorAll('vaadin-side-nav-item').forEach((i) => i._setCurrent(i.dataset.view === S.filter));
+      nav.addEventListener('click', (e) => { const it = e.target.closest('vaadin-side-nav-item'); if (it) { S.filter = it.dataset.view; runView(); } });
+      const [label, list] = FILTERS[S.filter], cmp = S.filter === 'compare';
+      main.innerHTML = `<h1>${label}</h1>
+        <p class="muted">${cmp ? 'The scenarios that ran on both Testing Tools, side by side.' : 'Open a scenario to go through its steps.'}</p>
+        <vaadin-grid id="grid" theme="row-stripes wrap-cell-content">
+          <vaadin-grid-column id="c-st" width="3rem" flex-grow="0"></vaadin-grid-column>
+          <vaadin-grid-column id="c-name" header="Scenario" flex-grow="3"></vaadin-grid-column>
+          <vaadin-grid-column id="c-look" header="${cmp ? 'On Browserless' : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
+        </vaadin-grid>`;
+      const grid = main.querySelector('#grid');
+      main.querySelector('#c-st').renderer = (root, _, m) => { root.innerHTML = statusIcon(m.item.status); };
+      main.querySelector('#c-name').renderer = (root, _, m) => { root.innerHTML = `<div class="cell-name"><span>${esc(m.item.displayName)}</span><small>${esc(shortClass(m.item))}</small></div>`; };
+      main.querySelector('#c-look').renderer = (root, _, m) => {
+        const sc = m.item;
+        root.innerHTML = cmp ? `${statusIcon(sc.other.status)} ${sc.other.status === sc.status ? 'same result' : sc.other.status}`
+          : sc.status === 'failed' ? `at&nbsp;<code>${esc(sc.failedStep || '')}</code>` : attentionBadges(sc);
+      };
+      grid.items = list;
+      grid.addEventListener('active-item-changed', (e) => e.detail.value && scenarioView(e.detail.value));
+    }
+
+    // ---- a scenario: the side panel is its steps, the main area one step ----
+    function scenarioView(sc, stepIndex) {
+      S.sc = sc;
+      const all = steps(sc);
+      S.step = (stepIndex && all.find((s) => s.index === stepIndex)) || failedStep(sc) || all[0];
+      const list = FILTERS[S.filter][1], i = list.indexOf(sc), next = list[i + 1];
+      crumbs.innerHTML = `<vaadin-breadcrumbs-item id="back">Run on Playwright</vaadin-breadcrumbs-item><vaadin-breadcrumbs-item>${esc(FILTERS[S.filter][0])}</vaadin-breadcrumbs-item><vaadin-breadcrumbs-item>${esc(sc.displayName)}</vaadin-breadcrumbs-item>`;
+      crumbs.querySelector('#back').onclick = runView;
+      let d = `<vaadin-button theme="tertiary small" id="back2"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>Back to ${esc(FILTERS[S.filter][0].toLowerCase())}</vaadin-button>
+        <div class="side-title">${statusIcon(sc.status)}<span>${esc(sc.displayName)}</span></div>
+        <div class="side-sub">${esc(shortClass(sc))} · ${ms(sc.durationMs)}</div>
+        <div class="side-sub">Steps, in order. Pick one to see it.</div><div id="steps">`;
+      for (const r of rows(sc)) {
+        if (r.row === 'task') d += `<div class="stask" style="margin-inline-start:${r.depth}rem">${esc(r.name)}</div>`;
+        else if (r.row === 'step') d += `<div class="sstep ${r.index === S.step.index ? 'sel' : ''}" data-i="${r.index}" style="margin-inline-start:${r.depth}rem">
+          <span class="num ${r.status === 'failed' ? 'ko' : ''}">${r.number}</span><span class="txt">${esc(r.text)} ${assertionBadge(r)}</span></div>`;
+      }
+      d += `</div>${next ? `<vaadin-button theme="tertiary small" id="nextsc">Next: ${esc(next.displayName)}<vaadin-icon icon="vaadin:angle-right" slot="suffix"></vaadin-icon></vaadin-button>` : ''}`;
+      drawer.innerHTML = d;
+      drawer.querySelector('#back2').onclick = runView;
+      drawer.querySelector('#nextsc')?.addEventListener('click', () => scenarioView(next));
+      drawer.querySelectorAll('.sstep').forEach((el) => (el.onclick = () => scenarioView(sc, el.dataset.i)));
+      stepView();
+    }
+    function stepView() {
+      const sc = S.sc, st = S.step, all = steps(sc), k = all.findIndex((x) => x.index === st.index), failed = st.status === 'failed';
+      const pic = failed ? failurePicture(sc) : picture(sc, st), box = failed ? sc.failure?.highlight : st.highlight;
+      main.innerHTML = `<div class="stephead">
+          <span class="num ${failed ? 'ko' : 'sel'}">${st.number}</span>
+          <h1>${failed ? 'Failed at' : 'After'} step ${st.number} of ${all.length}: <code>${esc(st.text)}</code></h1>
+          <vaadin-button theme="tertiary" id="up" ${k > 0 ? '' : 'disabled'} aria-label="Previous step"><vaadin-icon icon="vaadin:arrow-up"></vaadin-icon></vaadin-button>
+          <vaadin-button theme="tertiary" id="down" ${k < all.length - 1 ? '' : 'disabled'} aria-label="Next step"><vaadin-icon icon="vaadin:arrow-down"></vaadin-icon></vaadin-button>
+          <vaadin-button theme="tertiary" id="replay"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Replay before this step</vaadin-button>
+        </div>
+        ${st.task ? `<div class="muted">In task “${esc(st.task)}”</div>` : ''}
+        <div class="stage"><div>${shot(pic, box)}${sc.video ? `<vaadin-details summary="Watch this step in the video"><div><video controls src="${sc.video}#t=${(st.video?.startMs || 0) / 1000}"></video></div></vaadin-details>` : ''}</div>
+          <aside>
+            ${failed ? `<vaadin-card theme="outlined"><div slot="title">Why it failed</div>${failureBox(sc)}</vaadin-card>` : ''}
+            <vaadin-card theme="outlined"><div slot="title">What this step changed</div><div>${assertionBadge(st)}${changes(st)}</div></vaadin-card>
+            <vaadin-details summary="On Browserless" theme="filled"><div>${onOtherTool(sc, st)}</div></vaadin-details>
+            ${failed && sc.failureView ? `<vaadin-details summary="What the test could find (Findable View)" theme="filled"><div><pre class="tree">${esc(sc.failureView)}</pre></div></vaadin-details>` : ''}
+          </aside></div>`;
+      main.querySelector('#up').onclick = () => scenarioView(sc, all[k - 1].index);
+      main.querySelector('#down').onclick = () => scenarioView(sc, all[k + 1].index);
+      main.querySelector('#replay').onclick = () => copyReplay(sc, st.index);
+    }
+    addEventListener('keydown', (e) => {
+      if (!S.sc || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      const all = steps(S.sc), k = all.findIndex((x) => x.index === S.step.index), n = all[k + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (n) { e.preventDefault(); scenarioView(S.sc, n.index); }
+    });
+    runView();
+  </script>
+</body>
+</html>
