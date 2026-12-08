@@ -36,6 +36,14 @@ export const state = {
   /** One entry per command sent, newest first (#901): {id, verb, step, to, code, answer}; answer undefined until it comes. */
   history: [],
 
+  /**
+   * The conversation the endpoint keeps (#905), but the person's own commands, which `history` has: the AI Agent's
+   * commands, both sides' notes, changes of Driver and hand actions, oldest first: {number, at, from, kind, text,
+   * answer}. `said`: how many entries the page has read.
+   */
+  conversation: [],
+  said: 0,
+
   /** The Page now tab (#898, #902). */
   page: {
     live: null,       // the live page's last `describe rows` answer
@@ -50,7 +58,7 @@ export const state = {
   },
   /** Pick in browser (#903). */
   pick: { picking: false, note: '' },
-  /** The selected tab: 0 Page now, 1 History. */
+  /** The selected tab: 0 Page now, 1 Conversation. */
   tab: 0
 };
 

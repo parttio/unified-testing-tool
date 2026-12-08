@@ -869,6 +869,42 @@ public final class StepRecorder {
             List<LogLine> logs) {
     }
 
+    /** In a Replay, the steps before which the page was used by hand while held, in order (#905). */
+    private final java.util.Set<String> handActionsBefore = new java.util.LinkedHashSet<>();
+    /** In a Replay, who drove it last: {@code person} or {@code agent} (#905); null outside a Replay. */
+    private volatile String driver;
+
+    /** In a Replay, the page was used by hand while held before the step at {@code index} (#905). */
+    public synchronized void handActionsBefore(String index) {
+        handActionsBefore.add(index);
+    }
+
+    /** The steps before which the page was used by hand while held, in order. */
+    public synchronized List<String> handActionsBefore() {
+        return List.copyOf(handActionsBefore);
+    }
+
+    /** In a Replay, who drives now (#905). */
+    public void driver(String side) {
+        driver = side;
+    }
+
+    /** Who drove the Replay last; null outside a Replay. */
+    public String driver() {
+        return driver;
+    }
+
+    private volatile List<java.util.Map<String, String>> conversation = List.of();
+
+    /** The Replay's conversation (#905), each entry's at, from, kind and text, for its report. */
+    public void conversation(List<java.util.Map<String, String>> entries) {
+        conversation = List.copyOf(entries);
+    }
+
+    public List<java.util.Map<String, String>> conversation() {
+        return conversation;
+    }
+
     /** The index of the entry a Replay was taken over before; null when it wasn't. */
     private volatile String takenOverAt;
     private java.time.Instant takenOverSince;

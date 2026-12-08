@@ -26,9 +26,11 @@ import java.util.Objects;
  * @param verdictLine the verdict as the header says it, after {@code Verdict: }
  * @param changes the steps the Replay edited, retried or bypassed (#908)
  * @param takenOverAt the index of the entry a person took the Replay over before (#937); null when no one did
+ * @param driver who drove the Replay last, {@code person} or {@code agent} (#905); null when not known
  */
 public record ReplayReport(String of, String scenario, String heldBefore, String held, String tool, String browser,
-        String window, Origin origin, String verdict, String verdictLine, Changes changes, String takenOverAt) {
+        String window, Origin origin, String verdict, String verdictLine, Changes changes, String takenOverAt,
+        String driver) {
 
     /** Every verdict a Replay may give. */
     public static final List<String> VERDICTS = List.of("flaky", "passes-locally", "fails-at-same-step",
@@ -39,12 +41,24 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
      * in a step's place; {@code retried}, a step ran again after it failed while held; {@code bypassed}, the Replay
      * moved past a step that failed while held. A Replay that passed with any of them didn't pass as the test is.
      */
-    public record Changes(List<String> edited, List<String> retried, List<String> bypassed) {
+    public record Changes(List<String> edited, List<String> retried, List<String> bypassed,
+            List<String> handActions) {
 
-        /** The marks of the Replay's own {@code user-steps.json}. */
+        public Changes(List<String> edited, List<String> retried, List<String> bypassed) {
+            this(edited, retried, bypassed, List.of());
+        }
+
+        /** The marks of the Replay's own {@code user-steps.json}, and the steps used by hand before (#905). */
         static Changes of(ScenarioResult replay) {
             Map<String, List<String>> marks = marks(replay);
-            return new Changes(having(marks, "edited"), having(marks, "retried"), having(marks, "bypassed"));
+            return new Changes(having(marks, "edited"), having(marks, "retried"), having(marks, "bypassed"),
+                    handActionsBefore(replay));
+        }
+
+        /** {@code replayEvidence.handActionsBefore} of a Replay's {@code user-steps.json}: empty when none. */
+        static List<String> handActionsBefore(ScenarioResult replay) {
+            Map<String, Object> evidence = replay.replayEvidence();
+            return evidence == null ? List.of() : ScenarioResult.strings(evidence.get("handActionsBefore"));
         }
 
         /** Each marked step's marks, by index, in the order of the steps: {@code 3 → [edited, retried]}. */
@@ -82,7 +96,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
 
         /** Whether the Replay changed nothing. */
         public boolean none() {
-            return edited.isEmpty() && retried.isEmpty() && bypassed.isEmpty();
+            return edited.isEmpty() && retried.isEmpty() && bypassed.isEmpty() && handActions.isEmpty();
         }
 
         /** {@code User Step 3 edited and retried, User Step 4 bypassed}, in the order of the steps. */
@@ -93,6 +107,9 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
                         ? "Backend Step " : "User Step ";
                 parts.add(kind + index + " " + String.join(" and ", what));
             });
+            for (String index : handActionsBefore(replay)) {
+                parts.add("the page used by hand before step " + index);
+            }
             return String.join(", ", parts);
         }
     }
@@ -194,7 +211,8 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         String verdict = takenOver != null ? "taken-over" : verdict(replay, origin, changes);
         return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore, held),
                 replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin, changes),
-                changes, takenOver);
+                changes, takenOver, replay.replayEvidence() == null ? null
+                        : ScenarioResult.string(replay.replayEvidence(), "driver"));
     }
 
     /**

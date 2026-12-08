@@ -47,6 +47,8 @@ final class ConsoleEndpoint {
     static final String CONSOLE_JSON = "console.json";
     static final String CONSOLE_PROGRAM = "UnifiedConsole.java";
     static final String TOKEN_HEADER = "X-Replay-Token";
+    /** Sent by {@code UnifiedConsole.java} as {@code agent}: the AI Agent's commands, in a person's Replay (#905). */
+    static final String FROM_HEADER = "X-Replay-From";
     /** Where the console page loads its Vaadin components and theme from (ADR 0030), as its page names it. */
     static final String CDN = "https://cdn.jsdelivr.net";
     /** The most one command may be: a lookup, not a document. */
@@ -60,15 +62,17 @@ final class ConsoleEndpoint {
     /** Where the Replay is held, as JSON, for the console page; null: no console page (an AI Agent's Replay). */
     private final java.util.function.Supplier<String> status;
     private final String scenario;
+    private final Pairing pairing;
 
     private ConsoleEndpoint(HttpServer server, ExecutorService executor, String token, Path directory,
-            java.util.function.Supplier<String> status, String scenario) {
+            java.util.function.Supplier<String> status, String scenario, Pairing pairing) {
         this.server = server;
         this.executor = executor;
         this.token = token;
         this.directory = directory;
         this.status = status;
         this.scenario = scenario;
+        this.pairing = pairing;
         this.cleanup = new Thread(this::deleteFiles, "unified-console-cleanup");
     }
 
@@ -79,6 +83,17 @@ final class ConsoleEndpoint {
      */
     static ConsoleEndpoint start(Path directory, String scenario, BlockingQueue<Replay.Command> commands,
             java.util.function.Supplier<String> status) throws IOException {
+        Pairing pairing = new Pairing();
+        pairing.start(status != null, null);
+        return start(directory, scenario, commands, status, pairing);
+    }
+
+    /**
+     * Starts the endpoint for a Replay a person and an AI Agent may pair on (#905): {@code pairing} keeps who drives
+     * and the conversation.
+     */
+    static ConsoleEndpoint start(Path directory, String scenario, BlockingQueue<Replay.Command> commands,
+            java.util.function.Supplier<String> status, Pairing pairing) throws IOException {
         byte[] random = new byte[24];
         new SecureRandom().nextBytes(random);
         String token = HexFormat.of().formatHex(random);
@@ -90,7 +105,8 @@ final class ConsoleEndpoint {
             return t;
         });
         server.setExecutor(executor);
-        ConsoleEndpoint endpoint = new ConsoleEndpoint(server, executor, token, directory, status, scenario);
+        ConsoleEndpoint endpoint = new ConsoleEndpoint(server, executor, token, directory, status, scenario,
+                pairing);
         server.createContext("/", exchange -> endpoint.handle(exchange, commands));
         server.start();
         try {
@@ -160,6 +176,11 @@ final class ConsoleEndpoint {
                 send(exchange, 200, status.get());
                 return;
             }
+            if (status != null && "GET".equals(method) && "/conversation".equals(path)) {
+                // the console page's Conversation tab, read while a command waits for the test thread (#905)
+                send(exchange, 200, pairing.json(after(exchange.getRequestURI().getRawQuery()), pairing.mask()));
+                return;
+            }
             if (!"POST".equals(method) || !"/command".equals(path)) {
                 send(exchange, 404, Json.object().with("error", "POST /command with one command"));
                 return;
@@ -170,8 +191,34 @@ final class ConsoleEndpoint {
                         .with("error", "give a command: step, run, simulate, bypass, finish, run-to, describe, find, status, resume or end"));
                 return;
             }
+            Pairing.Side from = pairing.sender("agent".equalsIgnoreCase(
+                    exchange.getRequestHeaders().getFirst(FROM_HEADER)));
+            String[] words = line.strip().split("\\s+", 2);
+            String verb = words[0].toLowerCase(java.util.Locale.ROOT);
+            String rest = words.length > 1 ? words[1].strip() : "";
+            // talking and who drives are the endpoint's: they're answered at once, while a step runs too (#905)
+            switch (verb) {
+                case "note" -> {
+                    send(exchange, 200, pairing.reply(from, pairing.note(from, unquoted(rest))));
+                    return;
+                }
+                case "drive" -> {
+                    send(exchange, 200, pairing.reply(from, pairing.drive(from, Pairing.Side.PERSON)));
+                    return;
+                }
+                case "let-agent-drive" -> {
+                    send(exchange, 200, pairing.reply(from, pairing.drive(from, Pairing.Side.AGENT)));
+                    return;
+                }
+                case "conversation" -> {
+                    send(exchange, 200, pairing.reply(from, pairing.json(0, pairing.mask())));
+                    return;
+                }
+                default -> {
+                }
+            }
             CompletableFuture<String> answer = new CompletableFuture<>();
-            commands.add(new Replay.Command(line, answer));
+            commands.add(new Replay.Command(line, answer, from));
             String json;
             try {
                 json = answer.get();
@@ -181,8 +228,33 @@ final class ConsoleEndpoint {
             } catch (java.util.concurrent.ExecutionException e) {
                 json = Json.object().with("error", String.valueOf(e.getCause())).toString();
             }
-            send(exchange, 200, json);
+            send(exchange, 200, pairing.answered(from, line.strip(), json));
         }
+    }
+
+    /** {@code after=N} in the query string, or 0. */
+    private static int after(String query) {
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                if (pair.startsWith("after=")) {
+                    try {
+                        return Math.max(0, Integer.parseInt(pair.substring("after=".length())));
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** A note's text without the quotes a shell leaves, if any. */
+    private static String unquoted(String text) {
+        String t = text.strip();
+        if (t.length() >= 2 && (t.startsWith("'") && t.endsWith("'") || t.startsWith("\"") && t.endsWith("\""))) {
+            return t.substring(1, t.length() - 1);
+        }
+        return t;
     }
 
     private boolean allowedHost(String host) {
@@ -291,6 +363,8 @@ final class ConsoleEndpoint {
                 //   java UnifiedConsole.java simulate
                 //   java UnifiedConsole.java run 'assertThat(page.find(UnifiedTextField.class).withLabel("Email")).hasValue("a@b.c")'
                 // Commands: step, run [code], simulate [code], bypass, finish, run-to <index>, describe, find <lookup>, status, resume, end.
+                // Pairing with a person: note '<text>' writes to them, conversation reads all that was said and run; each
+                // answer's fromPerson has what they said or did since your last command. Only the Driver may act.
                 // After a step fails, the Replay stays held before it: run it again, bypass it, or end.
                 // Written by the Unified API for this Replay only.
                 import java.net.URI;
@@ -309,7 +383,7 @@ final class ConsoleEndpoint {
                         HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
                                 .connectTimeout(Duration.ofSeconds(5)).build();
                         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:%d/command"))
-                                .header("%s", "%s").timeout(Duration.ofHours(1))
+                                .header("%s", "%s").header("%s", "agent").timeout(Duration.ofHours(1))
                                 .POST(HttpRequest.BodyPublishers.ofString(command, java.nio.charset.StandardCharsets.UTF_8)).build();
                         try {
                             // the answer's UTF-8 bytes as they came, whatever the console's own encoding
@@ -327,7 +401,7 @@ final class ConsoleEndpoint {
                         }
                     }
                 }
-                """.formatted(port, TOKEN_HEADER, token);
+                """.formatted(port, TOKEN_HEADER, token, FROM_HEADER);
     }
 
     // ---------------------------------------------------------------- closing

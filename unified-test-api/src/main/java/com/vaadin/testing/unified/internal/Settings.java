@@ -41,6 +41,7 @@ public final class Settings {
     public static final String REPLAY_ORIGIN = "vaadin.testing.replay.origin";
     public static final String REPLAY_HEADLESS = "vaadin.testing.replay.headless";
     public static final String REPLAY_IDLE_TIMEOUT = "vaadin.testing.replay.idle-timeout";
+    public static final String REPLAY_DRIVER = "vaadin.testing.replay.driver";
     public static final String REPLAY_FAILED = "vaadin.testing.replay.failed";
     public static final String VIDEO = "vaadin.testing.video";
     public static final String VIDEO_IDLE_TIMEOUT = "vaadin.testing.video.idle-timeout";
@@ -247,6 +248,14 @@ public final class Settings {
     /** Whether this run is a Replay: of one scenario ({@code replay.step}), or of the last run's failed ones. */
     public boolean replaying() {
         return replayStep().isPresent() || replayFailed();
+    }
+
+    /**
+     * {@code vaadin.testing.replay.driver}: who drives a person's Replay first, {@code person} (the default) or
+     * {@code agent}, for an AI Agent that starts a Replay a person watches (#905). Null when not set.
+     */
+    public String replayDriver() {
+        return get(REPLAY_DRIVER).map(String::trim).filter(v -> !v.isEmpty()).orElse(null);
     }
 
     /** {@code vaadin.testing.replay.idle-timeout}: how long a held Replay waits for a command; 15 minutes. */

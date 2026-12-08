@@ -148,3 +148,12 @@ pre.view .change.changed{color:var(--aura-orange-text)}
   #main{padding:var(--vaadin-padding-m)}
   #top{padding:var(--vaadin-padding-s) var(--vaadin-padding-m)}
 }
+/* pairing with an AI Agent (#905): who drives, the note field, and the conversation's own lines */
+.driver{display:inline-flex;gap:var(--vaadin-gap-xs);align-items:center}
+.note-row{display:flex;gap:var(--vaadin-gap-s);align-items:end;margin-bottom:var(--vaadin-gap-s)}
+.note-row vaadin-text-field{flex:1 1 14rem;min-width:0}
+.h-who{font-weight:600;color:var(--vaadin-text-color-secondary)}
+.h-agent .h-who{color:var(--aura-purple-text, var(--vaadin-text-color-secondary))}
+.h-said{display:flex;gap:var(--vaadin-gap-xs);padding:var(--vaadin-gap-xs) 0;border-bottom:1px solid var(--vaadin-border-color-secondary);font-size:var(--aura-font-size-s)}
+.h-said.h-hands .h-text{color:var(--aura-orange-text, var(--aura-red-text))}
+.h-said.h-driver .h-text{color:var(--vaadin-text-color-secondary)}

@@ -19,6 +19,16 @@ final class Json {
         return this;
     }
 
+    /** Adds a field whose value is JSON already, such as a command's answer, as it is. */
+    Json withRaw(String key, String json) {
+        fields.put(key, new Raw(json));
+        return this;
+    }
+
+    /** JSON written as it is. */
+    private record Raw(String json) {
+    }
+
     /** Adds every field of {@code other}, in its order. */
     Json withAll(Json other) {
         fields.putAll(other.fields);
@@ -44,6 +54,8 @@ final class Json {
             sb.append("null");
         } else if (value instanceof Json json) {
             sb.append(json);
+        } else if (value instanceof Raw raw) {
+            sb.append(raw.json());
         } else if (value instanceof Number || value instanceof Boolean) {
             sb.append(value);
         } else if (value instanceof List<?> list) {

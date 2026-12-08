@@ -190,7 +190,11 @@ public final class Replay implements StepRecorder.Holds {
     private static final Pattern INDEX = Pattern.compile("\\d+(\\.\\d+)*");
 
     /** A command from the Unified Console, answered on the test thread. */
-    record Command(String line, CompletableFuture<String> answer) {
+    /** One command, from the person or the AI Agent (#905). */
+    record Command(String line, CompletableFuture<String> answer, Pairing.Side from) {
+        Command(String line, CompletableFuture<String> answer) {
+            this(line, answer, Pairing.Side.PERSON);
+        }
     }
 
     /** Thrown on the test thread when the Replay ends it before its end. */
@@ -223,6 +227,14 @@ public final class Replay implements StepRecorder.Holds {
     private boolean failedSinceRelease;
     private boolean held;
     private ConsoleEndpoint endpoint;
+    /** Who drives, and the conversation of both sides (#905). */
+    private final Pairing pairing = new Pairing();
+    /** {@code vaadin.testing.replay.driver}: who drives a person's Replay first; null, the person. */
+    private String driverSetting;
+    /** The steps before which the page was used by hand while held, in order (#905). */
+    private final java.util.Set<String> handActionsBefore = new java.util.LinkedHashSet<>();
+    /** The name of the saved conversation, in the Replay's directory. */
+    public static final String CONVERSATION_JSON = "conversation.json";
     private Window window;
     /** The page's notifications, kept open while held; none on Browserless, whose notifications have no timer. */
     private Notifications notifications;
@@ -297,6 +309,30 @@ public final class Replay implements StepRecorder.Holds {
         this.directory = directory;
         this.idleTimeout = idleTimeout;
         this.out = out;
+    }
+
+    /**
+     * {@code vaadin.testing.replay.driver}: {@code agent} lets the AI Agent drive a person's Replay from the start,
+     * while the person watches (#905); {@code person} or null, the person drives. A headless Replay's Driver is the
+     * AI Agent whatever it says.
+     */
+    public void driver(String setting) {
+        if (setting != null) {
+            Pairing.Side.of(setting); // fails early on a typo
+        }
+        driverSetting = setting;
+    }
+
+    /** The pairing of this Replay: who drives, and what was said (#905). */
+    public Pairing pairing() {
+        return pairing;
+    }
+
+    /** The steps before which the page was used by hand while held, in order (#905). */
+    public List<String> handActionsBefore() {
+        synchronized (handActionsBefore) {
+            return List.copyOf(handActionsBefore);
+        }
     }
 
     /** A person's window: the console page and the spotlight. Without one, the Replay is an AI Agent's. */
@@ -586,6 +622,8 @@ public final class Replay implements StepRecorder.Holds {
         announce();
         // held once it has said where, and how to send commands
         held = true;
+        // hand actions count from here: what happened while the test ran was the test's (#905)
+        handActionsNow();
         try {
             long idleSince = System.nanoTime();
             while (true) {
@@ -601,6 +639,7 @@ public final class Replay implements StepRecorder.Holds {
                 }
                 if (command != null) {
                     idleSince = System.nanoTime();
+                    checkHandActions(heldBefore);
                     if (run(command, heldBefore)) {
                         return;
                     }
@@ -747,6 +786,14 @@ public final class Replay implements StepRecorder.Holds {
     String status() {
         String where = heldWhere;
         Json status = Json.object().with("held", where == null ? false : where);
+        // pairing (#905), for the console page: the AI Agent drives, and how much was said, which the page reads when
+        // it grows; neither while the person is alone
+        if (pairing.withPerson() && pairing.driver() == Pairing.Side.AGENT) {
+            status.with("driver", "agent");
+        }
+        if (pairing.withPerson() && pairing.size() > 0) {
+            status.with("said", pairing.size());
+        }
         String takenOver = takenOverAt;
         if (where != null && takenOver != null) {
             // taken over (#937): nothing is held to run, edit or bypass
@@ -758,6 +805,10 @@ public final class Replay implements StepRecorder.Holds {
                 status.with("pick", true);
             }
         } else if (where != null) {
+            List<String> hands = handActionsBefore();
+            if (!hands.isEmpty()) {
+                status.with("handActions", hands);
+            }
             if (noTakeOver() == null) {
                 // the console page shows Take over only where a person can explore in a browser (#937)
                 status.with("takeOver", true);
@@ -800,6 +851,13 @@ public final class Replay implements StepRecorder.Holds {
         if (takenOverAt != null && !AFTER_TAKE_OVER.contains(verb)) {
             command.answer().complete(Json.object().with("error", "the Replay was taken over at step " + takenOverAt
                     + ": the test runs no more steps; describe, find, pick, status and end are left").toString());
+            return false;
+        }
+        String refusal = pairing.refusal(command.from(), verb);
+        if (refusal != null) {
+            // one Driver at a time; only the person changes it (#905)
+            command.answer().complete(Json.object().with("error", refusal).with("driver", pairing.driver().word())
+                    .toString());
             return false;
         }
         if (picking != null && !READS_ONLY.contains(verb)) {
@@ -1037,6 +1095,8 @@ public final class Replay implements StepRecorder.Holds {
         } catch (RuntimeException e) {
             // the page is gone, or changed: nothing left to take away
         }
+        // the click that picked is not a hand action: the layer took it (#903, #905)
+        handActionsNow();
         waiting.complete(answer.toString());
     }
 
@@ -1452,9 +1512,68 @@ public final class Replay implements StepRecorder.Holds {
         }
     }
 
+    /**
+     * Reads the page's hand actions since the last read; -1 when it can't (no browser), and nothing after Take
+     * Over, whose exploration counts them itself, or while a person picks, whose click the counter would see.
+     */
+    private int handActionsNow() {
+        if (window == null || takenOverAt != null) {
+            return -1;
+        }
+        try {
+            return window.handActions();
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** Before a command: the page used by hand while held makes both sides warned and the step marked (#905). */
+    private void checkHandActions(String heldBefore) {
+        if (picking != null) {
+            return;
+        }
+        if (handActionsNow() > 0 && heldBefore != null) {
+            synchronized (handActionsBefore) {
+                handActionsBefore.add(heldBefore);
+            }
+            pairing.handActions(heldBefore);
+            if (page instanceof UnifiedPageImpl impl) {
+                impl.run().steps().handActionsBefore(heldBefore);
+            }
+        }
+    }
+
+    /** Who drives, for the Replay's evidence (#905). */
+    private void driverToSteps() {
+        if (page instanceof UnifiedPageImpl impl) {
+            impl.run().steps().driver(pairing.driver().word());
+            impl.run().steps().conversation(pairing.said(pairing.mask()));
+        }
+    }
+
+    /** Saves the conversation in the Replay's directory, masked, after every entry. */
+    private void saveConversation(Pairing p) {
+        try {
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Files.writeString(directory.resolve(CONVERSATION_JSON), p.json(0, p.mask()) + "\n");
+        } catch (IOException e) {
+            // the evidence goes without it
+        }
+    }
+
     private void ensureEndpoint() throws IOException {
         if (endpoint == null) {
-            endpoint = ConsoleEndpoint.start(directory, scenario, commands, window == null ? null : this::status);
+            pairing.start(window != null, driverSetting);
+            if (page instanceof UnifiedPageImpl impl) {
+                pairing.mask(impl.run().steps()::mask);
+            }
+            pairing.onChange(p -> {
+                saveConversation(p);
+                driverToSteps();
+            });
+            driverToSteps();
+            endpoint = ConsoleEndpoint.start(directory, scenario, commands, window == null ? null : this::status,
+                    pairing);
             if (window != null) {
                 try {
                     consolePageOpen = window.openConsolePage(endpoint.pageUrl());

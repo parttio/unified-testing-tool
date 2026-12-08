@@ -456,6 +456,14 @@ public record ScenarioResult(String testClass, String testMethod, String display
         return parts.length < 2 ? evidencePath : parts[parts.length - 2] + "/" + parts[parts.length - 1];
     }
 
+    /** A JSON array of strings as a list; empty for anything else. */
+    static List<String> strings(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
+    }
+
     static String string(Map<String, Object> map, String key) {
         return map.get(key) instanceof String s ? s : null;
     }
