@@ -192,6 +192,10 @@ _Avoid_: Skip, ignore
 Ending a held Replay's test so a person can explore the application by hand in its browser, from the step it was held before, while evidence keeps being recorded; the test runs no more steps.
 _Avoid_: Manual mode, free play, detach, hand mode
 
+**Driver**:
+Who may run the commands that act on a Replay's test (step, run, resume, …) while a person and an AI Agent pair on it: the person or the AI Agent, one at a time; only the person changes it. Both may read and write notes at any time.
+_Avoid_: Owner, controller, pilot, lock holder
+
 **Findable View**:
 A text view of what a Unified UI Test can find in a page or a container: one line per component, with its kind, name and state and the lookup that singles it out, written on failure on every Testing Tool and returned by `describe()`.
 _Avoid_: Snapshot, ARIA snapshot, component tree, page dump
