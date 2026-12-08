@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Unified Report is one offline page of Vaadin web components, reading the run's own files
 
-A run's evidence is shown by five pages built three ways: Java strings (`RunReport`, `TreePage`, `ViewportComparisonReport`), hand-written JavaScript (the Video Walkthrough's player) and Vaadin web components from a CDN (the console page, ADR 0030). Each shows one scenario's User Steps with one more thing beside them (#1030). We decide to replace them with **one page, the Unified Report: Vaadin web components with Aura, from a prebuilt bundle committed to the repository and written next to the page, reading a `data.js` the run writes**, so that it opens offline from a downloaded CI artifact, and a Java build still needs no Node. Decided in #1032, after three rounds of prototypes (branch `claude/tender-ramanujan-pb8uuo`, `prototype-unified-report/`).
+A run's evidence is shown by five pages built three ways: Java strings (`RunReport`, `TreePage`, `ViewportComparisonReport`), hand-written JavaScript (the Video Walkthrough's player) and Vaadin web components from a CDN (the console page, ADR 0030). Each shows one scenario's User Steps with one more thing beside them (#1030). We decide to replace them with **one page, the Unified Report: Vaadin web components with Aura, from a prebuilt bundle committed to the repository and written next to the page, reading a `data.js` the run writes**, so that it opens offline from a downloaded CI artifact, and a Java build still needs no Node. Decided in #1032, after three rounds of prototypes (`prototype-unified-report/` at commit 09fe04e00d58202d6df1686080f819bc363097e9).
 
 ## Decisions
 
