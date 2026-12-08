@@ -477,11 +477,25 @@ public final class FindableView {
      *        when its Testing Tool doesn't read them
      * @param lookup what the Findable View's lookup of it is made of, computed only when a line needs one, such as a
      *        suggested assertion (#831); null when it is not known
+     * @param unnamed for an Unnamed Control (ADR 0038), shown and of a kind that should have a name but has none, what
+     *        the Findable View says in its place: {@code no name; placeholder “Nickname”}, {@code no name}; null
+     *        for any other component
      */
     public record ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
-            ElementFacts.Node container, ViewGrid grid, Lookup lookup) {
+            ElementFacts.Node container, ViewGrid grid, Lookup lookup, String unnamed) {
         public ViewComponent {
             states = List.copyOf(states);
+        }
+
+        /** A component that is no Unnamed Control. */
+        public ViewComponent(ElementFacts.Node key, String kind, String name, String value, List<String> states,
+                ElementFacts.Node container, ViewGrid grid, Lookup lookup) {
+            this(key, kind, name, value, states, container, grid, lookup, null);
+        }
+
+        /** An Unnamed Control as the reports show it, {@code button (no name; test id “close”)}; null for none. */
+        public String unnamedLine() {
+            return unnamed == null ? null : kind + " (" + unnamed + ")";
         }
 
         /** A component whose lookup is not known. */
@@ -727,7 +741,8 @@ public final class FindableView {
                         value == null ? null : run.steps().mask(value),
                         states.stream().map(run.steps()::mask).toList(), null,
                         UnifiedGrid.class.isAssignableFrom(t.type()) ? viewGrid(run, r) : null,
-                        new Lookup(lookups, index)));
+                        new Lookup(lookups, index),
+                        r.hidden() || name != null ? null : noName(t, r).map(run.steps()::mask).orElse(null)));
                 ancestors.add(r.facts().ancestors());
             }
         }
@@ -776,7 +791,7 @@ public final class FindableView {
             ElementFacts.Node container = ancestors.get(i).stream().filter(n -> !n.equals(c.key()) && keys.contains(n))
                     .findFirst().orElse(null);
             withContainers.add(new ViewComponent(c.key(), c.kind(), c.name(), c.value(), c.states(), container,
-                    c.grid(), c.lookup()));
+                    c.grid(), c.lookup(), c.unnamed()));
         }
         return withContainers;
     }
@@ -1409,14 +1424,7 @@ public final class FindableView {
      */
     private static List<String> bracketed(OfType t, Read r, String reach) {
         List<String> state = new ArrayList<>();
-        if (name(t, r) == null && nameable(t)) {
-            String placeholder = normalize(r.facts().placeholder());
-            String testId = normalize(r.facts().testId());
-            String id = normalize(r.facts().id());
-            state.add(placeholder != null ? "no name; placeholder " + quote(placeholder)
-                    : testId != null ? "no name; test id " + quote(testId)
-                    : id != null ? "no name; id " + quote(id) : "no name");
-        }
+        noName(t, r).ifPresent(state::add);
         state.addAll(states(r));
         if (r.clickable() != null) {
             state.add(r.clickable());
@@ -1427,6 +1435,23 @@ public final class FindableView {
             state.add(reach);
         }
         return state;
+    }
+
+    /**
+     * What a component that should have a name and has none says in its place: {@code no name; placeholder “Nickname”},
+     * {@code no name; test id “close”}, {@code no name; id “save”} or {@code no name}; empty when it has a name, or
+     * is of a kind that needs none. An Unnamed Control when it is shown (ADR 0038).
+     */
+    private static Optional<String> noName(OfType t, Read r) {
+        if (name(t, r) != null || !nameable(t)) {
+            return Optional.empty();
+        }
+        String placeholder = normalize(r.facts().placeholder());
+        String testId = normalize(r.facts().testId());
+        String id = normalize(r.facts().id());
+        return Optional.of(placeholder != null ? "no name; placeholder " + quote(placeholder)
+                : testId != null ? "no name; test id " + quote(testId)
+                : id != null ? "no name; id " + quote(id) : "no name");
     }
 
     /**

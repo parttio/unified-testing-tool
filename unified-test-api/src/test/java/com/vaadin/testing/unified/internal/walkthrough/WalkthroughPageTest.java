@@ -22,7 +22,7 @@ class WalkthroughPageTest {
     private static ScenarioResult scenario(String method, String status, Map<String, Object> video) {
         return new ScenarioResult("demo.CheckoutTest", method, "pays \"by card\"", "playwright", status, Instant.EPOCH,
                 0, null, List.of(), 0, "target/unified-evidence/CheckoutTest/" + method, null, false, "chromium",
-                null, null, null, List.of(), false, video);
+                null, null, null, List.of(), false, video, false);
     }
 
     @Test

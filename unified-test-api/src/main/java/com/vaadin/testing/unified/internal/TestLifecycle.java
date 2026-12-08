@@ -10,6 +10,7 @@ import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.ViewportSize;
 import com.vaadin.testing.unified.internal.console.FailedScenarios;
 import com.vaadin.testing.unified.internal.console.Replay;
+import com.vaadin.testing.unified.internal.steps.FindingFailure;
 import com.vaadin.testing.unified.internal.steps.ReplayReport;
 import com.vaadin.testing.unified.internal.steps.RunReport;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
@@ -342,6 +343,11 @@ public final class TestLifecycle {
         steps.applicationPackages(ApplicationPackages.of(context));
         // before the session: an invalid regex fails the test without opening a browser
         settings.userStepsIgnoredErrors().ifPresent(steps::ignoreErrors);
+        // an invalid value fails the test now, not after it ran (ADR 0037)
+        settings.noCheckFindings();
+        settings.errorFindings();
+        settings.unnamedFindings();
+        settings.layoutFindings();
         TestingTool tool = settings.tool();
         if (replays(test)) {
             context = new ReplayContext(context, java.util.Map.of(), true);
@@ -409,7 +415,7 @@ public final class TestLifecycle {
                 layoutScreenshots = testEvidenceDir(test).resolve(LAYOUT_DIR);
                 deleteSnapshots(layoutScreenshots);
             }
-            steps.layoutChecks(settings.layoutFindings() == Settings.LayoutFindings.FAIL, layoutScreenshots);
+            steps.layoutChecks(settings.layoutFindings() == Settings.Findings.FAIL, layoutScreenshots);
         }
         // a Replay keeps every kind of evidence of its scenario, whatever the settings (ADR 0026)
         if (test != null && (settings.userStepsSnapshots() || replay != null)) {
@@ -557,14 +563,21 @@ public final class TestLifecycle {
          * itself (suppressed exceptions), so they show in the test report. Problems while writing never hide
          * the test's own failure, nor fail a passing test.
          *
+         * A test that passed fails here, after its reports are written as a failure's, when a Finding whose setting
+         * is {@code fail} says so (ADR 0037): it throws a {@link FindingFailure}, once its session is closed.
+         *
          * @param failure what the test threw, or null when it passed
          * @return the evidence files written, empty when the test passed or nothing was written
+         * @throws FindingFailure when the test passed and a Finding fails it
          */
         public List<Path> close(Throwable failure, TestId test) {
+            FindingFailure finding = null;
             try {
                 // no view after a failure
                 if (failure == null) {
                     testReturned();
+                    finding = findingFailure(test);
+                    failure = finding;
                 }
                 if (replay != null) {
                     steps.holds(null);
@@ -595,6 +608,9 @@ public final class TestLifecycle {
                 if (settings.replaying()) {
                     writeReplayReport(test, replay);
                 }
+                if (finding != null) {
+                    throw finding;
+                }
                 return evidence;
             } finally {
                 if (replay != null) {
@@ -613,13 +629,34 @@ public final class TestLifecycle {
         }
 
         /**
+         * What fails a test that passed, by the Findings whose setting is {@code fail} (ADR 0037); null when none does.
+         * Never fails the test for want of it.
+         */
+        private FindingFailure findingFailure(TestId test) {
+            boolean noCheck = settings.noCheckFindings() == Settings.Findings.FAIL;
+            boolean errors = settings.errorFindings() == Settings.Findings.FAIL;
+            boolean unnamed = settings.unnamedFindings() == Settings.Findings.FAIL;
+            if (!noCheck && !errors && !unnamed) {
+                return null;
+            }
+            try {
+                return FindingFailure.of(noCheck, errors, unnamed, steps, test == null ? null : test.className(),
+                        test == null ? null : test.methodName(), test == null ? null : test.displayName(),
+                        settings.tool().id()).orElse(null);
+            } catch (RuntimeException e) {
+                System.err.println("The Findings of " + test + " could not be read: " + e);
+                return null;
+            }
+        }
+
+        /**
          * The Replay line of a failed test (ADR 0026), given to the failure and to {@code user-steps.json}: holds
          * before the step {@link StepRecorder#replayIndex} names. Null when the test passed, was aborted, was ended by
          * a Replay, or recorded no step to hold before. Never fails the test for want of it.
          */
         private String replayLine(Throwable failure, TestId test) {
             if (failure == null || !status(failure).equals("failed") || test == null
-                    || failure instanceof StepRecorder.ReplayEnded) {
+                    || failure instanceof StepRecorder.ReplayEnded || failure instanceof FindingFailure) {
                 return null;
             }
             try {

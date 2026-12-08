@@ -28,7 +28,7 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 | `UnifiedGrid` | `hasRowCount(..)`, `isEmpty()`, `hasColumn(..)`, `doesNotHaveColumn(..)`, `hasColumnHeaders(..)` |
 | grid row | `exists()`, `doesNotExist()`, `hasCount(n)`, `hasCellText(column, text)`, `isSelected()`, `isNotSelected()`, `hasDetailsOpen()`, `hasDetailsClosed()` |
 | grid column | `hasCellTexts(..)`, `isSortedAscending()`, `isSortedDescending()` |
-| `UnifiedPage` | `isAt(View.class)`, `hasPath(..)`, `hasPathMatching(regex)`, `hasQueryParameter(..)`, `hasTitle(..)`, `hasNoErrors()` ([what the application logged](reports-and-failures.md#what-the-application-logged)), `hasNoHorizontalScroll()`, `hasNoLayoutFindings()` (browser only, [Layout](#layout)) |
+| `UnifiedPage` | `isAt(View.class)`, `hasPath(..)`, `hasPathMatching(regex)`, `hasQueryParameter(..)`, `hasTitle(..)`, `hasNoErrors()` ([what the application logged](reports-and-failures.md#what-the-application-logged)), `hasNoUnnamedComponents()` *(unreleased)* ([Unnamed controls](reports-and-failures.md#unnamed-controls)), `hasNoHorizontalScroll()`, `hasNoLayoutFindings()` (browser only, [Layout](#layout)) |
 
 ## Layout
 
@@ -43,7 +43,7 @@ Two Wrappers say how Vaadin adapts to a narrow Viewport: `assertThat(appLayout).
 
 Each measures the page in one round trip, waits for AppLayout's drawer to finish sliding, and retries until the timeout like any assertion. The failure says what it found: `the page scrolls sideways by 325 px`, `after scroll`, `clipped by div#box`.
 
-To check every page a test visits, turn on the **automatic layout checks** with `vaadin.testing.layout-checks=on` ([Configuration](configuration.md)). The layout is then measured after every navigation, reload and `setViewport`, and at `page.checkLayout()`, a User Step of its own for any other moment, such as after opening the drawer. Each Layout Finding shows in amber under the User Step that measured it, in `report.html` and `user-steps.json`. They only report, unless `vaadin.testing.layout-findings=fail` makes the step fail, and `vaadin.testing.layout-checks.screenshots=on` keeps a screenshot per measurement with the finding's box on it. With the checks off, the default, nothing is measured: no extra round trip.
+To check every page a test visits, turn on the **automatic layout checks** with `vaadin.testing.layout-checks=on` ([Configuration](configuration.md)). The layout is then measured after every navigation, reload and `setViewport`, and at `page.checkLayout()`, a User Step of its own for any other moment, such as after opening the drawer. Each Layout Finding shows in amber under the User Step that measured it, in `report.html` and `user-steps.json`. They only report, unless `vaadin.testing.findings.layout=fail` (formerly `vaadin.testing.layout-findings`) makes the step fail, and `vaadin.testing.layout-checks.screenshots=on` keeps a screenshot per measurement with the finding's box on it. With the checks off, the default, nothing is measured: no extra round trip.
 
 ```java
 @Test

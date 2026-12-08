@@ -109,6 +109,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
 
     /** Marks a warning or error line under the entry during which it was logged. */
     static final String LOG_MARK = "⚠";
+    /** What starts an Unnamed Control's line under the step that first showed it (ADR 0038). */
+    static final String UNNAMED_PREFIX = LOG_MARK + " unnamed: ";
     /** Marks an INFO or DEBUG line, which only a Replay keeps. */
     static final String INFO_MARK = "·";
 
@@ -137,6 +139,8 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                         sb.append(indent(depth + 1)).append(suggestLine(misplaced, null)).append('\n');
                     }
                     logs(sb, steps.logs(step), depth + 1);
+                    step.unnamed().forEach(line -> sb.append(indent(depth + 1)).append(UNNAMED_PREFIX)
+                            .append(oneLine(line)).append('\n'));
                 }
                 case Group group -> {
                     sb.append(indent).append(line(group.index(), group.window(), steps.mask(group.text()), failedItself(group)))
@@ -375,6 +379,10 @@ public record UserStepsReport(String testClass, String testMethod, String displa
             json.bool("parityCheck", true);
         }
         json.optional("browser", steps.browser());
+        if (!steps.viewDiffs()) {
+            // no view was taken: the Unnamed Controls were not looked for (ADR 0038)
+            json.bool("viewDiffs", false);
+        }
         if (steps.invocation() != null) {
             json.field("invocation", steps.invocation());
         }
@@ -522,6 +530,11 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     highlight(json, step.highlight());
                     video(json, step);
                     layout(json, step.layout());
+                    if (!step.unnamed().isEmpty()) {
+                        json.key("unnamed").open('[');
+                        step.unnamed().forEach(json::value);
+                        json.close(']');
+                    }
                     viewChanges(json, step.viewDiff(), step.assertionStatus());
                     assertionStatus(json, step);
                     readsAfter(json, step);

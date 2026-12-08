@@ -33,12 +33,14 @@ import java.util.Optional;
  * @param parityCheck whether the test is marked {@code @ParityCheck} ({@code parityCheck}, ADR 0035)
  * @param video the scenario's {@code video} (ADR 0036): its Video Walkthrough's {@code file}, or why there is none
  *        ({@code missing}); null when none was asked for
+ * @param viewDiffsOff whether the test took no View Diff views ({@code "viewDiffs": false}), so its Unnamed
+ *        Controls were not looked for (ADR 0038)
  */
 public record ScenarioResult(String testClass, String testMethod, String displayName, String tool, String status,
         Instant startedAt, long durationMs, Map<String, Object> failure, List<Map<String, Object>> steps, int readsBeforeFirstEntry,
         String evidencePath, com.vaadin.testing.unified.ViewportSize viewport, boolean fixedViewport, String browser,
         Integer invocation, String replay, Map<String, Object> replayEvidence, List<Map<String, Object>> findings,
-        boolean parityCheck, Map<String, Object> video) {
+        boolean parityCheck, Map<String, Object> video, boolean viewDiffsOff) {
 
     public ScenarioResult {
         findings = findings == null ? List.of() : List.copyOf(findings);
@@ -70,7 +72,8 @@ public record ScenarioResult(String testClass, String testMethod, String display
                 string(test, "browser"), test.get("invocation") instanceof Number i ? Integer.valueOf(i.intValue()) : null,
                 Optional.ofNullable(string(test, "replay")).orElse(failure == null ? null : string(failure, "replay")),
                 test.get("replayEvidence") instanceof Map<?, ?> r ? cast(r) : null, entries(test.get("findings")),
-                Boolean.TRUE.equals(test.get("parityCheck")), test.get("video") instanceof Map<?, ?> v ? cast(v) : null);
+                Boolean.TRUE.equals(test.get("parityCheck")), test.get("video") instanceof Map<?, ?> v ? cast(v) : null,
+                Boolean.FALSE.equals(test.get("viewDiffs")));
     }
 
     /** Its Video Walkthrough's file in its evidence directory (ADR 0036); null without one. */
@@ -130,6 +133,22 @@ public record ScenarioResult(String testClass, String testMethod, String display
         unchecked(steps, pending, checked);
         return pending.isEmpty() && checked[0] ? Optional.empty()
                 : Optional.of(new Unchecked(!checked[0], List.copyOf(pending)));
+    }
+
+    /** Its Unnamed Controls (ADR 0038), each once, in the order its steps first showed them; empty without any. */
+    public List<String> unnamed() {
+        List<String> all = new ArrayList<>();
+        unnamed(steps, all);
+        return all;
+    }
+
+    private static void unnamed(List<Map<String, Object>> entries, List<String> all) {
+        for (Map<String, Object> entry : entries) {
+            if (entry.get("unnamed") instanceof List<?> lines) {
+                lines.forEach(line -> all.add(String.valueOf(line)));
+            }
+            unnamed(entries(entry.get("steps")), all);
+        }
     }
 
     /**
