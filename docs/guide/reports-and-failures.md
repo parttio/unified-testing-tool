@@ -567,6 +567,8 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`: the s
 
 Each User Step shows its number, its text, how long it took and the line that called it; an action, its [View Changes](#what-each-action-changed) folded behind their count (`3 changes`), or `changed nothing`. Its ⧉ button copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't. User Tasks fold, and calls outside the Unified API show as dimmed gap lines. Each scenario links its `user-steps.txt` and `user-steps.json`.
 
+*(unreleased)* Under its steps, **Run again with** copies the build command that runs the scenario again with evidence it doesn't have yet: a [Video Walkthrough](video-walkthrough.md), a [snapshot per User Step](#what-the-page-looked-like-at-each-step) or Playwright's trace. Pick one and press ⧉. The line is the scenario's Replay line without its Replay settings, so it holds nothing, with the evidence's setting added. A video or a trace runs on Playwright, so a scenario that ran on Selenium or Browserless gets `-Dvaadin.testing.tool=playwright` and loses its browser setting, and the report says what happened there may not happen again. A parameterized test runs every invocation: only a Replay picks one.
+
 ## The run as data
 
 Next to `summary.md`, the Unified API writes `<evidence dir>/summary.json`: the same run for a program to read. An agent that has run the tests, or a CI step that posts a comment, reads the verdict from one file instead of parsing Markdown or walking the evidence directory.

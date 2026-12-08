@@ -170,7 +170,7 @@ class RunReportTest {
                 + " -Dtest=&#39;EditPersonTest#editsAPerson&#39; -Dvaadin.testing.replay.step=2.1 "), html);
         // the User Task “Edit Alan Turing” (2) is not a stop
         assertFalse(html.contains("holds before User Step 2\""), html);
-        assertEquals(3, html.split("class=\"copy\"", -1).length - 1, html);
+        assertEquals(3, html.split("aria-label=\"Copy the Replay line", -1).length - 1, html);
         // where it says “Copied”, or “Select and copy” when the clipboard is refused
         assertTrue(html.contains("<span class=\"copied\" role=\"status\"></span>"), html);
     }
@@ -211,6 +211,47 @@ class RunReportTest {
                 + " data-href=\"https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure\""),
                 html);
         assertFalse(reportOf(RunSummaryTest.EDIT_PERSON).contains("class=\"copy\""));
+    }
+
+    @Test
+    void aScenarioCanBeRunAgainWithTheEvidenceItLacksByCopyingItsLine() {
+        String recorded = withReplay(RunSummaryTest.EDIT_PERSON, EDIT_PERSON_LINE).replaceFirst(
+                "\"tool\": \"([a-z]+)\",", "\"tool\": \"$1\", \"video\": {\"file\": \"video.webm\"},");
+
+        String html = reportOf(recorded);
+
+        // it has its video: a snapshot per step and the trace are offered, the first one's line on the button
+        assertTrue(html.contains("<span class=\"run-again\">Run again with <select aria-label=\"The evidence to run"
+                + " this scenario again with\"><option value=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39;"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=chromium"
+                + " -Dvaadin.testing.user-steps.snapshots=true\" data-hint=\"\">a screenshot after every User Step"
+                + "</option><option value=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39;"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=chromium"
+                + " -Dvaadin.testing.playwright.trace=on\" data-hint=\"\">Playwright&#39;s trace</option></select>"),
+                html);
+        assertTrue(html.contains("aria-label=\"Copy the build command that runs this scenario again with this "
+                + "evidence\" data-copy=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39;"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.playwright.browser=chromium"
+                + " -Dvaadin.testing.user-steps.snapshots=true\">⧉</button>"), html);
+        assertFalse(html.contains("vaadin.testing.video=on"), html);
+        // without a Replay line, nothing to copy
+        assertFalse(reportOf(RunSummaryTest.EDIT_PERSON).contains("<span class=\"run-again\">"));
+    }
+
+    @Test
+    void aVideoFromAnotherToolSaysItRunsOnPlaywright() {
+        String selenium = withReplay(RunSummaryTest.EDIT_PERSON.replace("\"tool\": \"playwright\"",
+                "\"tool\": \"selenium\""), "mvn test -Dtest='EditPersonTest#editsAPerson'"
+                        + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=selenium"
+                        + " -Dvaadin.testing.selenium.browser=chrome");
+
+        String html = reportOf(selenium);
+
+        assertTrue(html.contains("<option value=\"mvn test -Dtest=&#39;EditPersonTest#editsAPerson&#39;"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on\" data-hint=\"runs on Playwright, not"
+                + " Selenium, so what happened there may not happen again\">a Video Walkthrough</option>"), html);
+        assertTrue(html.contains("<span class=\"hint\">runs on Playwright, not Selenium, so what happened there may"
+                + " not happen again</span>"), html);
     }
 
     @Test

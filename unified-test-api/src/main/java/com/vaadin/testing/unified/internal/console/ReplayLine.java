@@ -147,6 +147,86 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
         return m.find() ? Optional.of(m.group(2)) : Optional.empty();
     }
 
+    // ---------------------------------------------------------------- running a scenario again with more evidence
+
+    /** The evidence a scenario can be run again with, from {@code report.html} (#1028). */
+    public enum Evidence {
+        /** A Video Walkthrough (ADR 0036): {@code vaadin.testing.video=on}, on Playwright. */
+        VIDEO("vaadin.testing.video", "on", true),
+        /** A snapshot after every User Step: {@code vaadin.testing.user-steps.snapshots=true}, on the same tool. */
+        SNAPSHOTS("vaadin.testing.user-steps.snapshots", "true", false),
+        /** Playwright's trace: {@code vaadin.testing.playwright.trace=on}, on Playwright. */
+        TRACE("vaadin.testing.playwright.trace", "on", true);
+
+        private final String key;
+        private final String value;
+        private final boolean playwright;
+
+        Evidence(String key, String value, boolean playwright) {
+            this.key = key;
+            this.value = value;
+            this.playwright = playwright;
+        }
+
+        /** Whether it is recorded on Playwright only, so the line switches the Testing Tool to it. */
+        public boolean needsPlaywright() {
+            return playwright;
+        }
+    }
+
+    /**
+     * A scenario's Replay line made into a plain run of that scenario with {@code evidence} on (#1028): no Replay
+     * setting and no JUnit timeout switched off, since nothing is held; the evidence's setting, in place of any value
+     * the line carried; and for evidence Playwright alone records, the Testing Tool switched to Playwright, without
+     * the other tool's browser, so Playwright's default browser runs it. The test filter, the Viewport and the
+     * carried settings stay. A parameterized test runs every invocation: only a Replay picks one.
+     *
+     * @param line a line {@link #command()} built, held before any step
+     */
+    public static String withEvidence(String line, Evidence evidence) {
+        String plain = remove(line, java.util.regex.Pattern.quote(REPLAY_SETTINGS) + "[A-Za-z.-]+");
+        plain = remove(plain, java.util.regex.Pattern.quote("junit.jupiter.execution.timeout.mode"));
+        if (evidence.needsPlaywright()) {
+            Optional<String> tool = tool(plain);
+            if (tool.isPresent() && !tool.get().equals("playwright")) {
+                plain = remove(plain, java.util.regex.Pattern.quote("vaadin.testing." + tool.get() + ".browser"));
+            }
+            plain = replace(plain, TOOL, "playwright");
+        }
+        return replace(plain, evidence.key, evidence.value);
+    }
+
+    /**
+     * The Testing Tool a line runs on, {@code selenium}; empty when it names none.
+     *
+     * @param line a line {@link #command()} built
+     */
+    public static Optional<String> tool(String line) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile(" -D" + java.util.regex.Pattern.quote(TOOL) + "=(" + WORD + ")").matcher(line);
+        return m.find() ? Optional.of(m.group(1)) : Optional.empty();
+    }
+
+    /** One shell word as {@link #shell} writes it: single-quoted, with {@code '\''} for a quote, or bare. */
+    private static final String WORD = "'[^']*'(?:\\\\''[^']*')*|\\S+";
+
+    /** The line without each {@code -D<key>=<word>} whose key matches {@code keyPattern}. */
+    private static String remove(String line, String keyPattern) {
+        return line.replaceAll(" -D" + keyPattern + "=(?:" + WORD + ")(?=\\s|$)", "");
+    }
+
+    /** The line with {@code -D<key>=<value>} where the key was, or at its end. */
+    private static String replace(String line, String key, String value) {
+        String setting = " -D" + key + "=" + shell(value);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile(" -D" + java.util.regex.Pattern.quote(key) + "=(?:" + WORD + ")(?=\\s|$)").matcher(line);
+        if (!m.find()) {
+            return line + setting;
+        }
+        String first = line.substring(0, m.start()) + setting;
+        return first + remove(line.substring(m.end()), java.util.regex.Pattern.quote(key));
+    }
+
     private static final String REPLAY_STEP = "vaadin.testing.replay.step";
     private static final String REPLAY_ORIGIN = "vaadin.testing.replay.origin";
     /** What every Replay setting's name starts with: {@code vaadin.testing.replay.}. */

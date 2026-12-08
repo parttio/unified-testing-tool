@@ -223,4 +223,50 @@ class ReplayLineTest {
                 ReplayLine.note(gradle));
         assertEquals(Optional.empty(), ReplayLine.note(EDIT_PERSON.command()));
     }
+
+    // ---------------------------------------------------------------- running a scenario again with evidence (#1028)
+
+    @Test
+    void aVideoLineRunsTheScenarioOnPlaywrightWithoutTheReplaySettingsOrTheOtherToolsBrowser() {
+        String line = new ReplayLine(ReplayLine.Runner.FAILSAFE, "demo.EditPersonIT", "renamesAPerson", 2, "3",
+                "selenium", "chrome", "phone", "3f2a9c1", true, Map.of("vaadin.testing.base-url", "http://x:8080"),
+                "failed:3").command();
+
+        assertEquals("mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None"
+                + " -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=phone -Dvaadin.testing.base-url=http://x:8080 -Dvaadin.testing.video=on",
+                ReplayLine.withEvidence(line, ReplayLine.Evidence.VIDEO));
+    }
+
+    @Test
+    void aSnapshotLineKeepsTheToolAndItsBrowser() {
+        assertEquals("mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None"
+                + " -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.tool=selenium"
+                + " -Dvaadin.testing.selenium.browser=chrome -Dvaadin.testing.user-steps.snapshots=true",
+                ReplayLine.withEvidence(EDIT_PERSON.command(), ReplayLine.Evidence.SNAPSHOTS));
+    }
+
+    @Test
+    void theEvidencesSettingTakesThePlaceOfOneTheLineCarried() {
+        String line = new ReplayLine(ReplayLine.Runner.SUREFIRE, "demo.ProfileTest", "saves", null, "2",
+                "playwright", "firefox", null, null, false,
+                Map.of("vaadin.testing.playwright.trace", "on-failure", "vaadin.testing.layout-checks", "on"))
+                .command();
+
+        assertEquals("mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.playwright.browser=firefox -Dvaadin.testing.layout-checks=on"
+                + " -Dvaadin.testing.playwright.trace=on",
+                ReplayLine.withEvidence(line, ReplayLine.Evidence.TRACE));
+    }
+
+    @Test
+    void aQuotedSettingIsKeptWhole() {
+        String line = new ReplayLine(ReplayLine.Runner.GRADLE, "demo.ProfileTest", "saves", null, "2", "browserless",
+                null, null, null, false, Map.of("vaadin.testing.errors.ignore", "it's (fine)")).command();
+
+        assertEquals("./gradlew test --tests 'demo.ProfileTest.saves' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.errors.ignore='it'\\''s (fine)' -Dvaadin.testing.video=on",
+                ReplayLine.withEvidence(line, ReplayLine.Evidence.VIDEO));
+        assertEquals(Optional.of("browserless"), ReplayLine.tool(line));
+    }
 }
