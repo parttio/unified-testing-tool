@@ -24,7 +24,7 @@ The link opens the list of the run's recorded tests. Pick one to play it:
 
 A User Step that ran in another window, or as another user (`openWindow()`, `openAsUser(..)`), isn't in the video, which records the test's first window only. Its chapter is there, and its caption says where it ran.
 
-The HTML report links each recorded scenario's walkthrough (*▶ Video Walkthrough*), which opens while the run serves the page, and its `video.webm`.
+The HTML report links each recorded scenario's walkthrough (*▶ Video Walkthrough*), which opens while the run serves the page, and its `video.webm`. *(unreleased)* A scenario with no video has **Run again with** *a Video Walkthrough* under its steps, whose ⧉ copies the command that records it ([The HTML report](reports-and-failures.md#the-html-report)).
 
 ## When the run stops serving
 

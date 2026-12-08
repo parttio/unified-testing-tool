@@ -353,7 +353,96 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
         for (String network : evidenceFiles.apply(s).stream().filter(RunReport::isNetwork).toList()) {
             h.append(" · <a href=\"").append(href(network)).append("\">").append(NETWORK_FILE).append("</a>");
         }
+        runAgain(h, s);
         h.append("</p>\n</details>\n");
+    }
+
+    /**
+     * What a scenario can be run again with (#1028): a choice of the evidence it doesn't have, and a button that
+     * copies the build command that runs it with that evidence on, made from its Replay line. Nothing in a Replay's
+     * report, whose run already records every kind, for a scenario without a Replay line, or when it has every kind.
+     */
+    private void runAgain(StringBuilder h, ScenarioResult s) {
+        if (replay != null || s.replay() == null || s.replayEvidence() != null) {
+            return;
+        }
+        String tool = com.vaadin.testing.unified.internal.console.ReplayLine.tool(s.replay()).orElse(s.tool());
+        boolean vaadin8 = "vaadin8".equals(tool);
+        boolean hasTrace = evidenceFiles.apply(s).stream().anyMatch(RunReport::isTrace);
+        StringBuilder options = new StringBuilder();
+        String first = null;
+        String firstHint = null;
+        for (var evidence : com.vaadin.testing.unified.internal.console.ReplayLine.Evidence.values()) {
+            String label = switch (evidence) {
+                case VIDEO -> s.videoFile() != null || vaadin8 ? null : "a Video Walkthrough";
+                case SNAPSHOTS -> hasSnapshot(s.steps()) ? null
+                        : "browserless".equals(tool) ? "a component tree after every User Step"
+                        : "a screenshot after every User Step";
+                case TRACE -> hasTrace || vaadin8 ? null : "Playwright's trace";
+            };
+            if (label == null) {
+                continue;
+            }
+            String line = com.vaadin.testing.unified.internal.console.ReplayLine.withEvidence(s.replay(), evidence);
+            String hint = runAgainHint(evidence, tool, s.invocation() != null);
+            if (first == null) {
+                first = line;
+                firstHint = hint;
+            }
+            options.append("<option value=\"").append(esc(line)).append("\" data-hint=\"").append(esc(hint))
+                    .append("\">").append(esc(label)).append("</option>");
+        }
+        if (first == null) {
+            return;
+        }
+        h.append(" · <span class=\"run-again\">Run again with <select aria-label=\"The evidence to run this ")
+                .append("scenario again with\">").append(options).append("</select> <span class=\"replay\">")
+                .append("<button type=\"button\" class=\"copy\" aria-label=\"Copy the build command that runs ")
+                .append("this scenario again with this evidence\" data-copy=\"").append(esc(first)).append('"');
+        if (com.vaadin.testing.unified.internal.console.ReplayLine.note(first).isPresent()) {
+            h.append(" data-note=\"").append(esc(com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_NOTE))
+                    .append("\" data-href=\"")
+                    .append(esc(com.vaadin.testing.unified.internal.console.ReplayLine.GRADLE_SNIPPET_URL)).append('"');
+        }
+        h.append(">⧉</button><span class=\"copied\" role=\"status\"></span></span> <span class=\"hint\">")
+                .append(esc(firstHint)).append("</span></span>");
+    }
+
+    /**
+     * What to know before running a scenario again with this evidence: that it runs on Playwright, when it ran
+     * elsewhere, and every invocation of a parameterized test; empty when nothing.
+     */
+    private static String runAgainHint(com.vaadin.testing.unified.internal.console.ReplayLine.Evidence evidence,
+            String tool, boolean parameterized) {
+        List<String> notes = new java.util.ArrayList<>();
+        if (evidence.needsPlaywright() && !"playwright".equals(tool)) {
+            notes.add("runs on Playwright, not " + toolName(tool)
+                    + ", so what happened there may not happen again"
+                    + ("browserless".equals(tool) ? "; needs unified-test-playwright on the test classpath" : ""));
+        }
+        if (parameterized) {
+            notes.add("runs every invocation of this parameterized test");
+        }
+        return String.join("; ", notes);
+    }
+
+    /** The Testing Tool's name in a sentence, {@code Selenium}, from its id. */
+    private static String toolName(String id) {
+        try {
+            return com.vaadin.testing.unified.TestingTool.parse(id).displayName();
+        } catch (RuntimeException e) {
+            return id == null ? "the tool it ran on" : id;
+        }
+    }
+
+    /** Whether any of the entries, step groups opened, kept a snapshot. */
+    private static boolean hasSnapshot(List<Map<String, Object>> entries) {
+        for (Map<String, Object> entry : entries) {
+            if (ScenarioResult.string(entry, "snapshot") != null || hasSnapshot(ScenarioResult.entries(entry.get("steps")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The Video Walkthrough page, beside the report in the evidence directory (ADR 0036). */
@@ -1104,6 +1193,8 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
             button.copy{font:12px/1 system-ui,sans-serif;padding:2px 5px;border:1px solid var(--line);border-radius:4px;\
             background:var(--surface);color:var(--muted);cursor:pointer}
             button.copy:hover,button.copy:focus-visible{color:var(--accent);border-color:var(--accent)}
+            .run-again select{font:12px system-ui,sans-serif}.run-again .hint{font-size:12px;color:var(--muted)}
+            .run-again .hint:empty{display:none}
             .copied{font-size:12px;font-weight:400;color:var(--pass)}.copied.manual{color:var(--muted)}.copied:empty{display:none}
             code.replay-line{display:block;grid-column:2/-1;margin:4px 0;padding:4px 6px;font-weight:400;\
             white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
@@ -1246,7 +1337,7 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 if(!b){return;}
                 e.preventDefault(); // a Backend Step's button is in its heading: it doesn't fold it
                 var line=b.getAttribute('data-copy')||b.getAttribute('data-replay'),status=b.nextElementSibling,
-                    row=b.closest('li.step')||b.closest('summary'),shown=row.parentNode.querySelector('.replay-line');
+                    row=b.closest('li.step')||b.closest('summary')||b.closest('p'),shown=row.parentNode.querySelector('.replay-line');
                 if(shown){shown.remove();}
                 function say(text,keep){
                   status.textContent=text;status.classList.toggle('manual',!!keep);
@@ -1274,6 +1365,17 @@ public record RunReport(RunSummary summary, Function<ScenarioResult, List<String
                 }else{
                   select();
                 }
+              });
+              // a scenario's “Run again with”: its button copies the line of the evidence chosen (#1028)
+              document.addEventListener('change',function(e){
+                var select=e.target.closest('.run-again select');
+                if(!select){return;}
+                var box=select.closest('.run-again'),b=box.querySelector('button.copy'),
+                    option=select.options[select.selectedIndex];
+                b.setAttribute('data-copy',select.value);
+                box.querySelector('.hint').textContent=option.getAttribute('data-hint');
+                var shown=box.closest('p').querySelector('.replay-line');
+                if(shown){shown.remove();}
               });
               search.addEventListener('input',apply);
             })();
