@@ -176,8 +176,12 @@ _Avoid_: Rerun, recording, debug mode, time travel
 A recording of one Unified UI Test's run in a browser, played back for a person with its User Steps as chapters, its Step Targets highlighted and its View Changes listed, to review what the test does.
 _Avoid_: Video receipt, screencast, demo video, test recording
 
+**Unified Report**:
+The one page that shows a run's evidence to a person: its scenarios, and for each one its User Steps with what each step left behind, from the screenshot and the View Changes to the Findable View and the video; opened from disk, and in a Replay with the Unified Console's controls.
+_Avoid_: HTML report, dashboard, test report viewer
+
 **Unified Console**:
-Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: a page next to the browser for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
+Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: the Unified Report's live mode for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
 _Avoid_: Replay Console, Replay CLI, debugger, REPL
 
 **Simulate**:
