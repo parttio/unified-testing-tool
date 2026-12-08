@@ -1,0 +1,33 @@
+{
+  "name": "unified-report-components",
+  "private": true,
+  "description": "The Vaadin web components and the Aura theme the Unified Report uses (ADR 0039). Not part of the Maven build: a maintainer runs `npm ci && npm run build` when vaadin.version changes, and commits what it writes.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@vaadin/app-layout": "25.3.5",
+    "@vaadin/aura": "25.3.5",
+    "@vaadin/badge": "25.3.5",
+    "@vaadin/button": "25.3.5",
+    "@vaadin/details": "25.3.5",
+    "@vaadin/grid": "25.3.5",
+    "@vaadin/icon": "25.3.5",
+    "@vaadin/icons": "25.3.5",
+    "@vaadin/side-nav": "25.3.5",
+    "@vaadin/text-field": "25.3.5",
+    "esbuild": "0.25.12"
+  },
+  "overrides": {
+    "@vaadin/checkbox": "25.3.5",
+    "@vaadin/component-base": "25.3.5",
+    "@vaadin/field-base": "25.3.5",
+    "@vaadin/input-container": "25.3.5",
+    "@vaadin/lit-renderer": "25.3.5",
+    "@vaadin/overlay": "25.3.5",
+    "@vaadin/vaadin-themable-mixin": "25.3.5",
+    "@vaadin/a11y-base": "25.3.5"
+  }
+}
