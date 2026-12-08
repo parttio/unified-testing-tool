@@ -331,7 +331,7 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `replay` | object, optional | only in a Replay's own `summary.json` (`<evidence-dir>/replay/<Class>.<method>[n]/`): see [A Replay's report](#a-replays-report) |
 | `passed`, `failed`, `skipped` | number | the counts of `summary.md`'s header. `skipped` is the aborted scenarios plus the Unified UI Tests skipped without running, which have no entry in `scenarios` |
 | `changedSince` | string, optional | the base ref of "Changed in this PR"; left out outside a PR |
-| `comparedWith` | array, optional | with a run on another Testing Tool to compare with, one object per tool: `tool`, `both` (scenarios that ran on both), `endDifferently`, `takeDifferentSteps`, `onlyHere`, `onlyThere`, `sameCode` (boolean; left out when either run names no commit), and the other run's `commit` and `uncommittedChanges` when its files agree on one |
+| `comparedWith` | array, optional | with a run on another Testing Tool to compare with, one object per tool: `tool`, `both` (scenarios that ran on both), `endDifferently`, `takeDifferentSteps`, `onlyHere`, `onlyThere`, `sameCode` (boolean; left out when either run names no commit), and the other run's `commit` and `uncommittedChanges` when its files agree on one. *(unreleased)* For the Unified Report: `lead`, the section's first line; `commitLine`, whether both runs tested the same code; and `parityCheck` when it is a Parity Check ([above](#reports)): `title`, `verdict`, `passBoth`, `scenarios`, and `groups`, each a `heading` and its `scenarios` (`evidenceDir`, `sides`, `hint`) |
 | `scenarios` | array | every scenario of the run, passed, failed or aborted, by test class, then start |
 
 **A scenario**
@@ -343,7 +343,7 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `userSteps` | string | its `user-steps.json`, `EditPersonTest/editsAPerson/user-steps.json`; `user-steps.txt` is next to it |
 | `change` | string, optional | under "Changed in this PR": `new` or `changed` |
 | `calledFromChangedFiles` | array, optional | for a changed scenario: `{ "file": "PeopleTasks.java", "methods": ["editPerson"] }` for each changed file it calls from |
-| `stepsDiff` | object, optional | for a changed scenario found in the Base Run: `{ "added": 1, "removed": 2 }`, the counts of the diff's lines; both `0` for the same User Steps |
+| `stepsDiff` | object, optional | for a changed scenario found in the Base Run: `{ "added": 1, "removed": 2 }`, the counts of the diff's lines; both `0` for the same User Steps; *(unreleased)* with `lines`, each `kind` (`added`, `removed`, `same`) and `text` |
 | `differsOn` | array, optional | for a scenario that differs on another Testing Tool, one object per tool: `tool`, `status` there, `partsAt` when the User Steps differ (`step`, counted from 1, and the line `here` and `there`; a side whose steps end before is left out), and the `failure` object from there when it failed there |
 | `unchecked` | string, optional | for a passing scenario without a check: `all` when it has no check, `end` when User Steps follow its last check |
 | `uncheckedSteps` | array of strings, optional | with `unchecked`: the texts of the User Steps nothing checks, in order |
@@ -352,6 +352,9 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `failedStep` | string, optional | for a failure in a User Step: the step's text |
 | `failure` | object, optional | for a failed scenario: the `failure` object of its `user-steps.json`, unchanged |
 | `evidence` | array of strings, optional | for a failed scenario: its failure evidence (`EditPersonTest/editsAPerson/failure.png`), and the Playwright trace this run kept for it |
+| `changedByLines` | array of strings, optional | *(unreleased)* for a failed scenario: its Changed by lines, as the failure message has them |
+| `trace`, `network` | string, optional | *(unreleased)* the Playwright trace and, in a Replay, the `network.txt` this run kept for it |
+| `runAgain` | array, optional | *(unreleased)* the evidence it can be run again with ([#1028](https://github.com/parttio/unified-testing-tool/issues/1028)) and doesn't have, each `evidence` (`video`, `snapshots`, `trace`), `label`, `line` and `hint` (empty, or what to know first); left out of a Replay's own `summary.json`, without a Replay line, and when it has every kind |
 
 The steps themselves are not repeated: they are in each scenario's `user-steps.json`. A reader ignores fields it doesn't know.
 
@@ -468,6 +471,7 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
   | `takenOverAt` | string or null | *(unreleased)* the index of the step a person took the Replay over before; `null` when no one did. Its moments are `replayEvidence.takenOver` in the Replay's `user-steps.json` |
   | `edited`, `retried`, `bypassed` | array of strings | *(unreleased)* the indexes of the steps the Replay edited, ran again after they failed while held, or moved past, as `index` and the marks of the same names in its `user-steps.json`; `[]` for none. Any of them makes a pass `passed-with-changes` |
   | `handActions` | array of strings | *(unreleased)* the indexes of the steps the held page was used by hand before ([#905](https://github.com/parttio/unified-testing-tool/issues/905)), as `replayEvidence.handActionsBefore` in its `user-steps.json`; `[]` for none. Any makes a pass `passed-with-changes` |
+  | `header`, `reportPage` | array of strings, string | *(unreleased)* the header's lines, as the build prints them, and the run's `report.html` relative to the Replay's directory, or `null` |
   | `driver` | string or null | *(unreleased)* who drove the Replay last, `person` or `agent` ([Pairing](14-replay.md#pairing)); `null` when it never held |
 
 ## Findable View

@@ -62,6 +62,7 @@ class UnifiedReportPageTest {
             {
               "schemaVersion": 1, "testClass": "demo.PeopleTest", "testMethod": "edits",
               "displayName": "<b>People</b> are edited", "tool": "browserless", "status": "passed",
+              "replay": "mvn test -Dtest='PeopleTest#edits' -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=browserless",
               "startedAt": "2026-11-20T10:00:03Z", "durationMs": 300, "stepCount": 2,
               "steps": [
                 {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open",
@@ -69,6 +70,22 @@ class UnifiedReportPageTest {
                 {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click",
                  "status": "passed", "durationMs": 20, "snapshot": "steps/002.tree.txt"}
               ]
+            }
+            """;
+
+    /** A Replay a person and an AI Agent paired on: its conversation follows its steps. */
+    private static final String PAIRED = """
+            {
+              "schemaVersion": 1, "testClass": "demo.AskTest", "testMethod": "asks",
+              "displayName": "A Replay paired on", "tool": "playwright", "status": "passed",
+              "startedAt": "2026-11-20T10:00:05Z", "durationMs": 100, "stepCount": 1,
+              "steps": [{"type": "step", "index": "1", "number": 1, "text": "open Ask", "verb": "open",
+                         "status": "passed", "durationMs": 10}],
+              "replayEvidence": {"driver": "agent", "handActionsBefore": ["1"], "conversation": [
+                {"at": "2026-12-08T10:00:00Z", "from": "agent", "kind": "note", "text": "Save <never> enables"},
+                {"at": "2026-12-08T10:00:05Z", "from": "person", "kind": "hands", "text": "1"},
+                {"at": "2026-12-08T10:00:09Z", "from": "person", "kind": "driver", "text": "agent"},
+                {"at": "2026-12-08T10:00:12Z", "from": "agent", "kind": "command", "text": "step"}]}
             }
             """;
 
@@ -113,7 +130,8 @@ class UnifiedReportPageTest {
                     ├── TextField[label='Name', value='Ann']
                     └── Button[text='Save']  ← this step
                 """);
-        List<ScenarioResult> scenarios = List.of(checkout, people);
+        ScenarioResult paired = scenario(evidence, "AskTest/asks", PAIRED);
+        List<ScenarioResult> scenarios = List.of(checkout, people, paired);
         String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0, null),
                 s -> s == checkout ? List.of("CheckoutTest/pays/failure.png") : List.of()).json();
         UnifiedReport.write(evidence, json, scenarios);
@@ -167,7 +185,7 @@ class UnifiedReportPageTest {
         Locator row = cells.filter(new Locator.FilterOptions().setHasText("are edited"));
         row.first().waitFor();
         assertTrue(row.first().textContent().contains("step 2: click button “Save”"), row.first().textContent());
-        assertEquals(0, cells.filter(new Locator.FilterOptions().setHasText("A guest pays")).count());
+        assertEquals("1 of 3", page.locator("#count").textContent());
         assertTrue(page.url().endsWith("#view=all&q=save"), page.url());
     }
 
@@ -221,6 +239,39 @@ class UnifiedReportPageTest {
 
         assertTrue(page.locator("#side h2.side-title").textContent().contains("<b>People</b> are edited"));
         assertEquals(0, page.locator("#side h2.side-title b").count(), "a name is never markup");
+    }
+
+    @Test
+    void aScenarioWithAReplayLineCanBeRunAgainWithTheEvidenceItLacks() {
+        open("#view=all&scenario=PeopleTest/edits/");
+        Locator again = page.locator("#run-again");
+        // it kept a tree after a step: the video and the trace are offered, which run on Playwright
+        assertEquals(List.of("a Video Walkthrough", "Playwright's trace"), again.locator("option").allTextContents());
+        assertTrue(again.locator(".hint").textContent().startsWith("runs on Playwright, not Browserless"),
+                again.locator(".hint").textContent());
+
+        again.locator("select").selectOption("Playwright's trace");
+        again.locator("vaadin-button").click();
+        Locator line = again.locator(".again-line code");
+        line.waitFor();
+        assertEquals("mvn test -Dtest='PeopleTest#edits' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.playwright.trace=on", line.textContent());
+
+        open("#scenario=CheckoutTest/pays/");
+        assertEquals(0, page.locator("#run-again").count(), "no Replay line, nothing to run again");
+    }
+
+    @Test
+    void aPairedReplayShowsItsConversationAfterItsSteps() {
+        open("#view=all&scenario=AskTest/asks/");
+        Locator said = page.locator("#side ol.said > li");
+        assertEquals(4, said.count());
+        assertTrue(page.locator("#side").textContent().contains("The AI Agent drove last."));
+        assertTrue(said.nth(0).textContent().contains("AI Agent Save <never> enables"), said.nth(0).textContent());
+        assertTrue(said.nth(1).textContent().contains("Person used the page by hand before step 1"));
+        assertTrue(said.nth(2).textContent().contains("Person let the AI Agent drive"));
+        assertTrue(said.nth(3).textContent().contains("AI Agent ran step"));
+        assertTrue(page.locator(".replay-evidence").textContent().contains("conversation.json"));
     }
 
     /** The box sits at these fractions of its screenshot, give or take a pixel. */

@@ -1,5 +1,6 @@
 package com.vaadin.testing.unified.internal.steps;
 
+import com.vaadin.testing.unified.internal.console.ReplayLine;
 import com.vaadin.testing.unified.internal.steps.UserStepsReport.Json;
 import java.time.Duration;
 import java.time.Instant;
@@ -173,7 +174,84 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
             failed(json, s);
         }
         recordings(json, s);
+        runAgain(json, s);
         json.close('}');
+    }
+
+    /**
+     * What the scenario can be run again with (#1028): for each kind of evidence it doesn't have, its label, the build
+     * command that runs it with that evidence on, made from its Replay line, and what to know before. Left out of a
+     * Replay's report, whose run records every kind, for a scenario without a Replay line, and when it has every kind.
+     */
+    private void runAgain(Json json, ScenarioResult s) {
+        if (replay != null || s.replay() == null || s.replayEvidence() != null) {
+            return;
+        }
+        String tool = ReplayLine.tool(s.replay()).orElse(s.tool());
+        boolean vaadin8 = "vaadin8".equals(tool);
+        boolean hasTrace = evidenceFiles.apply(s).stream().anyMatch(f -> f.endsWith(".zip"));
+        boolean opened = false;
+        for (ReplayLine.Evidence evidence : ReplayLine.Evidence.values()) {
+            String label = switch (evidence) {
+                case VIDEO -> s.videoFile() != null || vaadin8 ? null : "a Video Walkthrough";
+                case SNAPSHOTS -> hasSnapshot(s.steps()) ? null
+                        : "browserless".equals(tool) ? "a component tree after every User Step"
+                        : "a screenshot after every User Step";
+                case TRACE -> hasTrace || vaadin8 ? null : "Playwright's trace";
+            };
+            if (label == null) {
+                continue;
+            }
+            if (!opened) {
+                json.key("runAgain").open('[');
+                opened = true;
+            }
+            json.open('{');
+            json.field("evidence", evidence.name().toLowerCase(Locale.ROOT));
+            json.field("label", label);
+            json.field("line", ReplayLine.withEvidence(s.replay(), evidence));
+            json.field("hint", runAgainHint(evidence, tool, s.invocation() != null));
+            json.close('}');
+        }
+        if (opened) {
+            json.close(']');
+        }
+    }
+
+    /**
+     * What to know before running a scenario again with this evidence: that it runs on Playwright, when it ran
+     * elsewhere, and every invocation of a parameterized test; empty when nothing.
+     */
+    private static String runAgainHint(ReplayLine.Evidence evidence, String tool, boolean parameterized) {
+        List<String> notes = new java.util.ArrayList<>();
+        if (evidence.needsPlaywright() && !"playwright".equals(tool)) {
+            notes.add("runs on Playwright, not " + toolName(tool) + ", so what happened there may not happen again"
+                    + ("browserless".equals(tool) ? "; needs unified-test-playwright on the test classpath" : ""));
+        }
+        if (parameterized) {
+            notes.add("runs every invocation of this parameterized test");
+        }
+        return String.join("; ", notes);
+    }
+
+    /** The Testing Tool's name in a sentence, {@code Selenium}, from its id. */
+    private static String toolName(String id) {
+        try {
+            return com.vaadin.testing.unified.TestingTool.parse(id).displayName();
+        } catch (RuntimeException e) {
+            return id == null ? "the tool it ran on" : id;
+        }
+    }
+
+    /** Whether any of the entries, step groups opened, kept a snapshot. */
+    private static boolean hasSnapshot(List<Map<String, Object>> entries) {
+        for (Map<String, Object> entry : entries) {
+            if (ScenarioResult.string(entry, "snapshot") != null
+                    || hasSnapshot(ScenarioResult.entries(entry.get("steps")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Its Playwright trace and, in a Replay, its network requests, where this run kept them. */

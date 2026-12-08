@@ -67,6 +67,14 @@ pre.diff span { display: block; }
 pre.diff .added { color: var(--aura-green-text); background: color-mix(in srgb, var(--aura-green) 12%, transparent); }
 pre.diff .removed { color: var(--aura-red-text); background: color-mix(in srgb, var(--aura-red) 12%, transparent); }
 ol.moments { padding-inline-start: 1.2rem; }
+ol.said { padding-inline-start: 1.2rem; }
+ol.said .at { font-variant-numeric: tabular-nums; color: var(--vaadin-text-color-secondary); }
+ol.said li.hands, ol.said li.driver { color: var(--vaadin-text-color-secondary); }
+#run-again { margin-block: var(--vaadin-gap-m); }
+#run-again select { font: inherit; }
+#run-again .hint:empty { display: none; }
+#run-again .replay-line { display: block; padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); background: var(--vaadin-background-container); border-radius: var(--vaadin-radius-s); user-select: all; word-break: break-all; }
+#run-again .again-line p { margin: var(--vaadin-gap-xs) 0; }
 
 /* the main area */
 .content { padding: var(--vaadin-padding-l); display: flex; flex-direction: column; gap: var(--vaadin-gap-m); height: 100%; box-sizing: border-box; overflow: auto; }

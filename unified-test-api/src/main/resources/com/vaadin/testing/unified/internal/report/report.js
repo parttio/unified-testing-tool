@@ -417,8 +417,22 @@
       }
     }
     if (!all.length) d += '<p class="muted">(no User Steps)</p>';
-    d += '</div>' + takenOver(sc);
+    d += '</div>' + takenOver(sc) + conversation(sc) + runAgain(sc);
     drawer.innerHTML = d;
+    const again = drawer.querySelector('#run-again');
+    if (again) {
+      const select = again.querySelector('select'), hint = again.querySelector('.hint'), shown = again.querySelector('.again-line');
+      select.onchange = () => { hint.textContent = sc.runAgain[select.selectedIndex].hint || ''; shown.hidden = true; };
+      again.querySelector('vaadin-button').onclick = () => {
+        const line = sc.runAgain[select.selectedIndex].line;
+        const note = line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '';
+        const show = (copied) => {
+          shown.hidden = false;
+          shown.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. Run it in the project:' : 'Copy it, and run it in the project:'}</p><code class="replay-line">${esc(line)}</code>${note}`;
+        };
+        copy(line).then(() => show(true), () => show(false));
+      };
+    }
     drawer.querySelector('#back').onclick = back;
     drawer.querySelector('#prev-sc').onclick = () => prev && open(byDir.get(prev.evidenceDir) || prev);
     drawer.querySelector('#next-sc').onclick = () => next && open(byDir.get(next.evidenceDir) || next);
@@ -525,6 +539,7 @@
       ${item('Network requests', 'network', sc.network ? `<a href="${href(sc.network)}">network.txt</a>` : 'not kept')}
       <li>The application's log lines, down to DEBUG for ${packages.length ? packages.map((p) => `<code>${esc(p)}</code>`).join(', ') : 'none of its packages (none known)'}: under each step</li>
       ${item('Every browser console message', 'console', 'under each step')}
+      ${Array.isArray(r.conversation) && r.conversation.length ? '<li>The conversation of the person and the AI Agent: below the steps, and in <code>conversation.json</code> next to the Replay\'s <code>console.json</code></li>' : ''}
     </ul></vaadin-details>`;
   }
 
@@ -540,6 +555,28 @@
         ${m.screenshot ? ` · <a href="${href(sc.evidenceDir + m.screenshot)}">screenshot</a>` : ''}
         ${Array.isArray(m.changes) ? (m.changes.length ? `<ul class="changes">${m.changes.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>` : '<div class="muted">changed nothing</div>') : ''}
         ${logLines(m.logs)}</li>`).join('')}</ol>`;
+  }
+
+  /** The conversation of a Replay a person and an AI Agent paired on (#905): who drove last, then each entry in order. */
+  function conversation(sc) {
+    const r = sc.us.replayEvidence, said = r && Array.isArray(r.conversation) ? r.conversation : [];
+    if (!said.length) return '';
+    const what = (c) => c.kind === 'note' ? esc(c.text || '')
+      : c.kind === 'driver' ? (c.text === 'agent' ? 'let the AI Agent drive' : 'took the drive back')
+      : c.kind === 'hands' ? `used the page by hand before step ${esc(c.text || '')}`
+      : `ran <code>${esc(c.text || '')}</code>`;
+    return `<h3 id="conversation">Conversation</h3>
+      ${r.driver ? `<p class="small muted">${r.driver === 'agent' ? 'The AI Agent' : 'The person'} drove last.</p>` : ''}
+      <ol class="said small">${said.map((c) => `<li class="${esc(c.kind || '')}"><span class="at">${esc(c.at ? new Date(c.at).toLocaleTimeString() : '')}</span> <strong>${c.from === 'agent' ? 'AI Agent' : 'Person'}</strong> ${what(c)}</li>`).join('')}</ol>`;
+  }
+
+  /** The evidence the scenario can be run again with (#1028), from summary.json: pick one, copy its build command. */
+  function runAgain(sc) {
+    const options = sc.runAgain || [];
+    if (!options.length) return '';
+    return `<div id="run-again" class="small"><label>Run again with <select aria-label="The evidence to run this scenario again with">${options.map((o) => `<option>${esc(o.label)}</option>`).join('')}</select></label>
+      <vaadin-button theme="tertiary small icon" aria-label="Copy the build command that runs this scenario again with this evidence" title="Copy the build command that runs this scenario again with this evidence"><vaadin-icon icon="vaadin:copy-o"></vaadin-icon></vaadin-button>
+      <div class="hint muted">${esc(options[0].hint || '')}</div><div class="again-line" hidden></div></div>`;
   }
 
   // ---------------------------------------------------------------------------------------------- one step
@@ -872,7 +909,7 @@
   // ---------------------------------------------------------------------------------------------- keys
 
   addEventListener('keydown', (e) => {
-    if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea')) return;
+    if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea, select')) return;
     if (e.key === 'Escape') { back(); return; }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (e.key === 'ArrowDown' ? 1 : -1)];
