@@ -32,3 +32,14 @@ scenario's detail apart, and the steps always vertical:
 ```bash
 SKILL_DIR=<vaadin-aura-prototyping skill> prototype-unified-report/round2/rebuild.sh <playwright evidence dir> <browserless evidence dir>
 ```
+
+## Round 3: round 2's variant 3, with variant 1's layout and the evidence in sections
+
+Feedback on round 2: keep 3's navigation (the side panel becomes the scenario), 1's arrangement inside a scenario
+(why it failed top left, the steps under it), drop 2, and make the scenario list searchable. Two versions differ only
+in how a step's evidence shows: **A** as sections that open and close independently and stay open from step to
+step, **B** as tabs, for comparison.
+
+```bash
+SKILL_DIR=<vaadin-aura-prototyping skill> prototype-unified-report/round3/rebuild.sh <playwright evidence dir> <browserless evidence dir>
+```
