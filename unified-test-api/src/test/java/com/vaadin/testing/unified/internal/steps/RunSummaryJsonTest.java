@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.internal.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
@@ -171,7 +172,16 @@ class RunSummaryJsonTest {
         assertEquals("changed", changed.get("change"));
         assertEquals(List.of(Map.of("file", "PeopleTasks.java", "methods", List.of("editPerson"))),
                 changed.get("calledFromChangedFiles"));
-        assertEquals(Map.of("added", 1L, "removed", 1L), changed.get("stepsDiff"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> diff = (Map<String, Object>) changed.get("stepsDiff");
+        assertEquals(1L, diff.get("added"));
+        assertEquals(1L, diff.get("removed"));
+        // the lines the report shows, as summary.md's diff has them
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> lines = (List<Map<String, Object>>) diff.get("lines");
+        assertEquals(List.of(Map.of("kind", "removed", "text", "open Home"), Map.of("kind", "added", "text", "open People")),
+                lines.subList(0, 2));
+        assertTrue(lines.subList(2, lines.size()).stream().allMatch(l -> "same".equals(l.get("kind"))), lines.toString());
 
         Map<String, Object> added = scenarioOf(run, "paysByCard");
         assertEquals("new", added.get("change"));
@@ -199,5 +209,56 @@ class RunSummaryJsonTest {
         assertFalse(scenarioOf(run, "savesLast").containsKey("escapeHatch"), "only with unchecked");
         assertFalse(scenarioOf(run, "savesLast").containsKey("unchecked"), "it ends on a check");
         assertFalse(scenarioOf(run, "paysByCard").containsKey("unchecked"), "a failed scenario is not judged");
+    }
+
+    private static final String EDIT_PERSON_LINE = "mvn test -Dtest='EditPersonTest#editsAPerson'"
+            + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=playwright"
+            + " -Dvaadin.testing.playwright.browser=chromium";
+
+    private static String withReplay(String json, String line) {
+        return json.replaceFirst("\"status\": \"passed\",", "\"status\": \"passed\", \"replay\": \""
+                + line.replace("\\", "\\\\") + "\",");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> runAgainOf(String json) {
+        Map<String, Object> run = read(new RunSummary("Playwright",
+                List.of(scenario(json, "EditPersonTest/editsAPerson")), 0, null), Map.of());
+        return (List<Map<String, Object>>) scenarioOf(run, "editsAPerson").get("runAgain");
+    }
+
+    @Test
+    void aScenarioCanBeRunAgainWithTheEvidenceItLacksEachWithItsLine() {
+        String recorded = withReplay(RunSummaryTest.EDIT_PERSON, EDIT_PERSON_LINE).replaceFirst(
+                "\"tool\": \"([a-z]+)\",", "\"tool\": \"$1\", \"video\": {\"file\": \"video.webm\"},");
+
+        // it has its video: a snapshot per step and the trace are offered, as plain runs
+        assertEquals(List.of(
+                Map.of("evidence", "snapshots", "label", "a screenshot after every User Step", "hint", "",
+                        "line", "mvn test -Dtest='EditPersonTest#editsAPerson' -Dvaadin.testing.tool=playwright"
+                                + " -Dvaadin.testing.playwright.browser=chromium"
+                                + " -Dvaadin.testing.user-steps.snapshots=true"),
+                Map.of("evidence", "trace", "label", "Playwright's trace", "hint", "",
+                        "line", "mvn test -Dtest='EditPersonTest#editsAPerson' -Dvaadin.testing.tool=playwright"
+                                + " -Dvaadin.testing.playwright.browser=chromium -Dvaadin.testing.playwright.trace=on")),
+                runAgainOf(recorded));
+        // without a Replay line, nothing to run
+        assertEquals(null, runAgainOf(RunSummaryTest.EDIT_PERSON));
+    }
+
+    @Test
+    void aVideoFromAnotherToolSaysItRunsOnPlaywright() {
+        String selenium = withReplay(RunSummaryTest.EDIT_PERSON.replace("\"tool\": \"playwright\"",
+                "\"tool\": \"selenium\""), "mvn test -Dtest='EditPersonTest#editsAPerson'"
+                        + " -Dvaadin.testing.replay.step=1 -Dvaadin.testing.tool=selenium"
+                        + " -Dvaadin.testing.selenium.browser=chrome");
+
+        Map<String, Object> video = runAgainOf(selenium).get(0);
+
+        assertEquals("a Video Walkthrough", video.get("label"));
+        assertEquals("mvn test -Dtest='EditPersonTest#editsAPerson' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.video=on", video.get("line"));
+        assertEquals("runs on Playwright, not Selenium, so what happened there may not happen again",
+                video.get("hint"));
     }
 }

@@ -12,7 +12,7 @@ import com.vaadin.testing.unified.internal.console.FailedScenarios;
 import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.steps.FindingFailure;
 import com.vaadin.testing.unified.internal.steps.ReplayReport;
-import com.vaadin.testing.unified.internal.steps.RunReport;
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.logs.ServerLogs;
 import com.vaadin.testing.unified.internal.steps.Revision;
@@ -995,7 +995,7 @@ public final class TestLifecycle {
             replay.ifPresent(r -> {
                 // at the build's end: what the Replay says about itself, and where its report is
                 r.header().forEach(BuildOutput.stdout()::println);
-                BuildOutput.stdout().println("  Report: " + directory.resolve(RunReport.FILE).toAbsolutePath());
+                BuildOutput.stdout().println("  Report: " + directory.resolve(UnifiedReport.FILE).toAbsolutePath());
                 BuildOutput.stdout().flush();
             });
         } catch (Exception | LinkageError e) {
@@ -1024,7 +1024,7 @@ public final class TestLifecycle {
         try {
             return ReplayReport.Origin.ofEvidence(Files.readString(userSteps),
                     Files.isRegularFile(root.resolve(RunSummaryJson.FILE)) ? up + RunSummaryJson.FILE : null,
-                    Files.isRegularFile(root.resolve(RunReport.FILE)) ? up + RunReport.FILE
+                    Files.isRegularFile(root.resolve(UnifiedReport.FILE)) ? up + UnifiedReport.FILE
                             : up + relativeEvidenceDir(test).toString().replace('\\', '/') + "/");
         } catch (java.io.IOException | RuntimeException e) {
             System.err.println("The run being replayed could not be read from " + userSteps + ": " + e);

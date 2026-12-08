@@ -75,12 +75,11 @@ class ReplayEvidenceTest {
         assertTrue(text.contains("· server DEBUG DraftErrorsView: Saving the draft"), text);
         assertTrue(text.contains("⚠ server ERROR DraftErrorsView: Could not save the draft"), text);
         String json = Files.readString(scenario.resolve("user-steps.json"));
-        String html = Files.readString(replay.resolve("report.html"));
-        assertTrue(html.contains("<h3>Evidence of this Replay</h3>"), html);
-        assertTrue(html.contains("href=\"ReplayEvidenceTest$Replayed/savesADraftAndLoadsAChart/steps/003.view.txt\">"
-                + "view</a>"), html);
-        assertTrue(html.contains("down to DEBUG for <code>demo</code>"), html);
-
+        // the Unified Report reads the Replay's evidence from its summary.json and user-steps.json (ADR 0039)
+        assertTrue(Files.exists(replay.resolve("report.html")));
+        String summary = Files.readString(replay.resolve("summary.json"));
+        assertTrue(json.contains("\"view\": \"steps/003.view.txt\""), json);
+        assertTrue(json.replaceAll("\\s+", "").contains("\"debugPackages\":[\"demo\"]"), json);
         switch (tool) {
             case PLAYWRIGHT -> {
                 assertTrue(Files.size(scenario.resolve("trace.zip")) > 0);
@@ -89,30 +88,32 @@ class ReplayEvidenceTest {
                         Files.readString(scenario.resolve("network.txt")));
                 assertTrue(text.contains("· console INFO: Loading the chart"), text);
                 assertTrue(json.contains("\"leftOut\": []"), json);
-                assertTrue(html.contains("ReplayEvidenceTest$Replayed/savesADraftAndLoadsAChart/trace.zip"), html);
-                assertTrue(html.contains("<a href=\"ReplayEvidenceTest$Replayed/savesADraftAndLoadsAChart/network.txt\">"
-                        + "network.txt</a>"), html);
+                assertTrue(summary.contains("\"trace\": \"ReplayEvidenceTest$Replayed/savesADraftAndLoadsAChart/trace.zip\""),
+                        summary);
+                assertTrue(summary.contains(
+                        "\"network\": \"ReplayEvidenceTest$Replayed/savesADraftAndLoadsAChart/network.txt\""), summary);
             }
             case SELENIUM -> {
                 assertFalse(Files.exists(scenario.resolve("trace.zip")));
-                assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, "
-                        + "Selenium has no trace"), html);
-                assertTrue(html.contains("<li class=\"left-out\">Network requests: <strong>left out</strong>, "
-                        + "Selenium doesn&#39;t see"), html);
+                assertLeftOut(json, "trace", "Selenium has no trace");
+                assertLeftOut(json, "network", "Selenium doesn't see");
                 // Chrome's log, which the Replay's own browser keeps at every level
                 assertTrue(text.lines().anyMatch(l -> l.contains("· console INFO: ") && l.contains("Loading the chart")),
                         text);
             }
             case BROWSERLESS -> {
-                assertTrue(html.contains("<li class=\"left-out\">Playwright's trace: <strong>left out</strong>, "
-                        + "Browserless runs no browser"), html);
-                assertTrue(html.contains("<li class=\"left-out\">Network requests: <strong>left out</strong>, "
-                        + "Browserless runs no browser"), html);
-                assertTrue(html.contains("<li class=\"left-out\">Every browser console message: <strong>left out"
-                        + "</strong>, Browserless runs no browser"), html);
+                assertLeftOut(json, "trace", "Browserless runs no browser");
+                assertLeftOut(json, "network", "Browserless runs no browser");
+                assertLeftOut(json, "console", "Browserless runs no browser");
             }
             // not in the Parity Check: a vaadin8 run skips it
             case VAADIN_8 -> throw new IllegalStateException("The demo has no Vaadin 8 run");
         }
+    }
+
+    /** The Replay's user-steps.json says it left this kind of evidence out, and why. */
+    private static void assertLeftOut(String json, String evidence, String why) {
+        assertTrue(java.util.regex.Pattern.compile("\\{\\s*\"evidence\": \"" + evidence + "\",\\s*\"why\": \""
+                + java.util.regex.Pattern.quote(why)).matcher(json).find(), evidence + ": " + json);
     }
 }

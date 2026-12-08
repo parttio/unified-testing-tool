@@ -164,7 +164,9 @@ class RunComparisonTest {
 
         assertEquals(1, comparisons.size());
         assertEquals(List.of(Map.of("tool", "playwright", "both", 2L, "endDifferently", 1L, "takeDifferentSteps", 0L,
-                "onlyHere", 0L, "onlyThere", 1L)), json.get("comparedWith"));
+                "onlyHere", 0L, "onlyThere", 1L, "lead", summary.comparedLead(summary.comparisons().get(0)),
+                "commitLine", "Whether both runs are of the same commit is not known: neither run recorded one.")),
+                json.get("comparedWith"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> scenarios = (List<Map<String, Object>>) json.get("scenarios");
         Map<String, Object> pays = scenarios.stream().filter(s -> "paysByCard".equals(s.get("testMethod"))).findFirst()

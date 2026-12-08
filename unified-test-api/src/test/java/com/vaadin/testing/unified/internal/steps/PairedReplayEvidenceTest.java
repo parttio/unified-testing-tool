@@ -87,19 +87,4 @@ class PairedReplayEvidenceTest {
         assertEquals(List.of("1"), r.get("handActions"));
         assertEquals("passed-with-changes", r.get("verdict"));
     }
-
-    @Test
-    void reportHtmlShowsTheConversationAfterTheSteps() {
-        ScenarioResult replay = paired();
-
-        String html = new RunReport(new RunSummary("Playwright", List.of(replay), 0, null), s -> List.of(),
-                report(replay)).html();
-        assertTrue(html.contains("<section class=\"conversation\" id=\"conversation\">\n<h3>Conversation</h3>\n"
-                + "<p class=\"why\">The AI Agent drove last.</p>"), html);
-        assertTrue(html.contains("<strong>AI Agent</strong> Save never enables</li>"), html);
-        assertTrue(html.contains("<strong>Person</strong> used the page by hand before step 1</li>"), html);
-        assertTrue(html.contains("<strong>Person</strong> let the AI Agent drive</li>"), html);
-        assertTrue(html.contains("<strong>AI Agent</strong> ran <code>step</code></li>"), html);
-        assertTrue(html.contains("<a href=\"#conversation\">below the steps</a>"), html);
-    }
 }

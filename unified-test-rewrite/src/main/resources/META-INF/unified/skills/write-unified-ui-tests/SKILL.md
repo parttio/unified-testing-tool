@@ -191,6 +191,8 @@ is a test that does less than asked: fix the test.
 After a run of several tests, read the verdict from `<evidence-dir>/summary.json` rather than the build's output:
 `status`, and per scenario its `failedStep`, `failure` and `evidenceDir`. A scenario marked `unchecked` ends on User
 Steps nothing checks: add the check of their outcome, or put a check outside the UI in a `page.backendStep(..)`.
+`<evidence-dir>/report.html`, the Unified Report, is the same run for a person, built from these files: give its path
+to the person who asked when they want to look; don't read it yourself.
 
 A `⚠ server …` or `⚠ console …` line under a User Step is a warning or error the application logged during it. In a
 passing test it is still a finding: find its cause in the view or service, and when the scenario should leave no error
@@ -277,8 +279,8 @@ matched the wrong one.
 By default that is all a run keeps beyond `user-steps.txt`. Two opt-in settings keep more, for passing tests too
 (see Configuration):
 - `-Dvaadin.testing.user-steps.snapshots=true`: after every User Step, a screenshot (Playwright, Selenium) or the
-  component tree (Browserless) in the test's evidence directory, under `steps/`, linked from each step in the HTML
-  report.
+  component tree (Browserless) in the test's evidence directory, under `steps/`, shown with each step in
+  `report.html`.
 - `-Dvaadin.testing.playwright.trace=on-failure` (or `on`): Playwright's trace, grouped by User Step, as
   `trace.zip` in the test's evidence directory. Open it at https://trace.playwright.dev.
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Unified UI Tests: the Unified Report (ADR 0039)">
+<title>Unified UI Tests</title>
+<link rel="stylesheet" href="report/aura.css">
+<link rel="stylesheet" href="report/report.css">
+<!-- classic scripts, deferred, in this order: a page opened from a file can load no module and fetch no JSON -->
+<script defer src="report/vaadin-components.js"></script>
+<script defer src="data.js"></script>
+<script defer src="report/report.js"></script>
+</head>
+<body>
+<noscript><p class="plain">This report needs JavaScript. The run's results are in <a href="summary.md">summary.md</a>
+and <a href="summary.json">summary.json</a> beside it.</p></noscript>
+<p class="plain" id="missing" hidden>This report reads <code>data.js</code> beside it, and it isn't there. Open the
+<code>report.html</code> of a run's evidence directory with the files the run wrote beside it, or read
+<a href="summary.md">summary.md</a>.</p>
+<vaadin-app-layout id="app" hidden>
+  <vaadin-drawer-toggle slot="navbar" aria-label="Show or hide the side panel"></vaadin-drawer-toggle>
+  <h1 class="brand" slot="navbar" id="brand">Unified UI Tests</h1>
+  <div class="side" slot="drawer" id="side"></div>
+  <main class="content" id="main"></main>
+</vaadin-app-layout>
+</body>
+</html>

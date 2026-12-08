@@ -9,7 +9,7 @@ import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
-import com.vaadin.testing.unified.internal.steps.TreePage;
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import org.junit.jupiter.api.Test;
 
 /** The component tree Browserless evidence writes: Karibu's, with the step's component marked. */
@@ -28,10 +28,10 @@ class BrowserlessTreeTest {
     void marksTheLineOfTheComponentTheStepActedOn() {
         String tree = BrowserlessSession.tree(root, name).print();
 
-        assertTrue(tree.contains("TextField[label='Name', value='', manualValidation='true']" + TreePage.TARGET_MARK
+        assertTrue(tree.contains("TextField[label='Name', value='', manualValidation='true']" + UnifiedReport.TREE_TARGET_MARK
                 + "\n"), tree);
-        assertEquals(1, tree.split(TreePage.TARGET_MARK, -1).length - 1, tree);
+        assertEquals(1, tree.split(UnifiedReport.TREE_TARGET_MARK, -1).length - 1, tree);
         // the rest as Karibu writes it
-        assertEquals(PrettyPrintTreeKt.toPrettyTree(root), tree.replace(TreePage.TARGET_MARK, ""));
+        assertEquals(PrettyPrintTreeKt.toPrettyTree(root), tree.replace(UnifiedReport.TREE_TARGET_MARK, ""));
     }
 }

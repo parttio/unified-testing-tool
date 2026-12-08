@@ -9,7 +9,6 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.browserless.internal.PrettyPrintTree;
 import com.vaadin.browserless.internal.PrettyPrintTreeKt;
 import com.vaadin.browserless.internal.TestingLifecycleHookKt;
-import com.vaadin.testing.unified.internal.steps.TreePage;
 import com.vaadin.flow.component.UI;
 import java.nio.file.Files;
 import com.vaadin.flow.component.dialog.Dialog;
@@ -728,7 +727,7 @@ final class BrowserlessSession implements AdapterSession {
 
     /**
      * Karibu's pretty tree ({@code PrettyPrintTreeKt.toPrettyTree}), built the same way, with the component the
-     * step acted on marked at the end of its line ({@link TreePage#TARGET_MARK}).
+     * step acted on marked at the end of its line ({@link com.vaadin.testing.unified.internal.report.UnifiedReport#TREE_TARGET_MARK}).
      */
     static PrettyPrintTree tree(Component component, Component target) {
         List<PrettyPrintTree> children = new ArrayList<>();
@@ -736,7 +735,7 @@ final class BrowserlessSession implements AdapterSession {
             children.add(tree(child, target));
         }
         String line = PrettyPrintTreeKt.toPrettyString(component);
-        return new PrettyPrintTree(component == target ? line + TreePage.TARGET_MARK : line, children);
+        return new PrettyPrintTree(component == target ? line + com.vaadin.testing.unified.internal.report.UnifiedReport.TREE_TARGET_MARK : line, children);
     }
 
     /** A password field's value shows as the reports show it: {@code ••••}. */

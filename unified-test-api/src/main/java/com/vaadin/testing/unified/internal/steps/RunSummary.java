@@ -119,7 +119,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         }
         if (c.differences().size() > DIFFERENCES_LISTED) {
             md.append("\n… and ").append(c.differences().size() - DIFFERENCES_LISTED).append(" more, in `")
-                    .append(RunReport.FILE).append("`\n");
+                    .append(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE).append("`\n");
         }
     }
 
@@ -149,7 +149,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             }
             if (steps.size() > DIFFERENCES_LISTED) {
                 md.append("\n… and ").append(steps.size() - DIFFERENCES_LISTED).append(" more, in `")
-                        .append(RunReport.FILE).append("`\n");
+                        .append(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE).append("`\n");
             }
         }
     }
@@ -282,7 +282,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             }
             if (unchecked.size() > UNCHECKED_LISTED) {
                 md.append("- … and ").append(unchecked.size() - UNCHECKED_LISTED).append(" more, in `")
-                        .append(RunReport.FILE).append("`\n");
+                        .append(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE).append("`\n");
             }
         }
         if (!escapeHatch.isEmpty()) {
@@ -356,7 +356,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
             }
             if (unnamed.size() > UNNAMED_LISTED) {
                 md.append("- … and ").append(unnamed.size() - UNNAMED_LISTED).append(" more, in `")
-                        .append(RunReport.FILE).append("`\n");
+                        .append(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE).append("`\n");
             }
         }
         if (notLookedFor > 0) {

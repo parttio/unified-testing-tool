@@ -351,22 +351,6 @@ class SuggestedAssertionsTest {
         suggestLines.forEach(line -> assertTrue(md.contains(line.substring(3) + "\n"), md));
     }
 
-    @Test
-    void reportGivesEachSuggestionACopyButton() {
-        saveThenMisplaced();
-
-        String html = new RunReport(new RunSummary("Browserless", List.of(readBack()), 0, null), s -> List.of())
-                .html();
-
-        String code = "assertThat(page.find(UnifiedTextField.class).withLabel(&quot;Total&quot;)).hasValue(&quot;15&quot;)";
-        assertTrue(html.contains("<div class=\"suggest\">suggest: <code>" + code + "</code> <span class=\"replay\">"
-                + "<button type=\"button\" class=\"copy\" aria-label=\"Copy the suggested assertion\" data-copy=\""
-                + code + "\">⧉</button><span class=\"copied\" role=\"status\"></span></span> after "
-                + "SuggestedAssertionsTest.java:"), html);
-        assertTrue(html.contains("<div class=\"finding misplaced suggest\">suggest: move it before step 2, or assert "
-                + "what click text field “Name” changed</div>"), html);
-    }
-
     // ---------------------------------------------------------------- a fill that changed only what it states
 
     @Test
