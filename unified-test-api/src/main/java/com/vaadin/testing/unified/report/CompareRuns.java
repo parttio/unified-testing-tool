@@ -1,11 +1,13 @@
 package com.vaadin.testing.unified.report;
 
 import com.vaadin.testing.unified.internal.BuildOutput;
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
 
 import com.vaadin.testing.unified.internal.steps.Revision;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
+import com.vaadin.testing.unified.internal.steps.RunsComparedJson;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
 import com.vaadin.testing.unified.internal.steps.UserStepsReport;
 import com.vaadin.testing.unified.internal.steps.ViewportComparison;
@@ -17,10 +19,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -39,8 +43,12 @@ import java.util.stream.Stream;
  * other, those that take different User Steps and where they part, and whether both runs tested the same code.
  * <p>
  * A Testing Tool run at several Viewports is also compared Viewport by Viewport, with the widest (ADR 0011): its
- * {@code viewport-comparison.html} and {@code viewport-comparison.json} go into {@code --out <dir>}
- * ({@code target/viewport-comparison} without it), and the Testing Tools are compared at their widest Viewport.
+ * {@code viewport-comparison.json} goes into {@code --out <dir>} ({@code target/runs-compared} without it), and
+ * the Testing Tools are compared at their widest Viewport.
+ * <p>
+ * The comparison is written into {@code --out <dir>} as a Unified Report (ADR 0039, #1035): {@code report.html}
+ * opens on every scenario of every run, with a Compare view per comparison, each scenario's evidence read from its
+ * run's directory, where it stays.
  * <p>
  * It prints Markdown, and appends it to the GitHub job summary when {@code GITHUB_STEP_SUMMARY} is set. It reports:
  * the exit code is 0 whatever the runs say, and 2 when there is nothing to compare: neither two Testing Tools nor
@@ -49,8 +57,8 @@ import java.util.stream.Stream;
 public final class CompareRuns {
     private CompareRuns() {}
 
-    /** Where a Viewport Comparison's page and JSON go without {@code --out}. */
-    static final Path DEFAULT_OUT = Path.of("target/viewport-comparison");
+    /** Where the comparison's report goes without {@code --out}. */
+    static final Path DEFAULT_OUT = Path.of("target/runs-compared");
 
     public static void main(String[] args) throws IOException {
         List<String> rest = new ArrayList<>(List.of(args));
@@ -116,16 +124,18 @@ public final class CompareRuns {
             }
         }
         StringBuilder md = new StringBuilder();
+        // every run, every Viewport: the report opens any of them, while the Testing Tools compare at the widest
+        Map<String, List<ScenarioResult>> allByTool = new TreeMap<>(byTool);
+        List<String> viewportComparisons = new ArrayList<>();
         // a Testing Tool run at several Viewports: a Viewport Comparison (ADR 0011)
         for (Map.Entry<String, List<ScenarioResult>> tool : byTool.entrySet()) {
             ViewportComparison comparison = ViewportComparison.of(tool.getKey(), tool.getValue());
             if (comparison.sizes().size() >= 2) {
                 md.append(md.length() == 0 ? "" : "\n").append(ViewportComparisonReport.markdown(comparison));
+                String json = ViewportComparisonReport.json(comparison, outDir);
+                viewportComparisons.add(json);
                 Files.createDirectories(outDir);
-                Files.writeString(outDir.resolve(ViewportComparisonReport.JSON_FILE),
-                        ViewportComparisonReport.json(comparison, outDir), StandardCharsets.UTF_8);
-                Files.writeString(outDir.resolve(ViewportComparisonReport.HTML_FILE),
-                        ViewportComparisonReport.html(comparison, outDir), StandardCharsets.UTF_8);
+                Files.writeString(outDir.resolve(ViewportComparisonReport.JSON_FILE), json, StandardCharsets.UTF_8);
                 tool.setValue(atWidest(tool.getValue()));
             }
         }
@@ -134,30 +144,78 @@ public final class CompareRuns {
                     : "only " + byTool.keySet().iterator().next() + " ran, at one Viewport") + " in " + directories);
             return 2;
         }
-        if (byTool.size() < 2) {
-            out.print(md);
-            appendToSummary(stepSummary, md);
-            return 0;
-        }
         // a Vaadin 8 run is the reference of a Parity Check: the migrated application compared with the old (ADR 0035)
         String reference = byTool.containsKey(RunComparison.VAADIN_8) ? RunComparison.VAADIN_8
                 : byTool.containsKey("browserless") ? "browserless" : byTool.keySet().iterator().next();
-        md.append(md.length() == 0 ? "" : "\n").append("### Unified UI Tests · Testing Tools compared\n");
-        for (Map.Entry<String, List<ScenarioResult>> tool : byTool.entrySet()) {
-            if (tool.getKey().equals(reference)) {
-                continue;
+        Map<String, List<RunComparison>> comparisons = new LinkedHashMap<>();
+        if (byTool.size() >= 2) {
+            md.append(md.length() == 0 ? "" : "\n").append("### Unified UI Tests · Testing Tools compared\n");
+            for (Map.Entry<String, List<ScenarioResult>> tool : byTool.entrySet()) {
+                if (tool.getKey().equals(reference)) {
+                    continue;
+                }
+                List<RunComparison> comparison = RunComparison.of(tool.getKey(), tool.getValue(),
+                        byTool.get(reference), runs);
+                comparisons.put(tool.getKey(), comparison);
+                // the comparison's words are this run's, so each Testing Tool is "this run" in its own section
+                RunSummary summary = new RunSummary(shown(tool.getKey()), tool.getValue(), 0, null, null, comparison,
+                        revision(runs, tool.getKey()));
+                md.append(summary.comparisonsMarkdown().replace("#### Compared with " + shown(reference),
+                        "#### " + shown(tool.getKey()) + " compared with " + shown(reference)));
             }
-            List<RunComparison> comparison = RunComparison.of(tool.getKey(), tool.getValue(), byTool.get(reference),
-                    runs);
-            // the comparison's words are this run's, so each Testing Tool is "this run" in its own section
-            RunSummary summary = new RunSummary(shown(tool.getKey()), tool.getValue(), 0, null, null, comparison,
-                    revision(runs, tool.getKey()));
-            md.append(summary.comparisonsMarkdown().replace("#### Compared with " + shown(reference),
-                    "#### " + shown(tool.getKey()) + " compared with " + shown(reference)));
         }
+        Path page = report(allByTool, comparisons, reference, runs, viewportComparisons, outDir);
         out.print(md);
         appendToSummary(stepSummary, md);
+        // not in the Markdown: the job summary can't link a file on the runner
+        log.println("Compared in the Unified Report: " + page.toAbsolutePath().normalize().toUri()
+                + "   (open it in a browser)");
         return 0;
+    }
+
+    /**
+     * Writes the comparison into {@code outDir} as a Unified Report: every scenario of every run, keyed by its
+     * directory from there, each Testing Tool's comparison with the reference, and the Viewport Comparisons.
+     *
+     * @return its {@code report.html}
+     */
+    private static Path report(Map<String, List<ScenarioResult>> byTool, Map<String, List<RunComparison>> comparisons,
+            String reference, List<Revision.OfRun> runs, List<String> viewportComparisons, Path outDir)
+            throws IOException {
+        Function<ScenarioResult, String> dirs = s -> ViewportComparisonReport.dir(s.evidencePath(), outDir);
+        Function<ScenarioResult, List<String>> evidence = s -> evidence(s, outDir);
+        Map<String, String> summaries = new LinkedHashMap<>();
+        List<ScenarioResult> all = new ArrayList<>();
+        // the reference first: the others are compared with it
+        List<String> tools = new ArrayList<>(byTool.keySet());
+        tools.remove(reference);
+        tools.add(0, reference);
+        for (String tool : tools) {
+            RunSummary summary = new RunSummary(shown(tool), byTool.get(tool), 0, null, null,
+                    comparisons.getOrDefault(tool, List.of()), revision(runs, tool));
+            summaries.put(tool, new RunSummaryJson(summary, evidence, Map.of(), null, dirs).json());
+            all.addAll(byTool.get(tool));
+        }
+        Files.createDirectories(outDir);
+        UnifiedReport.write(outDir, RunsComparedJson.json(summaries, reference), all, dirs,
+                ",\nviewportComparisons: [" + String.join(",\n", viewportComparisons.stream().map(String::strip)
+                        .toList()) + "]");
+        return outDir.resolve(UnifiedReport.FILE);
+    }
+
+    /**
+     * A scenario's evidence files, from {@code outDir}: its failure evidence and its recordings, those still there.
+     */
+    private static List<String> evidence(ScenarioResult s, Path outDir) {
+        Path dir = Path.of(s.evidencePath());
+        List<String> names = new ArrayList<>();
+        if (s.failed() && s.failure() != null && s.failure().get("evidence") instanceof List<?> listed) {
+            listed.stream().filter(String.class::isInstance).map(String.class::cast).forEach(names::add);
+        }
+        names.add("trace.zip");
+        names.add(UnifiedReport.NETWORK_FILE);
+        String from = ViewportComparisonReport.dir(s.evidencePath(), outDir);
+        return names.stream().distinct().filter(n -> Files.isRegularFile(dir.resolve(n))).map(n -> from + n).toList();
     }
 
     private static void appendToSummary(String stepSummary, CharSequence md) throws IOException {

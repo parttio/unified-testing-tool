@@ -128,7 +128,7 @@ class RunSummaryWriterTest {
 
         // the report renders the trees from their text, which a page opened from a file loads with a <script>
         String texts = Files.readString(json.resolveSibling("report-texts.js"), StandardCharsets.UTF_8);
-        assertTrue(texts.startsWith("unifiedReport.texts(\"EditPersonTest/edits/\", {"), texts);
+        assertTrue(texts.startsWith("unifiedReport.texts(document.currentScript, {"), texts);
         assertTrue(texts.contains("\"steps/001.tree.txt\": \"Location: /people\\n\\n└── UI[]\\n\""), texts);
         assertTrue(texts.contains("\"failure.tree.txt\": \"Location: /\\n"), texts);
         assertFalse(Files.exists(json.resolveSibling("steps/001.tree.html")));

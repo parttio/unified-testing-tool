@@ -129,13 +129,16 @@ class UnifiedReportPageTest {
     static void launch() {
         playwright = Playwright.create();
         browser = playwright.chromium().launch();
-        // a real recording, as Playwright writes it for a Video Walkthrough: two seconds of a page changing colour
+        // a real recording, as Playwright writes it for a Video Walkthrough: red for a second, then blue. Playwright
+        // records a frame only when the page changes, so a counter keeps it changing to the end: a still page would
+        // end the video at its last change, about a second in
         com.microsoft.playwright.BrowserContext context = browser.newContext(new Browser.NewContextOptions()
                 .setRecordVideoDir(Path.of("target/unified-report-video")).setRecordVideoSize(320, 180));
         Page recorded = context.newPage();
-        recorded.setContent("<body style='margin:0;background:red'><script>setTimeout(() =>"
-                + " document.body.style.background = 'blue', 1000)</script>");
-        recorded.waitForTimeout(2000);
+        recorded.setContent("<body style='margin:0;background:red'><p id=t style='color:white'></p><script>"
+                + "setTimeout(() => document.body.style.background = 'blue', 1000);"
+                + "let n = 0; setInterval(() => document.getElementById('t').textContent = ++n, 100)</script>");
+        recorded.waitForTimeout(2500);
         context.close();
         recording = recorded.video().path();
     }

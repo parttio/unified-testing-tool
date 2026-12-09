@@ -71,7 +71,7 @@ class UnifiedReportTest {
         UnifiedReport.write(evidence, SUMMARY, List.of(s));
 
         String texts = Files.readString(dir.resolve(UnifiedReport.TEXTS_FILE), StandardCharsets.UTF_8);
-        assertTrue(texts.startsWith("unifiedReport.texts(\"PeopleTest/edits/\", {\n"), texts);
+        assertTrue(texts.startsWith("unifiedReport.texts(document.currentScript, {\n"), texts);
         assertTrue(texts.contains("\"steps/001.tree.txt\": \"Location: /people\\n\\n└── UI[]\\n\""), texts);
         assertTrue(texts.contains("\"steps/002.tree.txt\": "), "a User Task's step: " + texts);
         assertTrue(texts.contains("\"steps/002.view.txt\": \"button “Save”\\n\""), texts);

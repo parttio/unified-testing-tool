@@ -25,7 +25,18 @@ import java.util.function.Function;
  *        for a run's
  */
 public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
-        Map<String, String> settings, ReplayReport replay) {
+        Map<String, String> settings, ReplayReport replay, Function<ScenarioResult, String> dirs) {
+
+    /** Each scenario's {@code evidenceDir} as a run's own report has it: {@code EditPersonTest/editsAPerson/}. */
+    public static String dirInRun(ScenarioResult s) {
+        return s.evidenceKey() + "/";
+    }
+
+    /** A run's {@code summary.json}, or a Replay's when {@code replay} is set. */
+    public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
+            Map<String, String> settings, ReplayReport replay) {
+        this(summary, evidenceFiles, settings, replay, RunSummaryJson::dirInRun);
+    }
 
     public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles) {
         this(summary, evidenceFiles, Map.of());
@@ -154,7 +165,7 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.field("status", s.status());
         json.field("startedAt", s.startedAt().toString());
         json.field("durationMs", s.durationMs());
-        String dir = s.evidenceKey() + "/";
+        String dir = dirs.apply(s);
         json.field("evidenceDir", dir);
         json.field("userSteps", dir + UserStepsReport.JSON_FILE);
         changed(json, s);
@@ -270,7 +281,7 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
      * {@code evidenceDir}, with how it ended on each side and, on the migrated app only, the Migration Constraint its
      * failure points at.
      */
-    private static void parityCheck(Json json, ParityCheckSection p) {
+    private void parityCheck(Json json, ParityCheckSection p) {
         json.key("parityCheck").open('{');
         json.field("title", p.title());
         json.field("verdict", p.verdict());
@@ -285,7 +296,7 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.close('}');
     }
 
-    private static void parityGroup(Json json, ParityCheckSection p, String heading,
+    private void parityGroup(Json json, ParityCheckSection p, String heading,
             List<RunComparison.Difference> listed, boolean hints) {
         if (listed.isEmpty()) {
             return;
@@ -295,7 +306,7 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.key("scenarios").open('[');
         for (RunComparison.Difference d : listed) {
             json.open('{');
-            json.field("evidenceDir", d.here().evidenceKey() + "/");
+            json.field("evidenceDir", dirs.apply(d.here()));
             json.field("sides", p.sides(d));
             if (hints) {
                 ParityCheckSection.hint(d.here(), d.there())

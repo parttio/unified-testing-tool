@@ -1,0 +1,82 @@
+package com.vaadin.testing.unified.internal.steps;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The summary a comparison of runs opens in the Unified Report with (#1035): each Testing Tool's {@code summary.json}
+ * made into one. Its {@code runs} say what each Testing Tool ran; each scenario carries its {@code tool}, each
+ * comparison the Testing Tool it is {@code of}; the counts are all of them together. A comparison has no
+ * {@code summary.json} of its own: this is for its {@code data.js} only.
+ */
+public final class RunsComparedJson {
+    private RunsComparedJson() {}
+
+    /**
+     * @param byTool each Testing Tool's {@code summary.json}, by the Testing Tool as {@code vaadin.testing.tool} names
+     *        it
+     * @param reference the Testing Tool the others are compared with
+     */
+    public static String json(Map<String, String> byTool, String reference) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Object> runs = new ArrayList<>();
+        List<Object> compared = new ArrayList<>();
+        List<Object> scenarios = new ArrayList<>();
+        long passed = 0;
+        long failed = 0;
+        long skipped = 0;
+        for (Map.Entry<String, String> e : byTool.entrySet()) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> summary = (Map<String, Object>) JsonReader.parse(e.getValue());
+            Map<String, Object> run = new LinkedHashMap<>();
+            for (String key : List.of("tool", "browser", "status", "startedAt", "durationMs", "commit",
+                    "uncommittedChanges", "passed", "failed", "skipped")) {
+                if (summary.containsKey(key)) {
+                    run.put(key, summary.get(key));
+                }
+            }
+            runs.add(run);
+            passed += ((Number) summary.get("passed")).longValue();
+            failed += ((Number) summary.get("failed")).longValue();
+            skipped += ((Number) summary.get("skipped")).longValue();
+            for (Object c : list(summary.get("comparedWith"))) {
+                Map<String, Object> of = new LinkedHashMap<>();
+                of.put("of", summary.get("tool"));
+                of.putAll(map(c));
+                compared.add(of);
+            }
+            for (Object s : list(summary.get("scenarios"))) {
+                Map<String, Object> scenario = new LinkedHashMap<>();
+                scenario.put("tool", summary.get("tool"));
+                scenario.putAll(map(s));
+                scenarios.add(scenario);
+            }
+        }
+        out.put("schemaVersion", (long) RunSummaryJson.SCHEMA_VERSION);
+        out.put("tool", reference);
+        out.put("reference", reference);
+        out.put("runs", runs);
+        out.put("status", failed > 0 ? "failed" : "passed");
+        out.put("passed", passed);
+        out.put("failed", failed);
+        out.put("skipped", skipped);
+        if (!compared.isEmpty()) {
+            out.put("comparedWith", compared);
+        }
+        out.put("scenarios", scenarios);
+        UserStepsReport.Json json = new UserStepsReport.Json();
+        json.any(out);
+        return json + "\n";
+    }
+
+    private static List<?> list(Object value) {
+        return value instanceof List<?> l ? l : List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+}

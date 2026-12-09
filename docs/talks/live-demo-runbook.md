@@ -38,7 +38,7 @@ Then:
 - A second IDE window, or a terminal, on the migration worktree (`../unified-testing-tool-talk-migration`, branch
   `talk/migration-before`), with `unified-test-demo/src/test/java/demo/ProfileTestBenchTest.java` open.
 - Browser tabs: `target/talk/evidence-failure-playwright/report.html`, `target/talk/evidence-playwright/report.html`,
-  `target/talk/viewport-comparison/viewport-comparison.html`.
+  `target/talk/viewport-comparison/report.html` (it opens on the Viewports view).
 - Terminal at the repository root, cleared, large font. `git status` is clean.
 - Turn off notifications.
 
