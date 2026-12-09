@@ -71,6 +71,7 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
 - **The code lives in `unified-test-api`** (`internal.console`) with no new dependency. The Unified Console and the command runner are the core the live session (#288) will reuse; Replay is built on its own needs and doesn't wait for it, nor for View Diffs (#723).
   _Amended 2026-12-03 in [#896](https://github.com/parttio/unified-testing-tool/issues/896):_ the console page is built from Vaadin web components with the Aura theme, bundled while `unified-test-api` is built and served from its jar by the same endpoint, with no CDN and no network at runtime ([ADR 0029](0029-the-console-page-is-built-from-vaadin-web-components-bundled-in-the-jar.md)). The rework is mapped in [#894](https://github.com/parttio/unified-testing-tool/issues/894).
   _Amended 2026-12-04 in [#932](https://github.com/parttio/unified-testing-tool/issues/932):_ the page loads those components from a CDN instead, so a person's console page needs the network; `UnifiedConsole.java` doesn't ([ADR 0030](0030-the-console-page-loads-its-vaadin-web-components-from-a-cdn.md)).
+  _Amended 2026-12-09 in [#1036](https://github.com/parttio/unified-testing-tool/issues/1036):_ the console page is the Unified Report's live mode: the report's layout and components, served by the same endpoint with no CDN and no network ([ADR 0039](0039-the-unified-report-is-one-offline-page-of-vaadin-components-reading-the-runs-own-files.md)).
 
 ## Considered Options
 

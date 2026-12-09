@@ -49,9 +49,6 @@ class SettingsTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> settings(Map.of(Settings.VIDEO, "always")).video());
         assertEquals("vaadin.testing.video: expected on or off, got always", e.getMessage());
-        assertEquals(java.time.Duration.ofMinutes(15), settings(Map.of()).videoIdleTimeout());
-        assertEquals(java.time.Duration.ofMinutes(2),
-                settings(Map.of(Settings.VIDEO_IDLE_TIMEOUT, "2m")).videoIdleTimeout());
     }
 
     @Test

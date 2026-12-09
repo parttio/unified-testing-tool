@@ -134,7 +134,7 @@ viewport_runs() {
     done
     java -cp "$(api_cp)" com.vaadin.testing.unified.report.CompareRuns --out "$out/viewport-comparison" \
         "$out"/viewports/* || [ $? -eq 2 ]
-    test -f "$out/viewport-comparison/viewport-comparison.html"
+    test -f "$out/viewport-comparison/report.html"
 }
 if $viewports; then step viewports viewport_runs; fi
 
@@ -198,7 +198,7 @@ echo "To open during the talk:"
 for f in \
     evidence-playwright/report.html evidence-playwright/summary.md tool-comparison.md \
     failure-browserless.txt evidence-failure-playwright/report.html \
-    viewport-comparison/viewport-comparison.html benchmark/compare-browserless-playwright.md \
+    viewport-comparison/report.html benchmark/compare-browserless-playwright.md \
     migration/ProfileTestBenchTest.diff migration/*FindTestClassesToMigrate*.csv; do
     for path in "$out"/$f; do
         if [ -e "$path" ]; then echo "  ${path#"$root"/}"; else echo "  (missing) target/talk/$f"; fi

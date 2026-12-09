@@ -69,6 +69,24 @@ const result = await esbuild.build({
   metafile: true,
   logLevel: 'warning',
 });
+// the live mode's bundle (#1036): the report's components, the held step's, and Lit; served from the jar only
+const live = await esbuild.build({
+  stdin: {
+    contents: `import './live-components.js'; import 'report-icons';`,
+    resolveDir: new URL('.', import.meta.url).pathname,
+    sourcefile: 'live-entry.js',
+  },
+  outfile: outdir + 'live-components.js',
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: 'es2022',
+  legalComments: 'eof',
+  banner: { js: `/* Vaadin web components ${version} and Lit for the Unified Report's live mode: unified-test-api/report-bundle */` },
+  plugins: [noUsageStatistics, someIcons],
+  metafile: true,
+  logLevel: 'warning',
+});
 const css = await esbuild.build({
   entryPoints: ['report-components.css'],
   outfile: outdir + 'aura.css',
@@ -80,6 +98,6 @@ const css = await esbuild.build({
   metafile: true,
   logLevel: 'warning',
 });
-for (const [file, { bytes }] of Object.entries({ ...result.metafile.outputs, ...css.metafile.outputs })) {
+for (const [file, { bytes }] of Object.entries({ ...result.metafile.outputs, ...live.metafile.outputs, ...css.metafile.outputs })) {
   console.log(`${file.replace(/.*\/report\//, '')}  ${(bytes / 1024).toFixed(1)} KiB`);
 }

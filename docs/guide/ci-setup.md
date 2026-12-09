@@ -149,10 +149,19 @@ With a job per Testing Tool, the jobs run side by side and none has another's ev
       - name: Compare the runs
         run: |
           mvn -B -ntp -q dependency:copy -Dartifact=org.vaadin.addons:unified-test-api:<version> -DoutputDirectory=tools
-          java -cp "tools/*" com.vaadin.testing.unified.report.CompareRuns evidence/* || [ $? -eq 2 ]
+          java -cp "tools/*" com.vaadin.testing.unified.report.CompareRuns --out comparison evidence/* || [ $? -eq 2 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unified-comparison
+          path: |
+            comparison/
+            evidence/
 ```
 
 It needs `actions: read`, and the evidence artifacts named as above (`unified-evidence-<tool>`). The job's summary page then says, for each Testing Tool against Browserless, which scenarios pass on one and fail on the other, which take different User Steps and where they part, and whether both runs tested the same commit ([what it says](reports-and-failures.md#compared-with-another-testing-tool)). It reports and fails nothing: exit code 2 means fewer than two Testing Tools left evidence, which the jobs before it already show.
+
+`comparison/report.html` is the same [Unified Report](reports-and-failures.md#the-run-report-reporthtml) a run writes, for all the runs at once: its side panel lists each run with its counts, and its Compare views put each Testing Tool next to Browserless. Every scenario of every run opens from it, with its evidence read from its run's directory, so keep `evidence/` in the artifact next to it. It is written to `target/runs-compared` without `--out`.
 
 On another CI server the command is the same: give it the evidence directories the jobs kept.
 
@@ -207,7 +216,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: viewport-comparison
+          name: unified-comparison
           path: |
             comparison/
             evidence/
@@ -215,7 +224,7 @@ jobs:
 
 Which tests take part is the build's choice: a Maven profile or JUnit tags. A test with its own `@Viewport` runs at that size in every run and is listed as not compared.
 
-The job summary gets a table of scenarios against Viewports (✘ fails, ⚠ Layout Findings, components lost, ⑂ where the runs take other User Steps), then each finding and each lost component that needs review. `comparison/viewport-comparison.html` is the page to review: click a cell for that size against the widest. You see its screenshots side by side, its findings, the components it loses (those hidden in the AppLayout drawer or the MenuBar overflow are explained, the others need review), and the User Steps, once, forking where the runs part. Keep `evidence/` in the artifact next to it: the page links to the screenshots there. `viewport-comparison.json` is the same for an agent. It reports and fails nothing.
+The job summary gets a table of scenarios against Viewports (✘ fails, ⚠ Layout Findings, components lost, ⑂ where the runs take other User Steps), then each finding and each lost component that needs review. `comparison/report.html` is the page to review: the Unified Report, opened on its **Viewports** view under Compare, the same table. Click a cell for that size against the widest. You see its screenshots side by side, its findings, the components it loses (those hidden in the AppLayout drawer or the MenuBar overflow are explained, the others need review), the User Steps, once, forking where the runs part, and a link to the run at each size. Keep `evidence/` in the artifact next to it: the page reads the screenshots and the runs there. `comparison/viewport-comparison.json` is the same for an agent. It reports and fails nothing.
 
 ### Surefire and Failsafe in one build
 

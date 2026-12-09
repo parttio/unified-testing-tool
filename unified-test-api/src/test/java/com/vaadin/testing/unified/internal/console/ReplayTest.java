@@ -291,9 +291,12 @@ class ReplayTest {
     }
 
     /** A status without the scenario's steps: where the Replay is held. */
+    /** The status up to where the Replay's report is, which every status names (#1036), and its steps. */
     private static String where(String status) {
+        int report = status.indexOf(", \"report\": ");
         int steps = status.indexOf(", \"steps\": ");
-        return steps < 0 ? status : status.substring(0, steps) + "}";
+        int end = report >= 0 ? report : steps;
+        return end < 0 ? status : status.substring(0, end) + "}";
     }
 
     // ---------------------------------------------------------------- holding
@@ -1288,7 +1291,8 @@ class ReplayTest {
 
         assertEquals(200, page.statusCode());
         assertTrue(page.headers().firstValue("Content-Type").orElse("").startsWith("text/html"), page.headers().toString());
-        assertTrue(page.body().contains("<title>Unified Console"), page.body());
+        assertTrue(page.body().contains("<title>Replay · "), page.body());
+        assertTrue(page.body().contains("<vaadin-app-layout id=\"app\">"), "the Unified Report's layout (#1036)");
         assertTrue(page.headers().firstValue("Access-Control-Allow-Origin").isEmpty(), "no CORS");
         assertEquals(403, get("/?token=not-the-token").statusCode());
         assertEquals(403, get("/").statusCode());
@@ -1296,7 +1300,7 @@ class ReplayTest {
     }
 
     @Test
-    void theConsolePageMayLoadItsComponentsFromTheCdnAndConnectOnlyToItsEndpoint() throws Exception {
+    void theConsolePageLoadsEverythingFromItsEndpointAndConnectsOnlyToIt() throws Exception {
         window = new FakeWindow();
         start("1", false);
         awaitHeld();
@@ -1309,15 +1313,23 @@ class ReplayTest {
         String importMap = body.substring(start, body.indexOf("</script>", start));
         String hash = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256")
                 .digest(importMap.getBytes(StandardCharsets.UTF_8)));
-        assertEquals("default-src 'none'; script-src 'self' 'sha256-" + hash + "' https://cdn.jsdelivr.net; "
-                + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; "
+        // nothing from the network (#1036): the theme's font and icons are data: URLs in its stylesheet
+        assertEquals("default-src 'none'; script-src 'self' 'sha256-" + hash + "'; "
+                + "style-src 'self' 'unsafe-inline'; font-src data:; "
                 + "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
                 page.headers().firstValue("Content-Security-Policy").orElse(""));
-        assertEquals(2, body.split("<script").length - 1, "the import map, and boot.js from the endpoint: " + body);
+        assertEquals(3, body.split("<script").length - 1,
+                "the import map, the components and the page's first module, from the endpoint: " + body);
         assertEquals("no-referrer", page.headers().firstValue("Referrer-Policy").orElse(""),
-                "the CDN never sees the page's URL, which holds the token");
-        assertTrue(page.body().contains("<script type=\"importmap\">"), "the components come from the CDN");
-        assertEquals(404, get("/console-components.js?token=" + token()).statusCode(), "no bundle in the jar");
+                "no link sends on the page's URL, which holds the token");
+        assertFalse(body.contains("https://"), "nothing from the network: " + body);
+        HttpResponse<String> components = get("/report/live-components.js?token=" + token());
+        assertEquals(200, components.statusCode());
+        assertTrue(components.body().startsWith("/* Vaadin web components "), "the bundle in the jar");
+        assertTrue(get("/report/lit.js?token=" + token()).body().contains("window.UnifiedLit"));
+        assertEquals(200, get("/report/aura.css?token=" + token()).statusCode());
+        assertEquals(403, get("/report/aura.css").statusCode(), "the token, as for the page");
+        assertEquals(404, get("/report/report.js?token=" + token()).statusCode(), "only the files the page uses");
         send("end");
     }
 
@@ -1332,15 +1344,15 @@ class ReplayTest {
         assertTrue(module.headers().firstValue("Content-Type").orElse("").startsWith("text/javascript"));
         assertEquals("nosniff", module.headers().firstValue("X-Content-Type-Options").orElse(""));
         assertTrue(module.body().contains("export const state"), module.body());
-        assertTrue(get("/console/console-page.css?token=" + token()).headers().firstValue("Content-Type").orElse("")
+        assertTrue(get("/console/live.css?token=" + token()).headers().firstValue("Content-Type").orElse("")
                 .startsWith("text/css"));
         assertEquals(403, get("/console/store.js").statusCode(), "the token, as for the page");
         assertEquals(404, get("/console/nothing.js?token=" + token()).statusCode());
-        assertEquals(404, get("/console/../console-page.html?token=" + token()).statusCode());
+        assertEquals(404, get("/console/../live.html?token=" + token()).statusCode());
         // a module's imports of another resolve to its entry in the import map, which carries the token
         String page = get("/?token=" + token()).body();
         assertTrue(page.contains("\"/console/store.js\": \"/console/store.js?token=" + token() + "\""), page);
-        assertTrue(page.contains("<script src=\"/console/boot.js?token=" + token() + "\"></script>"), page);
+        assertTrue(page.contains("<script type=\"module\" src=\"/console/main.js?token=" + token() + "\"></script>"), page);
         send("end");
     }
 
@@ -1370,6 +1382,18 @@ class ReplayTest {
 
         assertEquals("{\"ran\": \"1\", \"result\": \"passed\", \"heldBefore\": \"2.1\", "
                 + "\"next\": \"User Step 2.1: click row “Alan Turing”\"}", answer.body().strip());
+        send("end");
+    }
+
+    @Test
+    void theStatusNamesTheReportTheReplayWritesWhenItEnds() throws Exception {
+        window = new FakeWindow();
+        start("1", false);
+        awaitHeld();
+
+        String status = get("/status?token=" + token()).body();
+        String report = directory.resolve("report.html").toAbsolutePath().normalize().toString();
+        assertTrue(status.contains("\"report\": \"" + report.replace("\\", "\\\\") + "\""), status);
         send("end");
     }
 

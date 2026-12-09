@@ -59,6 +59,19 @@ public final class UnifiedReport {
      * @param scenarios the run's scenarios, whose {@code user-steps.json} it holds
      */
     public static void write(Path evidenceDir, String summaryJson, List<ScenarioResult> scenarios) throws IOException {
+        write(evidenceDir, summaryJson, scenarios, com.vaadin.testing.unified.internal.steps.RunSummaryJson::dirInRun,
+                "");
+    }
+
+    /**
+     * Writes the report into {@code evidenceDir}, each scenario's data under the key {@code dirs} gives it, as its
+     * {@code evidenceDir} in {@code summaryJson}: a comparison of runs keys each by its path from the page.
+     *
+     * @param more more of {@code window.unifiedReport}'s fields, as JSON: {@code ,\nviewportComparisons: [...]}, or
+     *        empty
+     */
+    public static void write(Path evidenceDir, String summaryJson, List<ScenarioResult> scenarios,
+            java.util.function.Function<ScenarioResult, String> dirs, String more) throws IOException {
         Path assets = evidenceDir.resolve(ASSETS_DIR);
         Files.createDirectories(assets);
         for (String asset : ASSETS) {
@@ -79,18 +92,18 @@ public final class UnifiedReport {
             if (!Files.isRegularFile(userSteps)) {
                 continue;
             }
-            data.append(first ? "\n" : ",\n").append(quote(s.evidenceKey() + "/")).append(": ")
+            data.append(first ? "\n" : ",\n").append(quote(dirs.apply(s))).append(": ")
                     .append(Files.readString(userSteps, StandardCharsets.UTF_8).strip());
             first = false;
-            texts(dir, s, evidenceDir);
+            texts(dir, s);
         }
-        data.append("\n}};\n");
+        data.append("\n}").append(more).append("};\n");
         Files.writeString(evidenceDir.resolve(DATA_FILE), data, StandardCharsets.UTF_8);
         Files.write(evidenceDir.resolve(FILE), resource(FILE));
     }
 
     /** Writes the scenario's {@value #TEXTS_FILE}: each text file its steps and failure name, by its path there. */
-    private static void texts(Path dir, ScenarioResult s, Path evidenceDir) throws IOException {
+    private static void texts(Path dir, ScenarioResult s) throws IOException {
         Set<String> names = new LinkedHashSet<>();
         visit(s.steps(), entry -> {
             for (String key : List.of("snapshot", "view")) {
@@ -113,7 +126,8 @@ public final class UnifiedReport {
                 texts.put(name, Files.readString(file, StandardCharsets.UTF_8));
             }
         }
-        StringBuilder js = new StringBuilder("unifiedReport.texts(").append(quote(s.evidenceKey() + "/"))
+        // keyed by the page that loads it, since a run's report and a comparison of runs key a scenario differently
+        StringBuilder js = new StringBuilder("unifiedReport.texts(document.currentScript")
                 .append(", {");
         boolean first = true;
         for (Map.Entry<String, String> e : texts.entrySet()) {
@@ -161,6 +175,26 @@ public final class UnifiedReport {
             return in.readAllBytes();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * After a run that recorded Video Walkthroughs (ADR 0036): the line that says where to watch them, the report's
+     * list of them, which plays each video from disk; empty when no test of the run kept a video.
+     */
+    public static java.util.Optional<String> videoLine(Path evidenceDir) {
+        Path page = evidenceDir.resolve(FILE).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(page)) {
+            return java.util.Optional.empty();
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(evidenceDir, 3)) {
+            boolean recorded = files.anyMatch(f -> f.getFileName().toString()
+                    .equals(com.vaadin.testing.unified.spi.AdapterSession.VIDEO_FILE)
+                    && !evidenceDir.relativize(f).startsWith("replay"));
+            return recorded ? java.util.Optional.of("Video Walkthroughs: " + page.toUri() + "#view=video"
+                    + "   (open it in a browser)") : java.util.Optional.empty();
+        } catch (IOException | RuntimeException e) {
+            return java.util.Optional.empty();
         }
     }
 }

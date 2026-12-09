@@ -461,7 +461,7 @@ java -cp unified-test-api/target/classes com.vaadin.testing.unified.report.Compa
   unified-test-parity/target/evidence-vaadin8 unified-test-parity/target/evidence-playwright
 ```
 
-`CompareRuns` prints the [Parity Check report](#reading-the-parity-check-report). Instead of it, the second run can compare itself with the first: `-Dvaadin.testing.user-steps.compare-dir=target/evidence-vaadin8` puts the same section in its own `summary.md` and `report.html`.
+`CompareRuns` prints the [Parity Check report](#reading-the-parity-check-report), and writes it as a Unified Report into `target/runs-compared` (or `--out <dir>`): open its `report.html`, which opens on the Parity Check under Compare, every scenario of both runs a click away. Instead of it, the second run can compare itself with the first: `-Dvaadin.testing.user-steps.compare-dir=target/evidence-vaadin8` puts the same section in its own `summary.md` and `report.html`.
 
 ### In CI
 
@@ -504,17 +504,19 @@ One job starts both applications, runs the suite on each, and reports. This is t
         if: ${{ !cancelled() }}
         run: |
           mvn -B -ntp -q dependency:copy -Dartifact=org.vaadin.addons:unified-test-api:<version> -DoutputDirectory=tools
-          java -cp "tools/*" com.vaadin.testing.unified.report.CompareRuns target/evidence-vaadin8 target/evidence-playwright || [ $? -eq 2 ]
+          java -cp "tools/*" com.vaadin.testing.unified.report.CompareRuns --out target/parity-report target/evidence-vaadin8 target/evidence-playwright || [ $? -eq 2 ]
       - name: Upload the Unified evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unified-evidence-parity
-          path: target/evidence-*/
+          path: |
+            target/evidence-*/
+            target/parity-report/
           if-no-files-found: ignore
 ```
 
-- `<version>` is the Unified API's version. `CompareRuns` writes the report to the job's summary page; exit code 2 means fewer than two runs left evidence, which the steps before it already show as failed.
+- `<version>` is the Unified API's version. `CompareRuns` writes the report to the job's summary page, and as a Unified Report into `target/parity-report`: download the artifact, unzip it and open `target/parity-report/report.html`; exit code 2 means fewer than two runs left evidence, which the steps before it already show as failed.
 - On Playwright the browser is downloaded on the first test; on a bare runner, install its system libraries first, as [Running in CI](ci-setup.md) shows. The Vaadin 8 Testing Tool uses the runner's installed Chrome.
 - `-Pparity-flow -Dparity` selects the suite, which the [profiles](#the-parity-vaadin8-profile) leave out of a plain `mvn test`; `-Dvaadin.testing.tool=playwright` repeats their default, so that the step says which tool it runs. To check the migrated application on Selenium too, add a third run with `-Dvaadin.testing.tool=selenium` and its own evidence directory, and give it to `CompareRuns`.
 

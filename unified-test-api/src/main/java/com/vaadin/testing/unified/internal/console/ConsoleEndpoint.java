@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
  * A Replay for a person also serves the console page (#778): {@code GET /?token=…}, which sends the same commands
  * to {@code POST /command?token=…} and reads where the Replay is held from {@code GET /status?token=…}. The token
  * is in the URL, the {@code Host} check is the same, and there are no CORS headers, so no other site's page can
- * read an answer. The page loads its Vaadin components and theme from {@link #CDN} (ADR 0030); its Content Security
- * Policy lets it fetch scripts, styles and fonts from there, and connect to nothing but this endpoint.
+ * read an answer. The page is the Unified Report in live mode (#1036): everything it loads comes from this endpoint,
+ * out of the Unified API's jar, and its Content Security Policy lets it load and connect to nothing else.
  * <p>
  * Where it is goes into the Replay's directory, readable by its owner only: {@code console.json}, and
  * {@code UnifiedConsole.java}, a single-file program with the port and token inside that an AI Agent runs with
@@ -49,8 +49,6 @@ final class ConsoleEndpoint {
     static final String TOKEN_HEADER = "X-Replay-Token";
     /** Sent by {@code UnifiedConsole.java} as {@code agent}: the AI Agent's commands, in a person's Replay (#905). */
     static final String FROM_HEADER = "X-Replay-From";
-    /** Where the console page loads its Vaadin components and theme from (ADR 0030), as its page names it. */
-    static final String CDN = "https://cdn.jsdelivr.net";
     /** The most one command may be: a lookup, not a document. */
     private static final int MAX_COMMAND = 64 * 1024;
 
@@ -169,7 +167,11 @@ final class ConsoleEndpoint {
                 return;
             }
             if (status != null && "GET".equals(method) && path.startsWith(ConsolePage.PATH)) {
-                sendPageFile(exchange, path.substring(ConsolePage.PATH.length()));
+                sendPageFile(exchange, ConsolePage.file(path.substring(ConsolePage.PATH.length())), path);
+                return;
+            }
+            if (status != null && "GET".equals(method) && path.startsWith(ConsolePage.REPORT_PATH)) {
+                sendPageFile(exchange, ConsolePage.reportFile(path.substring(ConsolePage.REPORT_PATH.length())), path);
                 return;
             }
             if (status != null && "GET".equals(method) && "/status".equals(path)) {
@@ -286,18 +288,17 @@ final class ConsoleEndpoint {
         headers.set("Cache-Control", "no-store");
         headers.set("Referrer-Policy", "no-referrer");
         headers.set("X-Frame-Options", "DENY");
-        // the page's own scripts from this endpoint, its import map by its hash, and the components, the theme and its
-        // font from the CDN (ADR 0030); the theme's icons as data: URLs. The page sends its commands, and anything else
-        // it would send, to this endpoint only
-        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' " + page.importMapHash() + " "
-                + CDN + "; style-src 'self' 'unsafe-inline' " + CDN + "; font-src " + CDN + "; img-src data:; "
+        // every script and style from this endpoint, the import map by its hash, the theme's font and icons as data:
+        // URLs (#1036): nothing from the network. The page sends its commands, and anything else it would send, to
+        // this endpoint only
+        headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' " + page.importMapHash()
+                + "; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; "
                 + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
         sendBytes(exchange, 200, page.html().getBytes(StandardCharsets.UTF_8));
     }
 
-    /** One of the page's own scripts or its stylesheet (#933), asked for with the token like the page. */
-    private static void sendPageFile(HttpExchange exchange, String name) throws IOException {
-        byte[] bytes = ConsolePage.file(name);
+    /** One of the page's scripts or stylesheets (#933, #1036), asked for with the token like the page. */
+    private static void sendPageFile(HttpExchange exchange, byte[] bytes, String name) throws IOException {
         if (bytes == null) {
             send(exchange, 404, Json.object().with("error", "no such file of the console page: " + name));
             return;

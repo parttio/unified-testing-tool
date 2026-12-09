@@ -46,6 +46,17 @@ class ReportComponentsTest {
                 "rebuild the bundle: report-bundle/README.md");
         assertTrue(resource("aura.css").startsWith("/* Aura " + vaadinVersion() + " "),
                 "rebuild the bundle: report-bundle/README.md");
+        // the live mode's (#1036), which a Replay's console serves
+        assertTrue(resource("live-components.js").startsWith("/* Vaadin web components " + vaadinVersion() + " "),
+                "rebuild the bundle: report-bundle/README.md");
+    }
+
+    @Test
+    void theLiveModesBundleDefinesTheLitItsModulesImport() throws IOException {
+        assertTrue(resource("live-components.js").contains("window.UnifiedLit"), "lit.js reads it");
+        assertTrue(resource("lit.js").contains("window.UnifiedLit"));
+        assertFalse(resource("live-components.js").contains("usage-stats/submit"));
+        assertFalse(resource("vaadin-components.js").contains("UnifiedLit"), "a run's report has no live mode");
     }
 
     @Test

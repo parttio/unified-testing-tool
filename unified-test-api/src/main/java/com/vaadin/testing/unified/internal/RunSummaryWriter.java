@@ -139,9 +139,6 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         String json = new RunSummaryJson(summary, evidence, commandLineSettings, replay).json();
         Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), json, StandardCharsets.UTF_8);
         UnifiedReport.write(evidenceDir, json, scenarios);
-        if (replayOf == null) {
-            com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage.write(evidenceDir, scenarios);
-        }
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);
         if (stepSummary != null && !stepSummary.isBlank() && settings.userStepsGithubSummary()) {
             putInJobSummary(Path.of(stepSummary), key(evidenceDir), markdown);

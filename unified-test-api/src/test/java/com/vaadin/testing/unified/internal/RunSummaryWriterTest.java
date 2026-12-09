@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import com.vaadin.testing.unified.internal.steps.ChangedFiles;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -127,7 +128,7 @@ class RunSummaryWriterTest {
 
         // the report renders the trees from their text, which a page opened from a file loads with a <script>
         String texts = Files.readString(json.resolveSibling("report-texts.js"), StandardCharsets.UTF_8);
-        assertTrue(texts.startsWith("unifiedReport.texts(\"EditPersonTest/edits/\", {"), texts);
+        assertTrue(texts.startsWith("unifiedReport.texts(document.currentScript, {"), texts);
         assertTrue(texts.contains("\"steps/001.tree.txt\": \"Location: /people\\n\\n└── UI[]\\n\""), texts);
         assertTrue(texts.contains("\"failure.tree.txt\": \"Location: /\\n"), texts);
         assertFalse(Files.exists(json.resolveSibling("steps/001.tree.html")));
@@ -188,19 +189,21 @@ class RunSummaryWriterTest {
     }
 
     @Test
-    void writesTheVideoWalkthroughPageBesideTheReportWhenAScenarioRecordedOne() throws Exception {
+    void aRecordedVideoPlaysInTheReportWhoseListOfThemTheRunPrints() throws Exception {
         test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
         writer(Map.of(), Map.of()).write(Set.of(), "1");
-        assertFalse(Files.exists(evidence().resolve("walkthrough.html")), "no scenario asked for a video");
+        assertTrue(UnifiedReport.videoLine(evidence()).isEmpty(), "no test kept a video");
 
         Path file = evidence().resolve("EditPersonTest/edits/user-steps.json");
         Files.writeString(file, Files.readString(file).replace("\"steps\":",
                 "\"video\": {\"file\": \"video.webm\"},\n \"steps\":"));
+        Files.write(file.resolveSibling("video.webm"), new byte[] {1});
         writer(Map.of(), Map.of()).write(Set.of(), "1");
 
-        assertTrue(Files.exists(evidence().resolve("walkthrough.html")));
-        assertTrue(com.vaadin.testing.unified.internal.walkthrough.WalkthroughPage.hasVideo(evidence()));
+        assertFalse(Files.exists(evidence().resolve("walkthrough.html")), "the report plays it");
         assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"video\": {\"file\": \"video.webm\"}"));
+        assertEquals(java.util.Optional.of("Video Walkthroughs: " + evidence().resolve("report.html").toAbsolutePath()
+                .normalize().toUri() + "#view=video   (open it in a browser)"), UnifiedReport.videoLine(evidence()));
     }
 
     @Test

@@ -565,7 +565,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the *
 - **Failed**.
 - **Changed in this PR** (when the run has a base to compare against): each marked *new* or *changed*, with the diff's counts against the Base Run.
 - **Needs a look:** failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.
-- **Without a check**, **Compared with `<Testing Tool>`** or **Parity Check**, when there are such scenarios.
+- **Without a check**, **Compared with `<Testing Tool>`** or **Parity Check**, and **Video Walkthroughs** (the tests recorded on [video](video-walkthrough.md)), when there are such scenarios.
 - **Passed** and **All scenarios**.
 
 The report opens on *Changed in this PR*, else *Failed*, else *Needs a look*, whichever has a scenario. On the right, the list itself, with what to look at in each scenario, and a search over scenario names, test classes and step texts: a match in a step says which one. Click a scenario to open it.
@@ -576,11 +576,13 @@ The step's evidence is on the right, one section per kind, each with a line that
 
 - **The page after this step:** the screenshot with the step's component outlined, or Browserless's component tree with it marked, foldable, with its location. On the failed step, the page when it failed.
 - **What it changed:** its [View Changes](#what-each-action-changed), ten at most, then how many more, with its status (`⚠ Partly asserted (1/3)`), the changes no assertion reads marked, each with the suggested assertion, a copy button and the line to put it after.
-- **Findings**, **What the test could find** (the Findable View), **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with), **Network requests** and **Video**, when the step has them.
+- **Findings**, **What the test could find** (the Findable View), **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with), **Network requests**, when the step has them. A test recorded on video opens on its **Video** section, the [Video Walkthrough](video-walkthrough.md), which follows the step picked and picks the step it plays.
 
 *Replay before this step* copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't.
 
 The address says where you are (`report.html#scenario=EditEmailTest/changesTheEmail/&step=3`), so the browser's back button works and a link to a step can be shared along with the evidence.
+
+**Runs compared** *(unreleased, [#1035](https://github.com/parttio/unified-testing-tool/issues/1035))*. `CompareRuns`, which compares runs after they ended ([in CI](ci-setup.md#comparing-the-testing-tools-runs), or a [Parity Check](parity-check.md)), writes the same page into its `--out` directory, for all the runs at once. The left side lists each run with its counts and commit, the reference first; the lists hold every scenario of every run, each marked with its Testing Tool (and its Viewport). Under **Compare** are the comparisons: each Testing Tool compared with the reference, or its Parity Check, and a **Viewports** view per Testing Tool run at several Viewports: a table of scenarios against Viewports (✘ fails, ⚠ Layout Findings, components lost, ⑂ where the runs part), whose cell shows that size against the widest, point by point, with both screenshots, and links to the run at each size. It opens on the first of them. A scenario opens as in a run's report, its files read from its run's directory, so keep the runs' evidence next to the comparison.
 
 *(unreleased)* Under a scenario's steps, on the left, **Run again with** copies the build command that runs the scenario again with evidence it doesn't have yet: a [Video Walkthrough](video-walkthrough.md), a [snapshot per User Step](#what-the-page-looked-like-at-each-step) or Playwright's trace. Pick one and press its copy button. The line is the scenario's Replay line without its Replay settings, so it holds nothing, with the evidence's setting added. A video or a trace runs on Playwright, so a scenario that ran on Selenium or Browserless gets `-Dvaadin.testing.tool=playwright` and loses its browser setting, and the report says what happened there may not happen again. A parameterized test runs every invocation: only a Replay picks one.
 

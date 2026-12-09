@@ -7,6 +7,8 @@
  *    filtered scenarios;
  *  - a scenario: the side panel becomes it (why it failed, then its User Steps), the main area the selected step's
  *    evidence, in sections that stay open from step to step.
+ * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool,
+ * and the Compare views put the Testing Tools and the Viewports side by side.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
  * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
  */
@@ -19,6 +21,8 @@
     return;
   }
   const SUM = R.summary;
+  /** Runs compared by CompareRuns, rather than one run. */
+  const COMPARED = Array.isArray(SUM.runs);
   const app = document.getElementById('app');
   const drawer = document.getElementById('side');
   const main = document.getElementById('main');
@@ -180,26 +184,41 @@
   VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter(needsLook), cls: 'warning' });
   const unchecked = SCENARIOS.filter((s) => s.unchecked);
   if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
+  // the Compare views: a run's comparison with another Testing Tool's, or, in runs compared, each Testing Tool's with
+  // the reference, then each Viewport Comparison
+  const parityChecks = (SUM.comparedWith || []).filter((c) => c.parityCheck).length;
   for (const c of SUM.comparedWith || []) {
+    const id = 'compare-' + (c.of ? c.of + '-' : '') + c.tool;
+    const of = (s) => !c.of || s.tool === c.of;
     if (c.parityCheck) {
       const list = [];
       for (const g of c.parityCheck.groups || []) for (const p of g.scenarios || []) {
         const s = byDir.get(p.evidenceDir);
         if (s) list.push(Object.assign(Object.create(s), { parity: p, group: g.heading }));
       }
-      VIEWS.push({ id: 'compare-' + c.tool, label: 'Parity Check', list, compared: c, cls: '' });
+      VIEWS.push({ id, label: c.of && parityChecks > 1 ? `Parity Check: ${toolName(c.of)}` : 'Parity Check', list, compared: c, cls: '', compare: true });
     } else {
-      VIEWS.push({ id: 'compare-' + c.tool, label: `Compared with ${toolName(c.tool)}`, list: SCENARIOS.filter((s) => (s.differsOn || []).some((d) => d.tool === c.tool)), compared: c, cls: '' });
+      VIEWS.push({ id, label: c.of ? `${toolName(c.of)} compared with ${toolName(c.tool)}` : `Compared with ${toolName(c.tool)}`,
+        list: SCENARIOS.filter((s) => of(s) && (s.differsOn || []).some((d) => d.tool === c.tool)), compared: c, cls: '', compare: true });
     }
   }
+  (R.viewportComparisons || []).forEach((vc, i) => {
+    const runs = new Set(vc.scenarios.flatMap((x) => Object.values(x.evidenceDirs || {})));
+    const fails = vc.scenarios.filter((x) => Object.values(x.status).some((st) => st !== 'passed')).length;
+    VIEWS.push({ id: 'viewports-' + vc.tool, label: `Viewports on ${toolName(vc.tool)}`, list: SCENARIOS.filter((s) => runs.has(s.evidenceDir)),
+      viewports: vc, index: i, count: vc.scenarios.length, cls: fails ? 'error' : '', compare: true });
+  });
+  const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
+  if (recorded.length) VIEWS.push({ id: 'video', label: 'Video Walkthroughs', list: recorded, cls: '' });
   VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
   VIEWS.push({ id: 'all', label: 'All scenarios', list: SCENARIOS, cls: '' });
   const view = (id) => VIEWS.find((v) => v.id === id);
-  const firstView = (changedRun && view('changed').list.length ? view('changed') : null)
+  const firstView = (COMPARED ? VIEWS.find((v) => v.compare) : null)
+    || (changedRun && view('changed').list.length ? view('changed') : null)
     || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
-  const S = { view: firstView.id, query: '', open: { page: true, changes: true, failure: true } };
+  const S = { view: firstView.id, query: '', open: { video: true, page: true, changes: true, failure: true } };
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
@@ -209,6 +228,8 @@
     S.query = (p.get('q') || '').trim().toLowerCase();
     S.scenario = p.get('scenario') ? byDir.get(p.get('scenario')) || null : null;
     S.step = p.get('step');
+    // a Viewport Comparison's cell: its scenario's row and the Viewport
+    S.cell = p.get('row') != null && p.get('size') ? { row: Number(p.get('row')), size: p.get('size') } : null;
   }
   function writeHash(push) {
     const p = new URLSearchParams();
@@ -216,6 +237,10 @@
     if (S.scenario && S.step) p.set('step', S.step);
     if (S.view !== firstView.id) p.set('view', S.view);
     if (S.query) p.set('q', S.query);
+    if (!S.scenario && S.cell && view(S.view).viewports) {
+      p.set('row', S.cell.row);
+      p.set('size', S.cell.size);
+    }
     const hash = '#' + p.toString();
     if (hash === location.hash || (hash === '#' && !location.hash)) return;
     if (push) history.pushState(null, '', hash);
@@ -240,12 +265,23 @@
   }
 
   function runHead() {
+    if (COMPARED) return comparedHead();
     const tool = toolName(SUM.tool) + (SUM.browser ? ` (${SUM.browser})` : '');
     const started = SUM.startedAt ? `started ${when(SUM.startedAt)}, ${duration(SUM.durationMs)}` : '';
     const commit = SUM.commit ? `commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
     return `<div class="runhead"><div class="tool">${SUM.replay ? 'Replay on ' : 'Run on '}${esc(tool)}</div>
       <div class="counts"><span class="ok">${SUM.passed} passed</span><span class="ko">${SUM.failed} failed</span><span class="muted">${SUM.skipped} skipped</span></div>
       <div class="muted small">${[started, commit].filter(Boolean).join(' · ')}</div></div>`;
+  }
+
+  /** Runs compared: each run, the reference first, with its counts and what it tested. */
+  function comparedHead() {
+    const runs = SUM.runs.map((r) => {
+      const commit = r.commit ? ` · <code>${esc(r.commit.slice(0, 7))}</code>${r.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
+      return `<li><strong>${esc(toolName(r.tool))}</strong>${r.tool === SUM.reference ? ' <span class="small muted">(reference)</span>' : ''}${r.browser ? ` <span class="small muted">(${esc(r.browser)})</span>` : ''}
+        <div class="small"><span class="ok">${r.passed} passed</span> · <span class="ko">${r.failed} failed</span> · <span class="muted">${r.skipped} skipped</span>${commit}</div></li>`;
+    }).join('');
+    return `<div class="runhead"><div class="tool">Runs compared</div><ul class="runs">${runs}</ul></div>`;
   }
 
   function replayHeader() {
@@ -276,6 +312,11 @@
       return `<p class="lead">Passing scenarios that end on User Steps nothing checks: no <code>see</code> step follows them, and the test reads no value after them.`
         + (hatch ? ` ${plural(hatch, 'of them uses', 'of them use')} the Escape Hatch: their checks may be assertions the report can't see. Move checks of the UI to <code>assertThat(..)</code>, and declare the others with <code>page.backendStep(..)</code>.` : '') + '</p>';
     }
+    if (v.viewports) {
+      const vc = v.viewports;
+      return `<p class="lead">The same scenarios on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
+    }
+    if (v.id === 'video') return '<p class="lead">The scenarios recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
     if (v.id === 'look') return '<p class="lead">Failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
     return '';
   }
@@ -285,7 +326,7 @@
     if (sc.parity) return `${esc(sc.parity.sides)}${sc.parity.hint ? `<div class="small muted">Hint: ${inlineCode(sc.parity.hint)}</div>` : ''}<div class="small muted">${esc(sc.group)}</div>`;
     if (v.compared) {
       const d = (sc.differsOn || []).find((x) => x.tool === v.compared.tool);
-      return d ? `${esc(d.status === sc.status ? sc.status + ' on both, different User Steps' : `${sc.status} on ${toolName(SUM.tool)}, ${d.status} on ${toolName(d.tool)}`)}${d.partsAt ? `<div class="small muted">parts at step ${d.partsAt.step}</div>` : ''}` : '';
+      return d ? `${esc(d.status === sc.status ? sc.status + ' on both, different User Steps' : `${sc.status} on ${toolName(sc.tool || SUM.tool)}, ${d.status} on ${toolName(d.tool)}`)}${d.partsAt ? `<div class="small muted">parts at step ${d.partsAt.step}</div>` : ''}` : '';
     }
     const parts = [];
     if (v.id === 'changed' || (changedRun && sc.change)) {
@@ -302,21 +343,38 @@
   function runView() {
     S.scenario = null;
     S.step = null;
-    document.title = `Unified UI Tests · ${toolName(SUM.tool)}`;
+    document.title = COMPARED ? 'Unified UI Tests · Runs compared' : `Unified UI Tests · ${toolName(SUM.tool)}`;
     const v = view(S.view);
-    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${VIEWS.map((x) =>
-      `<vaadin-side-nav-item data-view="${esc(x.id)}">${esc(x.label)}<span class="badge ${x.list.length ? x.cls : ''}" slot="suffix">${x.list.length}</span></vaadin-side-nav-item>`).join('')}</vaadin-side-nav>`
-      + `<p class="small muted files">Also: <a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a></p>`;
+    const item = (x, slot) => `<vaadin-side-nav-item data-view="${esc(x.id)}"${slot ? ' slot="children"' : ''}>${esc(x.label)}<span class="badge ${(x.count ?? x.list.length) ? x.cls : ''}" slot="suffix">${x.count ?? x.list.length}</span></vaadin-side-nav-item>`;
+    // the Compare views under one item, opened: where the runs are side by side
+    const compares = VIEWS.filter((x) => x.compare);
+    let items = '', grouped = false;
+    for (const x of VIEWS) {
+      if (!x.compare) items += item(x);
+      else if (!grouped) {
+        grouped = true;
+        items += `<vaadin-side-nav-item id="compare-group" expanded>Compare${compares.map((c) => item(c, true)).join('')}</vaadin-side-nav-item>`;
+      }
+    }
+    const files = COMPARED ? (R.viewportComparisons || []).length ? '<a href="viewport-comparison.json">viewport-comparison.json</a>' : ''
+      : '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
+    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${items}</vaadin-side-nav>`
+      + (files ? `<p class="small muted files">Also: ${files}</p>` : '');
     const nav = drawer.querySelector('#nav');
     nav.querySelectorAll('vaadin-side-nav-item').forEach((item) => setCurrent(item, item.dataset.view === S.view));
     nav.addEventListener('click', (e) => {
-      const item = e.target.closest('vaadin-side-nav-item');
+      const item = e.target.closest('vaadin-side-nav-item[data-view]');
       if (item) {
         S.view = item.dataset.view;
+        S.cell = null;
         writeHash(true);
         runView();
       }
     });
+    if (v.viewports) {
+      viewportsView(v);
+      return;
+    }
     const compared = !!v.compared;
     main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search scenarios, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search scenarios, test classes and steps">
@@ -338,7 +396,8 @@
         const r = stepRows(sc).find((x) => x.text.toLowerCase().includes(q));
         inStep = r ? ` · step ${esc(r.e.number ?? r.e.index)}: ${hit(r.text, q)}` : '';
       }
-      root.innerHTML = `<div class="cell-name"><span>${hit(sc.displayName, q)}</span><small>${hit(shortClass(sc), q)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''}${inStep}</small></div>`;
+      const on = COMPARED ? ` <span class="badge">${esc(toolName(sc.tool))}${sc.us.viewport ? ' · ' + esc(sc.us.viewport.name || sc.us.viewport.width + ' × ' + sc.us.viewport.height) : ''}</span>` : '';
+      root.innerHTML = `<div class="cell-name"><span>${hit(sc.displayName, q)}${on}</span><small>${hit(shortClass(sc), q)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''}${inStep}</small></div>`;
     };
     main.querySelector('#c-look').renderer = (root, _, m) => { root.innerHTML = lookCell(m.item, v); };
     main.querySelector('#c-time').renderer = (root, _, m) => { root.textContent = duration(m.item.durationMs); };
@@ -366,6 +425,82 @@
     });
     app.drawerOpened = app.overlay ? app.drawerOpened : true;
     if (!S.query) requestAnimationFrame(() => search.focus());
+  }
+
+  // ---------------------------------------------------------------------------------------------- a Viewport Comparison
+
+  /** A cell's marks, as viewport-comparison.json's Markdown has them: status, findings, lost, where the runs part. */
+  function vpPills(x, size, reference) {
+    const st = x.status[size] || 'missing';
+    if (st === 'missing') return '<span class="pill muted">– not run</span>';
+    let out = st === 'passed' ? '' : `<span class="pill x">✘ ${st === 'failed' ? 'fails' : esc(st)}</span>`;
+    let findings = 0, lost = 0;
+    for (const pt of x.points) {
+      const at = pt.atSize[size];
+      if (at) { findings += at.findings.length; lost += at.lost.filter((l) => l.review).length; }
+    }
+    if (findings) out += `<span class="pill f">${findings} ⚠</span>`;
+    if (lost && size !== reference) out += `<span class="pill l">${lost} lost</span>`;
+    const part = x.partings[size];
+    if (part) out += `<span class="pill n">⑂ parts at step ${part.position}</span>`;
+    return out || '<span class="pill ok">✔</span>';
+  }
+
+  function viewportsView(v) {
+    const vc = v.viewports;
+    const sizes = vc.sizes, ref = vc.reference;
+    const rowsHtml = vc.scenarios.map((x, r) => `<tr><th scope="row">${esc(x.displayName)}<small class="muted">${esc(String(x.testClass).replace(/^.*\./, ''))}</small></th>${sizes.map((size) => {
+      const on = S.cell && S.cell.row === r && S.cell.size === size;
+      return `<td><button class="vp-cell${on ? ' on' : ''}" data-row="${r}" data-size="${esc(size)}" aria-pressed="${on}" aria-label="${esc(x.displayName)} at ${esc(size)}">${vpPills(x, size, ref)}</button></td>`;
+    }).join('')}</tr>`).join('');
+    const fixed = (vc.fixed || []).length ? `<p class="small muted">Declare their Viewport (<code>@Viewport</code>), so they run at that size every time and aren’t compared: ${vc.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : '';
+    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
+      <div class="vp-wrap"><table class="vp-matrix"><thead><tr><th scope="col">Scenario</th>${sizes.map((size) => `<th scope="col">${esc(size)}${size === ref ? ' <span class="small muted">(widest)</span>' : ''}</th>`).join('')}</tr></thead>
+      <tbody>${rowsHtml}</tbody></table></div>${fixed}<section id="vp-detail">${S.cell && vc.scenarios[S.cell.row] ? vpDetail(vc, vc.scenarios[S.cell.row], S.cell.size) : ''}</section>`;
+    main.querySelectorAll('.vp-cell').forEach((b) => b.addEventListener('click', () => {
+      S.cell = { row: Number(b.dataset.row), size: b.dataset.size };
+      writeHash(true);
+      viewportsView(v);
+      main.querySelector('#vp-detail').scrollIntoView({ block: 'start' });
+    }));
+    main.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
+      const sc = byDir.get(a.dataset.open);
+      if (sc) { e.preventDefault(); open(sc); }
+    }));
+    app.drawerOpened = app.overlay ? app.drawerOpened : true;
+  }
+
+  /** A cell: each measurement point at the widest and at its Viewport side by side, then both runs' User Steps. */
+  function vpDetail(vc, x, size) {
+    const ref = vc.reference, part = x.partings[size];
+    const openLink = (at) => x.evidenceDirs && x.evidenceDirs[at] && byDir.has(x.evidenceDirs[at])
+      ? `<a href="#scenario=${encodeURIComponent(x.evidenceDirs[at])}" data-open="${esc(x.evidenceDirs[at])}">Open the run at ${esc(at)}</a>` : '';
+    let h = `<h3>${esc(x.displayName)} at ${esc(size)}</h3>
+      <p class="small">${[openLink(size), size !== ref ? openLink(ref) : ''].filter(Boolean).join(' · ')}</p>`;
+    if ((x.status[size] || 'missing') === 'missing') return h + `<p class="muted">It didn’t run at ${esc(size)}.</p>`;
+    if (part) {
+      h += `<p class="lead">At ${esc(size)} it takes other User Steps from step ${part.position}: ${part.here ? `<code>${esc(part.here)}</code>` : 'none'} where the widest has ${part.reference ? `<code>${esc(part.reference)}</code>` : 'none'}. The points after that aren’t compared.</p>`;
+    }
+    for (const pt of x.points) {
+      const at = pt.atSize[size], wide = pt.atSize[ref];
+      h += `<div class="vp-point"><h4>Point ${pt.point} · <code>${esc(pt.step)}</code></h4>`;
+      if (!at) { h += '<p class="small muted">Not compared: the runs parted before it.</p></div>'; continue; }
+      const shot = (a, label) => `<figure>${a && a.screenshot ? `<a href="${href(a.screenshot)}"><img src="${href(a.screenshot)}" alt="${esc(label)}, point ${pt.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}<figcaption>${esc(label)}</figcaption></figure>`;
+      h += `<div class="vp-shots">${size !== ref ? shot(wide, ref + ' (widest)') : ''}${shot(at, size)}</div>`;
+      for (const f of at.findings) h += `<div class="finding">⚠ ${esc(f)}</div>`;
+      for (const l of at.lost) h += `<div class="lost${l.review ? '' : ' explained'}">${l.review ? '−' : '◌'} ${esc(l.line)} <small>${esc(l.why)}${l.review ? ', needs review' : ', a disclosure Vaadin makes on purpose'}</small></div>`;
+      if (!at.findings.length && !at.lost.length) h += '<div class="small muted">Nothing found, nothing lost.</div>';
+      h += '</div>';
+    }
+    const mine = (x.steps || {})[size] || [], wide = (x.steps || {})[ref] || [];
+    if (mine.length) {
+      const common = part ? part.position - 1 : mine.length;
+      const list = (lines, from) => `<ol start="${from + 1}">${lines.map((l) => `<li><code>${esc(l)}</code></li>`).join('')}</ol>`;
+      h += `<details class="vp-steps"><summary>User Steps</summary>${list(mine.slice(0, common), 0)}`
+        + (part && size !== ref ? `<div class="vp-fork"><div><div class="small muted">At ${esc(ref)}</div>${list(wide.slice(common), common)}</div><div><div class="small muted">At ${esc(size)}</div>${list(mine.slice(common), common)}</div></div>` : '')
+        + '</details>';
+    }
+    return h;
   }
 
   function setCurrent(item, current) {
@@ -397,7 +532,7 @@
         <vaadin-button theme="tertiary small icon" id="next-sc" ${next ? '' : 'disabled'} aria-label="Next scenario" title="Next scenario"><vaadin-icon icon="vaadin:angle-down"></vaadin-icon></vaadin-button>
       </div>
       <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
-      <div class="small muted">${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this scenario ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
+      <div class="small muted">${COMPARED ? `On ${esc(toolName(sc.tool))} · ` : ''}${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this scenario ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
     if (sc.status === 'failed') d += `<h3>Why it failed</h3>${failureBox(sc)}`;
     const look = attention(sc);
     if (look.length || sc.change) d += `<h3>To look at</h3>${toLook(sc)}`;
@@ -446,14 +581,16 @@
   }
 
   function back() {
+    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
     S.scenario = null;
     S.step = null;
     writeHash(true);
     runView();
   }
 
-  function selectStep(index) {
+  function selectStep(index, fromVideo) {
     S.step = index;
+    if (!fromVideo && PLAYER && PLAYER.sc === S.scenario) PLAYER.seek(index);
     writeHash(false);
     drawer.querySelectorAll('.sstep').forEach((el) => {
       const sel = el.dataset.i === index;
@@ -518,7 +655,6 @@
     if (sc.trace) links.push(`<a href="${href(sc.trace)}" title="Playwright trace: open it at trace.playwright.dev, or with Playwright's show-trace">trace.zip</a>`);
     if (sc.us.video && sc.us.video.file) {
       links.push(`<a href="${href(dir + sc.us.video.file)}">${esc(sc.us.video.file)}</a>`);
-      links.push(`<a href="walkthrough.html#${href(dir)}" title="The recording of this test, with its User Steps as chapters: served by the run that recorded it, at the link it printed">Video Walkthrough</a>`);
     }
     if (sc.network) links.push(`<a href="${href(sc.network)}">network.txt</a>`);
     return `<p class="small files">${links.join(' · ')}</p>` + replayEvidence(sc);
@@ -584,7 +720,11 @@
   /** The text evidence of a scenario, by its path in the scenario's directory; set by its report-texts.js. */
   const TEXTS = {};
   const WAITING = {};
-  R.texts = (dir, texts) => {
+  // a report-texts.js names no scenario: it is the one whose script loaded it, since a run's report and a comparison
+  // of runs reach the same directory by different paths
+  R.texts = (script, texts) => {
+    const dir = typeof script === 'string' ? script : script && script.dataset.dir;
+    if (dir == null) return;
     TEXTS[dir] = texts || {};
     (WAITING[dir] || []).forEach((f) => f());
     delete WAITING[dir];
@@ -595,6 +735,7 @@
     if (WAITING[dir]) { WAITING[dir].push(then); return; }
     WAITING[dir] = [then];
     const script = document.createElement('script');
+    script.dataset.dir = dir;
     script.src = href(dir + 'report-texts.js');
     script.onerror = () => R.texts(dir, {});
     document.head.append(script);
@@ -617,7 +758,7 @@
     } else if (tree) {
       out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: 'component tree, the step’s target marked',
         body: () => treeView(sc, tree) });
-    } else {
+    } else if (!(sc.us.video && sc.us.video.file && e.video && !e.window)) { // a video shows the page
       out.push({ id: 'page', title: 'The page after this step', hint: 'not kept', body: () => `<p class="muted">No snapshot of this step was kept. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, or Replay it: a Replay keeps one after every step.</p>` });
     }
     const lines = viewChangeLines(e);
@@ -645,10 +786,11 @@
       out.push({ id: 'other-' + d.tool, title: `On ${toolName(d.tool)}`, hint: `${d.status}${d.partsAt ? `, parts at step ${d.partsAt.step}` : ''}`, body: () => otherTool(sc, d) });
     }
     if (sc.network) out.push({ id: 'network', title: 'Network requests', hint: 'the whole Replay', body: () => textBlock(sc, 'network.txt', 'network') });
-    const video = sc.us.video && sc.us.video.file;
-    if (video) {
-      out.push({ id: 'video', title: 'Video', hint: e.video && e.video.startMs != null ? 'from where this step starts' : 'the whole test',
-        body: () => `<video controls preload="metadata" src="${href(sc.evidenceDir + video)}" data-start="${e.video && e.video.startMs != null ? e.video.startMs / 1000 : 0}"></video>` });
+    if (sc.us.video && sc.us.video.file) {
+      out.unshift({ id: 'video', title: 'Video', hint: e.window ? `this step ran in ${e.window}, which the video doesn’t record` : e.video && e.video.startMs != null ? 'the Video Walkthrough, at this step' : 'the Video Walkthrough',
+        body: () => '<div class="player-slot"></div>' });
+    } else if (sc.us.video && sc.us.video.missing) {
+      out.push({ id: 'video', title: 'Video', hint: 'not recorded', body: () => `<p class="muted">${esc(sc.us.video.missing)}</p>` });
     }
     return out;
   }
@@ -698,13 +840,112 @@
     if (target) target.scrollIntoView({ block: 'center' });
   }
 
-  /** A video starts where its step starts. */
+  /** A section opened: the Video section takes the scenario's player, which keeps playing from step to step. */
   function started(el) {
-    const video = el.querySelector('video[data-start]');
-    if (video && !video.dataset.seeked) {
-      video.dataset.seeked = '1';
-      video.addEventListener('loadedmetadata', () => { video.currentTime = Number(video.dataset.start) || 0; }, { once: true });
-    }
+    const slot = el.querySelector('.player-slot');
+    if (slot) slot.append(player(S.scenario).el);
+  }
+
+  // ---------------------------------------------------------------------------------------------- the video
+
+  /**
+   * The Video Walkthrough (ADR 0036) of the scenario open: its video.webm, played from disk, with the step's target
+   * outlined where it was just before the step acted and the step as a caption. The steps in the side panel are its
+   * chapters: picking one seeks the video, and the video picks the step it reaches. It holds on each step a while.
+   */
+  const HOLDS = [0, 800, 1500, 3000];
+  let PLAYER = null;
+  function player(sc) {
+    if (PLAYER && PLAYER.sc === sc) return PLAYER;
+    if (PLAYER) PLAYER.stop();
+    const steps = stepRows(sc).map((r) => r.e).filter((e) => e.video && e.video.startMs != null);
+    const el = document.createElement('div');
+    el.className = 'player';
+    el.innerHTML = `<div class="stage"><video controls muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
+      <div class="caption"></div>
+      <div class="pcontrols small">
+        <vaadin-button theme="primary small" class="play">Play</vaadin-button>
+        <span>Hold on each step ${HOLDS.map((ms) => `<button type="button" class="hold-ms" data-ms="${ms}">${ms ? (ms / 1000).toFixed(1) + ' s' : 'none'}</button>`).join('')}</span>
+        <span>Speed ${[0.5, 1].map((r) => `<button type="button" class="rate" data-rate="${r}">${r}×</button>`).join('')}</span>
+        <label><input type="checkbox" class="show-target" checked> Step Target (h)</label>
+        <span class="muted">Space plays or pauses</span>
+      </div>`;
+    const video = el.querySelector('video'), box = el.querySelector('.target'), hold = el.querySelector('.hold');
+    const caption = el.querySelector('.caption'), play = el.querySelector('.play');
+    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true };
+    const stepAt = (ms) => { let at = null; for (const e of steps) if (e.video.startMs <= ms) at = e; return at; };
+    const startOf = (index) => { const e = steps.find((x) => x.index === index); return e ? e.video.startMs / 1000 + 0.001 : null; };
+    const draw = () => {
+      const e = steps.find((x) => x.index === p.current);
+      const b = e && !e.window && e.video.box && e.video.box.width != null ? e.video.box : null;
+      box.hidden = !(b && p.highlight);
+      if (b) Object.assign(box.style, { left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.width * 100 + '%', height: b.height * 100 + '%' });
+      hold.hidden = !p.holding;
+      const failure = sc.us.failure;
+      caption.innerHTML = e ? `<span class="num ${e.status === 'failed' ? 'ko' : ''}">${esc(e.number ?? e.index)}</span> ${esc(e.text)}${e.window ? ` <span class="muted">· ran in ${esc(e.window)}, not recorded</span>` : ''}${e.status === 'failed' && failure ? `<div class="ko">✘ ${esc(errorLine(failure))}</div>` : ''}`
+        : '<span class="muted">Before the first User Step</span>';
+      play.textContent = p.playing ? 'Pause' : 'Play';
+      el.querySelectorAll('.hold-ms').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.ms) === p.holdMs));
+      el.querySelectorAll('.rate').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.rate) === p.rate));
+    };
+    const tick = () => {
+      if (!p.live) return;
+      const at = stepAt(video.currentTime * 1000);
+      const index = at ? at.index : null;
+      if (index !== p.current) {
+        p.current = index;
+        if (at && p.playing && p.holdMs > 0 && !p.held.has(index)) {
+          p.held.add(index);
+          p.holding = true;
+          video.pause();
+          clearTimeout(p.timer);
+          p.timer = setTimeout(() => { p.holding = false; if (p.playing) video.play(); draw(); }, p.holdMs / p.rate);
+        }
+        draw();
+        if (index && index !== S.step && S.scenario === sc) selectStep(index, true);
+      }
+      requestAnimationFrame(tick);
+    };
+    p.toggle = () => {
+      if (p.playing) {
+        p.playing = false;
+        p.holding = false;
+        clearTimeout(p.timer);
+        video.pause();
+      } else {
+        if (video.ended) { p.held.clear(); video.currentTime = 0; }
+        p.playing = true;
+        video.play();
+      }
+      draw();
+    };
+    p.seek = (index) => {
+      const t = startOf(index);
+      if (t == null) return;
+      clearTimeout(p.timer);
+      p.holding = false;
+      const k = steps.findIndex((x) => x.index === index);
+      p.held = new Set(steps.slice(0, k + 1).map((x) => x.index)); // no hold on the step just picked
+      p.current = index;
+      if (video.readyState >= 1) video.currentTime = t;
+      else video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
+      draw();
+    };
+    p.toggleTarget = () => { p.highlight = !p.highlight; el.querySelector('.show-target').checked = p.highlight; draw(); };
+    p.stop = () => { p.live = false; clearTimeout(p.timer); video.pause(); };
+    play.addEventListener('click', p.toggle);
+    el.querySelectorAll('.hold-ms').forEach((b2) => (b2.onclick = () => { p.holdMs = Number(b2.dataset.ms); draw(); }));
+    el.querySelectorAll('.rate').forEach((b2) => (b2.onclick = () => { p.rate = Number(b2.dataset.rate); video.playbackRate = p.rate; draw(); }));
+    el.querySelector('.show-target').onchange = (ev) => { p.highlight = ev.target.checked; draw(); };
+    // the video's own controls play and pause it too
+    video.addEventListener('play', () => { if (!p.holding) p.playing = true; draw(); });
+    video.addEventListener('pause', () => { if (!p.holding) p.playing = false; draw(); });
+    video.addEventListener('ended', () => { p.playing = false; draw(); });
+    PLAYER = p;
+    if (S.step) p.seek(S.step);
+    draw();
+    requestAnimationFrame(tick);
+    return p;
   }
 
   function shot(file, box, alt) {
@@ -911,8 +1152,12 @@
   addEventListener('keydown', (e) => {
     if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea, select')) return;
     if (e.key === 'Escape') { back(); return; }
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (e.key === 'ArrowDown' ? 1 : -1)];
+    const playing = PLAYER && PLAYER.sc === S.scenario && PLAYER.el.isConnected ? PLAYER : null;
+    if (playing && e.key === ' ' && !e.target.closest('vaadin-button, button, a')) { e.preventDefault(); playing.toggle(); return; }
+    if (playing && e.key === 'h') { playing.toggleTarget(); return; }
+    const down = e.key === 'ArrowDown' || e.key === '.', up = e.key === 'ArrowUp' || e.key === ',';
+    if (!down && !up) return;
+    const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (down ? 1 : -1)];
     if (n) {
       e.preventDefault();
       selectStep(n.e.index);

@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -44,7 +45,7 @@ class CompareRunsTest {
     }
 
     private int run(Path summary, Path... directories) throws Exception {
-        return CompareRuns.run(List.of(directories), summary == null ? null : summary.toString(),
+        return CompareRuns.run(List.of(directories), dir.resolve("compared"), summary == null ? null : summary.toString(),
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(log, true, StandardCharsets.UTF_8));
     }
 
@@ -107,7 +108,7 @@ class CompareRunsTest {
     }
 
     @Test
-    void runsOfOneTestingToolAtSeveralViewportsAreAViewportComparisonWithItsPageAndJson() throws Exception {
+    void runsOfOneTestingToolAtSeveralViewportsAreAViewportComparisonInTheUnifiedReport() throws Exception {
         Path desktop = atViewport("desktop", 1280, 720, "passed", "",
                 "{\"line\": \"button “Save”\", \"reach\": \"visible\"}, {\"line\": \"button “Export”\", \"reach\": \"visible\"}");
         Path phone = atViewport("phone", 375, 667, "failed",
@@ -126,7 +127,16 @@ class CompareRunsTest {
         assertTrue(md.contains("- phone 375 × 667, point 1 (open People): ⚠ the page scrolls sideways by 40 px\n"), md);
         assertTrue(md.contains("- phone 375 × 667, point 1 (open People): lost button “Export”, needs review\n"), md);
         assertTrue(Files.isRegularFile(page.resolve("viewport-comparison.json")));
-        assertTrue(Files.readString(page.resolve("viewport-comparison.html")).contains("Viewport Comparison"));
+        assertFalse(Files.exists(page.resolve("viewport-comparison.html")));
+        // the Unified Report opens it: every run at every Viewport, each read from where it is
+        assertTrue(Files.isRegularFile(page.resolve("report.html")));
+        String data = Files.readString(page.resolve("data.js"));
+        assertTrue(data.contains("\"../unified-evidence-phone/unified-evidence/EditPersonTest/edits/\": {"), data);
+        assertTrue(data.contains("\"../unified-evidence-desktop/unified-evidence/EditPersonTest/edits/\": {"), data);
+        assertTrue(data.contains("viewportComparisons: [{"), data);
+        assertTrue(data.contains("\"evidenceDirs\": {\n"), data);
+        assertTrue(log.toString(StandardCharsets.UTF_8).contains("Compared in the Unified Report: "
+                + page.resolve("report.html").toUri()), log.toString(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -183,6 +193,35 @@ class CompareRunsTest {
 
                 - On Playwright: `UnifiedAssertionError: Expected notification “Saved”, found none`
                 """, out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void theComparisonIsAUnifiedReportOfEveryRunWithAParityCheckForEachMigratedOne() throws Exception {
+        Path browserless = parityEvidence("browserless", "passed", "see notification “Saved”");
+        Path playwright = parityEvidence("playwright", "failed", "see notification “Saved”");
+        Path vaadin8 = parityEvidence("vaadin8", "passed", "see notification “Saved”");
+
+        assertEquals(0, run(null, browserless, playwright, vaadin8));
+
+        Path report = dir.resolve("compared");
+        assertTrue(Files.isRegularFile(report.resolve("report.html")));
+        assertTrue(Files.isRegularFile(report.resolve("report/report.js")));
+        String data = Files.readString(report.resolve("data.js"));
+        // the reference first, each run's own counts, all of them together
+        assertTrue(data.contains("\"tool\": \"vaadin8\",\n  \"reference\": \"vaadin8\",\n  \"runs\": [\n    {\n"
+                + "      \"tool\": \"vaadin8\""), data);
+        assertTrue(data.contains("\"passed\": 2,\n  \"failed\": 1,"), data);
+        // each migrated run's Parity Check, the scenarios keyed by where they are from the report
+        assertTrue(data.contains("\"of\": \"playwright\",\n      \"tool\": \"vaadin8\""), data);
+        assertTrue(data.contains("\"of\": \"browserless\",\n      \"tool\": \"vaadin8\""), data);
+        assertTrue(data.contains("\"evidenceDir\": \"../unified-evidence-playwright/app/target/surefire-reports/"
+                + "unified-evidence/EditPersonTest/edits/\",\n                \"sides\""), data);
+        assertTrue(data.contains("\"../unified-evidence-vaadin8/app/target/surefire-reports/unified-evidence/"
+                + "EditPersonTest/edits/\": {"), data);
+        assertTrue(data.contains("viewportComparisons: []"), data);
+        String texts = Files.readString(playwright.resolve(
+                "app/target/surefire-reports/unified-evidence/EditPersonTest/edits/report-texts.js"));
+        assertTrue(texts.startsWith("unifiedReport.texts(document.currentScript, {"), texts);
     }
 
     @Test
