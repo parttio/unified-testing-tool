@@ -38,6 +38,9 @@ class AssertionStatusesTest {
     /** Whether the statuses list the assertion suggested for each View Change no assertion reads. */
     private boolean suggestions;
 
+    /** The Templates each action's View Diff says it couldn't read (#1014), by the action; null to not check. */
+    private List<String> notRead;
+
     @Test
     @DisplayName("An asserted save, a partly asserted one, a click nothing asserts, a missed click and a misplaced assertion")
     void eachActionHasItsAssertionStatus(UnifiedPage page) {
@@ -166,8 +169,8 @@ class AssertionStatusesTest {
     }
 
     @Test
-    @DisplayName("A Template a second one of its class makes ambiguous is not read, so nothing inside it vanishes")
-    void aTemplateThatBecomesAmbiguousIsNotRead(UnifiedPage page) {
+    @DisplayName("A Template a second one of its class makes ambiguous is still read where the step acted in it")
+    void aTemplateThatBecomesAmbiguousIsReadWhereTheStepActedInIt(UnifiedPage page) {
         org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
                 "vaadin.testing.view-diffs is off");
         steps = ((UnifiedPageImpl) page).run().steps();
@@ -180,11 +183,55 @@ class AssertionStatusesTest {
         UnifiedButton addPanel = page.find(UnifiedButton.class).withText("Add panel");
         addPanel.click();
         assertThat(addPanel).isDisabled();
+        suggestions = false;
+        page.find(UnifiedButton.class).withText("Hold applying").click();
 
-        // #1001: after the click, the panel's lookup matches two; it is not read, not read as empty
+        // #1001: after the click, the panel's lookup matches two; nothing inside the first is read as gone.
+        // #1014: the first is still read, pinned, so a change inside it from outside is seen
         expected = List.of(
                 "fill text field (id “filter”) with “open” in search bar in orders panel: Asserted (1/1)",
-                "click button “Add panel”: Asserted (1/1)");
+                "click button “Add panel”: Asserted (1/1)",
+                "click button “Hold applying”: Not asserted (0/1)",
+                "    ~ button “Apply filter”: enabled → disabled  No assertion");
+    }
+
+    @Test
+    @DisplayName("With view-diffs.templates=all, a change inside a Template no step acted in is seen")
+    void aChangeInsideATemplateNoStepActedInIsSeenWithAllTemplates(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+        steps.allTemplates(true); // vaadin.testing.view-diffs.templates=all (#1000)
+
+        page.navigate(OrdersPanelsView.class);
+        UnifiedButton allow = page.find(UnifiedButton.class).withText("Allow applying");
+        allow.click();
+
+        expected = List.of(
+                "click button “Allow applying”: Not asserted (0/1)",
+                "    ~ button “Apply filter”: disabled → enabled  No assertion",
+                "        suggest: assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class)"
+                        + ".withId(\"apply\")).isEnabled()");
+        suggestions = true;
+    }
+
+    @Test
+    @DisplayName("A Template whose lookup matches several, none the one the step acted in, is said not read")
+    void aTemplateThatCantBeToldApartIsSaidNotRead(UnifiedPage page) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(((UnifiedPageImpl) page).run().steps().viewDiffs(),
+                "vaadin.testing.view-diffs is off");
+        steps = ((UnifiedPageImpl) page).run().steps();
+
+        page.navigate(OrdersPanelsView.class);
+        page.findTemplate(OrdersPanel.class).findTemplate(SearchBar.class).find(UnifiedTextField.class)
+                .withId("filter").setValue("open");
+        assertThat(page.findTemplate(OrdersPanel.class).find(UnifiedButton.class).withId("apply")).isEnabled();
+        page.find(UnifiedButton.class).withText("Replace panels").click();
+
+        // the click's own View Changes differ by Testing Tool: a browser's page view reaches into the panels
+        expected = null;
+        notRead = List.of("click button “Replace panels”: ? orders panel: not read (2 match)",
+                "click button “Replace panels”: ? search bar in orders panel: not read (2 match)");
     }
 
     /** The statuses are judged once the test method returned: they are read after it. */
@@ -211,6 +258,18 @@ class AssertionStatusesTest {
                         + step.misplacedAfter().phrase().render());
             }
         }
-        assertEquals(expected, statuses, String.join("\n", statuses));
+        if (expected != null) {
+            assertEquals(expected, statuses, String.join("\n", statuses));
+        }
+        if (notRead != null) {
+            List<String> said = new ArrayList<>();
+            for (StepRecorder.Entry entry : steps.entries()) {
+                StepRecorder.Step step = (StepRecorder.Step) entry;
+                if (step.viewDiff() != null) {
+                    step.viewDiff().notRead().forEach(line -> said.add(step.phrase().render() + ": " + line));
+                }
+            }
+            assertEquals(notRead, said, String.join("\n", said));
+        }
     }
 }

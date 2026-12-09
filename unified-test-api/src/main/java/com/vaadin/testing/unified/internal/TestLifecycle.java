@@ -433,6 +433,7 @@ public final class TestLifecycle {
         // on by default; a Replay keeps them for its scenario whatever the setting says (ADR 0027)
         if (settings.viewDiffs() || replay != null) {
             steps.viewDiffs(com.vaadin.testing.unified.internal.steps.ViewDiff.viewer(run));
+            steps.allTemplates(settings.viewDiffsAllTemplates());
         }
         if (replay != null) {
             steps.viewsInto(testEvidenceDir(test).resolve(StepRecorder.SNAPSHOT_DIR),

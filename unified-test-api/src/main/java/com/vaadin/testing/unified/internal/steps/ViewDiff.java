@@ -40,12 +40,20 @@ import java.util.regex.Pattern;
  * @param statedChanges what the action changed that it states itself, such as the value {@code fill} typed: left
  *        out of {@code changes} and never shown (#830), but the component changed, which ends the reading of its
  *        earlier View Changes (#884)
+ * @param notRead a line for each Template a User Step acted in that one of the two views couldn't read, so a
+ *        change inside it isn't seen: {@code ? orders panel: not read (2 match)} (#1014). Listed after
+ *        the View Changes; no assertion reads it, and an action with one didn't change nothing.
  */
-public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges) {
+public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges, List<String> notRead) {
 
     public ViewDiff {
         changes = List.copyOf(changes);
         statedChanges = List.copyOf(statedChanges);
+        notRead = List.copyOf(notRead);
+    }
+
+    public ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges) {
+        this(changes, statedChanges, List.of());
     }
 
     /** A View Diff whose action changed nothing it states itself. */
@@ -64,7 +72,12 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
      * typed changed something.
      */
     public boolean changedNothing() {
-        return changes.isEmpty() && !stated();
+        return changes.isEmpty() && !stated() && notRead.isEmpty();
+    }
+
+    /** Whether it lists nothing: no View Change and no Template it couldn't read, but a change it states itself. */
+    public boolean onlyStated() {
+        return changes.isEmpty() && stated() && notRead.isEmpty();
     }
 
     // ---------------------------------------------------------------- shown (#829)
@@ -97,9 +110,19 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
         return lines;
     }
 
-    /** The texts of its View Changes, as {@code user-steps.txt} lists them under the action: {@link #listed}. */
+    /**
+     * The texts of its View Changes, as {@code user-steps.txt} lists them under the action: {@link #listed}, then
+     * each Template it couldn't read.
+     */
     public List<String> listed() {
-        return listed(changes.stream().map(ViewChange::text).toList(), changes.size());
+        List<String> lines = new ArrayList<>(listed(changes.stream().map(ViewChange::text).toList(), changes.size()));
+        lines.addAll(notRead);
+        return lines;
+    }
+
+    /** How a Template the views couldn't read is listed: {@code ? orders panel: not read (2 match)}. */
+    public static String notRead(String template, String why) {
+        return "? " + template + ": not read (" + why + ")";
     }
 
     /**
@@ -111,18 +134,36 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
      * @param templates the components inside each Template a User Step acted in so far, by the Template's lookup,
      *        outermost first; none in a Template the page doesn't have now. Compared only when both views read the
      *        Template ({@link #comparable}): a view taken before the first step in it didn't.
+     * @param notRead each Template a User Step acted in that this view couldn't read, by its lookup, with why:
+     *        {@code 2 match} when its lookup matches several and none is the one it found before (#1014)
      */
-    public record View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates) {
+    public record View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates,
+            Map<String, String> notRead) {
         public View {
             components = List.copyOf(components);
             Map<String, List<ViewComponent>> copy = new LinkedHashMap<>();
             templates.forEach((k, v) -> copy.put(k, List.copyOf(v)));
             templates = java.util.Collections.unmodifiableMap(copy);
+            notRead = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(notRead));
+        }
+
+        public View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates) {
+            this(path, components, templates, Map.of());
         }
 
         /** A view that read inside no Template. */
         public View(String path, List<ViewComponent> components) {
             this(path, components, Map.of());
+        }
+
+        /**
+         * The lines for the Templates either view couldn't read, the view after's first: {@link ViewDiff#notRead}.
+         * A Template neither view was asked to read is no line.
+         */
+        static List<String> notRead(View before, View after) {
+            Map<String, String> why = new LinkedHashMap<>(after.notRead);
+            before.notRead.forEach(why::putIfAbsent);
+            return why.entrySet().stream().map(e -> ViewDiff.notRead(e.getKey(), e.getValue())).toList();
         }
 
         /** The view with what it read inside Templates among its components, after the page's own. */
@@ -162,7 +203,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
                     addNew(is, inside);
                 }
             });
-            return List.of(new View(before.path, was), new View(after.path, is));
+            return List.of(new View(before.path, was, Map.of(), before.notRead),
+                    new View(after.path, is, Map.of(), after.notRead));
         }
 
         /**
@@ -172,7 +214,9 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
         public View masked(java.util.function.UnaryOperator<String> mask) {
             Map<String, List<ViewComponent>> inside = new LinkedHashMap<>();
             templates.forEach((k, v) -> inside.put(k, masked(v, mask)));
-            return new View(path == null ? null : mask.apply(path), masked(components, mask), inside);
+            Map<String, String> unread = new LinkedHashMap<>();
+            notRead.forEach((k, v) -> unread.put(mask.apply(k), v));
+            return new View(path == null ? null : mask.apply(path), masked(components, mask), inside, unread);
         }
 
         private static List<ViewComponent> masked(List<ViewComponent> components,
@@ -292,6 +336,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
      */
     public static ViewDiff between(View before, View after, Phrase action,
             java.util.function.UnaryOperator<String> mask) {
+        List<String> notRead = View.notRead(before, after);
         List<View> both = View.comparable(before, after);
         before = both.get(0).masked(mask);
         after = both.get(1).masked(mask);
@@ -327,7 +372,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges)
                 changes.add(appearedOrVanished(Change.VANISHED, c, inVanished.get(c)));
             }
         }
-        return new ViewDiff(changes, stated);
+        return new ViewDiff(changes, stated, notRead);
     }
 
     /**

@@ -215,14 +215,16 @@ public record UserStepsReport(String testClass, String testMethod, String displa
      */
     private List<String> listed(Step step) {
         ViewDiff diff = step.viewDiff();
-        if (diff == null || diff.changes().isEmpty() && diff.stated()) {
+        if (diff == null || diff.onlyStated()) {
             return null;
         }
         AssertionStatus status = step.assertionStatus();
-        return listed(diff.changes().stream().map(c -> steps.mask(c.text())).toList(),
+        List<String> lines = new ArrayList<>(listed(diff.changes().stream().map(c -> steps.mask(c.text())).toList(),
                 diff.changes().stream().map(c -> status != null && status.noAssertion(c)).toList(),
                 diff.changes().stream().map(c -> status == null ? null : status.suggestion(c)).toList(),
-                where(step.callSite()), diff.changes().size());
+                where(step.callSite()), diff.changes().size()));
+        diff.notRead().forEach(line -> lines.add(steps.mask(line)));
+        return lines;
     }
 
     /** Where a suggested assertion is pasted: after the action's line, {@code EditPersonTest.java:42}; null unknown. */
@@ -681,6 +683,12 @@ public record UserStepsReport(String testClass, String testMethod, String displa
         }
         if (diff.stated()) {
             json.bool("statedChange", true);
+        }
+        if (!diff.notRead().isEmpty()) {
+            // the Templates one of the views couldn't read (#1014), listed after the View Changes
+            json.key("templatesNotRead").open('[');
+            diff.notRead().forEach(line -> json.value(steps.mask(line)));
+            json.close(']');
         }
     }
 

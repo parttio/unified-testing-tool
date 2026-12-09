@@ -188,9 +188,10 @@ public final class FindableView {
                     .toList(),
                     listing.notListed());
         }
+        Map<String, String> notRead = new java.util.LinkedHashMap<>();
         com.vaadin.testing.unified.internal.steps.ViewDiff.View view = batchedView == null ? null
                 : new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
-                        path == null ? null : run.steps().mask(path), batched, insideTemplates(run));
+                        path == null ? null : run.steps().mask(path), batched, insideTemplates(run, notRead), notRead);
         return new PageView(run.steps().mask(render(header.text(), listing)), view);
     }
 
@@ -639,9 +640,11 @@ public final class FindableView {
     public static com.vaadin.testing.unified.internal.steps.ViewDiff.View view(TestRun run) {
         return run.steps().unrecorded(() -> {
             ViewTypes read = viewTypes(run);
+            Map<String, String> notRead = new java.util.LinkedHashMap<>();
+            Map<String, List<ViewComponent>> inside = insideTemplates(run, notRead);
             return new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
                     read.path() == null ? null : run.steps().mask(read.path()), batched(run, read.types()),
-                    insideTemplates(run));
+                    inside, notRead);
         });
     }
 
@@ -650,35 +653,113 @@ public final class FindableView {
      * {@code describe()} on it lists them, read as {@link #batched} reads the page's, each with the lookup that
      * enters the Templates around it. Read only for those Templates, so a test that acts in none pays nothing, and
      * with the Testing Tool's lookups in a Template ({@link #listTypes}), not in the page's one round trip. A
-     * Template the page doesn't have now has nothing inside; one whose lookup matches several (#1001), or whose
-     * lookups inside it throw, is left out, so that what is inside it is no change. Reads only.
+     * Template the page doesn't have now has nothing inside. Where a lookup matches several, the one it last singled
+     * out is read while it is still one of them (#1014); else the Template is left out (#1001) and named in
+     * {@code notRead}, as one whose lookups inside it throw is, so that what is inside it is no change and the View
+     * Diff says it wasn't seen. Reads only.
      */
-    private static Map<String, List<ViewComponent>> insideTemplates(TestRun run) {
+    private static Map<String, List<ViewComponent>> insideTemplates(TestRun run, Map<String, String> notRead) {
         Map<String, LazyElement> actedIn = run.steps().templatesActedIn(run.window());
-        if (actedIn.isEmpty()) {
+        if (actedIn.isEmpty() && !run.steps().allTemplates()) {
             return Map.of();
         }
         return run.steps().unrecorded(() -> {
             Map<String, List<ViewComponent>> inside = new java.util.LinkedHashMap<>();
+            List<UnifiedElement> read = new ArrayList<>();
             for (Map.Entry<String, LazyElement> t : actedIn.entrySet()) {
-                LazyElement.Now template = t.getValue().concreteNow();
+                LazyElement.Now template = t.getValue().concreteNow((lookup, several) -> pinned(run, lookup, several));
                 if (template.ambiguous()) {
-                    // not read (#1001): which of them the step acted in is unknown, and none is the empty one
+                    // which of them the step acted in is unknown, and none is the empty one (#1001): said (#1014)
+                    notRead.put(inWords(t.getValue()), template.matches() + " match");
                     continue;
+                }
+                if (template.element() != null && template.matches() == 1) {
+                    ElementFacts.Node node = nodeOf(run, template.element());
+                    if (node != null) {
+                        run.steps().pin(run.window(), t.getKey(), node);
+                    }
                 }
                 if (template.element() == null) {
                     inside.put(t.getKey(), List.of());
                     continue;
                 }
+                read.add(template.element());
                 try {
                     List<OfType> types = listTypes(run, template.element(), true, new ArrayList<>(), new HashSet<>());
                     inside.put(t.getKey(), batched(run, types, enteredBy(run, t.getValue())));
                 } catch (RuntimeException | AssertionError e) {
-                    // not read: what is inside it is no change
+                    // not read: what is inside it is no change, and the View Diff says so
+                    notRead.put(inWords(t.getValue()), "couldn't read it");
                 }
+            }
+            if (run.steps().allTemplates()) {
+                otherTemplates(run, read, inside);
             }
             return inside;
         });
+    }
+
+    /**
+     * Of the several a Template's lookup matches, the one it singled out when it last matched one, by its Flow state
+     * node (#1014): an element a browser's lookup found before may now be another. Null when none is.
+     */
+    private static UnifiedElement pinned(TestRun run, LazyElement lookup, List<UnifiedElement> several) {
+        ElementFacts.Node pin = run.steps().pinned(run.window(), lookup.describe());
+        if (pin == null) {
+            return null;
+        }
+        List<ElementFacts> facts = LookupFailures.facts(run, several);
+        for (int i = 0; i < Math.min(facts.size(), several.size()); i++) {
+            if (facts.get(i) != null && pin.equals(facts.get(i).node())) {
+                return several.get(i);
+            }
+        }
+        return null;
+    }
+
+    /** The element's Flow state node; null when it can't be read. */
+    private static ElementFacts.Node nodeOf(TestRun run, UnifiedElement element) {
+        List<ElementFacts> facts = LookupFailures.facts(run, List.of(element));
+        return facts.isEmpty() || facts.get(0) == null ? null : facts.get(0).node();
+    }
+
+    /** A Template as its User Steps name it, with the Templates around it: {@code search bar in orders panel}. */
+    private static String inWords(LazyElement template) {
+        try {
+            return StepTarget.of(template).renderWithScope();
+        } catch (RuntimeException e) {
+            return template.describe();
+        }
+    }
+
+    /**
+     * Inside the page's Templates no User Step acted in, with {@code vaadin.testing.view-diffs.templates=all}
+     * (#1000): the first {@value com.vaadin.testing.unified.internal.steps.StepRecorder#MAX_OTHER_TEMPLATES} on the
+     * page, not those in another Template, each keyed by its tag and, among several of that tag, its position:
+     * {@code template <demo-status-panel>}, {@code template <demo-order-row> 2}. A Template that can't be read is left
+     * out, unsaid: no step asked for it.
+     */
+    private static void otherTemplates(TestRun run, List<UnifiedElement> read, Map<String, List<ViewComponent>> inside) {
+        List<Templates.Found> found = Templates.in(run, null, false);
+        Map<String, Integer> seen = new java.util.HashMap<>();
+        int others = 0;
+        for (Templates.Found t : found) {
+            int position = seen.merge(t.tag(), 1, Integer::sum);
+            if (read.stream().anyMatch(r -> same(r, t.element()))) {
+                continue;
+            }
+            if (others++ >= com.vaadin.testing.unified.internal.steps.StepRecorder.MAX_OTHER_TEMPLATES) {
+                break;
+            }
+            long alike = found.stream().filter(o -> o.tag().equals(t.tag())).count();
+            String key = "template <" + t.tag() + ">" + (alike == 1 ? "" : " " + position);
+            try {
+                List<OfType> types = listTypes(run, t.element(), true, new ArrayList<>(), new HashSet<>());
+                inside.put(key, batched(run, types, alike == 1 && t.known() ? "page." + t.enter() + "." : null));
+            } catch (RuntimeException | AssertionError e) {
+                // not read: what is inside it is no change
+            }
+        }
     }
 
     /**
