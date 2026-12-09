@@ -161,7 +161,7 @@ public final class FailureParts {
          * Change, yet not {@code nothing}.
          */
         public boolean onlyStated() {
-            return viewDiff.changes().isEmpty() && viewDiff.stated();
+            return viewDiff.onlyStated();
         }
     }
 
@@ -207,7 +207,8 @@ public final class FailureParts {
     /** {@code Changed by}'s View Change lines, all of them, masked; empty without one. */
     public List<String> changedByLines() {
         ChangedBy c = changedBy;
-        return c == null ? List.of() : c.viewDiff().changes().stream().map(v -> masked(v.text())).toList();
+        return c == null ? List.of() : java.util.stream.Stream.concat(c.viewDiff().changes().stream()
+                .map(v -> masked(v.text())), c.viewDiff().notRead().stream().map(this::masked)).toList();
     }
     /** The Replay line, once the test has ended; else null. */
     public String replay() { return replay; }

@@ -73,6 +73,29 @@ class ViewDiffTest {
         assertTrue(ViewDiff.between(before, after, null).changedNothing());
     }
 
+    /**
+     * A Template one view couldn't read is a line after the View Changes, so its action isn't Changed nothing: a
+     * change inside it wasn't seen (#1014).
+     */
+    @Test
+    void aTemplateAViewCouldntReadIsSaidAfterTheViewChanges() {
+        ViewDiff.View before = inTemplate("orders panel", List.of(c(node(9), "button", "Add", null)),
+                c(node(20), "button", "Apply", null));
+        ViewDiff.View after = new ViewDiff.View("people", List.of(c(node(9), "button", "Add", null, "disabled")),
+                java.util.Map.of(), java.util.Map.of("orders panel", "2 match"));
+
+        ViewDiff diff = ViewDiff.between(before, after, null);
+        assertEquals(List.of("~ button “Add”: enabled → disabled",
+                "? orders panel: not read (2 match)"), diff.listed());
+        assertEquals(List.of("? orders panel: not read (2 match)"), diff.notRead());
+
+        ViewDiff quiet = ViewDiff.between(before, new ViewDiff.View("people",
+                List.of(c(node(9), "button", "Add", null)), java.util.Map.of(),
+                java.util.Map.of("orders panel", "2 match")), null);
+        assertTrue(quiet.changes().isEmpty(), quiet.toString());
+        assertTrue(!quiet.changedNothing() && !quiet.onlyStated(), "not read is not changed nothing");
+    }
+
     @Test
     void aComponentInATemplatesLightDomIsComparedOnceAsThePages() {
         ViewDiff.View before = inTemplate("panel", List.of(c(node(9), "button", "Help", null)),

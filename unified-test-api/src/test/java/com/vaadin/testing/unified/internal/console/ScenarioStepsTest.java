@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -123,6 +124,49 @@ class ScenarioStepsTest {
                 + "\"originalFailure\": \"Expected exactly one button “Save”, found none\"}], "
                 + "\"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.AFTER_FAILURE + "\", \"heldStep\": 1}",
                 steps.json().toString());
+    }
+
+    /**
+     * The steps after the original run's failure are another run's that passed, each saying whose: they may not be
+     * the ones the Replay runs, whose own words replace them as it reaches them (#922).
+     */
+    @Test
+    void theStepsAfterTheOriginalFailureAreTakenFromAnotherRunThatPassed() {
+        ScenarioSteps steps = ScenarioSteps.of(FAILED, PASSED, "the Browserless run");
+        steps.before("1", "open PeopleView", false, null, null);
+        steps.held("1");
+
+        assertEquals("{\"steps\": ["
+                + "{\"index\": \"1\", \"words\": \"open PeopleView\", \"kind\": \"action\", \"state\": \"held\"}, "
+                + "{\"index\": \"2.1\", \"words\": \"click row “Alan Turing”\", \"kind\": \"action\", \"state\": \"toCome\", "
+                + "\"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\"}, "
+                + "{\"index\": \"2.2\", \"words\": \"click button “Save”\", \"kind\": \"action\", \"state\": \"toCome\", "
+                + "\"taskIndex\": \"2\", \"task\": \"Edit Alan Turing's name\", "
+                + "\"originalFailure\": \"Expected exactly one button “Save”, found none\"}, "
+                + "{\"index\": \"3\", \"words\": \"person is stored\", \"kind\": \"backend\", \"state\": \"toCome\", "
+                + "\"from\": \"the Browserless run\"}, "
+                + "{\"index\": \"4\", \"words\": \"see notification “Saved”\", \"kind\": \"assertion\", "
+                + "\"state\": \"toCome\", \"from\": \"the Browserless run\"}], "
+                + "\"stepsKnown\": false, \"stepsNote\": \"" + ScenarioSteps.borrowed("the Browserless run")
+                + "\", \"heldStep\": 1}", steps.json().toString());
+
+        steps.before("2.1", "click row “Alan Turing”", false, "2", "Edit Alan Turing's name");
+        steps.before("2.2", "click button “Save”", false, "2", "Edit Alan Turing's name");
+        steps.before("3", "backend: person is saved", true, null, null);
+        steps.held("3");
+        String json = steps.json().toString();
+        assertTrue(json.contains("{\"index\": \"3\", \"words\": \"person is saved\", \"kind\": \"backend\", "
+                + "\"state\": \"held\"}"), json);
+        assertTrue(json.contains("\"index\": \"4\", \"words\": \"see notification “Saved”\", \"kind\": \"assertion\", "
+                + "\"state\": \"toCome\", \"from\": \"the Browserless run\""), json);
+    }
+
+    @Test
+    void anotherRunThatFailedTooTellsNothing() {
+        ScenarioSteps steps = ScenarioSteps.of(FAILED, FAILED, "the Base Run");
+
+        assertEquals(java.util.List.of("1 toCome", "2.1 toCome", "2.2 toCome"), states(steps));
+        assertTrue(steps.json().toString().contains(ScenarioSteps.AFTER_FAILURE), steps.json().toString());
     }
 
     @Test

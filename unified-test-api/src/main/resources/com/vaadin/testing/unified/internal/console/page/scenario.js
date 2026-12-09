@@ -70,7 +70,7 @@ class Scenario extends StateElement {
     const viewable = !!row.view;
     const viewing = viewable && !!snapshot && snapshot.index === row.index;
     const cls = 'st ' + row.state + (bypassed ? ' bypassed' : '') + (runTo ? ' run-to' : '')
-      + (viewable ? ' viewable' : '') + (viewing ? ' viewing' : '');
+      + (viewable ? ' viewable' : '') + (viewing ? ' viewing' : '') + (row.from ? ' borrowed' : '');
     const title = viewable ? 'Show the page right after step ' + number + ' in this Replay'
       : runTo ? 'Run to here: run every step before step ' + number + ' and hold before it' : nothing;
     return html`<li class=${cls} data-index=${row.index} data-number=${number} style=${styleMap(indent(row.taskIndex, 1))}
@@ -78,6 +78,9 @@ class Scenario extends StateElement {
         aria-pressed=${viewable ? String(viewing) : nothing} title=${title}
       ><span class="ic">${bypassed && row.state === 'ran' ? '↷' : ICON[row.state] || ''}</span><span>${number + '. ' + row.words}${
         row.kind === 'backend' ? badge('backend') : nothing}${row.originalFailure ? badge('failed before', 'error') : nothing}${
+        // a step after the original run's failure, from another run that passed: it may differ (#922)
+        row.from ? html`<vaadin-badge theme="small contrast" title=${'From ' + row.from + ': the Replay may run another step here'}
+          >${row.from.replace(/^the /, '')}</vaadin-badge>` : nothing}${
         TAGS.filter((mark) => marks.indexOf(mark) >= 0).map((mark) => badge(mark, 'warning'))}${
         // the page was used by hand before it, while held (#905)
         (s.handActions || []).indexOf(row.index) >= 0 ? badge('used by hand', 'warning') : nothing}</span>${

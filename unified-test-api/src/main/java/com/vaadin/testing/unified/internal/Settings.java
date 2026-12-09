@@ -35,6 +35,7 @@ public final class Settings {
     public static final String FINDINGS_UNNAMED = "vaadin.testing.findings.unnamed";
     public static final String LAYOUT_CHECKS_SCREENSHOTS = "vaadin.testing.layout-checks.screenshots";
     public static final String VIEW_DIFFS = "vaadin.testing.view-diffs";
+    public static final String VIEW_DIFFS_TEMPLATES = "vaadin.testing.view-diffs.templates";
     public static final String REPLAY_STEP = "vaadin.testing.replay.step";
     public static final String REPLAY_INVOCATION = "vaadin.testing.replay.invocation";
     public static final String REPLAY_COMMIT = "vaadin.testing.replay.commit";
@@ -166,6 +167,20 @@ public final class Settings {
      */
     public boolean viewDiffs() {
         return onOff(VIEW_DIFFS, true);
+    }
+
+    /**
+     * {@code vaadin.testing.view-diffs.templates}: {@code acted-in} (the default) reads inside the Templates a User
+     * Step acted in; {@code all} also inside every other Template on the page, at most
+     * {@value com.vaadin.testing.unified.internal.steps.StepRecorder#MAX_OTHER_TEMPLATES} (#1000), at a few round
+     * trips each per view in a browser.
+     */
+    public boolean viewDiffsAllTemplates() {
+        return get(VIEW_DIFFS_TEMPLATES).map(v -> switch (v.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "all" -> true;
+            case "acted-in" -> false;
+            default -> throw new IllegalArgumentException(VIEW_DIFFS_TEMPLATES + " must be acted-in or all, not " + v);
+        }).orElse(false);
     }
 
     private boolean onOff(String key) {

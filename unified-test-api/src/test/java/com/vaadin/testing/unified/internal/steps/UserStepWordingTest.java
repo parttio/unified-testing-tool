@@ -584,6 +584,50 @@ public class UserStepWordingTest {
         assertFalse(fake.lines().contains("“abc”") || json.contains("“abc”") || json.contains("\"abc\""), json);
     }
 
+    /**
+     * On a password field, a named key, the element's text and a CSS value aren't the password: they read as they
+     * are, and the step agrees with its failure. A key that types a character could be part of the password (#991,
+     * #1016).
+     */
+    @Test
+    void aPasswordFieldsNamedKeysTextAndCssValuesAreShownInClear() {
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT,
+                com.vaadin.testing.unified.ViewportSize.of(1280, 800));
+        browser.add("vaadin-password-field", "label", "Password", "value", "hunter2", "text", "Show password",
+                "css color", "rgb(0, 0, 0)");
+
+        UnifiedPasswordField field = browser.page.find(UnifiedPasswordField.class).withLabel("Password");
+        field.element().pressKey("Enter");
+        field.element().pressKey("Control+A");
+        field.element().pressKey("a");
+        field.element().pressKey("Shift+H");
+        assertThat(field).hasText("Show password").hasTextContaining("Show");
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(field).hasCssValue("color", "rgb(255, 0, 0)"));
+
+        List<String> texts = browser.steps.entries().stream().filter(Step.class::isInstance)
+                .map(e -> ((Step) e).phrase().render()).toList();
+        assertEquals(List.of("press “Enter” on password field “Password”",
+                "press “Control+A” on password field “Password”",
+                "press “••••” on password field “Password”",
+                "press “••••” on password field “Password”",
+                "see password field “Password” with text “Show password”",
+                "see password field “Password” with text containing “Show”",
+                "see password field “Password” with CSS color “rgb(255, 0, 0)”"), texts);
+        assertTrue(error.getMessage().contains("“rgb(255, 0, 0)”"), error.getMessage());
+        assertTrue(error.getMessage().contains("rgb(0, 0, 0)"), error.getMessage());
+    }
+
+    @Test
+    void namedKeysAreTheOnesThatTypeNoCharacter() {
+        for (String key : List.of("Enter", "Tab", "ArrowDown", "Escape", "Control+A", "Meta+v", "Control++", "F2")) {
+            assertTrue(Phrases.namedKey(new Object[] { key }), key);
+        }
+        for (String key : List.of("a", "7", "+", "Shift+A", "shift+a", "é", "😀")) {
+            assertFalse(Phrases.namedKey(new Object[] { key }), key);
+        }
+    }
+
     @Test
     void longValuesAreCut() {
         fake.add("vaadin-text-field", "label", "Notes");

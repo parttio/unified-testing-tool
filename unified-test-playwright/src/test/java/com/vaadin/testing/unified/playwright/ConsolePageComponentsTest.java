@@ -57,6 +57,8 @@ class ConsolePageComponentsTest {
     private volatile String consoleUrl;
     /** The views of the page after each step, for the snapshots (#902); null: none kept. */
     private java.util.Map<String, FindableView.Rows> viewsAfter;
+    /** Another run of the scenario, which passed, that tells the steps after the original's failure; null for none. */
+    private String otherRun;
     /** Whether the replayed page can be picked in (#903): not on Browserless. */
     private volatile boolean canPick;
     /** How many more times “click button “Save”” fails. */
@@ -356,6 +358,37 @@ class ConsolePageComponentsTest {
                  {"type": "step", "index": "2.2", "text": "click button “Save”", "verb": "click"}]},
                {"type": "step", "index": "3", "text": "see notification “Saved”", "verb": "see"}]}
             """;
+
+    /**
+     * The steps after the original run's failure, from another run that passed, are listed in italics with that
+     * run's badge, and a person can run to one (#922).
+     */
+    @Test
+    void theStepsAfterAFailureFromAnotherRunAreListedWithWhereTheyAreFrom() throws Exception {
+        otherRun = "the Browserless run";
+        CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
+        String url = awaitConsoleUrl(test);
+        playwright = Playwright.create();
+        Page page = playwright.chromium().launch().newPage();
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        page.onPageError(errors::add);
+
+        open(page, url);
+        page.waitForCondition(() -> page.locator("#steps .st").count() == 4);
+        assertEquals(List.of("ran", "held", "toCome", "toCome"), states(page));
+        assertEquals(1, page.locator("#steps .st.borrowed").count(), "only the step after the failure is borrowed");
+        assertEquals("Browserless run", page.locator("#steps .st.borrowed vaadin-badge").textContent().strip());
+        assertEquals("italic", page.locator("#steps .st.borrowed > span:not(.ic)").evaluate(
+                "e => getComputedStyle(e).fontStyle"));
+        assertTrue(page.locator("#steps .st.borrowed").getAttribute("class").contains("run-to"),
+                "a person can run to it");
+        assertTrue(page.locator("#steps-note").textContent().contains("the Browserless run's, which passed"),
+                page.locator("#steps-note").textContent());
+        assertEquals(List.of(), errors);
+
+        send(url, "end");
+        test.get(10, TimeUnit.SECONDS);
+    }
 
     @Test
     void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
@@ -725,7 +758,11 @@ class ConsolePageComponentsTest {
     private CompletableFuture<Void> holdBefore(String target, String original) {
         replay = new Replay(target, "PeopleTest#opensPeople", directory, Duration.ofMinutes(1),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
-        replay.originalRun(original);
+        if (otherRun == null) {
+            replay.originalRun(original);
+        } else {
+            replay.originalRun(original, ORIGINAL_PASSED, otherRun);
+        }
         replay.ranOn("Playwright", "chromium");
         replay.page(page());
         if (viewsAfter != null) {

@@ -137,16 +137,26 @@ public final class LazyElement implements UnifiedElement {
      * (#943).
      *
      * @return the element; {@link Now#NONE} when one of the lookups matches nothing or throws;
-     *         {@link Now#AMBIGUOUS} when one of them, without an index, matches several (#1001)
+     *         {@link Now#ambiguous} when one of them, without an index, matches several (#1001)
      */
     public Now concreteNow() {
+        return concreteNow((lookup, several) -> null);
+    }
+
+    /**
+     * {@link #concreteNow()}, but where a lookup without an index matches several, the one of them {@code pinned}
+     * picks for it: the one it singled out when it last matched one (#1014).
+     *
+     * @param pinned picks, for a lookup, one of the several it matches; null for none
+     */
+    public Now concreteNow(java.util.function.BiFunction<LazyElement, List<UnifiedElement>, UnifiedElement> pinned) {
         if (!(source instanceof ElementSource s)) {
             return Now.NONE;
         }
         try {
             UnifiedElement parentElement = null;
             if (s.parent() != null) {
-                Now parent = s.parent().concreteNow();
+                Now parent = s.parent().concreteNow(pinned);
                 if (parent.element() == null) {
                     return parent;
                 }
@@ -154,10 +164,13 @@ public final class LazyElement implements UnifiedElement {
             }
             List<UnifiedElement> found = s.findIn(parentElement);
             if (index < 0) {
-                return found.size() == 1 ? new Now(found.get(0), false)
-                        : found.isEmpty() ? Now.NONE : Now.AMBIGUOUS;
+                if (found.size() > 1) {
+                    UnifiedElement pin = pinned.apply(this, found);
+                    return pin != null ? new Now(pin, false, found.size()) : Now.ambiguous(found.size());
+                }
+                return found.size() == 1 ? new Now(found.get(0), false, 1) : Now.NONE;
             }
-            return index < found.size() ? new Now(found.get(index), false) : Now.NONE;
+            return index < found.size() ? new Now(found.get(index), false, 1) : Now.NONE;
         } catch (RuntimeException e) {
             return Now.NONE;
         }
@@ -167,13 +180,17 @@ public final class LazyElement implements UnifiedElement {
      * What {@link #concreteNow} found right now: the one element, none, or several where the lookup needs one.
      *
      * @param element the element; null when there is none or several
-     * @param ambiguous whether the lookup, or one around it, matched several
+     * @param ambiguous whether the lookup, or one around it, matched several and none of them was pinned
+     * @param matches how many the lookup matched: more than one when the element is the pinned one of several
      */
-    public record Now(UnifiedElement element, boolean ambiguous) {
+    public record Now(UnifiedElement element, boolean ambiguous, int matches) {
         /** Nothing matched. */
-        public static final Now NONE = new Now(null, false);
-        /** Several matched where the lookup singles out one. */
-        public static final Now AMBIGUOUS = new Now(null, true);
+        public static final Now NONE = new Now(null, false, 0);
+
+        /** Several matched where the lookup singles out one, and none was pinned. */
+        public static Now ambiguous(int matches) {
+            return new Now(null, true, matches);
+        }
     }
 
     /**
@@ -295,8 +312,8 @@ public final class LazyElement implements UnifiedElement {
     @Override public void focus() { act("focus", UnifiedElement::focus); }
     @Override public void blur() { on(e -> { e.blur(); return null; }); }
     @Override public void pressKey(String key) {
-        act(() -> Phrases.forElementAction("press " + key + " on", this, key), "press " + key + " on",
-                e -> e.pressKey(key));
+        String words = "press " + Phrases.shownKey(this, key) + " on";
+        act(() -> Phrases.forElementAction(words, this, key), words, e -> e.pressKey(key));
     }
     @Override public void dispatchEvent(String eventName) { on(e -> { e.dispatchEvent(eventName); return null; }); }
 

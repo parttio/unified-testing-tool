@@ -384,6 +384,17 @@ public final class Replay implements StepRecorder.Holds {
     }
 
     /**
+     * {@link #originalRun(String)}, with another run of the scenario that tells the steps after the original run's
+     * failure, when that one passed (#922).
+     *
+     * @param otherUserSteps that run's {@code user-steps.json}; null for none
+     * @param otherRun that run in words: {@code the Browserless run}, {@code the Base Run}
+     */
+    public void originalRun(String userSteps, String otherUserSteps, String otherRun) {
+        this.scenarioSteps = ScenarioSteps.of(userSteps, otherUserSteps, otherRun);
+    }
+
+    /**
      * The Testing Tool and browser it runs on, as the console's top bar names them.
      *
      * @param tool the Testing Tool, {@code Playwright}

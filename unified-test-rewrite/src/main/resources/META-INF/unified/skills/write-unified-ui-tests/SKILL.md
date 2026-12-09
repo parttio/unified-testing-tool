@@ -381,6 +381,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.findings.unnamed` | `report`: `fail` fails a passing test that showed a field, button or dialog with no name (`⚠ unnamed:` under a step) when it closes |
 | `vaadin.testing.layout-checks.screenshots` | `off`: `on` keeps a Viewport screenshot per measurement |
 | `vaadin.testing.view-diffs` | `on`: a cheap view of the page before every action and when the test returns, so each action records what it changed (its View Diff); `off` takes none |
+| `vaadin.testing.view-diffs.templates` | `acted-in`: View Diffs read inside the Templates a User Step acted in; `all` also inside the page's other Templates (at most 10), so a change only inside one is seen, at a few round trips each per action in a browser |
 | `vaadin.testing.evidence-dir` | `target/surefire-reports/unified-evidence`, also under Failsafe; read the build's value before looking for evidence |
 | `vaadin.testing.user-steps.snapshots` | `false`; `true`: a screenshot or component tree after every User Step, in `steps/` |
 | `vaadin.testing.user-steps.log` | `failed`: print the User Steps of failed tests to the CI log; `all` or `none` |

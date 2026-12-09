@@ -950,7 +950,8 @@ public final class StepRecorder {
             ViewDiff.View now = viewer == null ? null : take(null);
             if (now != null && exploredView != null) {
                 ViewDiff diff = ViewDiff.between(exploredView, now, null, this::mask);
-                changes = diff.changes().isEmpty() ? List.of() : diff.listed().stream().map(this::mask).toList();
+                changes = diff.changes().isEmpty() && diff.notRead().isEmpty() ? List.of()
+                        : diff.listed().stream().map(this::mask).toList();
             }
             if (now != null) {
                 exploredView = now;
@@ -1260,6 +1261,24 @@ public final class StepRecorder {
         return viewer != null;
     }
 
+    /** At most this many Templates no User Step acted in are read in one view, with {@link #allTemplates}. */
+    public static final int MAX_OTHER_TEMPLATES = 10;
+
+    private volatile boolean allTemplates;
+
+    /**
+     * {@code vaadin.testing.view-diffs.templates=all} (#1000): the View Diffs also read inside the page's Templates
+     * no User Step acted in, at most {@value #MAX_OTHER_TEMPLATES}, so a change only inside one is seen.
+     */
+    public void allTemplates(boolean all) {
+        this.allTemplates = all;
+    }
+
+    /** Whether the View Diffs read inside every Template on the page, not only those a User Step acted in. */
+    public boolean allTemplates() {
+        return allTemplates;
+    }
+
     /**
      * Just before an action User Step in {@code window}: the view, which ends the window's last action's View Diff
      * and begins this one's. Null when View Diffs are off or the view can't be read.
@@ -1560,7 +1579,7 @@ public final class StepRecorder {
             diff = now == null ? null : ViewDiff.between(waiting.getValue().before, now, step.phrase(), this::mask);
         }
         // an action whose only change is the one it states lists nothing: it changed something (#830)
-        return diff == null || diff.changes().isEmpty() && diff.stated() ? null
+        return diff == null || diff.onlyStated() ? null
                 : diff.listed().stream().map(this::mask).toList();
     }
 
@@ -2101,6 +2120,26 @@ public final class StepRecorder {
         synchronized (own) {
             return new LinkedHashMap<>(own);
         }
+    }
+
+    /**
+     * The element each Template lookup a User Step acted in last singled out, per window, by the lookup's
+     * description: where the View Diffs read when the lookup matches several (#1014).
+     */
+    private final Map<String, Map<String, com.vaadin.testing.unified.spi.ElementFacts.Node>> pins = new ConcurrentHashMap<>();
+
+    /**
+     * The Flow state node of the element {@code template}'s lookup last singled out in {@code window}, which
+     * names it on every Testing Tool as the page changes; null when it never did.
+     */
+    public com.vaadin.testing.unified.spi.ElementFacts.Node pinned(String window, String template) {
+        Map<String, com.vaadin.testing.unified.spi.ElementFacts.Node> own = pins.get(window == null ? "" : window);
+        return own == null ? null : own.get(template);
+    }
+
+    /** {@code template}'s lookup singled out the element of {@code node} in {@code window}: the View Diffs' pin. */
+    public void pin(String window, String template, com.vaadin.testing.unified.spi.ElementFacts.Node node) {
+        pins.computeIfAbsent(window == null ? "" : window, w -> new ConcurrentHashMap<>()).put(template, node);
     }
 
     /** A {@code findTemplate(..)} of this component type started, in any window of the test. */
