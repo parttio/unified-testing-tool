@@ -34,6 +34,7 @@ console-top-bar,console-scenario,console-held-step,console-tabs,console-page-now
 .st.failed .ic{color:var(--aura-red-text)}
 .st.bypassed .ic{color:var(--aura-orange-text)}
 .st.toCome{color:var(--vaadin-text-color-disabled)}
+.st.borrowed>span:not(.ic){font-style:italic}
 .st.held{background:var(--aura-accent-surface);border:1px solid var(--aura-accent-border-color);font-weight:var(--aura-font-weight-semibold)}
 .st vaadin-badge{margin-inline-start:var(--vaadin-gap-xs)}
 .st .of{grid-column:2;color:var(--aura-red-text);font-weight:var(--aura-font-weight-regular);font-size:var(--aura-font-size-xs)}

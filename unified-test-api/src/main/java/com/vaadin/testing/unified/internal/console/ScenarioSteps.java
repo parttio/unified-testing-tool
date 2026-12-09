@@ -34,6 +34,12 @@ final class ScenarioSteps {
     static final String AFTER_FAILURE = "The original run stopped at its failure: the steps after it are unknown"
             + " until the Replay reaches them";
 
+    /** What the list says when the steps after the original run's failure are another run's, which passed (#922). */
+    static String borrowed(String run) {
+        return "The original run stopped at its failure: the steps after it are " + run + "'s, which passed, and may"
+                + " not be the ones the Replay runs";
+    }
+
     /**
      * One row.
      *
@@ -42,8 +48,13 @@ final class ScenarioSteps {
      * @param kind {@code action}, {@code assertion} or {@code backend}, as {@code simulate} names them
      * @param taskIndex the index of the innermost User Task it is in; null outside any
      * @param task that User Task's name; null outside any
+     * @param from the run the row is borrowed from, {@code the Browserless run}, when the original run stopped
+     *        before it (#922); null for the original run's own rows and the Replay's
      */
-    private record Row(String index, String words, String kind, String taskIndex, String task) {
+    private record Row(String index, String words, String kind, String taskIndex, String task, String from) {
+        Row(String index, String words, String kind, String taskIndex, String task) {
+            this(index, words, kind, taskIndex, task, null);
+        }
     }
 
     /** The original run's rows, by index; empty when unknown. */
@@ -79,23 +90,56 @@ final class ScenarioSteps {
      * @param originalUserSteps the original run's {@code user-steps.json}; null when there is none on this machine
      */
     static ScenarioSteps of(String originalUserSteps) {
-        Object parsed;
-        try {
-            parsed = originalUserSteps == null ? null : JsonReader.parse(originalUserSteps);
-        } catch (RuntimeException e) {
-            parsed = null;
-        }
-        if (!(parsed instanceof Map<?, ?> root) || !(root.get("steps") instanceof List<?> entries)) {
+        return of(originalUserSteps, null, null);
+    }
+
+    /**
+     * The step list of a Replay, with the steps after the original run's failure taken from another run of the
+     * scenario that passed (#922): one on another Testing Tool, or the Base Run. They are listed with where they are
+     * from, since the test may have changed or the Replay may take another way; the Replay's own words replace them as
+     * it reaches them.
+     *
+     * @param originalUserSteps the original run's {@code user-steps.json}; null when there is none on this machine
+     * @param otherUserSteps another run's {@code user-steps.json}; null for none. Used only when it passed and the
+     *        original didn't
+     * @param otherRun that run in words, {@code the Browserless run}
+     */
+    static ScenarioSteps of(String originalUserSteps, String otherUserSteps, String otherRun) {
+        Map<?, ?> root = parse(originalUserSteps);
+        if (root == null || !(root.get("steps") instanceof List<?> entries)) {
             return new ScenarioSteps(UNKNOWN, null, null);
         }
         Map<?, ?> failure = root.get("failure") instanceof Map<?, ?> f ? f : null;
         String failedAt = failure == null ? null : string(failure, "stepIndex");
         // a run that failed or was aborted recorded nothing after it stopped
         boolean ranToItsEnd = "passed".equals(root.get("status"));
-        ScenarioSteps steps = new ScenarioSteps(ranToItsEnd ? null : AFTER_FAILURE, failedAt,
-                failure == null ? null : failureInWords(failure));
+        Map<?, ?> other = ranToItsEnd || otherRun == null ? null : parse(otherUserSteps);
+        boolean borrows = other != null && "passed".equals(other.get("status"))
+                && other.get("steps") instanceof List<?>;
+        ScenarioSteps steps = new ScenarioSteps(ranToItsEnd ? null : borrows ? borrowed(otherRun) : AFTER_FAILURE,
+                failedAt, failure == null ? null : failureInWords(failure));
         steps.read(entries, null, null);
+        if (borrows) {
+            ScenarioSteps theirs = new ScenarioSteps(null, null, null);
+            theirs.read((List<?>) other.get("steps"), null, null);
+            String last = steps.original.isEmpty() ? null : ((TreeMap<String, Row>) steps.original).lastKey();
+            String after = failedAt != null ? failedAt : last;
+            theirs.original.values().stream()
+                    .filter(r -> after == null || compareIndexes(r.index(), after) > 0
+                            && !after.startsWith(r.index() + "."))
+                    .filter(r -> !steps.original.containsKey(r.index()))
+                    .forEach(r -> steps.original.put(r.index(), new Row(r.index(), r.words(), r.kind(),
+                            r.taskIndex(), r.task(), otherRun)));
+        }
         return steps;
+    }
+
+    private static Map<?, ?> parse(String json) {
+        try {
+            return json == null ? null : JsonReader.parse(json) instanceof Map<?, ?> m ? m : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void read(List<?> entries, String taskIndex, String task) {
@@ -228,7 +272,8 @@ final class ScenarioSteps {
     /**
      * The list as the console answers it: {@code steps}, one object per row with its {@code index}, {@code words},
      * {@code kind}, {@code state} ({@code ran}, {@code held}, {@code failed}, {@code takenOver} (#937) or {@code toCome}), its User Task as
-     * {@code taskIndex} and {@code task}, and the original run's failure as {@code originalFailure} on the row it
+     * {@code taskIndex} and {@code task}, {@code from} on a row still to come that is another run's (#922), and the
+     * original run's failure as {@code originalFailure} on the row it
      * failed at, and the Replay's {@code marks} on it ({@code edited}, {@code retried}, {@code bypassed}), when it has
      * any; then {@code stepsKnown}, whether every step to come is known, with {@code stepsNote} saying why not,
      * {@code heldStep} when held before one, and {@code stepCount} when every step is known.
@@ -256,6 +301,9 @@ final class ScenarioSteps {
             }
             if (row.taskIndex() != null) {
                 item.with("taskIndex", row.taskIndex()).with("task", row.task());
+            }
+            if (row.from() != null && !reached.containsKey(row.index())) {
+                item.with("from", row.from());
             }
             if (row.index().equals(failedRow)) {
                 item.with("originalFailure", originalFailure);

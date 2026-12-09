@@ -973,7 +973,13 @@ public final class TestLifecycle {
         if (settings.replayFailed()) {
             replay.oneOfSeveral();
         }
-        replay.originalRun(originalUserSteps(test));
+        String original = originalUserSteps(test);
+        String[] other = original == null || passed(original) ? null : laterSteps(test);
+        if (other == null) {
+            replay.originalRun(original);
+        } else {
+            replay.originalRun(original, other[0], other[1]);
+        }
         steps.holds(replay);
         return replay;
     }
@@ -1047,6 +1053,56 @@ public final class TestLifecycle {
         } catch (java.io.IOException e) {
             System.err.println("The steps of the run being replayed could not be read from " + userSteps + ": " + e);
             return null;
+        }
+    }
+
+    /**
+     * Another run of the scenario that passed, for the steps after the original run's failure (#922): in
+     * {@code vaadin.testing.user-steps.compare-dir}, a run on another Testing Tool, else in
+     * {@code vaadin.testing.user-steps.baseline-dir}, the Base Run. Its {@code user-steps.json} and the run in words;
+     * null when neither has one.
+     */
+    private String[] laterSteps(TestId test) {
+        Path relative = relativeEvidenceDir(test);
+        Optional<Path> compare = settings.userStepsCompareDir();
+        Optional<Path> base = settings.userStepsBaselineDir();
+        for (Path dir : java.util.stream.Stream.of(compare, base).flatMap(Optional::stream).toList()) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
+                for (Path file : walk.filter(p -> p.getFileName().toString().equals(UserStepsReport.JSON_FILE)
+                        && p.getParent().endsWith(relative)).sorted().toList()) {
+                    String json = Files.readString(file);
+                    if (passed(json)) {
+                        return new String[] { json, compare.isPresent() && compare.get().equals(dir)
+                                ? "the " + toolOf(json) + " run" : "the Base Run" };
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException e) {
+                // no steps from it: the list says the later steps are unknown
+            }
+        }
+        return null;
+    }
+
+    /** Whether a {@code user-steps.json} is of a run that passed. */
+    private static boolean passed(String userSteps) {
+        try {
+            return com.vaadin.testing.unified.internal.steps.JsonReader.parse(userSteps) instanceof java.util.Map<?, ?> m
+                    && "passed".equals(m.get("status"));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The Testing Tool a {@code user-steps.json} names, {@code Browserless}; {@code other} when it names none. */
+    private static String toolOf(String userSteps) {
+        try {
+            return com.vaadin.testing.unified.internal.steps.JsonReader.parse(userSteps) instanceof java.util.Map<?, ?> m
+                    && m.get("tool") instanceof String tool ? TestingTool.parse(tool).displayName() : "other";
+        } catch (RuntimeException e) {
+            return "other";
         }
     }
 
