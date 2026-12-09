@@ -1,5 +1,5 @@
 ---
-section: Added
+section: New
 ---
 - **A Replay of a failed run lists the steps after its failure** ([#922](https://github.com/parttio/unified-testing-tool/issues/922)):
   when `vaadin.testing.user-steps.compare-dir` or `vaadin.testing.user-steps.baseline-dir` holds a run of the same

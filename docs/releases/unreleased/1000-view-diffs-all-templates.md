@@ -1,5 +1,5 @@
 ---
-section: Added
+section: New settings
 ---
 - **`vaadin.testing.view-diffs.templates=all`** ([#1000](https://github.com/parttio/unified-testing-tool/issues/1000)):
   View Diffs also read inside the page's Templates no User Step acted in, at most 10 per view, so a change only
