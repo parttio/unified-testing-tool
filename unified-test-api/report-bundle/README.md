@@ -4,6 +4,7 @@ The Unified Report opens from disk, offline, so it can't load its Vaadin web com
 
 - `vaadin-components.js`: the components `report-components.js` imports, and the icons `ICONS` in `build.mjs` names, as one classic script (Chromium refuses a module script from a `file://` page). Load it with `defer`: it touches `document.body` as it runs.
 - `aura.css`: the Aura theme, its font inlined.
+- `live-components.js`: the Unified Report's live mode (#1036): the same components, those of a Replay's held step (`live-components.js` here imports them), and Lit, as `window.UnifiedLit`, which the console's modules import through `lit.js`. A Replay's console serves it from the jar; it is never copied into an evidence directory.
 
 Rebuild them when `vaadin.version` changes, or when the page needs another component or icon:
 

@@ -1,37 +1,28 @@
-/* The console page's style (#894, #897, #933): the Workbench layout of top bar, scenario sidebar, the held step's card,
-   and the Page now | History tabs. Each region has a look of its own; beside the browser at about 700 px it stacks,
-   below 830 px. The page's components render into the page, not a shadow root, so this one stylesheet styles them. */
-html{color-scheme:light dark;--aura-base-size:14}
+/* The Unified Report in live mode (#1036; the console page's style of #894, #897, #933): in the report's layout, the
+   top bar in its navbar, the scenario's steps in its side panel, the held step's card and the Page now | Conversation
+   tabs in its main area. After report.css. The page's components render into the page, not a shadow root, so this one
+   stylesheet styles them. */
+html{--aura-base-size:14}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column}
 .mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .muted{color:var(--vaadin-text-color-secondary);font-size:var(--aura-font-size-s)}
 [hidden]{display:none!important}
-/* until the components are defined (ADR 0030), nothing; without the CDN, only the message saying so */
-html.loading body{visibility:hidden}
-body.no-cdn>:not(#no-cdn){display:none!important}
-#no-cdn{margin:2rem auto;max-width:40rem;padding:0 1rem;font:16px/1.5 system-ui,sans-serif}
+/* until the components are defined, nothing: no button is clicked before it is one */
+body.live:has(vaadin-app-layout:not(:defined)){visibility:hidden}
 
 /* the page's components only hold what they render: the layout is the page's */
 console-top-bar,console-scenario,console-held-step,console-tabs,console-page-now,console-history,console-pick,console-unsaved{display:contents}
 
-/* top bar: dark in either scheme. The theme's text colours are resolved once, for the page's scheme: set its own */
-#top{position:sticky;top:0;z-index:2;color-scheme:dark;color:oklch(0.96 0 0);
-  --vaadin-text-color:oklch(0.96 0 0);--vaadin-text-color-secondary:oklch(0.8 0.01 260);
-  background:oklch(from var(--aura-background-color-dark) calc(l - 0.05) c h);
-  display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-s) var(--vaadin-gap-m);
-  padding:var(--vaadin-padding-s) var(--vaadin-padding-l)}
+/* top bar: the navbar, the scenario and where it is held, then the commands that move it on */
+#top{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:var(--vaadin-gap-s) var(--vaadin-gap-m);
+  padding:var(--vaadin-padding-xs) var(--vaadin-padding-m) var(--vaadin-padding-xs) 0}
 #top .title{flex:1 1 16rem;min-width:0}
 #top h1{font-size:var(--aura-font-size-l);font-weight:var(--aura-font-weight-semibold);margin:0;overflow-wrap:anywhere}
 #top p{margin:0;color:var(--vaadin-text-color-secondary)}
 #top .commands{display:flex;flex-wrap:wrap;gap:var(--vaadin-gap-s)}
 
-.workbench{flex:1;display:grid;grid-template-columns:18rem minmax(0,1fr);min-height:0}
-
-/* scenario sidebar */
-#scenario{background:var(--vaadin-background-container);border-right:1px solid var(--vaadin-border-color-secondary);
-  padding:var(--vaadin-padding-m);position:sticky;top:var(--top-height,3.5rem);align-self:start;
-  height:calc(100vh - var(--top-height,3.5rem));overflow:auto}
+/* the scenario's steps, in the side panel */
+#scenario{padding:var(--vaadin-padding-m)}
 #scenario h2,#main h2{font-size:var(--aura-font-size-s);color:var(--vaadin-text-color-secondary);margin:0 0 var(--vaadin-gap-s)}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .steps .task{font-size:var(--aura-font-size-xs);font-weight:var(--aura-font-weight-semibold);color:var(--vaadin-text-color-secondary);
@@ -54,7 +45,7 @@ console-top-bar,console-scenario,console-held-step,console-tabs,console-page-now
 #run-to-hint{margin:0 0 var(--vaadin-gap-s)}
 
 /* main: the held step's card over the tabs */
-#main{padding:var(--vaadin-padding-m) var(--vaadin-padding-l);display:flex;flex-direction:column;gap:var(--vaadin-gap-m);min-width:0}
+#main{display:flex;flex-direction:column;gap:var(--vaadin-gap-m);min-width:0}
 #held-step{padding:var(--vaadin-padding-m);border-radius:var(--vaadin-radius-l);background:var(--aura-accent-surface);
   border:1px solid var(--aura-accent-border-color);box-shadow:var(--aura-shadow-xs)}
 #held-step h3{margin:0 0 var(--vaadin-gap-xs);font-size:var(--aura-font-size-l);overflow-wrap:anywhere}
@@ -142,12 +133,6 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 .kv{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px var(--vaadin-gap-m)}.kv dt{color:var(--vaadin-text-color-secondary)}.kv dd{margin:0;overflow-wrap:anywhere}
 .failed{color:var(--aura-red-text)}.passed{color:var(--aura-green-text)}
 
-@media (max-width:830px){
-  .workbench{grid-template-columns:minmax(0,1fr)}
-  #scenario{position:static;height:auto;border-right:0;border-bottom:1px solid var(--vaadin-border-color-secondary)}
-  #main{padding:var(--vaadin-padding-m)}
-  #top{padding:var(--vaadin-padding-s) var(--vaadin-padding-m)}
-}
 /* pairing with an AI Agent (#905): who drives, the note field, and the conversation's own lines */
 .driver{display:inline-flex;gap:var(--vaadin-gap-xs);align-items:center}
 .note-row{display:flex;gap:var(--vaadin-gap-s);align-items:end;margin-bottom:var(--vaadin-gap-s)}
@@ -157,3 +142,10 @@ pre.view .change.changed{color:var(--aura-orange-text)}
 .h-said{display:flex;gap:var(--vaadin-gap-xs);padding:var(--vaadin-gap-xs) 0;border-bottom:1px solid var(--vaadin-border-color-secondary);font-size:var(--aura-font-size-s)}
 .h-said.h-hands .h-text{color:var(--aura-orange-text, var(--aura-red-text))}
 .h-said.h-driver .h-text{color:var(--vaadin-text-color-secondary)}
+
+/* beside the application's browser (#894): the steps above the held step, no side panel */
+body.stacked vaadin-drawer-toggle{display:none}
+body.stacked #scenario{border-bottom:1px solid var(--vaadin-border-color-secondary)}
+body.stacked #main{height:auto;overflow:visible}
+body.stacked #top{padding-inline-start:var(--vaadin-padding-m)}
+#ended p{margin:0}#ended p+p{margin-top:var(--vaadin-gap-xs)}#ended code{overflow-wrap:anywhere}

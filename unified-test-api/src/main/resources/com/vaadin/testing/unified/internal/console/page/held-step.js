@@ -1,6 +1,7 @@
 // The held step's card (#899, #900): what is held, its failure while held, its target, its code (editable, with the
 // live Found line, edited, Copy line, Reset), Run step or Simulate, Bypass, the result, and the end of the Replay.
-import { html } from 'lit';
+import { html, nothing } from 'lit';
+import { copyText, notify } from './clipboard.js';
 import { state, StateElement } from './store.js';
 import { moveBy, agentDrives } from './commands.js';
 import { heldRow, heldTitle, heldFailed, targetLine, isEdited, setCode, setSimulate, resetCode, runHeld, copyLine }
@@ -9,6 +10,22 @@ import { result } from './held-result.js';
 
 const HINT = { action: 'locate and spotlight, don’t act', assertion: 'evaluate it, stay held',
   backend: 'a Backend Step runs as one unit' };
+
+/**
+ * The Replay ended (#1036): why, and where its report is, the Unified Report of what it recorded, which the test
+ * writes as it finishes. The page can't open a file itself: its path is copied, to open in the browser.
+ */
+function ended() {
+  const report = state.status && state.status.report;
+  return html`<div id="ended" class="aura-accent-red aura-accent-surface" ?hidden=${!state.over}>
+      <p>${state.endedWhy}</p>
+      ${report ? html`<p id="ended-report">Its report, once the test has finished: <code>${report}</code>
+        <vaadin-button theme="tertiary small" id="copy-report" @click=${function () {
+          copyText(report).then(function () { notify('Copied: open it in the browser'); },
+            function () { notify('Could not copy: select the path and copy it', 'error'); });
+        }}>Copy path</vaadin-button></p>` : nothing}
+    </div>`;
+}
 
 class HeldStep extends StateElement {
   render() {
@@ -60,7 +77,7 @@ class HeldStep extends StateElement {
           s && s.heldStep ? 'Bypass step ' + s.heldStep : 'Bypass'}</vaadin-button>
       </div>
       <div id="held-result" aria-live="polite">${result(h.result)}</div>
-      <p id="ended" class="aura-accent-red aura-accent-surface" ?hidden=${!state.over}>${state.endedWhy}</p>
+      ${ended()}
     </section>`;
   }
 
@@ -75,7 +92,7 @@ class HeldStep extends StateElement {
         page settles after what you did. End the Replay when you are done; its report lists what was recorded.</p>
       <p class="muted" id="explored" aria-live="polite">${moments === 0 ? 'Nothing recorded yet.'
         : moments + (moments === 1 ? ' moment recorded.' : ' moments recorded.')}</p>
-      <p id="ended" class="aura-accent-red aura-accent-surface" ?hidden=${!state.over}>${state.endedWhy}</p>
+      ${ended()}
     </section>`;
   }
 

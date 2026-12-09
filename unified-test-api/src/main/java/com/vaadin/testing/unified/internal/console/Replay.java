@@ -840,6 +840,9 @@ public final class Replay implements StepRecorder.Holds {
         if (browser != null) {
             status.with("browser", browser);
         }
+        // the Unified Report the Replay writes once the test has ended, where the live mode points when it ends (#1036)
+        status.with("report", directory.resolve(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE)
+                .toAbsolutePath().normalize().toString());
         ViewsAfter views = viewsAfter;
         return status.withAll(views == null ? scenarioSteps.json() : scenarioSteps.json(views.has())).toString();
     }

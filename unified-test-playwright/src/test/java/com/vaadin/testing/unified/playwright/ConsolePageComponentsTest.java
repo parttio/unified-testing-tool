@@ -12,11 +12,9 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
-import com.microsoft.playwright.options.WaitUntilState;
 import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.internal.FindableView;
-import com.vaadin.testing.unified.internal.console.NeedsConsoleCdn;
 import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -43,9 +41,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The console page of a Replay, in a real browser: it loads the Vaadin components and the Aura theme from the CDN
- * (ADR 0030), and asks nothing of any other site but the console's own loopback endpoint. The tests that render it
- * are skipped where the CDN can't be reached ({@link NeedsConsoleCdn}); the two that block the CDN themselves aren't.
+ * The Unified Report in live mode, a Replay's console page (#1036), in a real browser: everything it loads, the Vaadin
+ * components, Lit and the Aura theme included, comes from the console's own loopback endpoint, out of the jar.
  */
 @Timeout(60)
 class ConsolePageComponentsTest {
@@ -75,9 +72,8 @@ class ConsolePageComponentsTest {
         }
     }
 
-    @NeedsConsoleCdn
     @Test
-    void theConsolePageLoadsItsComponentsFromTheCdnAndNothingFromElsewhere() throws Exception {
+    void theLiveModeLoadsEverythingFromTheConsoleAndNothingFromTheNetwork() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
         String url = awaitConsoleUrl(test);
 
@@ -106,24 +102,22 @@ class ConsolePageComponentsTest {
                 () => { const b = document.getElementById('step');
                         return b.shadowRoot ? b.textContent.trim() : null; }""");
         assertEquals("Run step", button, "the Run step button is a rendered vaadin-button");
-        // the page's own style keeps its font; the theme is there all the same
         String theme = (String) page.evaluate(
                 "() => getComputedStyle(document.getElementById('step')).getPropertyValue('--aura-font-family')");
         assertTrue(theme.contains("Instrument Sans"), "the Aura theme is loaded: " + theme);
+        // the report's layout: the steps in its side panel, the held step in its main area
+        assertTrue(page.locator("vaadin-app-layout #scenario[slot='drawer'] #steps").isVisible());
+        assertTrue(page.locator("vaadin-app-layout #main #held-step").isVisible());
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held"));
-        assertTrue(page.locator("#no-cdn").isHidden(), "the CDN was reached");
         // it sends step, as the button it replaces did
         page.click("#step");
         page.waitForCondition(() -> page.locator("#history .h-entry .h-cmd").first().textContent().equals("step"));
 
         String console = URI.create(url).resolve("/").toString();
-        List<String> elsewhere = requests.stream()
-                .filter(r -> !r.startsWith(console) && !r.startsWith("https://cdn.jsdelivr.net/npm/"))
-                .toList();
-        assertEquals(List.of(), elsewhere, "nothing is asked of anywhere but the console and the CDN");
-        assertTrue(requests.stream().noneMatch(r -> r.contains("vaadin.com")), "no usage statistics");
-        assertTrue(requests.stream().anyMatch(r -> r.contains("/npm/@vaadin/button@")), requests.toString());
-        assertTrue(requests.stream().anyMatch(r -> r.endsWith("/InstrumentSans.woff2")), "the theme's font");
+        List<String> elsewhere = requests.stream().filter(r -> !r.startsWith(console) && !r.startsWith("data:")).toList();
+        assertEquals(List.of(), elsewhere, "nothing is asked of anywhere but the console");
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith(console + "report/live-components.js?token=")),
+                requests.toString());
         assertEquals(List.of(), errors, "no custom element defined twice, nothing refused by the page's policy");
         assertEquals(List.of(), otherMessages.stream().filter(w -> w.contains("defined")).toList());
 
@@ -131,52 +125,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @Test
-    void withoutTheCdnThePageSaysItNeedsIt() throws Exception {
-        CompletableFuture<Void> test = holdBefore("1", null);
-        String url = awaitConsoleUrl(test);
-
-        playwright = Playwright.create();
-        BrowserContext context = playwright.chromium().launch().newContext();
-        context.route("https://cdn.jsdelivr.net/**", Route::abort);
-        Page page = context.newPage();
-
-        page.navigate(url);
-        page.locator("#no-cdn").waitFor();
-
-        String message = page.locator("#no-cdn").textContent().replaceAll("\\s+", " ");
-        assertTrue(message.contains("The console page needs cdn.jsdelivr.net to load its components"), message);
-        assertTrue(message.contains("AI Agents' UnifiedConsole.java is unaffected"), message);
-        assertTrue(page.locator("#top").isHidden(), "nothing of the page that would render broken");
-        assertTrue(page.locator("#step").isHidden(), "nothing of the page that would render broken");
-
-        send(url, "end");
-        test.get(10, TimeUnit.SECONDS);
-    }
-
-    @Test
-    void aCdnThatNeverAnswersGetsTheSameMessageAfterAWhile() throws Exception {
-        CompletableFuture<Void> test = holdBefore("1", null);
-        String url = awaitConsoleUrl(test);
-
-        playwright = Playwright.create();
-        BrowserContext context = playwright.chromium().launch().newContext();
-        // blackholed: the requests are neither answered nor refused
-        context.route("https://cdn.jsdelivr.net/**", route -> { });
-        Page page = context.newPage();
-
-        page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.COMMIT));
-        assertTrue(page.locator("#no-cdn").isHidden(), "not before it has had its time");
-        page.locator("#no-cdn").waitFor(new Locator.WaitForOptions().setTimeout(30_000));
-
-        assertTrue(page.locator("#no-cdn").textContent().contains("needs cdn.jsdelivr.net"));
-        assertTrue(page.locator("#top").isHidden());
-
-        send(url, "end");
-        test.get(10, TimeUnit.SECONDS);
-    }
-
-    @NeedsConsoleCdn
     @Test
     void theScenarioSidebarListsTheStepsAndFollowsStepWithoutAReload() throws Exception {
         CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
@@ -215,7 +163,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void theHistoryKeepsOneCollapsedLinePerCommandUntilItIsCleared() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
@@ -261,7 +208,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void aFailedStepIsShownHeldWithBypassAndTheStepListMarksItBypassed() throws Exception {
         saveFailuresLeft.set(2);
@@ -316,7 +262,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void runToHereOnAStepStillToComeRunsToItAfterConfirmingAndHoldsBeforeIt() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", ORIGINAL_PASSED);
@@ -363,7 +308,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void runToHereStopsHeldAtTheFirstFailure() throws Exception {
         saveFailuresLeft.set(1);
@@ -413,7 +357,6 @@ class ConsolePageComponentsTest {
                {"type": "step", "index": "3", "text": "see notification “Saved”", "verb": "see"}]}
             """;
 
-    @NeedsConsoleCdn
     @Test
     void pageNowListsThePagesComponentsInAGridThatFiltersAndFollowsStep() throws Exception {
         CompletableFuture<Void> test = holdBefore("2.1", ORIGINAL);
@@ -485,7 +428,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void pickInBrowserSelectsThePickedRowAndOffersItsLookup() throws Exception {
         canPick = true;
@@ -578,7 +520,6 @@ class ConsolePageComponentsTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
-    @NeedsConsoleCdn
     @Test
     void pickInBrowserIsHiddenWithoutABrowserToPickIn() throws Exception {
         CompletableFuture<Void> test = holdBefore("1", null);
@@ -598,7 +539,6 @@ class ConsolePageComponentsTest {
         return new Route.FulfillOptions().setContentType("application/json").setBody(body);
     }
 
-    @NeedsConsoleCdn
     @Test
     void aStepThatRanShowsThePageRightAfterItUntilBackToTheLivePage() throws Exception {
         // the views this Replay kept after steps 1 and 2.1 (#902)
@@ -877,10 +817,7 @@ class ConsolePageComponentsTest {
                 .POST(HttpRequest.BodyPublishers.ofString(command)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    /**
-     * Opens the console page and waits until it shows: it stays hidden until its components, from the CDN, are
-     * defined (ADR 0030).
-     */
+    /** Opens the console page and waits until it shows: it stays hidden until its components are defined. */
     static void open(Page page, String url) {
         page.navigate(url);
         page.locator("#top").waitFor();

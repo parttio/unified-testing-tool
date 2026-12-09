@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-scenario="{{scenario}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="Unified UI Tests: the Unified Report in live mode (ADR 0039, #1036)">
+<title>Replay · {{scenario}} · Unified UI Tests</title>
+<!-- The Unified Report in live mode: a Replay's console serves it, with everything it needs, from the Unified API's
+     jar (#1036). Nothing comes from the network. The Vaadin components and Lit are one classic script, deferred;
+     the console's own modules import Lit as `lit` through this import map, and one another by their plain URLs, which
+     the map gives the token. A module script runs after the deferred one before it. -->
+<link rel="stylesheet" href="/report/aura.css?token={{token}}">
+<link rel="stylesheet" href="/report/report.css?token={{token}}">
+<link rel="stylesheet" href="/console/live.css?token={{token}}">
+<script type="importmap">
+{"imports": {
+  "lit": "/report/lit.js?token={{token}}",
+  "lit/directives/repeat.js": "/report/lit.js?token={{token}}",
+  "lit/directives/style-map.js": "/report/lit.js?token={{token}}",
+{{pageModules}}
+}}
+</script>
+<script defer src="/report/live-components.js?token={{token}}"></script>
+<script type="module" src="/console/main.js?token={{token}}"></script>
+</head>
+<body class="live">
+<vaadin-app-layout id="app">
+  <vaadin-drawer-toggle slot="navbar" aria-label="Show or hide the scenario's steps"></vaadin-drawer-toggle>
+  <header id="top" slot="navbar"><console-top-bar></console-top-bar></header>
+  <aside class="side" id="scenario" slot="drawer" aria-label="Scenario"><console-scenario></console-scenario></aside>
+  <main class="content" id="main">
+    <console-held-step></console-held-step>
+    <console-tabs></console-tabs>
+  </main>
+</vaadin-app-layout>
+<console-unsaved></console-unsaved>
+</body>
+</html>

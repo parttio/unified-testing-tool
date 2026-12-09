@@ -12,22 +12,35 @@
     "@vaadin/aura": "25.3.5",
     "@vaadin/badge": "25.3.5",
     "@vaadin/button": "25.3.5",
+    "@vaadin/checkbox": "25.3.5",
+    "@vaadin/confirm-dialog": "25.3.5",
     "@vaadin/details": "25.3.5",
     "@vaadin/grid": "25.3.5",
     "@vaadin/icon": "25.3.5",
     "@vaadin/icons": "25.3.5",
+    "@vaadin/multi-select-combo-box": "25.3.5",
+    "@vaadin/notification": "25.3.5",
     "@vaadin/side-nav": "25.3.5",
+    "@vaadin/switch": "25.3.5",
+    "@vaadin/tabs": "25.3.5",
+    "@vaadin/tabsheet": "25.3.5",
+    "@vaadin/text-area": "25.3.5",
     "@vaadin/text-field": "25.3.5",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "lit": "3.3.3"
   },
   "overrides": {
+    "@vaadin/a11y-base": "25.3.5",
     "@vaadin/checkbox": "25.3.5",
+    "@vaadin/combo-box": "25.3.5",
     "@vaadin/component-base": "25.3.5",
+    "@vaadin/dialog": "25.3.5",
     "@vaadin/field-base": "25.3.5",
     "@vaadin/input-container": "25.3.5",
+    "@vaadin/item": "25.3.5",
     "@vaadin/lit-renderer": "25.3.5",
     "@vaadin/overlay": "25.3.5",
-    "@vaadin/vaadin-themable-mixin": "25.3.5",
-    "@vaadin/a11y-base": "25.3.5"
+    "@vaadin/scroller": "25.3.5",
+    "@vaadin/vaadin-themable-mixin": "25.3.5"
   }
 }

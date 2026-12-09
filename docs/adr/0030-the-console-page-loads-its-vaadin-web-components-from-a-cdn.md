@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0039
 ---
 
 # The console page loads its Vaadin web components from a CDN
@@ -21,3 +21,4 @@ The Unified Console's page for a person is built from Vaadin web components with
 - The page stays hidden until its components are defined, so nothing on it is clicked or read before it is one. Without the CDN (a file that fails, or no answer in 20 s), the page says so plainly (`The console page needs cdn.jsdelivr.net to load its components, and can't reach it.`) instead of rendering broken.
 - `unified-test-api`'s build has no Node, npm, lockfile or esbuild, and its jar no bundle: a plain `mvn verify` needs no npm registry or `nodejs.org`. Bumping `vaadin.version` means bumping the versions in the page's import map (CONTRIBUTING.md, "Build and run").
 - _Amended 2026-12-08 in [#1032](https://github.com/parttio/unified-testing-tool/issues/1032), [ADR 0039](0039-the-unified-report-is-one-offline-page-of-vaadin-components-reading-the-runs-own-files.md):_ the Unified Report needs its components offline, from a prebuilt bundle committed to the repository, still with no Node in the build. Once the console page becomes the report's live mode ([#1036](https://github.com/parttio/unified-testing-tool/issues/1036)), it loads that bundle instead of the CDN, and this ADR is superseded.
+- _Superseded 2026-12-09 in [#1036](https://github.com/parttio/unified-testing-tool/issues/1036):_ the console page is the Unified Report's live mode, served by the Replay's endpoint with `live-components.js`, the report's committed bundle with the held step's components and Lit, out of the jar. It loads nothing from the network: no import map of CDN URLs, no message for a missing CDN, and no `@NeedsConsoleCdn` to skip its tests. The build still runs no Node.
