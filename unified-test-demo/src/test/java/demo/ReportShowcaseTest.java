@@ -20,7 +20,6 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
  * with {@code -Dreport.showcase=true}: see {@code scripts/report-showcase.sh}.
  */
 @UnifiedSpringBootTest
-@EnabledIfSystemProperty(named = "report.showcase", matches = "true")
 class ReportShowcaseTest {
 
     // ---- passing ------------------------------------------------------------------------------------------------
