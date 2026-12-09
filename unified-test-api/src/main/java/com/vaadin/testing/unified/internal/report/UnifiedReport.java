@@ -163,4 +163,24 @@ public final class UnifiedReport {
             throw new UncheckedIOException(e);
         }
     }
+
+    /**
+     * After a run that recorded Video Walkthroughs (ADR 0036): the line that says where to watch them, the report's
+     * list of them, which plays each video from disk; empty when no test of the run kept a video.
+     */
+    public static java.util.Optional<String> videoLine(Path evidenceDir) {
+        Path page = evidenceDir.resolve(FILE).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(page)) {
+            return java.util.Optional.empty();
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(evidenceDir, 3)) {
+            boolean recorded = files.anyMatch(f -> f.getFileName().toString()
+                    .equals(com.vaadin.testing.unified.spi.AdapterSession.VIDEO_FILE)
+                    && !evidenceDir.relativize(f).startsWith("replay"));
+            return recorded ? java.util.Optional.of("Video Walkthroughs: " + page.toUri() + "#view=video"
+                    + "   (open it in a browser)") : java.util.Optional.empty();
+        } catch (IOException | RuntimeException e) {
+            return java.util.Optional.empty();
+        }
+    }
 }

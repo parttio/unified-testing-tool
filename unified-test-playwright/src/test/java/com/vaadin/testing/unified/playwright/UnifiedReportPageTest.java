@@ -89,6 +89,25 @@ class UnifiedReportPageTest {
             }
             """;
 
+    /** A scenario recorded on video: its steps start at 0, 0.6 and 1.2 s, the second with its target's box. */
+    private static final String RECORDED = """
+            {
+              "schemaVersion": 1, "testClass": "demo.VideoTest", "testMethod": "plays",
+              "displayName": "A recorded scenario", "tool": "playwright", "status": "passed",
+              "startedAt": "2026-11-20T10:00:06Z", "durationMs": 2000, "stepCount": 3,
+              "video": {"file": "video.webm"},
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Video", "verb": "open",
+                 "status": "passed", "durationMs": 10, "video": {"startMs": 0}},
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Go”", "verb": "click",
+                 "status": "passed", "durationMs": 10,
+                 "video": {"startMs": 600, "box": {"x": 0.25, "y": 0.5, "width": 0.5, "height": 0.25}}},
+                {"type": "step", "index": "3", "number": 3, "text": "see text “Gone”", "verb": "see",
+                 "status": "passed", "durationMs": 10, "video": {"startMs": 1200}}
+              ]
+            }
+            """;
+
     private static String viewChanges() {
         List<String> changes = new ArrayList<>();
         changes.add("{\"text\": \"+ Notification “Paid”\", \"noAssertion\": true,"
@@ -101,6 +120,7 @@ class UnifiedReportPageTest {
 
     private static Playwright playwright;
     private static Browser browser;
+    private static Path recording;
     private Page page;
     private Path report;
     private final List<String> problems = new ArrayList<>();
@@ -109,6 +129,15 @@ class UnifiedReportPageTest {
     static void launch() {
         playwright = Playwright.create();
         browser = playwright.chromium().launch();
+        // a real recording, as Playwright writes it for a Video Walkthrough: two seconds of a page changing colour
+        com.microsoft.playwright.BrowserContext context = browser.newContext(new Browser.NewContextOptions()
+                .setRecordVideoDir(Path.of("target/unified-report-video")).setRecordVideoSize(320, 180));
+        Page recorded = context.newPage();
+        recorded.setContent("<body style='margin:0;background:red'><script>setTimeout(() =>"
+                + " document.body.style.background = 'blue', 1000)</script>");
+        recorded.waitForTimeout(2000);
+        context.close();
+        recording = recorded.video().path();
     }
 
     @AfterAll
@@ -131,7 +160,9 @@ class UnifiedReportPageTest {
                     └── Button[text='Save']  ← this step
                 """);
         ScenarioResult paired = scenario(evidence, "AskTest/asks", PAIRED);
-        List<ScenarioResult> scenarios = List.of(checkout, people, paired);
+        ScenarioResult video = scenario(evidence, "VideoTest/plays", RECORDED);
+        Files.copy(recording, evidence.resolve("VideoTest/plays/video.webm"));
+        List<ScenarioResult> scenarios = List.of(checkout, people, paired, video);
         String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0, null),
                 s -> s == checkout ? List.of("CheckoutTest/pays/failure.png") : List.of()).json();
         UnifiedReport.write(evidence, json, scenarios);
@@ -185,7 +216,7 @@ class UnifiedReportPageTest {
         Locator row = cells.filter(new Locator.FilterOptions().setHasText("are edited"));
         row.first().waitFor();
         assertTrue(row.first().textContent().contains("step 2: click button “Save”"), row.first().textContent());
-        assertEquals("1 of 3", page.locator("#count").textContent());
+        assertEquals("1 of 4", page.locator("#count").textContent());
         assertTrue(page.url().endsWith("#view=all&q=save"), page.url());
     }
 
@@ -272,6 +303,49 @@ class UnifiedReportPageTest {
         assertTrue(said.nth(2).textContent().contains("Person let the AI Agent drive"));
         assertTrue(said.nth(3).textContent().contains("AI Agent ran step"));
         assertTrue(page.locator(".replay-evidence").textContent().contains("conversation.json"));
+    }
+
+    @Test
+    void aRecordedScenarioPlaysItsVideoFromDiskWithItsStepsAsChapters() {
+        open("");
+        assertTrue(page.locator("#side vaadin-side-nav-item[data-view=video]").textContent().contains("Video Walkthroughs"));
+
+        open("#view=video&scenario=VideoTest/plays/");
+        Locator player = page.locator("main vaadin-details[data-id=video] .player");
+        player.waitFor();
+        assertEquals("video", page.locator("main vaadin-details").first().getAttribute("data-id"), "the video comes first");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", player.locator("video").elementHandle());
+
+        // picking a step seeks the video to where it starts
+        page.locator("#steps .sstep[data-i='3']").click();
+        page.waitForFunction("v => Math.abs(v.currentTime - 1.2) < 0.05", player.locator("video").elementHandle());
+        assertTrue(page.locator("main .player .caption").textContent().contains("see text “Gone”"));
+
+        // the video's position picks the step, which shows its target on the video
+        player.locator("video").evaluate("v => { v.currentTime = 0.8; }");
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '2'");
+        assertTrue(page.url().contains("&step=2"), page.url());
+        Locator caption = page.locator("main .player .caption");
+        assertTrue(caption.textContent().contains("click button “Go”"), caption.textContent());
+        BoundingBox video = player.locator("video").boundingBox();
+        BoundingBox box = player.locator(".target").boundingBox();
+        assertEquals(video.x + 0.25 * video.width, box.x, 1.5);
+        assertEquals(video.y + 0.5 * video.height, box.y, 1.5);
+        assertEquals(0.5 * video.width, box.width, 1.5);
+
+        page.keyboard().press("h");
+        assertFalse(player.locator(".target").isVisible(), "h hides the Step Target");
+
+        // played, it goes through the steps, holding on each, and the step list follows
+        page.locator("#steps .sstep[data-i='1']").click();
+        player.locator("button.hold-ms[data-ms='800']").click();
+        player.locator("vaadin-button.play").click();
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '2'");
+        assertTrue(player.locator(".hold").isVisible(), "it holds on the step it reached");
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'",
+                null, new Page.WaitForFunctionOptions().setTimeout(5000));
+        assertTrue(page.locator("main .player video").evaluate("v => v.isConnected").equals(true));
+        assertEquals(0, page.locator("a[href*='walkthrough.html']").count());
     }
 
     /** The box sits at these fractions of its screenshot, give or take a pixel. */

@@ -565,7 +565,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the *
 - **Failed**.
 - **Changed in this PR** (when the run has a base to compare against): each marked *new* or *changed*, with the diff's counts against the Base Run.
 - **Needs a look:** failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.
-- **Without a check**, **Compared with `<Testing Tool>`** or **Parity Check**, when there are such scenarios.
+- **Without a check**, **Compared with `<Testing Tool>`** or **Parity Check**, and **Video Walkthroughs** (the tests recorded on [video](video-walkthrough.md)), when there are such scenarios.
 - **Passed** and **All scenarios**.
 
 The report opens on *Changed in this PR*, else *Failed*, else *Needs a look*, whichever has a scenario. On the right, the list itself, with what to look at in each scenario, and a search over scenario names, test classes and step texts: a match in a step says which one. Click a scenario to open it.
@@ -576,7 +576,7 @@ The step's evidence is on the right, one section per kind, each with a line that
 
 - **The page after this step:** the screenshot with the step's component outlined, or Browserless's component tree with it marked, foldable, with its location. On the failed step, the page when it failed.
 - **What it changed:** its [View Changes](#what-each-action-changed), ten at most, then how many more, with its status (`⚠ Partly asserted (1/3)`), the changes no assertion reads marked, each with the suggested assertion, a copy button and the line to put it after.
-- **Findings**, **What the test could find** (the Findable View), **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with), **Network requests** and **Video**, when the step has them.
+- **Findings**, **What the test could find** (the Findable View), **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with), **Network requests**, when the step has them. A test recorded on video opens on its **Video** section, the [Video Walkthrough](video-walkthrough.md), which follows the step picked and picks the step it plays.
 
 *Replay before this step* copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't.
 

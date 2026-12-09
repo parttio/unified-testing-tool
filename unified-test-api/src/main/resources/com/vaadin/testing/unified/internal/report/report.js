@@ -192,6 +192,8 @@
       VIEWS.push({ id: 'compare-' + c.tool, label: `Compared with ${toolName(c.tool)}`, list: SCENARIOS.filter((s) => (s.differsOn || []).some((d) => d.tool === c.tool)), compared: c, cls: '' });
     }
   }
+  const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
+  if (recorded.length) VIEWS.push({ id: 'video', label: 'Video Walkthroughs', list: recorded, cls: '' });
   VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
   VIEWS.push({ id: 'all', label: 'All scenarios', list: SCENARIOS, cls: '' });
   const view = (id) => VIEWS.find((v) => v.id === id);
@@ -199,7 +201,7 @@
     || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
-  const S = { view: firstView.id, query: '', open: { page: true, changes: true, failure: true } };
+  const S = { view: firstView.id, query: '', open: { video: true, page: true, changes: true, failure: true } };
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
@@ -276,6 +278,7 @@
       return `<p class="lead">Passing scenarios that end on User Steps nothing checks: no <code>see</code> step follows them, and the test reads no value after them.`
         + (hatch ? ` ${plural(hatch, 'of them uses', 'of them use')} the Escape Hatch: their checks may be assertions the report can't see. Move checks of the UI to <code>assertThat(..)</code>, and declare the others with <code>page.backendStep(..)</code>.` : '') + '</p>';
     }
+    if (v.id === 'video') return '<p class="lead">The scenarios recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
     if (v.id === 'look') return '<p class="lead">Failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
     return '';
   }
@@ -446,14 +449,16 @@
   }
 
   function back() {
+    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
     S.scenario = null;
     S.step = null;
     writeHash(true);
     runView();
   }
 
-  function selectStep(index) {
+  function selectStep(index, fromVideo) {
     S.step = index;
+    if (!fromVideo && PLAYER && PLAYER.sc === S.scenario) PLAYER.seek(index);
     writeHash(false);
     drawer.querySelectorAll('.sstep').forEach((el) => {
       const sel = el.dataset.i === index;
@@ -518,7 +523,6 @@
     if (sc.trace) links.push(`<a href="${href(sc.trace)}" title="Playwright trace: open it at trace.playwright.dev, or with Playwright's show-trace">trace.zip</a>`);
     if (sc.us.video && sc.us.video.file) {
       links.push(`<a href="${href(dir + sc.us.video.file)}">${esc(sc.us.video.file)}</a>`);
-      links.push(`<a href="walkthrough.html#${href(dir)}" title="The recording of this test, with its User Steps as chapters: served by the run that recorded it, at the link it printed">Video Walkthrough</a>`);
     }
     if (sc.network) links.push(`<a href="${href(sc.network)}">network.txt</a>`);
     return `<p class="small files">${links.join(' · ')}</p>` + replayEvidence(sc);
@@ -617,7 +621,7 @@
     } else if (tree) {
       out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: 'component tree, the step’s target marked',
         body: () => treeView(sc, tree) });
-    } else {
+    } else if (!(sc.us.video && sc.us.video.file && e.video && !e.window)) { // a video shows the page
       out.push({ id: 'page', title: 'The page after this step', hint: 'not kept', body: () => `<p class="muted">No snapshot of this step was kept. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, or Replay it: a Replay keeps one after every step.</p>` });
     }
     const lines = viewChangeLines(e);
@@ -645,10 +649,11 @@
       out.push({ id: 'other-' + d.tool, title: `On ${toolName(d.tool)}`, hint: `${d.status}${d.partsAt ? `, parts at step ${d.partsAt.step}` : ''}`, body: () => otherTool(sc, d) });
     }
     if (sc.network) out.push({ id: 'network', title: 'Network requests', hint: 'the whole Replay', body: () => textBlock(sc, 'network.txt', 'network') });
-    const video = sc.us.video && sc.us.video.file;
-    if (video) {
-      out.push({ id: 'video', title: 'Video', hint: e.video && e.video.startMs != null ? 'from where this step starts' : 'the whole test',
-        body: () => `<video controls preload="metadata" src="${href(sc.evidenceDir + video)}" data-start="${e.video && e.video.startMs != null ? e.video.startMs / 1000 : 0}"></video>` });
+    if (sc.us.video && sc.us.video.file) {
+      out.unshift({ id: 'video', title: 'Video', hint: e.window ? `this step ran in ${e.window}, which the video doesn’t record` : e.video && e.video.startMs != null ? 'the Video Walkthrough, at this step' : 'the Video Walkthrough',
+        body: () => '<div class="player-slot"></div>' });
+    } else if (sc.us.video && sc.us.video.missing) {
+      out.push({ id: 'video', title: 'Video', hint: 'not recorded', body: () => `<p class="muted">${esc(sc.us.video.missing)}</p>` });
     }
     return out;
   }
@@ -698,13 +703,112 @@
     if (target) target.scrollIntoView({ block: 'center' });
   }
 
-  /** A video starts where its step starts. */
+  /** A section opened: the Video section takes the scenario's player, which keeps playing from step to step. */
   function started(el) {
-    const video = el.querySelector('video[data-start]');
-    if (video && !video.dataset.seeked) {
-      video.dataset.seeked = '1';
-      video.addEventListener('loadedmetadata', () => { video.currentTime = Number(video.dataset.start) || 0; }, { once: true });
-    }
+    const slot = el.querySelector('.player-slot');
+    if (slot) slot.append(player(S.scenario).el);
+  }
+
+  // ---------------------------------------------------------------------------------------------- the video
+
+  /**
+   * The Video Walkthrough (ADR 0036) of the scenario open: its video.webm, played from disk, with the step's target
+   * outlined where it was just before the step acted and the step as a caption. The steps in the side panel are its
+   * chapters: picking one seeks the video, and the video picks the step it reaches. It holds on each step a while.
+   */
+  const HOLDS = [0, 800, 1500, 3000];
+  let PLAYER = null;
+  function player(sc) {
+    if (PLAYER && PLAYER.sc === sc) return PLAYER;
+    if (PLAYER) PLAYER.stop();
+    const steps = stepRows(sc).map((r) => r.e).filter((e) => e.video && e.video.startMs != null);
+    const el = document.createElement('div');
+    el.className = 'player';
+    el.innerHTML = `<div class="stage"><video controls muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
+      <div class="caption"></div>
+      <div class="pcontrols small">
+        <vaadin-button theme="primary small" class="play">Play</vaadin-button>
+        <span>Hold on each step ${HOLDS.map((ms) => `<button type="button" class="hold-ms" data-ms="${ms}">${ms ? (ms / 1000).toFixed(1) + ' s' : 'none'}</button>`).join('')}</span>
+        <span>Speed ${[0.5, 1].map((r) => `<button type="button" class="rate" data-rate="${r}">${r}×</button>`).join('')}</span>
+        <label><input type="checkbox" class="show-target" checked> Step Target (h)</label>
+        <span class="muted">Space plays or pauses</span>
+      </div>`;
+    const video = el.querySelector('video'), box = el.querySelector('.target'), hold = el.querySelector('.hold');
+    const caption = el.querySelector('.caption'), play = el.querySelector('.play');
+    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true };
+    const stepAt = (ms) => { let at = null; for (const e of steps) if (e.video.startMs <= ms) at = e; return at; };
+    const startOf = (index) => { const e = steps.find((x) => x.index === index); return e ? e.video.startMs / 1000 + 0.001 : null; };
+    const draw = () => {
+      const e = steps.find((x) => x.index === p.current);
+      const b = e && !e.window && e.video.box && e.video.box.width != null ? e.video.box : null;
+      box.hidden = !(b && p.highlight);
+      if (b) Object.assign(box.style, { left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.width * 100 + '%', height: b.height * 100 + '%' });
+      hold.hidden = !p.holding;
+      const failure = sc.us.failure;
+      caption.innerHTML = e ? `<span class="num ${e.status === 'failed' ? 'ko' : ''}">${esc(e.number ?? e.index)}</span> ${esc(e.text)}${e.window ? ` <span class="muted">· ran in ${esc(e.window)}, not recorded</span>` : ''}${e.status === 'failed' && failure ? `<div class="ko">✘ ${esc(errorLine(failure))}</div>` : ''}`
+        : '<span class="muted">Before the first User Step</span>';
+      play.textContent = p.playing ? 'Pause' : 'Play';
+      el.querySelectorAll('.hold-ms').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.ms) === p.holdMs));
+      el.querySelectorAll('.rate').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.rate) === p.rate));
+    };
+    const tick = () => {
+      if (!p.live) return;
+      const at = stepAt(video.currentTime * 1000);
+      const index = at ? at.index : null;
+      if (index !== p.current) {
+        p.current = index;
+        if (at && p.playing && p.holdMs > 0 && !p.held.has(index)) {
+          p.held.add(index);
+          p.holding = true;
+          video.pause();
+          clearTimeout(p.timer);
+          p.timer = setTimeout(() => { p.holding = false; if (p.playing) video.play(); draw(); }, p.holdMs / p.rate);
+        }
+        draw();
+        if (index && index !== S.step && S.scenario === sc) selectStep(index, true);
+      }
+      requestAnimationFrame(tick);
+    };
+    p.toggle = () => {
+      if (p.playing) {
+        p.playing = false;
+        p.holding = false;
+        clearTimeout(p.timer);
+        video.pause();
+      } else {
+        if (video.ended) { p.held.clear(); video.currentTime = 0; }
+        p.playing = true;
+        video.play();
+      }
+      draw();
+    };
+    p.seek = (index) => {
+      const t = startOf(index);
+      if (t == null) return;
+      clearTimeout(p.timer);
+      p.holding = false;
+      const k = steps.findIndex((x) => x.index === index);
+      p.held = new Set(steps.slice(0, k + 1).map((x) => x.index)); // no hold on the step just picked
+      p.current = index;
+      if (video.readyState >= 1) video.currentTime = t;
+      else video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
+      draw();
+    };
+    p.toggleTarget = () => { p.highlight = !p.highlight; el.querySelector('.show-target').checked = p.highlight; draw(); };
+    p.stop = () => { p.live = false; clearTimeout(p.timer); video.pause(); };
+    play.addEventListener('click', p.toggle);
+    el.querySelectorAll('.hold-ms').forEach((b2) => (b2.onclick = () => { p.holdMs = Number(b2.dataset.ms); draw(); }));
+    el.querySelectorAll('.rate').forEach((b2) => (b2.onclick = () => { p.rate = Number(b2.dataset.rate); video.playbackRate = p.rate; draw(); }));
+    el.querySelector('.show-target').onchange = (ev) => { p.highlight = ev.target.checked; draw(); };
+    // the video's own controls play and pause it too
+    video.addEventListener('play', () => { if (!p.holding) p.playing = true; draw(); });
+    video.addEventListener('pause', () => { if (!p.holding) p.playing = false; draw(); });
+    video.addEventListener('ended', () => { p.playing = false; draw(); });
+    PLAYER = p;
+    if (S.step) p.seek(S.step);
+    draw();
+    requestAnimationFrame(tick);
+    return p;
   }
 
   function shot(file, box, alt) {
@@ -911,8 +1015,12 @@
   addEventListener('keydown', (e) => {
     if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea, select')) return;
     if (e.key === 'Escape') { back(); return; }
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (e.key === 'ArrowDown' ? 1 : -1)];
+    const playing = PLAYER && PLAYER.sc === S.scenario && PLAYER.el.isConnected ? PLAYER : null;
+    if (playing && e.key === ' ' && !e.target.closest('vaadin-button, button, a')) { e.preventDefault(); playing.toggle(); return; }
+    if (playing && e.key === 'h') { playing.toggleTarget(); return; }
+    const down = e.key === 'ArrowDown' || e.key === '.', up = e.key === 'ArrowUp' || e.key === ',';
+    if (!down && !up) return;
+    const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (down ? 1 : -1)];
     if (n) {
       e.preventDefault();
       selectStep(n.e.index);

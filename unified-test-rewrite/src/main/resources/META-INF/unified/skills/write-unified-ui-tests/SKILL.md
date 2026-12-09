@@ -398,8 +398,7 @@ Every setting is a JUnit configuration parameter (`src/test/resources/junit-plat
 | `vaadin.testing.replay.driver` | `person`; `agent`: in a person's Replay, you drive from the start (see Paired with a person) |
 | `vaadin.testing.replay.idle-timeout` | `15m`: with no command for this long, the Replay ends as `end` does |
 | `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios (its `summary.json`) one after another, each held before its Replay line's step, every other test skipped; `end` or `resume` goes on to the next, `end all` skips the rest. Rerun with the run's own settings |
-| `vaadin.testing.video` | `off`; `on` records a Video Walkthrough of each test on Playwright for a person to watch, then waits up to `vaadin.testing.video.idle-timeout` (`15m`) for them: turn it on only when a person asks to watch a test |
-| `vaadin.testing.video.idle-timeout` | `15m`: how long the run serves the Video Walkthrough page without a request from it |
+| `vaadin.testing.video` | `off`; `on` records a Video Walkthrough of each test on Playwright for a person to watch in the run's `report.html`: turn it on only when a person asks to watch a test |
 | `vaadin.testing.browserless.view-packages` | with Spring, the `@SpringBootApplication`'s packages and the test's; else the test's package |
 | `vaadin.testing.browserless.route-errors-to-session` | `false`; `true` sends a listener's exception to the session's `ErrorHandler`, as in a browser |
 | `vaadin.testing.playwright.browser` | `chromium` (or `firefox`, `webkit`) |

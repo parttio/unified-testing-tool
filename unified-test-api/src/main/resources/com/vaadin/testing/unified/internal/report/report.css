@@ -112,7 +112,18 @@ ul.logs .error-line { color: var(--aura-red-text); } ul.logs .warn-line { color:
 .suggest { display: flex; flex-wrap: wrap; gap: var(--vaadin-gap-xs); align-items: center; color: var(--vaadin-text-color-secondary); }
 .suggest vaadin-icon { width: 1em; height: 1em; }
 pre.text { background: var(--vaadin-background-container); padding: var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m); max-height: 70vh; overflow: auto; }
-video { width: 100%; max-width: 52rem; border-radius: var(--vaadin-radius-m); }
+/* the Video Walkthrough */
+.player { max-width: 52rem; }
+.player .stage { position: relative; line-height: 0; overflow: hidden; border-radius: var(--vaadin-radius-m); }
+.player video { width: 100%; display: block; background: #000; }
+.player .target { box-shadow: none; outline-width: 3px; }
+.player .hold { position: absolute; top: var(--vaadin-gap-s); right: var(--vaadin-gap-s); line-height: normal; padding: 0 var(--vaadin-gap-s); border-radius: var(--vaadin-radius-s); background: color-mix(in srgb, #000 60%, transparent); color: #fff; }
+.player .caption { margin-block: var(--vaadin-gap-s); }
+.player .caption .num { display: inline-block; min-width: 1.6em; text-align: center; border-radius: var(--vaadin-radius-s); background: var(--aura-accent-surface); }
+.player .caption .num.ko { background: color-mix(in srgb, var(--aura-red) 18%, transparent); }
+.pcontrols { display: flex; flex-wrap: wrap; gap: var(--vaadin-gap-m); align-items: center; }
+.pcontrols button { font: inherit; border: 1px solid var(--vaadin-border-color-secondary); background: none; color: inherit; border-radius: var(--vaadin-radius-s); margin-inline-start: var(--vaadin-gap-xs); cursor: pointer; }
+.pcontrols button.on { background: var(--aura-accent-surface); border-color: var(--aura-accent-color, currentColor); }
 
 /* a component tree */
 .tree { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--aura-font-size-s); background: var(--vaadin-background-container);

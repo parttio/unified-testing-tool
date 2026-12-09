@@ -44,7 +44,6 @@ public final class Settings {
     public static final String REPLAY_DRIVER = "vaadin.testing.replay.driver";
     public static final String REPLAY_FAILED = "vaadin.testing.replay.failed";
     public static final String VIDEO = "vaadin.testing.video";
-    public static final String VIDEO_IDLE_TIMEOUT = "vaadin.testing.video.idle-timeout";
 
     /**
      * What a kind of Finding does (ADR 0037): shows in the reports, or fails the test. A Layout Finding fails the User
@@ -273,14 +272,6 @@ public final class Settings {
             case "off", "false", "" -> false;
             default -> throw new IllegalArgumentException(VIDEO + ": expected on or off, got " + v);
         }).orElse(false);
-    }
-
-    /**
-     * {@code vaadin.testing.video.idle-timeout}: how long the Video Walkthrough page is served after the run without
-     * a request from it; 15 minutes.
-     */
-    public Duration videoIdleTimeout() {
-        return get(VIDEO_IDLE_TIMEOUT).map(v -> parseDuration(VIDEO_IDLE_TIMEOUT, v)).orElse(Duration.ofMinutes(15));
     }
 
     /** These settings with some values replaced: a Replay for a person changes the Testing Tool's window. */
