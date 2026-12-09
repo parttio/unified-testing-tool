@@ -308,6 +308,7 @@ final class FakePage {
                     }
                     case "isEnabled" -> !"false".equals(component.get("enabled"));
                     case "getText" -> component.getOrDefault("text", "");
+                    case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);
                     case "getTag" -> component.get("tag");
                     case "getProperty", "getAttribute" -> component.get((String) args[0]);

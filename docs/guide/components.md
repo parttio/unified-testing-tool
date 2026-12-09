@@ -27,6 +27,9 @@ contract (`setValue`, `clear`, `getValue`, the label, helper text and validation
 Whether an email address is well formed is the field's validation: `isInvalid()` and `hasErrorMessage(..)` read it
 as they do on any field. What is typed into a password field reads `••••` in the User Steps, and a failed check on it
 shows `“••••”` for its values, expected and found: `Expected password field “Password” to have value “••••”`.
+Its label, error message, helper text, element text and CSS values are the application's, and read as they are, as
+does a key that types no character: `press “Enter” on password field “Password”`. A key that types one, `a` or
+`Shift+A`, reads `••••` *(unreleased)*.
 
 ## Typed values
 

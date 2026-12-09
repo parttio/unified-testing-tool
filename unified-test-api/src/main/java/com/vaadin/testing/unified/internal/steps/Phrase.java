@@ -56,6 +56,14 @@ public record Phrase(String verb, String template, StepTarget target, List<Strin
         return new Phrase(verb, template, target, values, null, null, false, false, false);
     }
 
+    /**
+     * {@link #template(String, String, StepTarget, List)} for values that aren't what is typed into the component:
+     * a named key pressed on a password field reads as it is (#991).
+     */
+    public static Phrase templateOfShownText(String verb, String template, StepTarget target, List<String> values) {
+        return new Phrase(verb, template, target, values, null, null, false, false, true);
+    }
+
     public Phrase withTrailing(String words) {
         return new Phrase(verb, template, target, values, valueLabel, words, plural, nameOnly, shownText);
     }

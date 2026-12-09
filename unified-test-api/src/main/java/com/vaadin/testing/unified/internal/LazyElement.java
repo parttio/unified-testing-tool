@@ -295,8 +295,8 @@ public final class LazyElement implements UnifiedElement {
     @Override public void focus() { act("focus", UnifiedElement::focus); }
     @Override public void blur() { on(e -> { e.blur(); return null; }); }
     @Override public void pressKey(String key) {
-        act(() -> Phrases.forElementAction("press " + key + " on", this, key), "press " + key + " on",
-                e -> e.pressKey(key));
+        String words = "press " + Phrases.shownKey(this, key) + " on";
+        act(() -> Phrases.forElementAction(words, this, key), words, e -> e.pressKey(key));
     }
     @Override public void dispatchEvent(String eventName) { on(e -> { e.dispatchEvent(eventName); return null; }); }
 

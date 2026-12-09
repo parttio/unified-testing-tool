@@ -54,7 +54,9 @@ public final class Phrases {
             case "close" -> Phrase.of(target.kind().equals("details") ? "collapse" : "close", target);
             case "upload" -> Phrase.template("upload", "upload {value} to", target, uploadName(args));
             case "send" -> Phrase.template("send", "send {value} in", target, values(args));
-            case "pressKey" -> Phrase.template("press", "press {value} on", target, values(args));
+            case "pressKey" -> namedKey(args)
+                    ? Phrase.templateOfShownText("press", "press {value} on", target, values(args))
+                    : Phrase.template("press", "press {value} on", target, values(args));
             // a confirm dialog's answer reads as the user gives it: confirm “Delete order?”
             case "confirm", "reject", "cancel" -> UnifiedConfirmDialog.class.isAssignableFrom(wrapperType)
                     ? Phrase.of(name, target).byNameOnly() : Phrase.of(name, target);
@@ -68,6 +70,44 @@ public final class Phrases {
                     : inWords(name, target, args);
             default -> inWords(name, target, args);
         };
+    }
+
+    /**
+     * Whether a pressed key is named, not a character it types: {@code Enter}, {@code Tab}, {@code ArrowDown},
+     * {@code Control+A}. It reads in clear on a password field; {@code a} or {@code Shift+A} could be a character of
+     * the password, and reads {@value Phrase#MASK} there (#991).
+     */
+    static boolean namedKey(Object[] args) {
+        if (args == null || args.length != 1 || !(args[0] instanceof String key) || key.isEmpty()) {
+            return false;
+        }
+        String[] parts = key.split("\\+(?=.)");
+        String last = parts[parts.length - 1];
+        if (last.codePointCount(0, last.length()) > 1) {
+            return true;
+        }
+        // a character typed with a modifier other than Shift is a shortcut, not text
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (!parts[i].equalsIgnoreCase("Shift")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A key pressed on {@code element}, as its step and its failure show it: {@value Phrase#MASK} for a character
+     * typed into a password field, the key itself otherwise (#991).
+     */
+    public static String shownKey(LazyElement element, String key) {
+        if (namedKey(new Object[] { key })) {
+            return key;
+        }
+        try {
+            return StepTarget.of(element).secret() ? Phrase.MASK : key;
+        } catch (RuntimeException e) {
+            return key;
+        }
     }
 
     /** The method name in words, with its arguments as values: {@code toggleDetails} → "toggle details". */
@@ -86,7 +126,9 @@ public final class Phrases {
             return Phrase.of("fill", target, value == null ? List.of() : values(new Object[] { value }));
         }
         if (action.startsWith("press ") && action.endsWith(" on") && value != null) {
-            return Phrase.template("press", "press {value} on", target, List.of(String.valueOf(value)));
+            List<String> key = List.of(String.valueOf(value));
+            return namedKey(new Object[] { value }) ? Phrase.templateOfShownText("press", "press {value} on", target, key)
+                    : Phrase.template("press", "press {value} on", target, key);
         }
         return Phrase.of(action, target);
     }
@@ -220,7 +262,7 @@ public final class Phrases {
                 if (target.name() == null && values.size() == 1) {
                     return Phrase.of("see", target.withName(values.get(0)));
                 }
-                return Phrase.of("see", target, values).withValueLabel("with text");
+                return Phrase.ofShownText("see", target, values).withValueLabel("with text");
             case "to be sorted":
                 return Phrase.of("see", target).withTrailing("sorted " + String.join(" ", values).toLowerCase(Locale.ROOT));
             default:
@@ -231,7 +273,7 @@ public final class Phrases {
             if (values.isEmpty()) {
                 return Phrase.of("see", target).withTrailing("with " + what);
             }
-            return (SHOWN_TEXT.contains(what) ? Phrase.ofShownText("see", target, values)
+            return (shownText(what) ? Phrase.ofShownText("see", target, values)
                     : Phrase.of("see", target, values)).withValueLabel("with " + what);
         }
         if (expectation.startsWith("not to have ")) {
@@ -248,10 +290,16 @@ public final class Phrases {
 
     /**
      * What a check expects that is text the component shows, not what a user typed into it: it reads in clear even
-     * on a password field (#944). Anything else on a password field, its value or a property, reads {@value
-     * Phrase#MASK}.
+     * on a password field (#944): its label, error message and helper text, its element text, which never holds the
+     * typed value (#991), and a CSS value, which is the application's styling (#1016). Anything else on a password
+     * field, its value or a property, reads {@value Phrase#MASK}.
      */
-    private static final java.util.Set<String> SHOWN_TEXT = java.util.Set.of("label", "error message", "helper text");
+    private static final java.util.Set<String> SHOWN_TEXT = java.util.Set.of("label", "error message", "helper text",
+            "text containing");
+
+    private static boolean shownText(String what) {
+        return SHOWN_TEXT.contains(what) || what.startsWith("CSS ");
+    }
 
     private static List<String> expectedValues(Object expected) {
         List<String> values = new ArrayList<>();
