@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guided report prototype</title>
-<meta name="claude:search" content="Throwaway prototype of a test-run report that guides a developer through fixing failing UI tests, most important first. Three variants switchable from a bottom bar: a written briefing, a step-by-step coach, and a progress board. Simulates recording a video, rechecking a test and watching it turn green, and a live Replay of a paused test.">
+<meta name="claude:search" content="Throwaway prototype of a test-run report that guides a developer through fixing failing UI tests, most important first. Three variants switchable from a bottom bar: a written briefing, a step-by-step coach, and a progress board. Simulates recording a video, rechecking a test and watching it turn green, and a live Replay of a paused test. Explanations come from the run's own data; an optional AI Agent diagnostic brings a decision for the person to make.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -85,6 +85,10 @@ input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--ln);bo
 .tile:hover{border-color:var(--ac)}.sheet{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:var(--s);border-left:1px solid var(--ln);box-shadow:-8px 0 30px #0002;overflow:auto;padding:20px 22px 110px;z-index:5}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--ln);margin:14px 0}.tabs button{border:0;border-radius:0;background:none;border-bottom:2px solid transparent;color:var(--mu);font-weight:600}
 .tabs button.on{color:var(--ac);border-bottom-color:var(--ac)}
+.src{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--s2);color:var(--mu);white-space:nowrap;vertical-align:2px}
+.src.ai{background:light-dark(#f1e8ff,#33264a);color:light-dark(#6b2fc4,#c9a6ff)}
+.diagbox{border-left:3px solid light-dark(#6b2fc4,#c9a6ff);padding:4px 12px;margin-bottom:10px}
+.opts{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.opt{text-align:left}.opt.on{border-color:var(--ac);background:var(--acs);font-weight:600}
 /* switcher, not part of the design */
 .sw{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#111;color:#fff;border-radius:99px;padding:6px 8px;box-shadow:0 6px 24px #0005;z-index:9;font-size:14px}
 .sw button{background:#333;color:#fff;border:0;border-radius:99px;min-height:34px;padding:4px 12px}.sw span{padding:0 8px;white-space:nowrap}
@@ -113,31 +117,44 @@ const TESTS={
  addon:{cls:'AddonTest',m:'givesThreeStars',name:'The user gives the food three stars',
   steps:[['open Addon'],['give “3” stars to star rating “Food”','warn','Changed nothing: the rating was already 3 stars before the click.'],['see star rating “Food” (stars “3”)','warn','Passes, but it reads a value that was there before step 2, so it would pass even if clicking did nothing.']]},
 };
+const m=t=>'<span class="m">'+t+'</span>',p=t=>'<span class="p">'+t+'</span>';
+// fix: what to change, decided by the person. decide = a choice the run itself can offer; diag = an AI Agent's diagnostic, asked for.
 const ISSUES=[
- {id:'email',kind:'fail',title:'Two tests still look for “E-mail”; the field is now labelled “Email”',
-  short:'One label changed in the app. The same one-word change in the tests fixes both.',
+ {id:'email',kind:'fail',title:'Two tests look for “E-mail”; the page has “Email”',
+  short:'Same lookup, same Near Miss in both tests. One decision fixes both.',
   tests:['profile','person'],ladderNeed:0,
-  fix:{label:'Apply the suggested change to both tests',diff:'<span class="m">- find(UnifiedTextField.class).withLabel("E-mail")</span>\n<span class="p">+ find(UnifiedTextField.class).withLabel("Email")</span>',
-   note:'ProfileViewTest.java:35 and EditPersonUnifiedTest.java:41. If the label was renamed by mistake, fix the view instead and leave the tests.'}},
+  decide:{q:'Which label is right?',opts:[
+   {label:'“Email” is right: update the 2 tests',diff:m('- find(UnifiedTextField.class).withLabel("E-mail")')+'\n'+p('+ find(UnifiedTextField.class).withLabel("Email")'),note:'ProfileViewTest.java:35 and EditPersonUnifiedTest.java:41. The ApplyDidYouMean recipe writes this change for you.',btn:'Apply it with the recipe'},
+   {label:'“E-mail” is right: the view was changed by mistake',diff:'',note:'Change the label back in the view. The tests stay as they are.',btn:'I changed the view'}]}},
  {id:'card',kind:'fail',title:'Checkout waits for “Payment accepted”, which never shows',
-  short:'The evidence we kept doesn’t say why. A video of the run will show what the page did after “Pay”.',
+  short:'The steps and the page at the end don’t say why. A video of the run shows what the page did after “Pay”.',
   tests:['checkout'],ladderNeed:2,
-  videoFinding:'At 0:04, right after “Processing…”, a notification says <b>“Card declined: the card has expired”</b> and closes after 2 s. The test’s card expires 11/26, which is now in the past.',
-  fix:{label:'I changed the card’s expiry in the test',diff:'<span class="m">- .setValue("11/26")</span>\n<span class="p">+ .setValue("11/29")</span>',note:'CheckoutTest.java:28. Better: compute a date in the future, so this doesn’t come back next year.'}},
+  videoFinding:'Look at 0:04: while step 5 waits, a notification appears, <b>“Card declined: the card has expired”</b>, and closes 2 s later.',
+  diag:{reads:['CheckoutTest.java, lines 22–31','the video, 0:03–0:06','PaymentService.java, where a card is declined'],
+   finding:'The test pays with a card that expires 11/26. Since December 2026 the app declines it as expired. It says so only in a notification that closes after 2 s, so the test waits for “Payment accepted” until it times out.',
+   q:'Is declining this card right?',opts:[
+   {label:'Yes: the test’s card is out of date',diff:m('- .setValue("11/26")')+'\n'+p('+ .setValue(YearMonth.now().plusYears(3).format(MM_YY))'),note:'CheckoutTest.java:28. Computed from today, so it doesn’t expire again.',btn:'I made this change'},
+   {label:'No: test cards should never expire',diff:p('+ if (TestCards.isTestCard(number)) return accept();'),note:'PaymentService.java:57. This changes the app, not the test: check with whoever owns payments.',btn:'I made this change'}],
+   also:'Also worth deciding: a declined payment is shown for 2 s only. A user could miss it as easily as the test did.'}},
  {id:'stars',kind:'weak',title:'A test passes without proving that giving stars works',
   short:'It checks for 3 stars, but the rating was already 3 before the test clicked.',
   tests:['addon'],ladderNeed:0,
-  fix:{label:'I made the test start from another rating',diff:'<span class="m">- stars.give(3)</span>\n<span class="p">+ stars.give(5)   // the view starts at 3</span>\n<span class="m">- stars.shouldHave(3)</span>\n<span class="p">+ stars.shouldHave(5)</span>',note:'AddonTest.java:52.'}},
- {id:'a11y',kind:'a11y',title:'Two controls in the main layout have no name, seen in 192 tests',
-  short:'A search field and a date picker in MainLayout have only a placeholder. Screen readers can’t name them, and tests can’t find them by label.',
+  diag:{reads:['AddonTest.java, lines 48–55','AddonView.java, where the rating is created'],
+   finding:'AddonView starts the Food rating at 3, and the test gives it 3 stars. The click changes nothing, and the check reads the starting value.',
+   q:'What should this test prove?',opts:[
+   {label:'That giving stars changes the rating',diff:m('- stars.give(3)')+'\n'+p('+ stars.give(5)')+'\n'+m('- stars.shouldHave(3)')+'\n'+p('+ stars.shouldHave(5)'),note:'AddonTest.java:52–53.',btn:'I made this change'},
+   {label:'That the view opens with 3 stars',diff:m('- stars.give(3)')+'\n  stars.shouldHave(3)',note:'Drop the click, and rename the test to say what it checks.',btn:'I made this change'}]}},
+ {id:'a11y',kind:'a11y',title:'Two controls without a name, in every view (192 tests)',
+  short:'A text field (placeholder “Search”) and a date picker have no accessible name. They appear in every view, so they are probably in a shared layout.',
   tests:[],count:192,ladderNeed:0,
-  fix:{label:'I named both controls in MainLayout.java',diff:'<span class="p">+ search.setAriaLabel("Search");</span>\n<span class="p">+ date.setLabel("Date");</span>',note:'MainLayout.java:44 and :51. Fixes this note on all 192 tests at once.'}},
+  decide:{q:'Give each one a name, so screen readers and tests can find it:',opts:[
+   {label:'Name both controls',diff:p('+ searchField.setAriaLabel("Search");')+'\n'+p('+ datePicker.setLabel("Date");'),note:'Where they are created is in your code; the run only knows they show in every view. Fixes the note on all 192 tests at once.',btn:'I named them'}]}},
 ];
 const LATER={title:'40 tests end with an action and never check its result',text:'They pass as long as nothing throws. Not urgent, but each one is a test that may prove nothing. Worth a look once the above is done.'};
 const RUNG=['Steps','Page structure','Video','Live (Replay)'];
 const RUNG_TXT=['What the test did, in words','The page’s components when it failed','A recording of the whole run','The app paused before a step; you try things'];
 // ---------- state ----------
-const fresh=()=>({open:null,ev:{},changed:{},status:{},busy:null,result:{},runs:[{n:1,failed:3}],coachStage:0,tab:0,live:{},started:false});
+const fresh=()=>({choice:{},diag:{},open:null,ev:{},changed:{},status:{},busy:null,result:{},runs:[{n:1,failed:3}],coachStage:0,tab:0,live:{},started:false});
 let S=fresh();
 const st=i=>S.status[i.id]||'todo';
 const fixed=()=>ISSUES.filter(i=>st(i)==='fixed').length;
@@ -149,6 +166,7 @@ const cmdFor=(i,extra)=>`mvn test -Dtest='${i.tests.length?i.tests.map(t=>TESTS[
 function act(kind,id){
  const i=ISSUES.find(x=>x.id===id);
  if(kind==='video'||kind==='live'){S.busy={id,kind};draw();setTimeout(()=>{S.busy=null;S.ev[id]=kind==='video'?2:3;if(kind==='live')S.live[id]={said:[]};draw()},kind==='video'?2200:1600);return}
+ if(kind==='diag'){S.busy={id,kind};draw();setTimeout(()=>{S.busy=null;S.diag[id]=true;draw()},2600);return}
  if(kind==='fix'){S.changed[id]=true;S.status[id]=S.status[id]==='fixed'?'fixed':'looking';draw();return}
  if(kind==='recheck'){S.busy={id,kind};S.status[id]=st(i)==='todo'?'looking':st(i);draw();setTimeout(()=>{
    S.busy=null;const ok=!!S.changed[id];S.result[id]={ok,at:Date.now()};if(ok)S.status[id]='fixed';
@@ -168,7 +186,7 @@ function resultHtml(i){const r=S.result[i.id];if(!r)return '';return r.ok?`<div 
 function videoHtml(i){if((S.ev[i.id]||1)<2)return '';if(!i.videoFinding)return '<p class="mu sm card">Video recorded. (Prototype: only the checkout problem has a mocked video.)</p>';return `<div class="card" style="padding:12px"><div class="app" id="vapp-${i.id}"></div>
  <div class="chap" id="vch-${i.id}">${TESTS.checkout.steps.map((s,k)=>`<button data-vf="${i.id}" data-k="${k}">${k+1}</button>`).join('')}<button data-vplay="${i.id}" aria-label="Play">▶ play</button></div>
  <div class="vt">Video of this run, recorded just now on Playwright. Chapters are the test’s steps.</div></div>
- <p class="explain"><b>What the video shows:</b> ${i.videoFinding}</p>`}
+ <p class="explain"><b>In the video</b> ${src(0)} ${i.videoFinding}</p>`}
 const FRAMES=[{s:0,t:'0:00'},{s:1,t:'0:01',card:'4242 4242 4242 4242',hl:'card'},{s:2,t:'0:02',card:'4242 4242 4242 4242',exp:'11/26',hl:'exp'},{s:3,t:'0:03',card:'4242 4242 4242 4242',exp:'11/26',hl:'pay',proc:1},{s:4,t:'0:04',card:'4242 4242 4242 4242',exp:'11/26',toast:1},{s:4,t:'0:13',card:'4242 4242 4242 4242',exp:'11/26',end:1}];
 function appScreen(f){return `<div class="ttl">Checkout</div><div class="lbl">Card number</div><div class="f ${f.hl==='card'?'hl':''}">${f.card||''}</div>
  <div class="lbl">Expiry</div><div class="f ${f.hl==='exp'?'hl':''}" style="width:90px">${f.exp||''}</div>
@@ -195,12 +213,20 @@ function nextStepHtml(i,opts={}){// the one recommended action, from the evidenc
  if(h===2&&i.ladderNeed>=2&&!S.live[i.id]&&!b&&!opts.noLive)out+=`<p class="sm">Still not sure? <button class="link" data-act="live" data-id="${i.id}">Replay it live, paused before step 5</button> <span class="mu">to poke at the real page.</span></p>`;
  out+=liveHtml(i);
  return out}
-function fixHtml(i){const c=S.changed[i.id];return `<h3>The fix</h3><pre class="diff mono">${i.fix.diff}</pre><p class="sm mu">${i.fix.note}</p>
- <div class="row">${c?'<span class="tag t-fixed">Change made</span>':`<button data-act="fix" data-id="${i.id}">${i.fix.label}</button>`}
- <button class="${c?'pri':''}" data-act="recheck" data-id="${i.id}" ${S.busy?'disabled':''}>Recheck ${i.tests.length?(i.tests.length>1?'these '+i.tests.length+' tests':'this test'):'all '+i.count}</button></div>
+const src=k=>k?'<span class="src ai">AI Agent</span>':'<span class="src">from the run</span>';
+function choiceHtml(i,d){const c=S.choice[i.id],ch=S.changed[i.id];
+ return `<p><b>${d.q}</b> <span class="mu sm">Your decision</span></p><div class="opts">${d.opts.map((o,k)=>`<button class="opt ${c===k?'on':''}" data-choose="${k}" data-id="${i.id}" ${ch?'disabled':''}>${o.label}</button>`).join('')}</div>
+ ${c==null?'':`${d.opts[c].diff?`<pre class="diff mono">${d.opts[c].diff}</pre>`:''}<p class="sm mu">${d.opts[c].note}</p>${ch?'<span class="tag t-fixed">Change made</span>':`<button data-act="fix" data-id="${i.id}">${d.opts[c].btn}</button>`}`}`}
+function decideHtml(i){// the fix part: a choice from the run, or an AI Agent's diagnostic when the run can't say
+ if(i.decide)return `<h3>The fix ${src(0)}</h3>${choiceHtml(i,i.decide)}`;
+ const d=i.diag;if(!S.diag[i.id])return `<h3>The fix</h3><p>The run shows <i>what</i> happened, not <i>what to change</i>. A diagnostic asks your AI Agent to read the test’s code and the app’s code with this evidence, and suggest a cause. It changes nothing: it brings you a decision to make.</p>
+  <button data-act="diag" data-id="${i.id}" ${S.busy?'disabled':''}>Run a diagnostic</button><div class="cmd">claude "/diagnose ${i.tests.map(t=>TESTS[t].cls+'#'+TESTS[t].m).join(' ')}"   (or your own AI Agent, with the vaadin-testing skill)</div>${busyHtml(i,['diag'])}`;
+ return `<h3>Diagnostic ${src(1)}</h3><div class="diagbox"><p>${d.finding}</p><p class="sm mu">It read: ${d.reads.join(' · ')}</p></div>${choiceHtml(i,d)}${d.also?`<p class="sm explain" style="margin-top:12px">${d.also}</p>`:''}`}
+function recheckHtml(i){const c=S.changed[i.id];return `<div class="row" style="margin-top:14px"><button class="${c?'pri':''}" data-act="recheck" data-id="${i.id}" ${S.busy?'disabled':''}>Recheck ${i.tests.length?(i.tests.length>1?'these '+i.tests.length+' tests':'this test'):'all '+i.count}</button></div>
  <div class="cmd">${cmdFor(i)}</div><div style="margin-top:10px">${busyHtml(i,['recheck'])}${resultHtml(i)}</div>`}
+function fixHtml(i){return decideHtml(i)+recheckHtml(i)}
 function contextHtml(i){// "where am I": which tests, what they do, what's wrong, in words
- if(!i.tests.length)return `<p>This isn’t one test failing. While <b>${i.count} tests</b> ran, they saw the same two controls with no accessible name: <b>text field</b> (placeholder “Search”) and <b>date picker</b>, both in <span class="mono">MainLayout</span>, which every view uses. The tests still pass.</p>`;
+ if(!i.tests.length)return `<p>This isn’t one test failing. While <b>${i.count} tests</b> ran, they saw the same two controls with no accessible name in every view: a <b>text field</b> (placeholder “Search”) and a <b>date picker</b>. The tests still pass.</p>`;
  return i.tests.map(t=>{const T=TESTS[t],bad=T.steps.findIndex(s=>s[1]==='bad'||s[1]==='warn');return `<p><b>${T.cls} › ${T.m}</b> checks that <i>${T.name.charAt(0).toLowerCase()+T.name.slice(1)}</i>. It ran on ${RUN.tool}, did ${T.steps.length} steps, and ${T.steps[bad][1]==='bad'?'<b style="color:var(--red)">failed at step '+(bad+1)+'</b>':'<b style="color:var(--amb)">passed, with a doubt at step '+(bad+1)+'</b>'}.</p>`}).join('')}
 // ---------- variant A: briefing (a reading column, sentences first) ----------
 function headline(){const f=failing(),left=ISSUES.filter(i=>st(i)!=='fixed');
@@ -236,10 +262,9 @@ function B(){
   <p class="sm mu" style="margin-top:30px">${RUN.tests} tests ran on ${RUN.tool} in ${RUN.time}, commit ${RUN.commit}. ${RUN.passed} passed.</p></div>`;
  const i=ISSUES.find(x=>x.id===S.open)||ISSUES[0];S.open=i.id;const g=S.coachStage;
  let body='';
- if(g===0)body=`<h2>${i.title}</h2>${contextHtml(i)}<p class="explain">${i.short}</p>${i.tests.length?stepsHtml(i.tests[0],false):''}`;
+ if(g===0)body=`<h2>${i.title}</h2>${contextHtml(i)}<p class="explain">${i.short} ${src(0)}</p>${i.tests.length?stepsHtml(i.tests[0],false):''}`;
  if(g===1)body=`<h2>What it looked like</h2>${ladderHtml(i)}${i.ladderNeed>=2?nextStepHtml(i):`<p>For this one the steps and the message are enough: ${i.kind==='a11y'?'the two controls are named in the note.':'the step above says exactly what is wrong.'} No video needed.</p><p class="sm mu">You can still <button class="link" data-act="video" data-id="${i.id}">record a video</button> or <button class="link" data-act="live" data-id="${i.id}">replay it live</button>.</p>${busyHtml(i)}${S.ev[i.id]>=2&&i.videoFinding?videoHtml(i):''}`}`;
- if(g===2)body=`<h2>The fix</h2><pre class="diff mono">${i.fix.diff}</pre><p class="mu">${i.fix.note}</p><p>Make the change in your IDE${i.id==='email'?', or let the recipe do it':''}, then come back.</p>
-  ${S.changed[i.id]?'<span class="tag t-fixed">Change made</span>':`<button class="pri" data-act="fix" data-id="${i.id}">${i.fix.label}</button>`}`;
+ if(g===2)body=decideHtml(i)+'<p class="sm mu" style="margin-top:12px">Make the change in your IDE, then go on to Recheck.</p>';
  if(g===3)body=`<h2>Recheck</h2><p>Run ${i.tests.length?'the '+(i.tests.length>1?i.tests.length+' tests':'test'):'the '+i.count+' tests'} again and see if ${i.kind==='fail'?'it passes':'the note is gone'}.</p>
   <button class="pri" data-act="recheck" data-id="${i.id}" ${S.busy?'disabled':''}>Recheck now</button><div class="cmd">${cmdFor(i)}</div><div style="margin-top:12px">${busyHtml(i,['recheck'])}${resultHtml(i)}</div>`;
  const idx=ISSUES.indexOf(i),nx=ISSUES[idx+1];
@@ -259,7 +284,7 @@ function C(){const lane=s=>ISSUES.filter(i=>st(i)===s);const L=[['todo','To fix'
   <span class="sm mu">${i.short}</span>${S.ev[i.id]>=2?'<div class="sm" style="margin-top:6px">▶ video recorded</div>':''}</div>`).join('')||'<p class="mu sm">Nothing here.</p>'}</section>`).join('')}</div>
  ${S.open?C_sheet(ISSUES.find(i=>i.id===S.open)):''}`}
 function C_sheet(i){const T=i.tests.map(t=>TESTS[t]);const tabs=['What’s wrong','Video','Steps','Page structure','Live'];const t=S.tab;let b='';
- if(t===0)b=contextHtml(i)+`<p class="explain">${i.short}</p>`+`<div class="card" style="margin-top:12px">${fixHtml(i)}</div>`;
+ if(t===0)b=contextHtml(i)+`<p class="explain">${i.short} ${src(0)}</p>`+`<div class="card" style="margin-top:12px">${fixHtml(i)}</div>`;
  if(t===1)b=(S.ev[i.id]||1)>=2?videoHtml(i):`<div class="card"><h3>No video of this run</h3><p>This run was on ${RUN.tool}, which has no browser to film. Recording runs the test again on Playwright.</p><button class="pri" data-act="video" data-id="${i.id}">Record a video</button><div class="cmd">${cmdFor(i,' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on')}</div>${busyHtml(i)}</div>`;
  if(t===2)b=i.tests.map(x=>'<p>'+testLine(x)+'</p>'+stepsHtml(x,false)).join('')||'<p class="mu">Seen in 192 tests; open one from the list to see its steps.</p>';
  if(t===3)b=`<p class="sm mu">The page’s components at the moment it failed. Useful to check names and labels; for what happened over time, the video is better.</p><pre class="diff mono">${i.id==='a11y'?'app layout\n  text field (no name; placeholder “Search”)   ← unnamed\n  date picker (no name)                        ← unnamed\n  side nav “Main”':i.id==='card'?'vertical layout\n  text field “Card number” = “4242 4242 4242 4242”\n  text field “Expiry” = “11/26”\n  button “Pay” (disabled)\n  span “Processing…”':'form layout\n  text field “Name” = “Alice”\n  text field “Email”          ← the test asked for “E-mail”\n  button “Save”'}</pre>`;
@@ -278,6 +303,7 @@ document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next
 document.getElementById('reset').onclick=()=>{S=fresh();draw()};
 addEventListener('keydown',e=>{if(e.target.closest('input,textarea,[contenteditable]'))return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
 document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let x;
+ if(x=q('[data-choose]')){S.choice[x.dataset.id]=+x.dataset.choose;draw();return}
  if(x=q('[data-act]')){act(x.dataset.act,x.dataset.id);return}
  if(x=q('[data-open]')){S.open=x.dataset.open;S.tab=0;if(st(ISSUES.find(i=>i.id===S.open))==='todo'&&cur()===2)S.status[S.open]='looking';draw();if(cur()!==2)scrollTo(0,0);return}
  if(q('[data-close]')){S.open=null;draw();return}

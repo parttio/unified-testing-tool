@@ -20,3 +20,10 @@ a local process to run them (like the Replay's endpoint), and opened from disk t
 under them. State is shared between variants; `reset` starts over.
 
 Open `index.html` in a browser. Not for main: fold the chosen design into an issue, then drop this folder.
+
+## Round 2: text without an AI Agent, diagnostics that bring a decision
+
+Every explanation is written from the run's own data (marked *from the run*). When the run can say what to
+change, the page offers it as a decision for the person (the E-mail label: fix the tests, or fix the view?).
+When it can't (the declined card, the star rating), **Run a diagnostic** asks an AI Agent to read the code and
+the evidence; it changes nothing, and comes back with a finding marked *AI Agent* and a decision to make.
