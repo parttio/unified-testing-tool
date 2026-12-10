@@ -27,3 +27,15 @@ Every explanation is written from the run's own data (marked *from the run*). Wh
 change, the page offers it as a decision for the person (the E-mail label: fix the tests, or fix the view?).
 When it can't (the declined card, the star rating), **Run a diagnostic** asks an AI Agent to read the code and
 the evidence; it changes nothing, and comes back with a finding marked *AI Agent* and a decision to make.
+
+## Round 3: one coach for one test, three new home pages
+
+`round3.html`. Feedback on round 2: keep B's coach for a problem; in *See it*, show the steps, the page and the
+video plainly, with the failing step itself (not only its number) at a glance and in the video's chapters; one
+test at a time, no list of the other problems beside it. On the home page, no "looking into" column, fixed problems
+tucked away, and something less dull than a list. Three homes, switched with the bar (`#upnext`, `#mosaic`,
+`#views`), all opening the same coach:
+
+1. **Up next**: one "Start here" card with its failing step, then the rest in order.
+2. **Mosaic**: one square per test; a problem's squares turn green when it's fixed and rechecked.
+3. **Your views**: problems pinned to the application view they happen in.
