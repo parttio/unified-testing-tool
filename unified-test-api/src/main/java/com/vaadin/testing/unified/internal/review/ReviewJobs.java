@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal.review;
 
 import com.vaadin.testing.unified.internal.steps.JsonReader;
+import com.vaadin.testing.unified.internal.steps.WorkingTree;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -16,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -48,7 +51,7 @@ public final class ReviewJobs {
         final int id;
         final ReviewCommands.Command command;
         final Path dir;
-        final Instant queued = Instant.now();
+        Instant queued = Instant.now();
         volatile String state = "queued";
         volatile Instant started;
         volatile Instant ended;
@@ -57,6 +60,8 @@ public final class ReviewJobs {
         /** Each scenario's result, by evidence directory, from the job's {@code summary.json}. */
         volatile Map<String, String> results = Map.of();
         final Deque<String> tail = new ArrayDeque<>();
+        /** The working tree when it started; null before, or without git. */
+        volatile WorkingTree tree;
 
         Job(int id, ReviewCommands.Command command, Path dir) {
             this.id = id;
@@ -101,6 +106,8 @@ public final class ReviewJobs {
     }
 
     private final Path jobsDir;
+    private final ReviewSession session;
+    private final Function<Path, Optional<WorkingTree>> trees;
     private final Path workingDir;
     private final Launcher launcher;
     private final ReviewCommands commands;
@@ -117,12 +124,88 @@ public final class ReviewJobs {
      * @param workingDir where the commands run: the module
      * @param evidence the run's evidence the review started from, which no job writes to
      */
-    public ReviewJobs(Path jobsDir, Path workingDir, ReviewCommands commands, Path evidence, Launcher launcher) {
-        this.jobsDir = jobsDir;
+    public ReviewJobs(Path jobsDir, Path workingDir, ReviewCommands commands, Path evidence, Launcher launcher)
+            throws IOException {
+        this(new ReviewSession(jobsDir, evidence), workingDir, commands, launcher, WorkingTree::of);
+    }
+
+    /**
+     * Resumes the session's jobs, if it has any: a job the last review left unended is an error.
+     *
+     * @param trees the working tree in a directory, as git says
+     */
+    ReviewJobs(ReviewSession session, Path workingDir, ReviewCommands commands, Launcher launcher,
+            Function<Path, Optional<WorkingTree>> trees) {
+        this.session = session;
+        this.jobsDir = session.dir();
         this.workingDir = workingDir;
         this.commands = commands;
-        this.evidence = evidence;
+        this.evidence = session.baseDir();
         this.launcher = launcher;
+        this.trees = trees;
+        for (Map<String, Object> saved : session.savedJobs()) {
+            Job job = restore(saved);
+            if (job != null) {
+                jobs.add(job);
+            }
+        }
+    }
+
+    public ReviewSession session() {
+        return session;
+    }
+
+    /** A job as {@code session.json} has it. */
+    private Job restore(Map<String, Object> m) {
+        if (!(m.get("id") instanceof Number id) || !(m.get("action") instanceof String action)
+                || !(m.get("dir") instanceof String dir) || id.intValue() != jobs.size() + 1) {
+            return null;
+        }
+        List<String> scenarios = m.get("scenarios") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+        ReviewCommands.Command command = new ReviewCommands.Command(action, String.valueOf(m.get("command")), List.of(),
+                scenarios, !Boolean.FALSE.equals(m.get("test")));
+        Job job = new Job(id.intValue(), command, jobsDir.resolve(dir));
+        job.queued = instant(m.get("queuedAt"), job.queued);
+        job.started = instant(m.get("startedAt"), null);
+        job.ended = instant(m.get("endedAt"), null);
+        job.exitCode = m.get("exitCode") instanceof Number n ? n.intValue() : null;
+        job.error = m.get("error") instanceof String e ? e : null;
+        String state = m.get("state") instanceof String st ? st : "error";
+        if (state.equals("queued") || state.equals("running")) {
+            state = "error";
+            job.error = "the review ended before it did";
+        }
+        job.state = state;
+        if (m.get("results") instanceof Map<?, ?> r) {
+            Map<String, String> results = new LinkedHashMap<>();
+            r.forEach((k, v) -> results.put(String.valueOf(k), String.valueOf(v)));
+            job.results = results;
+        }
+        if (m.get("workingTree") instanceof Map<?, ?> t && t.get("commit") instanceof String commit) {
+            Map<String, String> files = new LinkedHashMap<>();
+            if (t.get("files") instanceof Map<?, ?> f) {
+                f.forEach((k, v) -> files.put(String.valueOf(k), String.valueOf(v)));
+            }
+            job.tree = new WorkingTree(commit, t.get("uncommittedChanges") instanceof String u ? u : null, files);
+        }
+        return job;
+    }
+
+    private static Instant instant(Object value, Instant otherwise) {
+        try {
+            return value instanceof String s ? Instant.parse(s) : otherwise;
+        } catch (RuntimeException e) {
+            return otherwise;
+        }
+    }
+
+    /** Writes the session's record; a record that can't be written leaves the jobs running. */
+    private void save() {
+        try {
+            session.save(jobs());
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Unified UI Tests: the Review Session could not be saved: " + e.getMessage());
+        }
     }
 
     /**
@@ -138,6 +221,7 @@ public final class ReviewJobs {
         commands.prepare(command, dir, evidence);
         Job job = new Job(id, command, dir);
         jobs.add(job);
+        save();
         executor.submit(() -> run(job));
         return job;
     }
@@ -175,8 +259,10 @@ public final class ReviewJobs {
     }
 
     private void run(Job job) {
+        job.tree = trees.apply(workingDir).orElse(null);
         job.started = Instant.now();
         job.state = "running";
+        save();
         try (Writer log = Files.newBufferedWriter(job.dir.resolve(LOG), StandardCharsets.UTF_8)) {
             writeLine(log, "$ " + job.command.line());
             job.add("$ " + job.command.line());
@@ -196,6 +282,7 @@ public final class ReviewJobs {
             job.error = String.valueOf(e.getMessage());
         } finally {
             job.ended = Instant.now();
+            save();
         }
     }
 

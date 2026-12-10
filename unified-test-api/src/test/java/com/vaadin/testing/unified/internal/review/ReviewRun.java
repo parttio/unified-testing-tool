@@ -9,6 +9,7 @@ final class ReviewRun {
 
     static final String SIGN_UP = "SignUpTest/registers/";
     static final String PROFILE = "ProfileTest/saves/";
+    static final String COMMIT = "3f2a9c1" + "0".repeat(33);
 
     private ReviewRun() {
     }
@@ -17,13 +18,14 @@ final class ReviewRun {
         Files.createDirectories(evidence.resolve(SIGN_UP));
         Files.createDirectories(evidence.resolve(PROFILE));
         Files.writeString(evidence.resolve("summary.json"), """
-                {"schemaVersion": 1, "tool": "browserless", "status": "failed", "scenarios": [
+                {"schemaVersion": 1, "tool": "browserless", "status": "failed", "commit": "%s",
+                 "runUrl": "https://github.com/acme/app/actions/runs/42", "scenarios": [
                   {"testClass": "demo.SignUpTest", "testMethod": "registers", "status": "failed", "evidenceDir": "%s",
                    "runAgain": [{"evidence": "video", "line": "mvn test -Dtest='SignUpTest#registers' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on"}]},
                   {"testClass": "demo.ProfileTest", "testMethod": "saves", "status": "passed", "evidenceDir": "%s"},
                   {"testClass": "demo.GoneTest", "testMethod": "left", "status": "passed", "evidenceDir": "../outside/"}
                 ]}
-                """.formatted(SIGN_UP, PROFILE));
+                """.formatted(COMMIT, SIGN_UP, PROFILE));
         Files.writeString(evidence.resolve(SIGN_UP).resolve("user-steps.json"), """
                 {"schemaVersion": 1, "testClass": "demo.SignUpTest", "testMethod": "registers", "tool": "browserless",
                  "status": "failed",

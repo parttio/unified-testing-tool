@@ -236,6 +236,12 @@ public final class ReviewServer implements AutoCloseable {
             list.add(job(job, false));
         }
         m.put("jobs", list);
+        m.put("base", jobs.session().base());
+        List<Object> scenarios = new ArrayList<>();
+        for (ReviewSession.Scenario s : jobs.session().scenarios(jobs.jobs())) {
+            scenarios.add(ReviewSession.json(s));
+        }
+        m.put("scenarios", scenarios);
         return m;
     }
 
