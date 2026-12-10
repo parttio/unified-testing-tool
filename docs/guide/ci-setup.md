@@ -356,7 +356,7 @@ tasks.withType(Test).configureEach {
 }
 ```
 
-Without it, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
+The Gradle plugin `org.vaadin.addons.unified`, which [reviews a run](reports-and-failures.md#the-review-server), does the same for every test task of the project it is applied to *(unreleased, [#1052](https://github.com/parttio/unified-testing-tool/issues/1052))*: with it, the snippet isn't needed. Without either, the settings never reach the tests: the test runs as usual and **the Replay never holds**. A Gradle Replay that runs to the end without `Replay held …` means the snippet is missing. The Gradle form of the line says so under it, in the failure message and in `summary.md`.
 
 **What happens next**, from the console page and its commands to the Replay's own report and verdict, is in [Replaying a failure](replay.md). There too: holding before another step, replaying on another Testing Tool or browser, [the last run's failed scenarios](replay.md#the-last-runs-failed-scenarios), and the [timeouts](replay.md#timeouts) that can end a held Replay (a Surefire or Failsafe fork timeout below 15 minutes).
 
@@ -369,6 +369,14 @@ mvn org.vaadin.addons:unified-test-maven-plugin:<version>:review -Dunified.from=
 ```
 
 It downloads the run's evidence artifact with `gh run download` when [`gh`](https://cli.github.com) is installed, else with the GitHub API and a token in `GITHUB_TOKEN` (an artifact needs one even from a public repository). A run with one evidence artifact per Testing Tool asks which, or takes `-Dunified.artifact=unified-evidence-playwright`. The evidence goes into `target/unified-review/run-<id>/<artifact>/`, downloaded once. The module whose tests ran is the one `summary.json` names, and the actions run there, on your code: on another commit than CI's, the review says so and carries on. A line for a Testing Tool or browser you don't have fails as that build would here.
+
+**On Gradle** *(unreleased, [#1052](https://github.com/parttio/unified-testing-tool/issues/1052))*, the line is the plugin's task, and it needs the plugin in `build.gradle` first, as [The Review Server](reports-and-failures.md#the-review-server) shows: Gradle has no form with the full coordinates. The run's `summary.md` says so under the line, with the version:
+
+```
+./gradlew unifiedReview -Dunified.from=https://github.com/acme/app/actions/runs/42
+```
+
+It works as on Maven, except that the evidence goes into `build/unified-review/`. The task runs in the Gradle daemon, which has no terminal to ask on: name the artifact with `-Dunified.artifact` when the run has several.
 
 Downloaded the artifact's zip yourself? `-Dunified.from` takes it too, or the directory you unzipped it into. An artifact holding several modules' runs is unzipped, then reviewed one module's directory at a time.
 

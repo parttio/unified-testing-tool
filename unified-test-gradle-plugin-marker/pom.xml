@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.vaadin.addons</groupId>
+        <artifactId>unified-test-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+    <!-- Gradle's plugin marker: plugins { id 'org.vaadin.addons.unified' version '<v>' } looks for
+         <id>:<id>.gradle.plugin:<v> in the pluginManagement repositories, and takes the plugin from its dependency -->
+    <groupId>org.vaadin.addons.unified</groupId>
+    <artifactId>org.vaadin.addons.unified.gradle.plugin</artifactId>
+    <packaging>pom</packaging>
+    <name>Unified API: Gradle Plugin marker</name>
+    <description>
+        The marker of the Gradle plugin org.vaadin.addons.unified, so plugins {} finds unified-test-gradle-plugin in
+        Maven Central.
+    </description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-gradle-plugin</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+</project>

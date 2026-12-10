@@ -218,5 +218,7 @@ class RunSourceTest {
         assertEquals(Optional.empty(), ReviewLine.runUrl(Map.of("CI", "true")));
         assertEquals("mvn org.vaadin.addons:unified-test-maven-plugin:1.2.3:review -Dunified.from=https://github.com/acme/app/actions/runs/42",
                 ReviewLine.line("1.2.3", "https://github.com/acme/app/actions/runs/42"));
+        assertEquals("./gradlew unifiedReview -Dunified.from=https://github.com/acme/app/actions/runs/42",
+                ReviewLine.gradleLine("https://github.com/acme/app/actions/runs/42"));
     }
 }

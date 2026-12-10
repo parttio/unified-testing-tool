@@ -156,7 +156,7 @@ public final class ReviewServer implements AutoCloseable {
             String inUrl = query(exchange.getRequestURI().getRawQuery()).get("token");
             String given = first(inUrl, exchange.getRequestHeaders().getFirst(TOKEN_HEADER), cookie(exchange));
             if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
-                send(exchange, 403, Map.of("error", "wrong or missing token: open the address mvn unified:review printed"));
+                send(exchange, 403, Map.of("error", "wrong or missing token: open the address the review printed"));
                 return;
             }
             lastRequest = Instant.now();
