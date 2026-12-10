@@ -330,9 +330,30 @@ One file per run, at `<vaadin.testing.evidence-dir>/summary.json`, next to `summ
 | `settings` | object, optional | the `vaadin.testing.*` settings the run's JVM got as system properties (`-D`, Surefire's `systemPropertyVariables`, Gradle's `systemProperty`), by name; a Replay line carries them |
 | `replay` | object, optional | only in a Replay's own `summary.json` (`<evidence-dir>/replay/<Class>.<method>[n]/`): see [A Replay's report](#a-replays-report) |
 | `passed`, `failed`, `skipped` | number | the counts of `summary.md`'s header. `skipped` is the aborted scenarios plus the Unified UI Tests skipped without running, which have no entry in `scenarios` |
+| `headline` | string | *(unreleased)* the run in one sentence: what fails, and how many things to fix or look at (`3 tests fail. 5 things to fix, most important first.`); left out of a Replay's own `summary.json` ([#1049](https://github.com/parttio/unified-testing-tool/issues/1049)) |
+| `problems` | array, optional | *(unreleased)* the run's scenarios by cause, most important first, for the guided report; left out when there are none, and from a Replay's own `summary.json`. See **A problem** below |
 | `changedSince` | string, optional | the base ref of "Changed in this PR"; left out outside a PR |
 | `comparedWith` | array, optional | with a run on another Testing Tool to compare with, one object per tool: `tool`, `both` (scenarios that ran on both), `endDifferently`, `takeDifferentSteps`, `onlyHere`, `onlyThere`, `sameCode` (boolean; left out when either run names no commit), and the other run's `commit` and `uncommittedChanges` when its files agree on one. *(unreleased)* For the Unified Report: `lead`, the section's first line; `commitLine`, whether both runs tested the same code; and `parityCheck` when it is a Parity Check ([above](#reports)): `title`, `verdict`, `passBoth`, `scenarios`, and `groups`, each a `heading` and its `scenarios` (`evidenceDir`, `sides`, `hint`) |
 | `scenarios` | array | every scenario of the run, passed, failed or aborted, by test class, then start |
+
+**A problem** *(unreleased, [#1049](https://github.com/parttio/unified-testing-tool/issues/1049))*
+
+Written from the run's own `user-steps.json`, by fixed rules; no AI Agent writes any of it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | `fails`, then `proves-nothing`, then `finding`, then `later`, in that order; within a kind, the problem with more scenarios first |
+| `title`, `detail` | string | the problem in words: `2 tests look for “E-mail”; the page has “Email”`, and what the failure or the Finding says |
+| `views` | array | the views it happens in: the view a scenario opened by its class (`open Profile`), else the path of its last `path` View Change before the step, named after the view any scenario of the run opened at that path; empty when not known |
+| `everyView` | boolean, optional | `true` for Unnamed Controls seen on every view the run reached, when it reached more than one |
+| `scenarios` | array | the evidence directories of its scenarios, in `scenarios`' order |
+| `step` | object, optional | the failing or doubtful step of its first scenario: `index`, `number`, `text` |
+| `decision` | object, optional | a choice the run itself can offer: `question`, and `options`, each `label` and `note` |
+
+- **`fails`**: scenarios whose lookup failed with the same Did you mean are one problem. When the lookup and the suggestion differ in one string, as `ApplyDidYouMean` reads them, the title names both and the decision asks which is right: change the tests, or change the application back. Other failures at the same step, expecting and finding the same, are one problem; any other failure is its own.
+- **`proves-nothing`**: passing scenarios with an action that changed nothing, or an assertion that reads what its step didn't change; the same doubt on the same step in the same view is one problem.
+- **`finding`**: Unnamed Controls, one problem per view, with those seen on every view the run reached in one problem of their own. Scenarios run with View Diffs off are not read.
+- **`later`**: the scenarios that end without a check, as one problem.
 
 **A scenario**
 
