@@ -629,6 +629,16 @@ Each action is built from the run's own data, never from a command the page send
 
 The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
 
+**The Review Session** *(unreleased, [#1046](https://github.com/parttio/unified-testing-tool/issues/1046))*. The run the review started from is never written to; each job's evidence is layered over it. A test's result is its latest job's, and its history says how it got there:
+
+```
+failed in CI on 3f2a9c1 → failed here, nothing changed → passes after a change to `ProfileViewTest.java`
+```
+
+Each job records the working tree when it started: the commit, and each file that differs from it, tracked or not, with a fingerprint of its content. That is how the history knows what changed between two jobs. A recheck that passes with nothing changed since the failure says *passes now, with nothing changed*: the test is flaky, not fixed. A test that passed and fails in *Recheck everything* after your change is *a new failure*: the fix broke it. Recheck everything last; it is the run you commit with.
+
+The session is `target/unified-review/session/session.json`, written after every change: the run it started from, each job (its command, tests, results and working tree), and each test's result and history. An AI Agent reads it as it reads `summary.json`. Stop the review and start it again, and it carries on where it was; a job it left running is marked as an error. `mvn clean` ends it.
+
 Only a page with the server's token is answered: the address the goal prints carries it, and `target/unified-review/server.json`, readable by you only, holds it for an AI Agent. A request whose `Host` isn't `127.0.0.1:<port>` is refused.
 
 ## The run as data
