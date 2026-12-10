@@ -263,7 +263,10 @@ public final class RunProblems {
             String text = step == null ? "" : String.valueOf(step.get("text"));
             String title = "changed-nothing".equals(f.get("kind")) ? "A step changes nothing: " + text
                     : "A check reads what its step didn't change: " + text;
-            String detail = String.join(". ", doubts.stream().map(d -> ScenarioResult.string(d, "text")).toList())
+            // the first doubt in words; the others, on the checks after it, counted
+            int more = doubts.size() - 1;
+            String detail = ScenarioResult.string(f, "text")
+                    + (more == 0 ? "" : ", and " + (more == 1 ? "1 more doubt" : more + " more doubts") + " after it")
                     + (group.size() == 1 ? ". The test passes, so it may prove nothing."
                             : ". " + group.size() + " tests do this and pass, so they may prove nothing.");
             problems.add(new Problem("proves-nothing", title, detail,

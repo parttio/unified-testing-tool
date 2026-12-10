@@ -108,6 +108,35 @@ class UnifiedReportPageTest {
             }
             """;
 
+    /**
+     * A failed lookup with a Did you mean, recorded on video: the guided report offers its decision, and plays the
+     * video with the failing step as a red chapter.
+     */
+    private static final String SIGN_UP = """
+            {
+              "schemaVersion": 1, "testClass": "demo.SignUpTest", "testMethod": "typesEmail",
+              "displayName": "A visitor signs up", "tool": "playwright", "status": "failed",
+              "startedAt": "2026-11-20T10:00:08Z", "durationMs": 2000, "stepCount": 2,
+              "video": {"file": "video.webm"},
+              "failure": {
+                "type": "com.vaadin.testing.unified.UnifiedAssertionError", "message": "no field",
+                "stepIndex": "2", "stepNumber": 2, "codePath": [],
+                "expected": "exactly one text field with label “E-mail”", "found": "none",
+                "nearMisses": ["text field “Email”"],
+                "lookup": "find(UnifiedTextField.class).withLabel(\\"E-mail\\")",
+                "suggestion": "find(UnifiedTextField.class).withLabel(\\"Email\\")",
+                "evidence": ["failure.view.txt"],
+                "replay": "mvn test -Dtest='SignUpTest#typesEmail' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright"
+              },
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Sign Up", "verb": "open",
+                 "status": "passed", "durationMs": 10, "video": {"startMs": 0}},
+                {"type": "step", "index": "2", "number": 2, "text": "fill text field “E-mail” with “ann@example.com”",
+                 "verb": "fill", "status": "failed", "durationMs": 1800, "video": {"startMs": 600}}
+              ]
+            }
+            """;
+
     private static String viewChanges() {
         List<String> changes = new ArrayList<>();
         changes.add("{\"text\": \"+ Notification “Paid”\", \"noAssertion\": true,"
@@ -165,7 +194,14 @@ class UnifiedReportPageTest {
         ScenarioResult paired = scenario(evidence, "AskTest/asks", PAIRED);
         ScenarioResult video = scenario(evidence, "VideoTest/plays", RECORDED);
         Files.copy(recording, evidence.resolve("VideoTest/plays/video.webm"));
-        List<ScenarioResult> scenarios = List.of(checkout, people, paired, video);
+        ScenarioResult signUp = scenario(evidence, "SignUpTest/typesEmail", SIGN_UP);
+        Files.copy(recording, evidence.resolve("SignUpTest/typesEmail/video.webm"));
+        Files.writeString(evidence.resolve("SignUpTest/typesEmail/failure.view.txt"), """
+                Findable view of “/sign-up” on playwright (chromium) at Viewport 1280 × 720: 2 components
+                text field “Email”   page.find(UnifiedTextField.class).withLabel("Email")
+                button “Sign up”     page.find(UnifiedButton.class).withText("Sign up")
+                """);
+        List<ScenarioResult> scenarios = List.of(checkout, people, paired, video, signUp);
         String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0, null),
                 s -> s == checkout ? List.of("CheckoutTest/pays/failure.png") : List.of()).json();
         UnifiedReport.write(evidence, json, scenarios);
@@ -207,9 +243,111 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void theRunOpensOnItsFailedScenariosAndTheSearchFindsAStepInAnother() {
+    void theRunOpensOnItsProblemsByTheViewsTheyShowIn() {
         open("");
-        assertTrue(page.locator("#side").textContent().contains("1 failed"));
+        assertEquals("2 tests fail. 2 things to fix, most important first.", page.locator("#headline").textContent());
+        Locator views = page.locator("main .g-view");
+        assertEquals(List.of("Checkout", "Sign Up"), views.locator("h3").allTextContents().subList(0, 2));
+        Locator checkout = views.nth(0).locator(".g-problem");
+        assertEquals("1", checkout.locator(".g-pin").textContent());
+        assertTrue(checkout.textContent().contains("Step 2 fails: click button “Pay”"), checkout.textContent());
+        Locator signUp = views.nth(1).locator(".g-problem");
+        assertEquals("2", signUp.locator(".g-pin").textContent());
+        assertTrue(signUp.textContent().contains("The test looks for “E-mail”; the page has “Email”"), signUp.textContent());
+        assertTrue(signUp.locator(".g-chip").textContent().contains("Failed at step 2 of 2: fill text field “E-mail”"),
+                signUp.textContent());
+        // the views whose tests pass, folded into one tile
+        Locator passing = views.last();
+        assertTrue(passing.textContent().contains("other views"), passing.textContent());
+        assertTrue(passing.textContent().contains("People"), passing.textContent());
+        assertTrue(page.locator("main .g-later").textContent().startsWith("Later:"), page.locator("main .g-later").textContent());
+
+        signUp.click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().endsWith("#problem=2"), page.url());
+        assertTrue(page.locator(".g-top .g-chip").textContent().contains("fill text field “E-mail”"));
+
+        page.locator("#home").click();
+        page.locator("#headline").waitFor();
+        page.locator("main a[data-view-link=all]").click();
+        page.locator("h2.view-title").waitFor();
+        assertEquals("All scenarios", page.locator("h2.view-title").textContent());
+    }
+
+    @Test
+    void aProblemsCoachWalksItsTestThroughUnderstandSeeItFixAndRecheckFromDisk() {
+        open("#problem=1");
+        Locator card = page.locator(".g-card");
+        assertTrue(card.textContent().contains("CheckoutTest › pays checks that A guest pays"), card.textContent());
+        assertTrue(card.locator(".g-step-card").textContent().contains("Failed at step 2 of 2"));
+        assertTrue(card.locator(".g-step-card .s").textContent().contains("click button “Pay”"));
+
+        page.locator("button.pri[data-stage='1']").click();
+        assertTrue(page.url().endsWith("#problem=1&stage=1"), page.url());
+        Locator marked = card.locator(".g-steps li.fails");
+        assertEquals(1, marked.count());
+        assertTrue(marked.textContent().contains("click button “Pay”"), marked.textContent());
+        // no video: the page is the failure's screenshot, and the Video tab offers to record one
+        card.locator("[data-tab=page]").click();
+        assertTrue(card.locator("a.shot img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
+        card.locator("[data-tab=video]").click();
+        assertTrue(card.textContent().contains("This run kept no video"), card.textContent());
+
+        page.locator("button.pri[data-stage='2']").click();
+        card.locator("button[data-line]").click();
+        Locator ask = card.locator(".g-line code");
+        ask.waitFor();
+        assertTrue(ask.textContent().contains("CheckoutTest#pays"), ask.textContent());
+        assertTrue(ask.textContent().contains("change nothing yet"), ask.textContent());
+
+        page.locator("button.pri[data-stage='3']").click();
+        card.locator("button[data-line]").click();
+        Locator recheck = card.locator(".g-line code");
+        recheck.waitFor();
+        assertEquals("mvn test -Dtest='CheckoutTest#pays'", recheck.textContent());
+        card.locator("[data-next]").click();
+        assertTrue(page.url().endsWith("#problem=2"), page.url());
+
+        page.keyboard().press("Escape");
+        page.locator("#headline").waitFor();
+    }
+
+    @Test
+    void aDidYouMeanOffersItsDecisionAndTheVideoMarksTheFailingStep() {
+        open("#problem=2&stage=1&tab=page");
+        Locator hit = page.locator(".g-findable .hit");
+        hit.first().waitFor();
+        assertEquals(1, hit.count());
+        assertTrue(hit.textContent().startsWith("text field “Email”"), hit.textContent());
+
+        page.locator(".g-tabs [data-tab=video]").click();
+        Locator chapters = page.locator(".g-chapters button");
+        chapters.first().waitFor();
+        assertEquals(2, chapters.count());
+        assertTrue(chapters.nth(1).getAttribute("class").contains("bad"));
+        assertTrue(chapters.nth(1).textContent().contains("fill text field “E-mail” with “ann@example.com”"));
+        assertTrue(chapters.nth(1).textContent().contains("failed here"));
+        Locator video = page.locator(".g-player video");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        assertEquals(1, page.locator(".g-timeline i.bad").count(), "the failing step marked on the timeline");
+        chapters.nth(0).click();
+        page.waitForFunction("v => v.currentTime < 0.1", video.elementHandle());
+        assertTrue(chapters.nth(0).getAttribute("class").contains("on"));
+        assertTrue(page.locator(".g-replay").textContent().contains("Replay before step 2"));
+
+        page.locator("button.pri[data-stage='2']").click();
+        Locator options = page.locator(".g-option");
+        assertEquals(List.of("“Email” is right: change the test", "“E-mail” is right: change the application back"),
+                options.allTextContents());
+        options.first().click();
+        assertTrue(page.locator(".g-card").textContent().contains("ApplyDidYouMean"));
+        assertTrue(page.locator(".g-card code.g-cmd").textContent().contains("rewrite.activeRecipes"));
+    }
+
+    @Test
+    void theRunsFailedScenariosAreAViewAndTheSearchFindsAStepInAnother() {
+        open("#view=failed");
+        assertTrue(page.locator("#side").textContent().contains("2 failed"));
         assertEquals("Failed", page.locator("h2.view-title").textContent());
         Locator cells = page.locator("vaadin-grid-cell-content");
         assertTrue(cells.filter(new Locator.FilterOptions().setHasText("A guest pays")).count() > 0);
@@ -219,7 +357,7 @@ class UnifiedReportPageTest {
         Locator row = cells.filter(new Locator.FilterOptions().setHasText("are edited"));
         row.first().waitFor();
         assertTrue(row.first().textContent().contains("step 2: click button “Save”"), row.first().textContent());
-        assertEquals("1 of 4", page.locator("#count").textContent());
+        assertEquals("1 of 5", page.locator("#count").textContent());
         assertTrue(page.url().endsWith("#view=all&q=save"), page.url());
     }
 
@@ -232,8 +370,9 @@ class UnifiedReportPageTest {
         assertTrue(shot.locator("img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         assertBoxAt(shot, 0.1, 0.25, 0.3, 0.05);
 
+        // back where the run opens: its problems
         page.keyboard().press("Escape");
-        page.locator("h2.view-title").waitFor();
+        page.locator("#headline").waitFor();
         assertFalse(page.url().contains("scenario="), page.url());
     }
 

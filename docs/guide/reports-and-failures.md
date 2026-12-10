@@ -560,15 +560,26 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the **Unified Report**: the same run in a browser *(unreleased: one page with a list and a scenario view, [#1033](https://github.com/parttio/unified-testing-tool/issues/1033))*. Open it after a local run (`target/surefire-reports/unified-evidence/report.html`), or from the evidence artifact a CI run uploaded. It loads nothing from the network: it reads the run's own files next to it (`summary.json` and each `user-steps.json`, copied into `data.js`, and the page's own files in `report/`), so keep the evidence directory together when you download or move it.
 
-**The run.** On the left, the Testing Tool, the counts and when the run started, then the lists, each with its count:
+**The problems** *(unreleased, [#1050](https://github.com/parttio/unified-testing-tool/issues/1050))*. A run's report opens on what to fix, in the order to fix it, from `summary.json`'s [`headline` and `problems`](../spec/12-readable-tests.md#reports): one sentence (`2 tests fail. 5 things to fix, most important first.`), the problems seen in every view, then a tile per view of the application with its problems, numbered. The views whose tests all pass are folded into one tile. Tests that end without a check come last, under *Later*, and *Browse all tests* opens the lists below. No AI Agent writes any of it: the run's own steps and failures do.
 
-- **Failed**.
+**A problem** *(unreleased, [#1051](https://github.com/parttio/unified-testing-tool/issues/1051))* opens on one test, in four stages, its failing step in the top bar through all of them:
+
+1. **Understand:** which test, what it checks, how it ended, the failing step and what the run says about it, and the other tests that fail the same way.
+2. **See it:** the test's **Steps**, the failing one marked; **The page when it failed**, the [Findable View](#the-findable-view) with the lines `Did you mean` and `Nearby` name marked; and the **Video**, its steps as chapters in their own words, the failing one red and marked on the timeline. Without a video, the Video tab gives the line that records one, and marks itself as the next thing to look at when the steps and the page don't explain the failure. *Replay before step N* is underneath.
+3. **Fix:** the decision the run offers, as for a renamed label: change the tests with [`ApplyDidYouMean`](#applying-it), or change the application back. Otherwise, a request to paste to your AI Agent for a Test Diagnosis: the cause and the choices, with nothing changed yet.
+4. **Recheck:** the line that runs the problem's tests again; then the next problem.
+
+Opened from disk, each action copies its command and shows it, to run in the project. The address names the problem and the stage (`report.html#problem=2&stage=1`).
+
+**The lists.** On the left, the Testing Tool, the counts and when the run started, then the lists, each with its count:
+
+- **Problems** (a run's own report), then **Failed**.
 - **Changed in this PR** (when the run has a base to compare against): each marked *new* or *changed*, with the diff's counts against the Base Run.
 - **Needs a look:** failed scenarios, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.
 - **Without a check**, **Compared with `<Testing Tool>`** or **Parity Check**, and **Video Walkthroughs** (the tests recorded on [video](video-walkthrough.md)), when there are such scenarios.
 - **Passed** and **All scenarios**.
 
-The report opens on *Changed in this PR*, else *Failed*, else *Needs a look*, whichever has a scenario. On the right, the list itself, with what to look at in each scenario, and a search over scenario names, test classes and step texts: a match in a step says which one. Click a scenario to open it.
+A run's report opens on its problems; a report without them, such as one written before them, opens on *Changed in this PR*, else *Failed*, else *Needs a look*, whichever has a scenario. On the right, the list itself, with what to look at in each scenario, and a search over scenario names, test classes and step texts: a match in a step says which one. Click a scenario to open it.
 
 **A scenario.** The left side says why it failed (where, what was expected and found, Changed by, Nearby, Did you mean, the code path) or what to look at, links its files (`user-steps.txt`, `user-steps.json`, the trace, the video walkthrough), and lists its User Steps: User Tasks as headings, calls outside the Unified API as dimmed gap lines, the failed step marked. It opens on the failed step, or the first; pick another, or move with ↑ and ↓. Esc goes back to the list.
 
