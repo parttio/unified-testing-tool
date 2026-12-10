@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided report prototype</title>
+<meta name="claude:search" content="Throwaway prototype of a test-run report that guides a developer through fixing failing UI tests, most important first. Three variants switchable from a bottom bar: a written briefing, a step-by-step coach, and a progress board. Simulates recording a video, rechecking a test and watching it turn green, and a live Replay of a paused test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* PROTOTYPE, throwaway (see README.md beside this file).
+   VOICE: a calm colleague who already read the run and tells you where to start.
+   IDEA: a triage note, not a dashboard: sentences first, data on demand.
+   PICTURE: the problem list itself, and the evidence ladder (steps → structure → video → live).
+   COLOUR and TYPE: Vaadin Aura's look (Instrument Sans, neutral ground, Aura blue), red/green only for test results.
+   LAYOUT: three variants that disagree on structure: A reading column, B one card at a time, C columns. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f5f7,#16181d);--s:light-dark(#fff,#20232a);--s2:light-dark(#eef0f4,#2a2e37);
+ --ink:light-dark(#1b2130,#e8eaf0);--mu:light-dark(#5b6476,#a3aab8);--ln:light-dark(#dfe2e8,#343945);
+ --ac:light-dark(#1f5fe0,#6d9bff);--acs:light-dark(#e6eeff,#22314f);
+ --red:light-dark(#c32a2a,#ff7b7b);--reds:light-dark(#fdeceb,#3d2224);
+ --grn:light-dark(#1d7f46,#5fd394);--grns:light-dark(#e5f5ec,#1d3528);
+ --amb:light-dark(#a35a00,#f3b25c);--ambs:light-dark(#fdf1e2,#3a2d1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:90px}
+h1,h2,h3{line-height:1.15;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(26px,3.4vw,36px)}h2{font-size:24px}h3{font-size:17px}
+p{margin:.3em 0 .8em}code,.mono{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--ln);background:var(--s);color:var(--ink);padding:9px 14px;min-height:40px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}button.link{border:0;background:none;color:var(--ac);padding:6px 4px;min-height:0}
+button:disabled{opacity:.55;cursor:default}
+input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--s);color:var(--ink);width:100%}
+.top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px max(4vw,16px);background:var(--s);border-bottom:1px solid var(--ln)}
+.top .name{font-weight:700}.top .meta{color:var(--mu);font-size:14px}.top .sp{flex:1}
+.card{background:var(--s);border:1px solid var(--ln);border-radius:12px;padding:18px 20px}
+.mu{color:var(--mu)}.sm{font-size:14px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.d-fail{background:var(--red)}.d-weak{background:var(--amb)}.d-a11y{background:var(--ac)}.d-fixed{background:var(--grn)}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.t-fail{background:var(--reds);color:var(--red)}.t-weak{background:var(--ambs);color:var(--amb)}.t-a11y{background:var(--acs);color:var(--ac)}.t-fixed{background:var(--grns);color:var(--grn)}
+.bar{height:8px;border-radius:9px;background:var(--s2);overflow:hidden;width:160px}.bar i{display:block;height:100%;background:var(--grn);transition:width .6s}
+.steps{list-style:none;padding:0;margin:8px 0}.steps li{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:6px 0;align-items:start}
+.num{width:24px;height:24px;border-radius:50%;background:var(--s2);font-size:13px;font-weight:600;display:grid;place-items:center}
+.steps li.bad .num{background:var(--red);color:#fff}.steps li.warn .num{background:var(--amb);color:#fff}.steps li.ok .num{background:var(--grns);color:var(--grn)}
+.steps li.skip{opacity:.5}.why{background:var(--reds);border-radius:8px;padding:8px 12px;margin-top:6px;font-size:15px}.why.w{background:var(--ambs)}
+.ladder{display:flex;gap:0;flex-wrap:wrap;margin:10px 0}
+.rung{flex:1 1 120px;padding:10px 12px;border:1px solid var(--ln);background:var(--s);font-size:14px;margin:-1px 0 0 -1px}
+.rung b{display:block;font-size:15px}.rung.have{background:var(--grns)}.rung.have b::before{content:"✓ ";color:var(--grn)}
+.rung.next{background:var(--acs);border-color:var(--ac);position:relative;z-index:1}.rung.no b::before{content:"○ ";color:var(--mu)}
+.diff{background:var(--s2);border-radius:8px;padding:10px 12px;white-space:pre-wrap}.diff .m{color:var(--red)}.diff .p{color:var(--grn)}
+.run{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:8px;background:var(--s2);font-size:15px}
+.spin{width:16px;height:16px;border:2px solid var(--ln);border-top-color:var(--ac);border-radius:50%;animation:sp 0.8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.cmd{font-size:12.5px;color:var(--mu);margin-top:4px}
+.res-ok{background:var(--grns);color:var(--grn);font-weight:600}.res-bad{background:var(--reds);color:var(--red);font-weight:600}
+.pop{animation:pop .5s}@keyframes pop{0%{transform:scale(.97);opacity:.4}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* fake app screen, shared by the video and live widgets */
+.app{background:#fff;color:#1b2130;border:1px solid #cfd4dc;border-radius:8px;padding:14px;position:relative;min-height:210px;font-size:14px}
+.app .ttl{font-weight:700;margin-bottom:8px}.app .f{border:1px solid #c3c9d2;border-radius:6px;padding:6px 8px;margin:4px 0 8px;min-height:32px;background:#fff}
+.app .lbl{font-size:12px;color:#556}.app .btn{display:inline-block;background:#1f5fe0;color:#fff;border-radius:6px;padding:6px 14px;font-weight:600}
+.app .hl{outline:3px solid #f0a400;outline-offset:2px;border-radius:6px}
+.app .toast{position:absolute;right:10px;bottom:10px;background:#c32a2a;color:#fff;padding:8px 12px;border-radius:6px;font-weight:600}
+.app .muted{color:#778}.chap{display:flex;gap:4px;margin-top:8px}.chap button{flex:1;font-size:12px;padding:4px;min-height:30px}
+.chap button.on{background:var(--ac);color:#fff;border-color:var(--ac)}.vt{font-size:13px;color:var(--mu);margin-top:6px}
+.explain{border-left:3px solid var(--ac);padding:6px 12px;background:var(--acs);border-radius:0 8px 8px 0;font-size:15px}
+/* variant A */
+.col{max-width:880px;margin:0 auto;padding:28px max(4vw,16px)}
+.prob{display:grid;grid-template-columns:16px 1fr auto;gap:12px;align-items:start;padding:14px 0;border-top:1px solid var(--ln)}
+.prob .dot{margin-top:6px}.sec{margin-top:28px}.sec>h3{color:var(--mu);font-size:14px;font-weight:600}
+/* variant B */
+.coach{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;max-width:1180px;margin:0 auto;padding:24px max(3vw,16px)}
+.queue a{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;color:inherit;text-decoration:none;cursor:pointer;font-size:15px}
+.queue a.on{background:var(--acs)}.stepper{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.stepper span{flex:1 1 100px;padding:8px 10px;border-radius:8px;background:var(--s2);font-size:14px;font-weight:600;color:var(--mu)}
+.stepper span.on{background:var(--ac);color:#fff}.stepper span.done{background:var(--grns);color:var(--grn)}
+.big{font-size:19px}.nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+/* variant C */
+.hist{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.hr{text-align:center;font-size:12px;color:var(--mu)}
+.hr i{display:block;width:36px;border-radius:4px 4px 0 0;background:var(--red);margin:0 auto 4px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:16px max(3vw,16px)}
+.lane{background:var(--s2);border-radius:12px;padding:12px;min-height:300px}.lane h3{font-size:15px;display:flex;justify-content:space-between}
+.tile{background:var(--s);border:1px solid var(--ln);border-radius:10px;padding:12px;margin-top:10px;cursor:pointer}
+.tile:hover{border-color:var(--ac)}.sheet{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:var(--s);border-left:1px solid var(--ln);box-shadow:-8px 0 30px #0002;overflow:auto;padding:20px 22px 110px;z-index:5}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--ln);margin:14px 0}.tabs button{border:0;border-radius:0;background:none;border-bottom:2px solid transparent;color:var(--mu);font-weight:600}
+.tabs button.on{color:var(--ac);border-bottom-color:var(--ac)}
+/* switcher, not part of the design */
+.sw{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#111;color:#fff;border-radius:99px;padding:6px 8px;box-shadow:0 6px 24px #0005;z-index:9;font-size:14px}
+.sw button{background:#333;color:#fff;border:0;border-radius:99px;min-height:34px;padding:4px 12px}.sw span{padding:0 8px;white-space:nowrap}
+.sw .reset{background:none;color:#aaa;font-size:12px}
+@media(max-width:820px){.coach{grid-template-columns:1fr}.cols{grid-template-columns:1fr}.queue{display:flex;overflow-x:auto}.queue a{flex:none}}
+@media(max-width:600px){.prob{grid-template-columns:16px 1fr}.prob>button{grid-column:2}}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:20px">Loading the prototype…</p></div>
+<div class="sw" role="navigation" aria-label="Prototype variants">
+ <button id="prev" aria-label="Previous variant">←</button><span id="vl"></span><button id="next" aria-label="Next variant">→</button>
+ <button class="reset" id="reset">reset</button>
+</div>
+<script>
+{
+// ---------- sample run (made-up, modelled on the demo's tests) ----------
+const RUN={tool:'Browserless',tests:344,passed:341,failed:3,time:'1 min 19 s',commit:'5306832'};
+const TESTS={
+ profile:{cls:'ProfileViewTest',m:'savesName',name:'The user saves a name and an email and sees a confirmation',
+  steps:[['open Profile'],['fill text field “Name” with “Alice”'],['fill text field “E-mail” with “alice@example.com”','bad','No text field is labelled “E-mail”. There is one labelled “Email”.'],['click button “Save”','skip'],['see notification “Saved”','skip']]},
+ person:{cls:'EditPersonUnifiedTest',m:'changesTheEmail',name:'Changing a person’s email updates the grid',
+  steps:[['open Persons'],['select row where Name is “Alan Turing”'],['fill text field “E-mail” with “alan@bletchley.uk”','bad','No text field is labelled “E-mail”. There is one labelled “Email”.'],['see row where Email is “alan@bletchley.uk”','skip']]},
+ checkout:{cls:'CheckoutTest',m:'paysWithCard',name:'The user pays with a card and sees the receipt',
+  steps:[['open Checkout'],['fill text field “Card number” with “4242 4242 4242 4242”'],['fill text field “Expiry” with “11/26”'],['click button “Pay”'],['see text “Payment accepted”','bad','Waited 10 s for the text “Payment accepted”. The page showed “Processing…”, then nothing: no error was on the page when the test gave up.']]},
+ addon:{cls:'AddonTest',m:'givesThreeStars',name:'The user gives the food three stars',
+  steps:[['open Addon'],['give “3” stars to star rating “Food”','warn','Changed nothing: the rating was already 3 stars before the click.'],['see star rating “Food” (stars “3”)','warn','Passes, but it reads a value that was there before step 2, so it would pass even if clicking did nothing.']]},
+};
+const ISSUES=[
+ {id:'email',kind:'fail',title:'Two tests still look for “E-mail”; the field is now labelled “Email”',
+  short:'One label changed in the app. The same one-word change in the tests fixes both.',
+  tests:['profile','person'],ladderNeed:0,
+  fix:{label:'Apply the suggested change to both tests',diff:'<span class="m">- find(UnifiedTextField.class).withLabel("E-mail")</span>\n<span class="p">+ find(UnifiedTextField.class).withLabel("Email")</span>',
+   note:'ProfileViewTest.java:35 and EditPersonUnifiedTest.java:41. If the label was renamed by mistake, fix the view instead and leave the tests.'}},
+ {id:'card',kind:'fail',title:'Checkout waits for “Payment accepted”, which never shows',
+  short:'The evidence we kept doesn’t say why. A video of the run will show what the page did after “Pay”.',
+  tests:['checkout'],ladderNeed:2,
+  videoFinding:'At 0:04, right after “Processing…”, a notification says <b>“Card declined: the card has expired”</b> and closes after 2 s. The test’s card expires 11/26, which is now in the past.',
+  fix:{label:'I changed the card’s expiry in the test',diff:'<span class="m">- .setValue("11/26")</span>\n<span class="p">+ .setValue("11/29")</span>',note:'CheckoutTest.java:28. Better: compute a date in the future, so this doesn’t come back next year.'}},
+ {id:'stars',kind:'weak',title:'A test passes without proving that giving stars works',
+  short:'It checks for 3 stars, but the rating was already 3 before the test clicked.',
+  tests:['addon'],ladderNeed:0,
+  fix:{label:'I made the test start from another rating',diff:'<span class="m">- stars.give(3)</span>\n<span class="p">+ stars.give(5)   // the view starts at 3</span>\n<span class="m">- stars.shouldHave(3)</span>\n<span class="p">+ stars.shouldHave(5)</span>',note:'AddonTest.java:52.'}},
+ {id:'a11y',kind:'a11y',title:'Two controls in the main layout have no name, seen in 192 tests',
+  short:'A search field and a date picker in MainLayout have only a placeholder. Screen readers can’t name them, and tests can’t find them by label.',
+  tests:[],count:192,ladderNeed:0,
+  fix:{label:'I named both controls in MainLayout.java',diff:'<span class="p">+ search.setAriaLabel("Search");</span>\n<span class="p">+ date.setLabel("Date");</span>',note:'MainLayout.java:44 and :51. Fixes this note on all 192 tests at once.'}},
+];
+const LATER={title:'40 tests end with an action and never check its result',text:'They pass as long as nothing throws. Not urgent, but each one is a test that may prove nothing. Worth a look once the above is done.'};
+const RUNG=['Steps','Page structure','Video','Live (Replay)'];
+const RUNG_TXT=['What the test did, in words','The page’s components when it failed','A recording of the whole run','The app paused before a step; you try things'];
+// ---------- state ----------
+const fresh=()=>({open:null,ev:{},changed:{},status:{},busy:null,result:{},runs:[{n:1,failed:3}],coachStage:0,tab:0,live:{},started:false});
+let S=fresh();
+const st=i=>S.status[i.id]||'todo';
+const fixed=()=>ISSUES.filter(i=>st(i)==='fixed').length;
+const failing=()=>ISSUES.filter(i=>i.kind==='fail'&&st(i)!=='fixed').reduce((a,i)=>a+i.tests.length,0);
+const KIND={fail:['Fails','t-fail','d-fail'],weak:['May prove nothing','t-weak','d-weak'],a11y:['Accessibility','t-a11y','d-a11y']};
+const tag=i=>st(i)==='fixed'?'<span class="tag t-fixed">Fixed, rechecked</span>':`<span class="tag ${KIND[i.kind][1]}">${KIND[i.kind][0]}</span>`;
+const cmdFor=(i,extra)=>`mvn test -Dtest='${i.tests.length?i.tests.map(t=>TESTS[t].cls+'#'+TESTS[t].m).join('+'):'*'}'${extra||''}`;
+// ---------- simulated actions ----------
+function act(kind,id){
+ const i=ISSUES.find(x=>x.id===id);
+ if(kind==='video'||kind==='live'){S.busy={id,kind};draw();setTimeout(()=>{S.busy=null;S.ev[id]=kind==='video'?2:3;if(kind==='live')S.live[id]={said:[]};draw()},kind==='video'?2200:1600);return}
+ if(kind==='fix'){S.changed[id]=true;S.status[id]=S.status[id]==='fixed'?'fixed':'looking';draw();return}
+ if(kind==='recheck'){S.busy={id,kind};S.status[id]=st(i)==='todo'?'looking':st(i);draw();setTimeout(()=>{
+   S.busy=null;const ok=!!S.changed[id];S.result[id]={ok,at:Date.now()};if(ok)S.status[id]='fixed';
+   const last=S.runs[S.runs.length-1];S.runs.push({n:last.n+1,failed:failing()});draw()},1800);return}
+}
+function liveCmd(id,c,q){const L=S.live[id];if(!L)return;
+ if(c==='step')L.said.push(['run step 5','Waiting for text “Payment accepted”… The page shows notification <b>“Card declined: the card has expired”</b>. Step 5 is still waiting.']);
+ if(c==='find')L.said.push(['find '+q,/declin|notif|expir/i.test(q)?'1 match: notification “Card declined: the card has expired” (closes in 2 s)':'No match. On the page: text field “Card number”, text field “Expiry”, button “Pay”, notification “Card declined: …”']);
+ if(c==='end'){delete S.live[id];S.ev[id]=2}
+ draw()}
+// ---------- shared widgets ----------
+function stepsHtml(t,compact){const T=TESTS[t];return `<ol class="steps">${T.steps.map((s,k)=>`<li class="${s[1]||'ok'}"><span class="num">${k+1}</span><div>${s[0]}${s[2]&&!compact?`<div class="why ${s[1]==='warn'?'w':''}">${s[2]}</div>`:''}${s[1]==='skip'?' <span class="mu sm">not run</span>':''}</div></li>`).join('')}</ol>`}
+function testLine(t){const T=TESTS[t];return `<b>${T.name}</b> <span class="mu sm">${T.cls} › ${T.m}</span>`}
+function ladderHtml(i){const h=S.ev[i.id]||1,need=i.ladderNeed;return `<div class="ladder">${RUNG.map((r,k)=>`<div class="rung ${k<=h?'have':(k===need&&k>h?'next':'no')}"><b>${r}</b><span class="mu">${RUNG_TXT[k]}</span></div>`).join('')}</div>`}
+function busyHtml(i,only){const b=S.busy;if(!b||b.id!==i.id||(only&&!only.includes(b.kind)))return '';const txt={video:'Running '+i.tests.map(t=>TESTS[t].cls).join(', ')+' again on Playwright, recording a video…',live:'Starting a Replay: running the test up to step 5 and pausing there…',recheck:'Rechecking: running '+(i.tests.length||i.count)+' test'+((i.tests.length||i.count)>1?'s':'')+' again…'}[b.kind];return `<div class="run"><span class="spin"></span>${txt}</div>`}
+function resultHtml(i){const r=S.result[i.id];if(!r)return '';return r.ok?`<div class="run res-ok pop">✓ Passes now. ${i.tests.length?i.tests.length+' test'+(i.tests.length>1?'s':'')+' went from failing to passing.':'The note is gone from all '+i.count+' tests.'}</div>`:`<div class="run res-bad pop">✗ Still the same: ${i.kind==='fail'?'it fails at the same step':'the note is still there'}. Nothing has changed in the code yet.</div>`}
+function videoHtml(i){if((S.ev[i.id]||1)<2)return '';if(!i.videoFinding)return '<p class="mu sm card">Video recorded. (Prototype: only the checkout problem has a mocked video.)</p>';return `<div class="card" style="padding:12px"><div class="app" id="vapp-${i.id}"></div>
+ <div class="chap" id="vch-${i.id}">${TESTS.checkout.steps.map((s,k)=>`<button data-vf="${i.id}" data-k="${k}">${k+1}</button>`).join('')}<button data-vplay="${i.id}" aria-label="Play">▶ play</button></div>
+ <div class="vt">Video of this run, recorded just now on Playwright. Chapters are the test’s steps.</div></div>
+ <p class="explain"><b>What the video shows:</b> ${i.videoFinding}</p>`}
+const FRAMES=[{s:0,t:'0:00'},{s:1,t:'0:01',card:'4242 4242 4242 4242',hl:'card'},{s:2,t:'0:02',card:'4242 4242 4242 4242',exp:'11/26',hl:'exp'},{s:3,t:'0:03',card:'4242 4242 4242 4242',exp:'11/26',hl:'pay',proc:1},{s:4,t:'0:04',card:'4242 4242 4242 4242',exp:'11/26',toast:1},{s:4,t:'0:13',card:'4242 4242 4242 4242',exp:'11/26',end:1}];
+function appScreen(f){return `<div class="ttl">Checkout</div><div class="lbl">Card number</div><div class="f ${f.hl==='card'?'hl':''}">${f.card||''}</div>
+ <div class="lbl">Expiry</div><div class="f ${f.hl==='exp'?'hl':''}" style="width:90px">${f.exp||''}</div>
+ <span class="btn ${f.hl==='pay'?'hl':''}">Pay</span> ${f.proc?'<span class="muted">Processing…</span>':''}${f.end?'<span class="muted">(test gives up waiting for “Payment accepted”)</span>':''}
+ ${f.toast?'<div class="toast">Card declined: the card has expired</div>':''}<div class="muted" style="position:absolute;right:10px;top:8px;font-size:11px">${f.t}</div>`}
+function showFrame(id,k){const el=document.getElementById('vapp-'+id);if(!el)return;const f=FRAMES[k];el.innerHTML=appScreen(f);
+ document.querySelectorAll(`#vch-${id} [data-k]`).forEach(b=>b.classList.toggle('on',+b.dataset.k===f.s))}
+let playing=null;
+function play(id){clearInterval(playing);let k=0;showFrame(id,0);playing=setInterval(()=>{k++;if(k>=FRAMES.length){clearInterval(playing);return}showFrame(id,k)},900)}
+function liveHtml(i){const L=S.live[i.id];if(!L)return '';if(i.id!=='card')return '<p class="mu sm card">Replay running. (Prototype: only the checkout problem has a mocked live page.) <button class="link" data-lv="end" data-id="'+i.id+'">End Replay</button></p>';return `<div class="card" style="border-color:var(--ac)">
+ <div class="row"><span class="dot" style="background:var(--grn)"></span><b>Live: the app is running now, paused before step 5</b></div>
+ <p class="sm mu">This is a Replay: the test ran again up to “see text “Payment accepted”” and stopped. The browser window beside this page is the real app; anything you try happens there.</p>
+ <div class="app">${appScreen({card:'4242 4242 4242 4242',exp:'11/26',proc:1,t:'live'})}</div>
+ <div class="row" style="margin-top:10px"><button data-lv="step" data-id="${i.id}">Run step 5</button>
+ <form data-lf="${i.id}" style="flex:1 1 260px;display:flex;gap:8px"><input placeholder="Try a lookup, e.g. notification" aria-label="Lookup"><button>Find</button></form>
+ <button class="link" data-lv="end" data-id="${i.id}">End Replay</button></div>
+ ${L.said.map(x=>`<div class="sm" style="margin-top:8px"><span class="mono">› ${x[0]}</span><br>${x[1]}</div>`).join('')}</div>`}
+function nextStepHtml(i,opts={}){// the one recommended action, from the evidence ladder
+ const h=S.ev[i.id]||1,b=S.busy&&S.busy.id===i.id;let out='';
+ if(i.ladderNeed>=2&&h<2&&!b)out+=`<div class="card" style="border-color:var(--ac)"><h3>Next: watch what happened</h3><p>We have the steps and the page’s structure at the moment it failed, but neither shows why. A video of the run will.</p>
+  <button class="pri" data-act="video" data-id="${i.id}">Record a video of this test</button> <span class="mu sm">about 20 s, runs only this test</span><div class="cmd">${cmdFor(i,' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on')}</div></div>`;
+ out+=busyHtml(i,['video','live']);
+ if(h>=2)out+=videoHtml(i);
+ if(h===2&&i.ladderNeed>=2&&!S.live[i.id]&&!b&&!opts.noLive)out+=`<p class="sm">Still not sure? <button class="link" data-act="live" data-id="${i.id}">Replay it live, paused before step 5</button> <span class="mu">to poke at the real page.</span></p>`;
+ out+=liveHtml(i);
+ return out}
+function fixHtml(i){const c=S.changed[i.id];return `<h3>The fix</h3><pre class="diff mono">${i.fix.diff}</pre><p class="sm mu">${i.fix.note}</p>
+ <div class="row">${c?'<span class="tag t-fixed">Change made</span>':`<button data-act="fix" data-id="${i.id}">${i.fix.label}</button>`}
+ <button class="${c?'pri':''}" data-act="recheck" data-id="${i.id}" ${S.busy?'disabled':''}>Recheck ${i.tests.length?(i.tests.length>1?'these '+i.tests.length+' tests':'this test'):'all '+i.count}</button></div>
+ <div class="cmd">${cmdFor(i)}</div><div style="margin-top:10px">${busyHtml(i,['recheck'])}${resultHtml(i)}</div>`}
+function contextHtml(i){// "where am I": which tests, what they do, what's wrong, in words
+ if(!i.tests.length)return `<p>This isn’t one test failing. While <b>${i.count} tests</b> ran, they saw the same two controls with no accessible name: <b>text field</b> (placeholder “Search”) and <b>date picker</b>, both in <span class="mono">MainLayout</span>, which every view uses. The tests still pass.</p>`;
+ return i.tests.map(t=>{const T=TESTS[t],bad=T.steps.findIndex(s=>s[1]==='bad'||s[1]==='warn');return `<p><b>${T.cls} › ${T.m}</b> checks that <i>${T.name.charAt(0).toLowerCase()+T.name.slice(1)}</i>. It ran on ${RUN.tool}, did ${T.steps.length} steps, and ${T.steps[bad][1]==='bad'?'<b style="color:var(--red)">failed at step '+(bad+1)+'</b>':'<b style="color:var(--amb)">passed, with a doubt at step '+(bad+1)+'</b>'}.</p>`}).join('')}
+// ---------- variant A: briefing (a reading column, sentences first) ----------
+function headline(){const f=failing(),left=ISSUES.filter(i=>st(i)!=='fixed');
+ if(!left.length)return 'Everything that needed fixing is fixed and rechecked.';
+ if(!f)return 'Nothing fails any more. '+left.length+' thing'+(left.length>1?'s are':' is')+' still worth a look.';
+ const first=left.find(i=>i.kind==='fail');return `${f} test${f>1?'s':''} fail${f>1?'':'s'}. Start with: ${first.title.charAt(0).toLowerCase()+first.title.slice(1)}.`}
+function A(){if(S.open)return A_detail(ISSUES.find(i=>i.id===S.open));
+ const groups=[['fail','1. Fix what fails'],['weak','2. Tests that may prove nothing'],['a11y','3. Accessibility']];
+ return topbar()+`<div class="col"><h1>${headline()}</h1>
+ <p class="big mu">${RUN.tests} tests ran on ${RUN.tool} in ${RUN.time}. ${RUN.passed} passed. Below is what we think you should look at, most important first. Each item says what is wrong in plain words; the evidence is one click further.</p>
+ ${groups.map(([k,h])=>`<div class="sec"><h3>${h}</h3>${ISSUES.filter(i=>i.kind===k).map(i=>`<div class="prob"><span class="dot ${st(i)==='fixed'?'d-fixed':KIND[i.kind][2]}"></span>
+  <div><b style="${st(i)==='fixed'?'text-decoration:line-through;color:var(--mu)':''}">${i.title}</b><br><span class="mu">${i.short}</span><br><span class="sm mu">${i.tests.length?i.tests.length+' test'+(i.tests.length>1?'s':''):i.count+' tests'}</span> ${st(i)==='fixed'?tag(i):''}</div>
+  <button class="${st(i)==='fixed'?'':'pri'}" data-open="${i.id}">${st(i)==='fixed'?'Review':'Open'}</button></div>`).join('')}</div>`).join('')}
+ <div class="sec"><h3>Later</h3><div class="prob"><span class="dot" style="background:var(--ln)"></span><div><b>${LATER.title}</b><br><span class="mu">${LATER.text}</span></div><button>List them</button></div></div>
+ <details class="sec"><summary class="mu">All ${RUN.tests} tests, with filters (today’s grid lives here)</summary><p class="mu sm">The current report’s grid and filters, for when you know what you are looking for.</p></details></div>`}
+function A_detail(i){const idx=ISSUES.indexOf(i);
+ return topbar()+`<div class="col"><button class="link" data-close>← Back to the briefing</button>
+ <p class="mu sm" style="margin-top:10px">Problem ${idx+1} of ${ISSUES.length} · ${tag(i)}</p><h1>${i.title}</h1>
+ <div class="sec"><h3>Where you are</h3>${contextHtml(i)}</div>
+ ${i.tests.length?`<div class="sec"><h3>What happened</h3>${i.tests.map(t=>(i.tests.length>1?'<p>'+testLine(t)+'</p>':'')+stepsHtml(t,false)).join('')}</div>`:''}
+ <div class="sec"><h3>What we have to go on</h3>${ladderHtml(i)}${nextStepHtml(i)}</div>
+ <div class="sec card">${fixHtml(i)}</div>
+ ${st(i)==='fixed'&&ISSUES[idx+1]?`<p style="margin-top:18px"><button class="pri" data-open="${ISSUES[idx+1].id}">Next problem: ${ISSUES[idx+1].title} →</button></p>`:''}</div>`}
+function topbar(){return `<div class="top"><span class="name">Run review</span><span class="meta">${RUN.tool} · commit ${RUN.commit} · ${RUN.tests} tests</span><span class="sp"></span>
+ <span class="sm">${fixed()} of ${ISSUES.length} fixed</span><span class="bar"><i style="width:${fixed()/ISSUES.length*100}%"></i></span></div>`}
+// ---------- variant B: coach (one problem at a time, 4 stages) ----------
+const STAGES=['Understand','See it','Fix','Recheck'];
+function B(){
+ if(!S.started)return topbar().replace('Run review','Fix guide')+`<div class="col" style="max-width:700px;padding-top:60px"><h1>This run has ${ISSUES.length} things worth fixing.</h1>
+  <p class="big">${RUN.failed} tests fail, for 2 reasons. One test passes without proving anything, and one accessibility problem shows up in 192 tests.</p>
+  <p class="mu">We’ll go through them one at a time, most important first: what’s wrong, what it looked like, the fix, and a recheck so you see it turn green. About 10 minutes.</p>
+  <div class="row" style="margin-top:22px"><button class="pri" data-start>Start with the first one</button><button data-goto="briefing">Show me everything instead</button></div>
+  <p class="sm mu" style="margin-top:30px">${RUN.tests} tests ran on ${RUN.tool} in ${RUN.time}, commit ${RUN.commit}. ${RUN.passed} passed.</p></div>`;
+ const i=ISSUES.find(x=>x.id===S.open)||ISSUES[0];S.open=i.id;const g=S.coachStage;
+ let body='';
+ if(g===0)body=`<h2>${i.title}</h2>${contextHtml(i)}<p class="explain">${i.short}</p>${i.tests.length?stepsHtml(i.tests[0],false):''}`;
+ if(g===1)body=`<h2>What it looked like</h2>${ladderHtml(i)}${i.ladderNeed>=2?nextStepHtml(i):`<p>For this one the steps and the message are enough: ${i.kind==='a11y'?'the two controls are named in the note.':'the step above says exactly what is wrong.'} No video needed.</p><p class="sm mu">You can still <button class="link" data-act="video" data-id="${i.id}">record a video</button> or <button class="link" data-act="live" data-id="${i.id}">replay it live</button>.</p>${busyHtml(i)}${S.ev[i.id]>=2&&i.videoFinding?videoHtml(i):''}`}`;
+ if(g===2)body=`<h2>The fix</h2><pre class="diff mono">${i.fix.diff}</pre><p class="mu">${i.fix.note}</p><p>Make the change in your IDE${i.id==='email'?', or let the recipe do it':''}, then come back.</p>
+  ${S.changed[i.id]?'<span class="tag t-fixed">Change made</span>':`<button class="pri" data-act="fix" data-id="${i.id}">${i.fix.label}</button>`}`;
+ if(g===3)body=`<h2>Recheck</h2><p>Run ${i.tests.length?'the '+(i.tests.length>1?i.tests.length+' tests':'test'):'the '+i.count+' tests'} again and see if ${i.kind==='fail'?'it passes':'the note is gone'}.</p>
+  <button class="pri" data-act="recheck" data-id="${i.id}" ${S.busy?'disabled':''}>Recheck now</button><div class="cmd">${cmdFor(i)}</div><div style="margin-top:12px">${busyHtml(i,['recheck'])}${resultHtml(i)}</div>`;
+ const idx=ISSUES.indexOf(i),nx=ISSUES[idx+1];
+ return topbar().replace('Run review','Fix guide')+`<div class="coach"><nav class="queue" aria-label="Problems">${ISSUES.map(x=>`<a class="${x.id===i.id?'on':''}" data-pick="${x.id}"><span class="dot ${st(x)==='fixed'?'d-fixed':KIND[x.kind][2]}"></span>${x.title.length>48?x.title.slice(0,46)+'…':x.title}</a>`).join('')}
+  <a class="mu sm" data-goto="briefing">See the whole run</a></nav>
+ <main class="card"><p class="mu sm">Problem ${idx+1} of ${ISSUES.length} · ${tag(i)}</p><div class="stepper">${STAGES.map((s,k)=>`<span class="${k===g?'on':k<g?'done':''}">${k+1}. ${s}</span>`).join('')}</div>
+ ${body}<div class="nav"><button ${g?'':'disabled'} data-stage="${g-1}">← Back</button>
+ ${g<3?`<button class="pri" data-stage="${g+1}">Next: ${STAGES[g+1]} →</button>`:nx?`<button class="${st(i)==='fixed'?'pri':''}" data-pick="${nx.id}">${st(i)==='fixed'?'Next problem →':'Skip to the next problem →'}</button>`:'<span class="tag t-fixed">That was the last one</span>'}</div></main></div>`}
+// ---------- variant C: board (progress first, evidence in a side sheet) ----------
+function C(){const lane=s=>ISSUES.filter(i=>st(i)===s);const L=[['todo','To fix'],['looking','Looking into'],['fixed','Fixed and rechecked']];
+ const mx=Math.max(...S.runs.map(r=>r.failed),1);
+ return `<div class="top"><span class="name">Test board</span><span class="meta">${RUN.tool} · ${RUN.tests} tests · commit ${RUN.commit}</span><span class="sp"></span>
+  <div class="hist" title="Failing tests per run in this session">${S.runs.map(r=>`<div class="hr"><i style="height:${r.failed/mx*34+3}px;${r.failed?'':'background:var(--grn)'}"></i>run ${r.n}<br><b>${r.failed}</b> failing</div>`).join('')}</div></div>
+ <div style="padding:16px max(3vw,16px) 0"><h2 style="margin:0">${failing()?failing()+' failing, '+(ISSUES.length-fixed())+' to go':'All green. '+(ISSUES.length-fixed())+' left to tidy'}</h2><p class="mu" style="margin:4px 0 0">Each card is one cause, not one test. Open a card to see the tests behind it; a recheck moves it to Fixed when it passes.</p></div>
+ <div class="cols">${L.map(([s,h])=>`<section class="lane"><h3>${h}<span class="mu">${lane(s).length}</span></h3>${lane(s).map(i=>`<div class="tile ${S.result[i.id]&&S.result[i.id].ok&&Date.now()-S.result[i.id].at<1500?'pop':''}" data-open="${i.id}" tabindex="0">
+  <div class="row" style="justify-content:space-between">${tag(i)}<span class="sm mu">${i.tests.length||i.count} test${(i.tests.length||i.count)>1?'s':''}</span></div><b style="display:block;margin-top:6px">${i.title}</b>
+  <span class="sm mu">${i.short}</span>${S.ev[i.id]>=2?'<div class="sm" style="margin-top:6px">▶ video recorded</div>':''}</div>`).join('')||'<p class="mu sm">Nothing here.</p>'}</section>`).join('')}</div>
+ ${S.open?C_sheet(ISSUES.find(i=>i.id===S.open)):''}`}
+function C_sheet(i){const T=i.tests.map(t=>TESTS[t]);const tabs=['What’s wrong','Video','Steps','Page structure','Live'];const t=S.tab;let b='';
+ if(t===0)b=contextHtml(i)+`<p class="explain">${i.short}</p>`+`<div class="card" style="margin-top:12px">${fixHtml(i)}</div>`;
+ if(t===1)b=(S.ev[i.id]||1)>=2?videoHtml(i):`<div class="card"><h3>No video of this run</h3><p>This run was on ${RUN.tool}, which has no browser to film. Recording runs the test again on Playwright.</p><button class="pri" data-act="video" data-id="${i.id}">Record a video</button><div class="cmd">${cmdFor(i,' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on')}</div>${busyHtml(i)}</div>`;
+ if(t===2)b=i.tests.map(x=>'<p>'+testLine(x)+'</p>'+stepsHtml(x,false)).join('')||'<p class="mu">Seen in 192 tests; open one from the list to see its steps.</p>';
+ if(t===3)b=`<p class="sm mu">The page’s components at the moment it failed. Useful to check names and labels; for what happened over time, the video is better.</p><pre class="diff mono">${i.id==='a11y'?'app layout\n  text field (no name; placeholder “Search”)   ← unnamed\n  date picker (no name)                        ← unnamed\n  side nav “Main”':i.id==='card'?'vertical layout\n  text field “Card number” = “4242 4242 4242 4242”\n  text field “Expiry” = “11/26”\n  button “Pay” (disabled)\n  span “Processing…”':'form layout\n  text field “Name” = “Alice”\n  text field “Email”          ← the test asked for “E-mail”\n  button “Save”'}</pre>`;
+ if(t===4)b=S.live[i.id]?liveHtml(i):`<div class="card"><h3>Not running</h3><p>Live means the test runs again and pauses before a step, with the app open in a browser beside this page, so you can try lookups and run the step yourself. The video shows what happened; live lets you ask “what if”.</p><button class="pri" data-act="live" data-id="${i.id}">Replay, paused before the failing step</button>${busyHtml(i)}</div>`;
+ return `<aside class="sheet" aria-label="Problem details"><div class="row" style="justify-content:space-between"><span>${tag(i)}</span><button class="link" data-close>Close ✕</button></div>
+ <h2 style="margin-top:10px">${i.title}</h2><p class="mu sm">${i.tests.length?T.map(x=>x.cls+' › '+x.m).join(', '):i.count+' tests, all passing'} · ran on ${RUN.tool}</p>
+ <div class="tabs" role="tablist">${tabs.map((n,k)=>`<button class="${k===t?'on':''}" data-tab="${k}" role="tab">${n}${k===1&&(S.ev[i.id]||1)<2?' ○':''}${k===4&&S.live[i.id]?' ●':''}</button>`).join('')}</div>${b}</aside>`}
+// ---------- switcher, routing, events ----------
+const V=[['briefing','A · Briefing (read, then fix)',A],['coach','B · Coach (one at a time)',B],['board','C · Board (progress first)',C]];
+const cur=()=>{const h=location.hash.slice(1);return Math.max(0,V.findIndex(v=>v[0]===h))};
+function draw(){const k=cur();document.getElementById('vl').textContent=V[k][1];document.getElementById('root').innerHTML=V[k][2]();
+ document.querySelectorAll('[id^=vapp-]').forEach(el=>showFrame(el.id.slice(5),0))}
+function go(d){const k=(cur()+d+V.length)%V.length;S.open=null;S.tab=0;location.hash=V[k][0]}
+window.addEventListener('hashchange',()=>{S.open=S.open&&cur()!==1?S.open:S.open;draw();scrollTo(0,0)});
+document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next').onclick=()=>go(1);
+document.getElementById('reset').onclick=()=>{S=fresh();draw()};
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea,[contenteditable]'))return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let x;
+ if(x=q('[data-act]')){act(x.dataset.act,x.dataset.id);return}
+ if(x=q('[data-open]')){S.open=x.dataset.open;S.tab=0;if(st(ISSUES.find(i=>i.id===S.open))==='todo'&&cur()===2)S.status[S.open]='looking';draw();if(cur()!==2)scrollTo(0,0);return}
+ if(q('[data-close]')){S.open=null;draw();return}
+ if(x=q('[data-tab]')){S.tab=+x.dataset.tab;draw();return}
+ if(x=q('[data-start]')){S.started=true;S.open=ISSUES[0].id;S.coachStage=0;draw();return}
+ if(x=q('[data-pick]')){S.started=true;S.open=x.dataset.pick;S.coachStage=0;draw();scrollTo(0,0);return}
+ if(x=q('[data-stage]')){S.coachStage=+x.dataset.stage;draw();return}
+ if(x=q('[data-goto]')){S.open=null;location.hash=x.dataset.goto;return}
+ if(x=q('[data-vf]')){clearInterval(playing);showFrame(x.dataset.vf,FRAMES.findIndex(f=>f.s===+x.dataset.k));return}
+ if(x=q('[data-vplay]')){play(x.dataset.vplay);return}
+ if(x=q('[data-lv]')){liveCmd(x.dataset.id,x.dataset.lv);return}});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-lf]');if(!f)return;e.preventDefault();liveCmd(f.dataset.lf,'find',f.querySelector('input').value||'notification')});
+draw();
+}
+</script>
+</body>
+</html>
