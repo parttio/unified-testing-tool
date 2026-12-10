@@ -184,8 +184,7 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
      * @param line a line {@link #command()} built, held before any step
      */
     public static String withEvidence(String line, Evidence evidence) {
-        String plain = remove(line, java.util.regex.Pattern.quote(REPLAY_SETTINGS) + "[A-Za-z.-]+");
-        plain = remove(plain, java.util.regex.Pattern.quote("junit.jupiter.execution.timeout.mode"));
+        String plain = plain(line);
         if (evidence.needsPlaywright()) {
             Optional<String> tool = tool(plain);
             if (tool.isPresent() && !tool.get().equals("playwright")) {
@@ -194,6 +193,78 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
             plain = replace(plain, TOOL, "playwright");
         }
         return replace(plain, evidence.key, evidence.value);
+    }
+
+    /**
+     * A scenario's Replay line made into a plain run of that scenario: no Replay setting, and no JUnit timeout
+     * switched off, since nothing is held. The Review Server's Recheck (ADR 0040).
+     *
+     * @param line a line {@link #command()} built
+     */
+    public static String plain(String line) {
+        String plain = remove(line, java.util.regex.Pattern.quote(REPLAY_SETTINGS) + "[A-Za-z.-]+");
+        return remove(plain, java.util.regex.Pattern.quote("junit.jupiter.execution.timeout.mode"));
+    }
+
+    /**
+     * A scenario's Replay line made into a run of every test its plugin runs, with the run's settings: {@link #plain}
+     * without the test filter, and without the Viewport when {@code viewport} is false (the scenarios of the run
+     * differ in it). The Review Server's Recheck everything (ADR 0040).
+     *
+     * @param line a line {@link #command()} built
+     */
+    public static String wholeRun(String line, boolean viewport) {
+        String run = plain(line);
+        run = remove(run, java.util.regex.Pattern.quote("it.test"));
+        run = run.replace(" -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false", "");
+        run = remove(run, "test");
+        run = run.replaceFirst(" --tests (?:" + WORD + ")(?=\\s|$)", "");
+        return viewport ? run : remove(run, java.util.regex.Pattern.quote(VIEWPORT));
+    }
+
+    /**
+     * The words of a line as {@link #command()} writes them, for a program to run without a shell: split at spaces,
+     * each single-quoted part taken as it is, with {@code '\''} for a quote.
+     *
+     * @throws IllegalArgumentException for a quote left open
+     */
+    public static List<String> words(String line) {
+        List<String> words = new java.util.ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        boolean quoted = false, any = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted) {
+                if (c == '\'') {
+                    quoted = false;
+                } else {
+                    word.append(c);
+                }
+            } else if (c == '\'') {
+                quoted = true;
+                any = true;
+            } else if (c == '\\' && i + 1 < line.length() && line.charAt(i + 1) == '\'') {
+                word.append('\'');
+                i++;
+                any = true;
+            } else if (c == ' ') {
+                if (any || word.length() > 0) {
+                    words.add(word.toString());
+                }
+                word.setLength(0);
+                any = false;
+            } else {
+                word.append(c);
+                any = true;
+            }
+        }
+        if (quoted) {
+            throw new IllegalArgumentException("a quote left open: " + line);
+        }
+        if (any || word.length() > 0) {
+            words.add(word.toString());
+        }
+        return words;
     }
 
     /**

@@ -269,4 +269,33 @@ class ReplayLineTest {
                 ReplayLine.withEvidence(line, ReplayLine.Evidence.VIDEO));
         assertEquals(Optional.of("browserless"), ReplayLine.tool(line));
     }
+    @Test
+    void aPlainLineRunsTheScenarioAgainWithoutHoldingIt() {
+        // the Review Server's Recheck (ADR 0040): the same test, tool and browser, held nowhere
+        assertEquals("mvn verify -Dit.test='EditPersonIT#renamesAPerson' -Dtest=None"
+                + " -Dsurefire.failIfNoSpecifiedTests=false -Dvaadin.testing.tool=selenium"
+                + " -Dvaadin.testing.selenium.browser=chrome", ReplayLine.plain(EDIT_PERSON.command()));
+        assertEquals("mvn test -Dtest='ProfileTest#saves'", ReplayLine.plain(
+                "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2 -Djunit.jupiter.execution.timeout.mode=disabled"));
+    }
+
+    @Test
+    void theWholeRunKeepsTheRunsSettingsButNoTestFilter() {
+        assertEquals("mvn verify -Dvaadin.testing.tool=selenium -Dvaadin.testing.selenium.browser=chrome",
+                ReplayLine.wholeRun(EDIT_PERSON.command(), true));
+        assertEquals("mvn test -Dvaadin.testing.tool=playwright", ReplayLine.wholeRun(
+                "mvn test -Dtest='ProfileTest#saves' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright"
+                        + " -Dvaadin.testing.viewport=390x844", false));
+        assertEquals("./gradlew test -Dvaadin.testing.tool=playwright", ReplayLine.wholeRun(
+                "./gradlew test --tests 'demo.ProfileTest.saves' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+                true));
+    }
+
+    @Test
+    void aLinesWordsAreItsArgumentsWithoutTheShellsQuotes() {
+        assertEquals(java.util.List.of("mvn", "test", "-Dtest=Outer$Inner#it's", "-Dx=a b"),
+                ReplayLine.words("mvn test -Dtest='Outer$Inner#it'\\''s' '-Dx=a b'"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> ReplayLine.words("mvn test -Dtest='open"));
+    }
 }

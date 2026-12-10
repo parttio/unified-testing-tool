@@ -597,6 +597,40 @@ The address says where you are (`report.html#scenario=EditEmailTest/changesTheEm
 
 *(unreleased)* Under a scenario's steps, on the left, **Run again with** copies the build command that runs the scenario again with evidence it doesn't have yet: a [Video Walkthrough](video-walkthrough.md), a [snapshot per User Step](#what-the-page-looked-like-at-each-step) or Playwright's trace. Pick one and press its copy button. The line is the scenario's Replay line without its Replay settings, so it holds nothing, with the evidence's setting added. A video or a trace runs on Playwright, so a scenario that ran on Selenium or Browserless gets `-Dvaadin.testing.tool=playwright` and loses its browser setting, and the report says what happened there may not happen again. A parameterized test runs every invocation: only a Replay picks one.
 
+## The Review Server
+
+*(unreleased, [#1044](https://github.com/parttio/unified-testing-tool/issues/1044))* `report.html` opened from disk can run nothing. Run in the module whose tests ran, the goal `unified:review` serves the same page from the **Review Server** on `127.0.0.1`, and runs the run's own build lines in the project ([ADR 0040](../adr/0040-a-review-server-started-by-a-build-goal-runs-only-the-runs-own-build-lines.md)):
+
+```bash
+mvn org.vaadin.addons:unified-test-maven-plugin:<version>:review
+```
+
+Once the plugin is in your `pom.xml`, `mvn unified:review` is enough:
+
+```xml
+<plugin>
+    <groupId>org.vaadin.addons</groupId>
+    <artifactId>unified-test-maven-plugin</artifactId>
+    <version><!-- the Unified API's version --></version>
+</plugin>
+```
+
+It reviews the module's last run, `target/surefire-reports/unified-evidence` or the Failsafe one, whichever is newer; `-Dunified.from=<dir>` names another run's evidence directory. It prints the page's address, opens it in your browser (`-Dunified.open=false` doesn't), and keeps the terminal until Ctrl-C, or 30 minutes with no page open and no job running (`-Dunified.idleMinutes`). The server is your project's own `unified-test-api`, at the version the run used.
+
+Each action is built from the run's own data, never from a command the page sends:
+
+| Action | What it runs |
+|---|---|
+| `recheck` | the scenario's [Replay line](../spec/12-readable-tests.md#the-replay-line), held nowhere |
+| `video` | its line for a [Video Walkthrough](video-walkthrough.md), on Playwright, when it has none |
+| `replay` | its Replay line, held before the step chosen |
+| `apply` | [`ApplyDidYouMean`](#applying-it), over the chosen scenarios' failures only |
+| `recheck-all` | every test of the module, with the run's settings |
+
+The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
+
+Only a page with the server's token is answered: the address the goal prints carries it, and `target/unified-review/server.json`, readable by you only, holds it for an AI Agent. A request whose `Host` isn't `127.0.0.1:<port>` is refused.
+
 ## The run as data
 
 Next to `summary.md`, the Unified API writes `<evidence dir>/summary.json`: the same run for a program to read. An agent that has run the tests, or a CI step that posts a comment, reads the verdict from one file instead of parsing Markdown or walking the evidence directory.

@@ -48,6 +48,7 @@
         <module>unified-test-archunit</module>
         <module>unified-test-demo</module>
         <module>unified-test-rewrite</module>
+        <module>unified-test-maven-plugin</module>
     </modules>
 
     <properties>

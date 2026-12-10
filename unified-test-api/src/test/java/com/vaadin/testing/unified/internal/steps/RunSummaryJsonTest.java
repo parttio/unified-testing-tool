@@ -78,6 +78,16 @@ class RunSummaryJsonTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theModulesDirectoryInTheRepositoryIsRecordedForTheReviewServer() {
+        String json = new RunSummaryJson(new RunSummary("Playwright", run(), 0, null), s -> List.of(), Map.of(), null,
+                RunSummaryJson::dirInRun, "unified-test-demo").json();
+
+        assertEquals("unified-test-demo", ((Map<String, Object>) JsonReader.parse(json)).get("moduleDir"));
+        assertFalse(read(new RunSummary("Playwright", run(), 0, null), Map.of()).containsKey("moduleDir"));
+    }
+
+    @Test
     void withoutSettingsOnTheCommandLineThereIsNoSettingsObject() {
         assertFalse(read(new RunSummary("Playwright", run(), 0, null), Map.of()).containsKey("settings"));
     }

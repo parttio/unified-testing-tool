@@ -1,0 +1,432 @@
+package com.vaadin.testing.unified.internal.review;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.vaadin.testing.unified.internal.steps.JsonReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The Review Server (ADR 0040): serves a run's {@code report.html} from its evidence directory, and runs the run's own
+ * build lines when the page asks, one job at a time ({@link ReviewJobs}).
+ * <p>
+ * It listens on {@code 127.0.0.1} at a random port, as the Replay's endpoint does. Every request needs its
+ * {@code Host} to be {@code 127.0.0.1:<port>}, which a page of another site reaching it by DNS rebinding can't send,
+ * and the token: in the URL the goal prints ({@code ?token=…}, which sets a {@code SameSite=Strict} cookie for the
+ * page's own files and calls), in the cookie, or in {@value #TOKEN_HEADER}. It sends no CORS headers. The token is
+ * also in {@value #SERVER_FILE}, owner-only, for a program on the same machine.
+ *
+ * <pre>
+ * GET  /                       report.html, with the token: sets the cookie
+ * GET  /&lt;file&gt;                 a file of the evidence directory
+ * GET  /api/review             the review: its run, its jobs, the actions
+ * POST /api/jobs               {"action": "recheck", "scenario": "ProfileViewTest/savesName/", "step": "3"}
+ * GET  /api/jobs/&lt;n&gt;           a job: its command, its state, each scenario's result, its output's last lines
+ * </pre>
+ */
+public final class ReviewServer implements AutoCloseable {
+
+    public static final String TOKEN_HEADER = "X-Review-Token";
+    /** The cookie's name, with the port: cookies are not kept apart by port, and two reviews may run at once. */
+    private String cookieName() {
+        return "unified_review_" + port();
+    }
+    /** The server's address and token, in the review's directory, readable by its owner only. */
+    public static final String SERVER_FILE = "server.json";
+
+    private final HttpServer server;
+    private final ExecutorService executor;
+    private final String token;
+    private final Path evidence;
+    private final Path reviewDir;
+    private final ReviewJobs jobs;
+    private final Map<String, Object> about;
+    private volatile Instant lastRequest = Instant.now();
+
+    private ReviewServer(HttpServer server, ExecutorService executor, String token, Path evidence, Path reviewDir,
+            ReviewJobs jobs, Map<String, Object> about) {
+        this.server = server;
+        this.executor = executor;
+        this.token = token;
+        this.evidence = evidence;
+        this.reviewDir = reviewDir;
+        this.jobs = jobs;
+        this.about = about;
+    }
+
+    /**
+     * Starts the server on a run's evidence.
+     *
+     * @param port the port, or 0 for a random one
+     * @param reviewDir the review's own directory ({@code target/unified-review}): {@value #SERVER_FILE}, and each
+     *        job's directory under {@code session/}
+     * @param about what {@code /api/review} says of the run: its module, its version
+     */
+    public static ReviewServer start(Path evidence, Path reviewDir, ReviewCommands commands, Path workingDir,
+            ReviewJobs.Launcher launcher, int port, Map<String, Object> about) throws IOException {
+        byte[] random = new byte[24];
+        new SecureRandom().nextBytes(random);
+        String token = HexFormat.of().formatHex(random);
+        HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        ExecutorService executor = Executors.newFixedThreadPool(4, r -> {
+            Thread t = new Thread(r, "unified-review");
+            t.setDaemon(true);
+            return t;
+        });
+        http.setExecutor(executor);
+        ReviewJobs jobs = new ReviewJobs(reviewDir.resolve("session"), workingDir, commands, evidence, launcher);
+        ReviewServer server = new ReviewServer(http, executor, token, evidence.toAbsolutePath().normalize(), reviewDir,
+                jobs, about);
+        http.createContext("/", server::handle);
+        http.start();
+        try {
+            Files.createDirectories(reviewDir);
+            writeOwnerOnly(reviewDir.resolve(SERVER_FILE), json(Map.of("url", server.url(), "port", server.port(),
+                    "token", token, "evidenceDir", server.evidence.toString(),
+                    "pid", ProcessHandle.current().pid())) + "\n");
+        } catch (IOException | RuntimeException e) {
+            server.close();
+            throw e;
+        }
+        return server;
+    }
+
+    public int port() {
+        return server.getAddress().getPort();
+    }
+
+    public String token() {
+        return token;
+    }
+
+    /** The page's address, with the token: what the goal prints and opens. */
+    public String url() {
+        return "http://127.0.0.1:" + port() + "/?token=" + token;
+    }
+
+    public ReviewJobs jobs() {
+        return jobs;
+    }
+
+    /** When the last request came: the goal ends the review after a while with none and no job running. */
+    public Instant lastRequest() {
+        return lastRequest;
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+        executor.shutdownNow();
+        jobs.shutdown();
+        try {
+            Files.deleteIfExists(reviewDir.resolve(SERVER_FILE));
+        } catch (IOException e) {
+            // a stale server.json names a port nothing listens on
+        }
+    }
+
+    // ---------------------------------------------------------------- requests
+
+    private void handle(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!("127.0.0.1:" + port()).equals(exchange.getRequestHeaders().getFirst("Host"))) {
+                send(exchange, 403, Map.of("error", "the Review Server answers 127.0.0.1:" + port() + " only"));
+                return;
+            }
+            String inUrl = query(exchange.getRequestURI().getRawQuery()).get("token");
+            String given = first(inUrl, exchange.getRequestHeaders().getFirst(TOKEN_HEADER), cookie(exchange));
+            if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+                send(exchange, 403, Map.of("error", "wrong or missing token: open the address mvn unified:review printed"));
+                return;
+            }
+            lastRequest = Instant.now();
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            if (inUrl != null) {
+                // the token leaves the address once the cookie has it
+                exchange.getResponseHeaders().add("Set-Cookie", cookieName() + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+            }
+            if (path.equals("/api/review") && method.equals("GET")) {
+                send(exchange, 200, review());
+            } else if (path.equals("/api/jobs") && method.equals("POST")) {
+                submit(exchange);
+            } else if (path.startsWith("/api/jobs/") && method.equals("GET")) {
+                Integer id = number(path.substring("/api/jobs/".length()));
+                ReviewJobs.Job job = id == null ? null : jobs.job(id);
+                if (job == null) {
+                    send(exchange, 404, Map.of("error", "no job " + path.substring("/api/jobs/".length())));
+                } else {
+                    send(exchange, 200, job(job, true));
+                }
+            } else if (path.startsWith("/api/")) {
+                send(exchange, 404, Map.of("error", "no such call: " + method + " " + path));
+            } else if (method.equals("GET") || method.equals("HEAD")) {
+                if (inUrl != null && path.equals("/")) {
+                    exchange.getResponseHeaders().add("Location", "/report.html");
+                    exchange.sendResponseHeaders(303, -1);
+                    return;
+                }
+                file(exchange, path.equals("/") ? "/report.html" : path);
+            } else {
+                send(exchange, 405, Map.of("error", method + " " + path));
+            }
+        } catch (RuntimeException e) {
+            // the exchange is closed: nothing more to send
+        }
+    }
+
+    private void submit(HttpExchange exchange) throws IOException {
+        String type = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (type == null || !type.toLowerCase(Locale.ROOT).startsWith("application/json")) {
+            send(exchange, 415, Map.of("error", "send the action as application/json"));
+            return;
+        }
+        byte[] body;
+        try (InputStream in = exchange.getRequestBody()) {
+            body = in.readNBytes(64 * 1024);
+        }
+        Object parsed;
+        try {
+            parsed = JsonReader.parse(new String(body, StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
+            send(exchange, 400, Map.of("error", "not JSON: " + e.getMessage()));
+            return;
+        }
+        if (!(parsed instanceof Map<?, ?> m) || !(m.get("action") instanceof String action)) {
+            send(exchange, 400, Map.of("error", "send {\"action\": …, \"scenario\": …}"));
+            return;
+        }
+        String scenario = m.get("scenario") instanceof String s ? s
+                : m.get("scenarios") instanceof List<?> l ? String.join(",", l.stream().map(String::valueOf).toList()) : null;
+        String step = m.get("step") instanceof String s ? s : m.get("step") instanceof Number n ? String.valueOf(n) : null;
+        try {
+            ReviewJobs.Job job = jobs.submit(action, scenario, step);
+            send(exchange, 202, job(job, false));
+        } catch (IllegalArgumentException e) {
+            send(exchange, 400, Map.of("error", e.getMessage()));
+        }
+    }
+
+    private Map<String, Object> review() {
+        Map<String, Object> m = new LinkedHashMap<>(about);
+        m.put("evidenceDir", evidence.toString());
+        m.put("actions", ReviewCommands.ACTIONS);
+        List<Object> list = new ArrayList<>();
+        for (ReviewJobs.Job job : jobs.jobs()) {
+            list.add(job(job, false));
+        }
+        m.put("jobs", list);
+        return m;
+    }
+
+    private Map<String, Object> job(ReviewJobs.Job job, boolean output) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", job.id);
+        m.put("action", job.command.action());
+        m.put("scenarios", job.command.scenarios());
+        m.put("command", job.command.line());
+        // read once: the job may start between two reads
+        String state = job.state;
+        m.put("state", state);
+        String waiting = state.equals("queued") ? jobs.waitingFor(job) : null;
+        if (waiting != null) {
+            m.put("waitingFor", waiting);
+        }
+        m.put("queuedAt", job.queued.toString());
+        if (job.started != null) {
+            m.put("startedAt", job.started.toString());
+        }
+        if (job.ended != null) {
+            m.put("endedAt", job.ended.toString());
+        }
+        if (job.exitCode != null) {
+            m.put("exitCode", job.exitCode);
+        }
+        if (job.error != null) {
+            m.put("error", job.error);
+        }
+        m.put("results", job.results);
+        m.put("dir", reviewDir.relativize(job.dir).toString().replace('\\', '/'));
+        if (output) {
+            m.put("output", job.tail());
+        }
+        return m;
+    }
+
+    /** A file of the evidence directory; nothing outside it. */
+    private void file(HttpExchange exchange, String path) throws IOException {
+        String relative = URLDecoder.decode(path.substring(1), StandardCharsets.UTF_8);
+        Path file = evidence.resolve(relative).normalize();
+        if (!file.startsWith(evidence) || !Files.isRegularFile(file)) {
+            send(exchange, 404, Map.of("error", "not in the run's evidence: " + path));
+            return;
+        }
+        exchange.getResponseHeaders().add("Content-Type", type(file.getFileName().toString()));
+        exchange.getResponseHeaders().add("Cache-Control", "no-store");
+        exchange.getResponseHeaders().add("Referrer-Policy", "no-referrer");
+        long size = Files.size(file);
+        if (exchange.getRequestMethod().equals("HEAD")) {
+            exchange.sendResponseHeaders(200, -1);
+            return;
+        }
+        exchange.sendResponseHeaders(200, size == 0 ? -1 : size);
+        if (size > 0) {
+            Files.copy(file, exchange.getResponseBody());
+        }
+    }
+
+    static String type(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.endsWith(".html")) return "text/html; charset=utf-8";
+        if (n.endsWith(".js")) return "text/javascript; charset=utf-8";
+        if (n.endsWith(".css")) return "text/css; charset=utf-8";
+        if (n.endsWith(".json")) return "application/json; charset=utf-8";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".webm")) return "video/webm";
+        if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".zip")) return "application/zip";
+        if (n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".log")) return "text/plain; charset=utf-8";
+        return "application/octet-stream";
+    }
+
+    private static void send(HttpExchange exchange, int status, Map<String, ?> body) throws IOException {
+        byte[] bytes = json(body).getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+        exchange.getResponseHeaders().add("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+    }
+
+    private String cookie(HttpExchange exchange) {
+        for (String header : exchange.getRequestHeaders().getOrDefault("Cookie", List.of())) {
+            for (String part : header.split(";")) {
+                String p = part.strip();
+                if (p.startsWith(cookieName() + "=")) {
+                    return p.substring(cookieName().length() + 1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String first(String... values) {
+        for (String v : values) {
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, String> query(String raw) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (raw == null) {
+            return out;
+        }
+        for (String pair : raw.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) {
+                out.putIfAbsent(pair.substring(0, eq), URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));
+            }
+        }
+        return out;
+    }
+
+    private static Integer number(String s) {
+        return s.matches("[0-9]{1,9}") ? Integer.valueOf(s) : null;
+    }
+
+    private static void writeOwnerOnly(Path file, String content) throws IOException {
+        Files.deleteIfExists(file);
+        try {
+            Set<PosixFilePermission> ownerOnly = PosixFilePermissions.fromString("rw-------");
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(ownerOnly));
+        } catch (UnsupportedOperationException e) {
+            // not POSIX (Windows): the user's own profile directory already keeps others out
+            Files.createFile(file);
+        }
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    // ---------------------------------------------------------------- JSON
+
+    static String json(Object value) {
+        StringBuilder sb = new StringBuilder();
+        write(sb, value);
+        return sb.toString();
+    }
+
+    private static void write(StringBuilder sb, Object value) {
+        if (value == null) {
+            sb.append("null");
+        } else if (value instanceof String s) {
+            sb.append('"');
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                switch (c) {
+                    case '"' -> sb.append("\\\"");
+                    case '\\' -> sb.append("\\\\");
+                    case '\n' -> sb.append("\\n");
+                    case '\r' -> sb.append("\\r");
+                    case '\t' -> sb.append("\\t");
+                    default -> {
+                        if (c < 0x20 || c == '<' || c == '>' || c == '&' || c == ' ' || c == ' ') {
+                            sb.append(String.format("\\u%04x", (int) c));
+                        } else {
+                            sb.append(c);
+                        }
+                    }
+                }
+            }
+            sb.append('"');
+        } else if (value instanceof Number || value instanceof Boolean) {
+            sb.append(value);
+        } else if (value instanceof Map<?, ?> m) {
+            sb.append('{');
+            boolean first = true;
+            for (Map.Entry<?, ?> e : m.entrySet()) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                write(sb, String.valueOf(e.getKey()));
+                sb.append(':');
+                write(sb, e.getValue());
+            }
+            sb.append('}');
+        } else if (value instanceof Iterable<?> list) {
+            sb.append('[');
+            boolean first = true;
+            for (Object o : list) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                write(sb, o);
+            }
+            sb.append(']');
+        } else {
+            write(sb, String.valueOf(value));
+        }
+    }
+}
