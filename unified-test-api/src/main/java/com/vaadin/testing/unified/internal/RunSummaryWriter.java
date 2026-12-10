@@ -127,8 +127,8 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         BaseRun base = changes == null ? null : settings.userStepsBaselineDir().map(this::baseRun).orElse(null);
         List<RunComparison> comparisons = settings.userStepsCompareDir().map(dir -> RunComparison.of(
                 settings.tool().id(), scenarios, otherRuns(dir), summariesIn(dir))).orElse(List.of());
-        RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons,
-                revision.get().orElse(null));
+        Revision tested = revision.get().orElse(null);
+        RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons, tested);
         ReplayReport replay = replayOf == null || scenarios.isEmpty() ? null : replayOf.apply(scenarios.get(0));
         String markdown = (replay == null ? "" : "```\n" + String.join("\n", replay.header()) + "\n```\n\n")
                 + summary.markdown();
@@ -136,7 +136,10 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Files.createDirectories(evidenceDir);
         Files.writeString(file, markdown, StandardCharsets.UTF_8);
         Function<ScenarioResult, List<String>> evidence = s -> evidence(evidenceDir, s);
-        String json = new RunSummaryJson(summary, evidence, commandLineSettings, replay).json();
+        // where the module is in the repository, for the Review Server of a downloaded run (ADR 0040)
+        String moduleDir = tested == null || replay != null ? null : Revision.moduleDir(workDir).orElse(null);
+        String json = new RunSummaryJson(summary, evidence, commandLineSettings, replay, RunSummaryJson::dirInRun,
+                moduleDir).json();
         Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), json, StandardCharsets.UTF_8);
         UnifiedReport.write(evidenceDir, json, scenarios);
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);

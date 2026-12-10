@@ -29,6 +29,15 @@ public record Revision(String commit, String uncommitted) {
         return Optional.of(new Revision(head.get(), diff.isBlank() ? null : fingerprint(diff)));
     }
 
+    /**
+     * Where {@code workDir} is in its repository, as git names it: {@code unified-test-demo}, or empty at the
+     * repository's root; empty too without git. A downloaded run finds its module by it (ADR 0040).
+     */
+    public static Optional<String> moduleDir(Path workDir) {
+        return ChangedFiles.git(workDir, "rev-parse", "--show-prefix").map(String::strip)
+                .map(prefix -> prefix.replaceAll("/+$", ""));
+    }
+
     /** The first 12 hex digits of the text's SHA-256. */
     static String fingerprint(String text) {
         try {

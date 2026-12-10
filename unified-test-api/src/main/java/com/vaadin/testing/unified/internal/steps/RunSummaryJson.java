@@ -25,7 +25,13 @@ import java.util.function.Function;
  *        for a run's
  */
 public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
-        Map<String, String> settings, ReplayReport replay, Function<ScenarioResult, String> dirs) {
+        Map<String, String> settings, ReplayReport replay, Function<ScenarioResult, String> dirs, String moduleDir) {
+
+    /** Without the module's directory. */
+    public RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<String>> evidenceFiles,
+            Map<String, String> settings, ReplayReport replay, Function<ScenarioResult, String> dirs) {
+        this(summary, evidenceFiles, settings, replay, dirs, null);
+    }
 
     /** Each scenario's {@code evidenceDir} as a run's own report has it: {@code EditPersonTest/editsAPerson/}. */
     public static String dirInRun(ScenarioResult s) {
@@ -76,6 +82,9 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         if (revision != null) {
             json.field("commit", revision.commit());
             json.optional("uncommittedChanges", revision.uncommitted());
+        }
+        if (moduleDir != null) {
+            json.field("moduleDir", moduleDir);
         }
         if (replay != null) {
             replay(json, replay);
