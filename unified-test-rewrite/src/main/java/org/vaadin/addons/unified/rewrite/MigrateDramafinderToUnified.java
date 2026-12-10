@@ -91,6 +91,7 @@ public class MigrateDramafinderToUnified extends Recipe {
             list.add(new AddMigrationMarkersSkill());
         }
         list.add(new AddUnifiedTestingSkill()); // the skill for writing Unified UI Tests, on every migration
+        list.add(new AddTestDiagnosisSkill()); // and for answering a Test Diagnosis request, beside it
         return list;
     }
 

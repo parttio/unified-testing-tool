@@ -113,6 +113,7 @@ public class MigrateTestBenchToUnified extends Recipe {
             list.add(new AddMigrationMarkersSkill());
         }
         list.add(new AddUnifiedTestingSkill()); // the skill for writing Unified UI Tests, on every migration
+        list.add(new AddTestDiagnosisSkill()); // and for answering a Test Diagnosis request, beside it
         if (Boolean.TRUE.equals(includePageObjects)) {
             list.add(1, new TestBenchPageObjectsToUnified()); // before the test code, which then passes page for this
         }

@@ -214,6 +214,10 @@ class ReviewPageTest {
 
     /** The build: what a run of the line writes, into the job's evidence directory. */
     private int build(List<String> words, Path dir, ReviewJobs.Output output) throws IOException, InterruptedException {
+        if (words.get(0).equals("git")) {
+            // apply-patch: git itself, on the real checkout
+            return ReviewJobs.PROCESS.run(words, dir, output);
+        }
         output.line("[INFO] Scanning for projects...");
         String last = words.get(words.size() - 1);
         if (words.stream().anyMatch(w -> w.contains("rewrite-maven-plugin"))) {
@@ -492,5 +496,115 @@ class ReviewPageTest {
         Locator applied = result(page.locator("[data-job=apply]"));
         assertTrue(applied.textContent().contains("Applied to the working tree, not committed"), applied.textContent());
         shot("served-apply");
+    }
+
+    // ---------------------------------------------------------------- a Test Diagnosis (#1048)
+
+    /** An AI Agent's answer to request 1 for CheckoutTest/pays/: the receipt check, with a patch and an option without. */
+    private static final String DIAGNOSIS = """
+            {
+              "schemaVersion": 1,
+              "request": 1,
+              "scenario": "CheckoutTest/pays/",
+              "finding": "The view shows the receipt in a dialog after the payment; the test looks for it on the page before the dialog opens. `CheckoutTest` names no receipt.",
+              "filesRead": ["src/test/java/demo/CheckoutTest.java", "src/main/java/demo/CheckoutView.java"],
+              "question": "Should the test wait for the receipt dialog?",
+              "options": [
+                {"label": "Yes: check the receipt in the dialog", "patch": "diff --git a/src/test/java/demo/CheckoutTest.java b/src/test/java/demo/CheckoutTest.java\n--- a/src/test/java/demo/CheckoutTest.java\n+++ b/src/test/java/demo/CheckoutTest.java\n@@ -1 +1 @@\n-class CheckoutTest {}\n+class CheckoutTest { /* receipt */ }\n", "note": "The test follows the view."},
+                {"label": "No: the view should show it inline", "patch": null, "note": "A change to the view, for its owner."}
+              ],
+              "otherDecisions": ["The test checks no total."]
+            }
+            """;
+
+    private Path answerFile() {
+        return project.resolve("target/unified-review/diagnoses/CheckoutTest.pays.json");
+    }
+
+    /** Opens Fix of the checkout's problem, which the run offers no decision for, and asks the AI Agent. */
+    private void askInFix() {
+        openServed("");
+        int checkout = problem("click button “Pay”");
+        page.navigate(base() + "#problem=" + checkout + "&stage=2");
+        Locator ask = page.locator(".g-diagnosis [data-ask]");
+        assertEquals("Ask your AI Agent", ask.textContent());
+        ask.click();
+        page.locator("#diagnosis-line").waitFor();
+    }
+
+    @Test
+    void askYourAiAgentGivesALineToPasteAndItsAnswerShowsWithItsDecision() throws Exception {
+        askInFix();
+        assertEquals("Run the Test Diagnosis in target/unified-review/requests/1.md", page.locator("#diagnosis-line").textContent());
+        assertTrue(page.locator(".g-diagnosis").textContent().contains("Waiting for the answer in target/unified-review/diagnoses/CheckoutTest.pays.json"),
+                page.locator(".g-diagnosis").textContent());
+        String request = Files.readString(project.resolve("target/unified-review/requests/1.md"));
+        assertTrue(request.contains("- The test's code: `src/test/java/demo/CheckoutTest.java`"), request);
+        shot("served-diagnosis-waiting");
+
+        // the AI Agent, in the person's own session, writes its answer
+        Files.createDirectories(answerFile().getParent());
+        Files.writeString(answerFile(), DIAGNOSIS);
+        Locator agent = page.locator(".g-agent");
+        agent.waitFor(new Locator.WaitForOptions().setTimeout(10_000));
+        assertTrue(agent.locator(".g-agent-tag").textContent().contains("AI Agent"));
+        assertTrue(agent.textContent().contains("Test Diagnosis by your AI Agent, from request 1: its reading of the code, not the run’s"),
+                agent.textContent());
+        assertTrue(agent.textContent().contains("The view shows the receipt in a dialog"), agent.textContent());
+        assertTrue(agent.textContent().contains("Should the test wait for the receipt dialog?"));
+        assertTrue(agent.textContent().contains("The test checks no total."));
+        assertEquals(2, agent.locator(".g-option").count());
+        assertEquals(0, page.locator(".g-changed").count(), "it changed nothing");
+        assertEquals(0, page.locator("[data-apply-diagnosis]").count(), "nothing to apply before an option is picked");
+
+        agent.locator(".g-option").nth(1).click();
+        assertTrue(agent.textContent().contains("No change to apply"), agent.textContent());
+        agent.locator(".g-option").nth(0).click();
+        assertTrue(agent.locator(".g-diff").textContent().contains("+class CheckoutTest { /* receipt */ }"));
+        shot("served-diagnosis-answered");
+        assertTrue(Files.readString(project.resolve("src/test/java/demo/CheckoutTest.java")).equals("class CheckoutTest {}\n"));
+        agent.locator("[data-apply-diagnosis]").click();
+        Locator applied = result(agent.locator("[data-job=apply-patch]"));
+        assertTrue(applied.textContent().contains("Applied to the working tree, not committed"), applied.textContent());
+        assertTrue(Files.readString(project.resolve("src/test/java/demo/CheckoutTest.java")).contains("receipt"));
+
+        // and the recheck turns it green, after the change the option made
+        page.locator(".g-stages [data-stage='3']").click();
+        page.locator(".g-card [data-act=recheck]").click();
+        page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        shot("served-diagnosis-applied-rechecked");
+    }
+
+    @Test
+    void anAnswerNotInTheFormatIsShownAsTextWithNoOptions() throws Exception {
+        askInFix();
+        Files.createDirectories(answerFile().getParent());
+        Files.writeString(answerFile(), "The receipt opens in a dialog. Wait for it in the test?\n");
+        Locator text = page.locator(".g-agent .g-answer-text");
+        text.waitFor(new Locator.WaitForOptions().setTimeout(10_000));
+        assertEquals("The receipt opens in a dialog. Wait for it in the test?\n", text.textContent());
+        assertTrue(page.locator(".g-agent").textContent().contains("Not in the Test Diagnosis format, so it has no options: not JSON"),
+                page.locator(".g-agent").textContent());
+        assertEquals(0, page.locator(".g-agent .g-option").count());
+        assertEquals(0, page.locator("[data-apply-diagnosis]").count());
+        shot("served-diagnosis-malformed");
+    }
+
+    @Test
+    void theFilesTheAiAgentChangedAreShownWithTheirDiffBesideItsAnswer() throws Exception {
+        askInFix();
+        // told to change nothing, it changed the test
+        Files.writeString(project.resolve("src/test/java/demo/CheckoutTest.java"), "class CheckoutTest { /* wait */ }\n");
+        Files.createDirectories(answerFile().getParent());
+        Files.writeString(answerFile(), DIAGNOSIS);
+        Locator changed = page.locator(".g-changed");
+        changed.waitFor(new Locator.WaitForOptions().setTimeout(10_000));
+        assertTrue(changed.textContent().contains("The AI Agent changed 1 file, though the request said to change none"),
+                changed.textContent());
+        assertTrue(changed.locator("li").textContent().contains("src/test/java/demo/CheckoutTest.java"));
+        String diff = changed.locator(".g-diff").textContent();
+        assertTrue(diff.contains("-class CheckoutTest {}") && diff.contains("+class CheckoutTest { /* wait */ }"), diff);
+        assertTrue(page.locator(".g-agent").isVisible(), "beside its answer");
+        shot("served-diagnosis-changed-a-file");
     }
 }
