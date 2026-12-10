@@ -11,6 +11,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import com.vaadin.testing.unified.internal.report.UnifiedReport;
+import com.vaadin.testing.unified.internal.steps.ReplayReport;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
@@ -274,7 +275,7 @@ class UnifiedReportPageTest {
         page.locator("#headline").waitFor();
         page.locator("main a[data-view-link=all]").click();
         page.locator("h2.view-title").waitFor();
-        assertEquals("All scenarios", page.locator("h2.view-title").textContent());
+        assertEquals("All tests", page.locator("h2.view-title").textContent());
     }
 
     @Test
@@ -348,12 +349,22 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void theRunsFailedScenariosAreAViewAndTheSearchFindsAStepInAnother() {
-        open("#view=failed");
+    void theSidePanelOnlyBrowsesAndEachTestNamesItsProblemAndTheSearchFindsAStep() {
+        // the problems are the one way to what needs fixing (#1056): no Failed, Needs a look or Passed list
+        open("#view=all");
         assertTrue(page.locator("#side").textContent().contains("2 failed"));
-        assertEquals("Failed", page.locator("h2.view-title").textContent());
+        assertEquals("[home, video, all]",
+                page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
+        assertEquals("Problem", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
         Locator cells = page.locator("vaadin-grid-cell-content");
-        assertTrue(cells.filter(new Locator.FilterOptions().setHasText("A guest pays")).count() > 0);
+        Locator pays = cells.filter(new Locator.FilterOptions().setHasText("Step 2 fails: click button “Pay”"));
+        pays.first().waitFor();
+        assertEquals("1", pays.first().locator(".g-pin").textContent(), "the problem's number, as the problems page has it");
+        assertEquals(0, cells.filter(new Locator.FilterOptions().setHasText("partly asserted")).count(),
+                "no What to look at badges");
+
+        open("#view=failed");
+        page.locator("#headline").waitFor();
 
         open("#view=all");
         page.locator("#search input").fill("save");
@@ -373,10 +384,42 @@ class UnifiedReportPageTest {
         assertTrue(shot.locator("img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         assertBoxAt(shot, 0.1, 0.25, 0.3, 0.05);
 
+        // its problem instead of To look at: the coach's Understand says what the badges said
+        Locator toFix = page.locator("#side a.g-tag");
+        assertEquals(1, toFix.count());
+        assertTrue(toFix.textContent().contains("Step 2 fails: click button “Pay”"), toFix.textContent());
+        assertFalse(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
+        toFix.click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().endsWith("#problem=1"), page.url());
+
         // back where the run opens: its problems
+        open("#scenario=CheckoutTest/pays/");
         page.keyboard().press("Escape");
         page.locator("#headline").waitFor();
         assertFalse(page.url().contains("scenario="), page.url());
+    }
+
+    @Test
+    void aReplaysReportHasNoProblemsAndKeepsItsListsWithWhatToLookAt() throws Exception {
+        ScenarioResult people = scenarios.get(1);
+        ReplayReport replay = ReplayReport.of(people, ReplayReport.Origin.unknown(), "2", "headless", null);
+        String json = new RunSummaryJson(new RunSummary("Browserless", List.of(people), 0, null), s -> List.of(),
+                java.util.Map.of(), replay).json();
+        UnifiedReport.write(evidence, json, List.of(people));
+        open("");
+
+        assertTrue(page.locator(".replay-header").textContent().startsWith("Replay of PeopleTest › <b>People</b> are edited"),
+                page.locator(".replay-header").textContent());
+        assertEquals("Needs a look", page.locator("h2.view-title").textContent());
+        assertEquals("[failed, look, unchecked, passed, all]",
+                page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
+        assertEquals("What to look at", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
+        page.locator("vaadin-grid-cell-content .badge.warning", new Page.LocatorOptions().setHasText("no check")).waitFor();
+
+        open("#scenario=PeopleTest/edits/");
+        assertTrue(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
+        assertEquals(0, page.locator("#side a.g-tag").count());
     }
 
     @Test
