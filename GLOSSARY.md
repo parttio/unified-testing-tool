@@ -180,6 +180,18 @@ _Avoid_: Video receipt, screencast, demo video, test recording
 The one page that shows a run's evidence to a person: its scenarios, and for each one its User Steps with what each step left behind, from the screenshot and the View Changes to the Findable View and the video; opened from disk, and in a Replay with the Unified Console's controls.
 _Avoid_: HTML report, dashboard, test report viewer
 
+**Review Server**:
+The local server, started by a build goal in the project, that serves the Unified Report and runs, on a person's click, the build commands the run itself wrote: a recheck, a video, a Replay, a suggested fix (ADR 0040).
+_Avoid_: Report server, dev server, live server, backend
+
+**Review Session**:
+A run's evidence, from the developer's own machine or from CI, together with every recheck, video and Replay run on it since, each with the state of the code it ran on, so a failure is followed from the run that found it to the change that fixed it.
+_Avoid_: Rerun history, fix session, workspace
+
+**Test Diagnosis**:
+An AI Agent's account of why one scenario fails or proves nothing, read from its code and evidence, that ends in a decision for the person to make; asked for by the person, never part of the run's own text.
+_Avoid_: Diagnostic, analysis, AI report, root cause
+
 **Unified Console**:
 Where a person or an AI Agent sends commands to a held Unified Page and reads the answers: the Unified Report's live mode for a person, a command for an AI Agent. A Replay holds the page today; it never runs a test itself.
 _Avoid_: Replay Console, Replay CLI, debugger, REPL

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A Review Server, started by a build goal in the project, runs only the run's own build lines
