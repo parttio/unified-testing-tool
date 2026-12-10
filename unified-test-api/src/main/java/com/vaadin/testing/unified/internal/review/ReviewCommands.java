@@ -29,6 +29,8 @@ import java.util.Set;
  * <tr><td>{@code replay}</td><td>its Replay line, held before the step chosen</td></tr>
  * <tr><td>{@code apply}</td><td>the {@code ApplyDidYouMean} recipe, over the chosen scenarios' failures</td></tr>
  * <tr><td>{@code recheck-all}</td><td>the run's own build line, every test of the module</td></tr>
+ * <tr><td>{@code apply-patch}</td><td>{@code git apply --check}, then {@code git apply}, of a patch the review keeps in
+ * {@code diagnoses/}</td></tr>
  * </table>
  *
  * A test run gets {@code -Dvaadin.testing.evidence-dir} for its job's own directory, and nothing else. A line's
@@ -37,7 +39,11 @@ import java.util.Set;
 public final class ReviewCommands {
 
     /** The actions a page can ask for. */
-    public static final List<String> ACTIONS = List.of("recheck", "video", "replay", "apply", "recheck-all");
+    public static final List<String> ACTIONS = List.of("recheck", "video", "replay", "apply", "recheck-all",
+            "apply-patch");
+
+    /** Where a job keeps the patch it applies, as it was when the person chose it. */
+    static final String PATCH_FILE = "change.patch";
 
     static final String REWRITE_PLUGIN = "org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run";
     static final String RECIPE = "org.vaadin.addons.unified.rewrite.ApplyDidYouMean";
@@ -68,8 +74,14 @@ public final class ReviewCommands {
      * @param words the program and its arguments, run without a shell
      * @param scenarios the evidence directories of the scenarios it runs, in the run; empty for every test
      * @param test whether it runs tests, and writes evidence where {@code evidenceDir} says
+     * @param check run first: when it fails, {@code words} are not run ({@code git apply --check}); empty for none
      */
-    public record Command(String action, String line, List<String> words, List<String> scenarios, boolean test) {
+    public record Command(String action, String line, List<String> words, List<String> scenarios, boolean test,
+            List<String> check) {
+
+        public Command(String action, String line, List<String> words, List<String> scenarios, boolean test) {
+            this(action, line, words, scenarios, test, List.of());
+        }
     }
 
     /** What the run left: its scenarios by evidence directory, in {@code summary.json}'s order. */
@@ -152,6 +164,7 @@ public final class ReviewCommands {
                 yield test(action, ReplayLine.atStep(replay(s), step), List.of(scenario), evidenceDir);
             }
             case "apply" -> apply(scenario, evidenceDir);
+            case "apply-patch" -> throw new IllegalArgumentException("apply-patch names its patch: {\"action\": \"apply-patch\", \"patch\": …}");
             case "recheck-all" -> {
                 List<String> lines = scenarios.values().stream().map(s -> s.result().replay())
                         .filter(l -> l != null).toList();
@@ -219,6 +232,87 @@ public final class ReviewCommands {
         String line = "mvn -U " + REWRITE_PLUGIN + " -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:"
                 + version + " -Drewrite.configLocation=" + shell(config.toString()) + " -Drewrite.activeRecipes=" + CHOSEN_RECIPE;
         return new Command("apply", line, program(ReplayLine.words(line)), dirs, false);
+    }
+
+    /**
+     * A patch applied to the working tree, on the person's click: {@code git apply --check} first, and only when it
+     * passes, {@code git apply}, at the checkout's root. Nothing is committed, stashed, reset or switched. The patch
+     * is the job's own copy, {@value #PATCH_FILE}, so what was applied stays with the job.
+     *
+     * @param patch the patch's text, as the job will keep it
+     * @param scenario the scenario it is for, or null
+     * @param jobDir the job's directory
+     * @throws IllegalArgumentException for a patch that names a file outside the checkout, or no checkout
+     */
+    public Command applyPatch(String patch, String scenario, Path jobDir) {
+        List<String> files = patchedFiles(patch);
+        if (files.isEmpty()) {
+            throw new IllegalArgumentException("not a patch: it names no file to change");
+        }
+        Path top = checkout().orElseThrow(() -> new IllegalArgumentException(
+                "the project is not a git checkout: a patch is applied with git apply --check, then git apply"));
+        List<String> scenarios = scenario == null || scenario.isBlank() ? List.of() : List.of(scenario(scenario).dir());
+        String file = jobDir.toAbsolutePath().resolve(PATCH_FILE).toString();
+        List<String> apply = List.of("git", "-C", top.toString(), "apply", file);
+        List<String> check = List.of("git", "-C", top.toString(), "apply", "--check", file);
+        String line = String.join(" ", check.stream().map(ReviewCommands::shell).toList()) + " && "
+                + String.join(" ", apply.stream().map(ReviewCommands::shell).toList());
+        return new Command("apply-patch", line, apply, scenarios, false, check);
+    }
+
+    /**
+     * The files a patch changes, as {@code git diff} names them; refused when one is outside the checkout: an
+     * absolute path, a {@code ..}, or git's own directory.
+     */
+    static List<String> patchedFiles(String patch) {
+        List<String> out = new ArrayList<>();
+        for (String raw : patch.split("\\r?\\n")) {
+            String path = null;
+            if (raw.startsWith("--- ") || raw.startsWith("+++ ")) {
+                path = raw.substring(4).split("\\t", 2)[0].strip();
+                if (path.equals("/dev/null")) {
+                    continue;
+                }
+                path = path.replaceFirst("^[ab]/", "");
+            } else if (raw.startsWith("diff --git ")) {
+                for (String part : raw.substring("diff --git ".length()).split(" ")) {
+                    checkPatchPath(part.replaceFirst("^\"?[ab]/", "").replace("\"", ""));
+                }
+                continue;
+            } else {
+                for (String header : List.of("rename from ", "rename to ", "copy from ", "copy to ")) {
+                    if (raw.startsWith(header)) {
+                        path = raw.substring(header.length()).strip();
+                    }
+                }
+            }
+            if (path != null) {
+                checkPatchPath(path);
+                if (!out.contains(path)) {
+                    out.add(path);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void checkPatchPath(String path) {
+        String p = path.replace('\\', '/');
+        if (p.isEmpty() || p.startsWith("/") || p.startsWith("~") || p.matches("^[A-Za-z]:.*")
+                || List.of(p.split("/")).contains("..") || p.equals(".git") || p.startsWith(".git/")
+                || p.contains("/.git/")) {
+            throw new IllegalArgumentException("the patch changes a file outside the checkout: " + path);
+        }
+    }
+
+    /** The git checkout the project is in: the root, or the first directory above it with a {@code .git}. */
+    Optional<Path> checkout() {
+        for (Path dir = root.toAbsolutePath().normalize(); dir != null; dir = dir.getParent()) {
+            if (Files.exists(dir.resolve(".git"))) {
+                return Optional.of(dir);
+            }
+        }
+        return Optional.empty();
     }
 
     /** Writes what {@code apply} reads into the job's directory: the chosen failures, and the recipe that reads them. */

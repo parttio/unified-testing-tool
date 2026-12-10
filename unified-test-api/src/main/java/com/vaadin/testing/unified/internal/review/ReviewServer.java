@@ -42,7 +42,16 @@ import java.util.concurrent.Executors;
  * GET  /api/review             the review: its run, its jobs, the actions
  * POST /api/jobs               {"action": "recheck", "scenario": "ProfileViewTest/savesName/", "step": "3"}
  * GET  /api/jobs/&lt;n&gt;           a job: its command, its state, each scenario's result, its output's last lines
+ * GET  /session/&lt;job&gt;/&lt;file&gt;    a file of a job's evidence, in the Review Session
+ * GET  /api/replay             the review's Replay: queued, starting, held or ended
+ * GET  /api/replay/status      the held Replay's status, from its endpoint; {"held": false, …} when none is
+ * POST /api/replay/command     {"command": "step"}: one command to the held Replay, as the person's
+ * POST /api/jobs               {"action": "apply-patch", "patch": "SignUpTest.registers.patch", "scenario": …}
  * </pre>
+ *
+ * A job's evidence is served from the session, as the run's is from its evidence directory, so the page shows a
+ * recheck's result and a recorded video beside the run's own. A held Replay's endpoint is reached through the server
+ * ({@link ReviewReplay}): the page talks to one origin, and the Replay's token stays with the server.
  */
 public final class ReviewServer implements AutoCloseable {
 
@@ -61,6 +70,7 @@ public final class ReviewServer implements AutoCloseable {
     private final Path reviewDir;
     private final ReviewJobs jobs;
     private final Map<String, Object> about;
+    private final ReviewReplay replay = new ReviewReplay();
     private volatile Instant lastRequest = Instant.now();
 
     private ReviewServer(HttpServer server, ExecutorService executor, String token, Path evidence, Path reviewDir,
@@ -178,6 +188,20 @@ public final class ReviewServer implements AutoCloseable {
                 } else {
                     send(exchange, 200, job(job, true));
                 }
+            } else if (path.equals("/api/replay") && method.equals("GET")) {
+                send(exchange, 200, ReviewReplay.about(jobs));
+            } else if (path.equals("/api/replay/status") && method.equals("GET")) {
+                // none held is an answer, not an error: the page reads it while a Replay ends
+                java.util.Optional<ReviewReplay.Answer> status = replay.status(jobs);
+                if (status.isPresent()) {
+                    answer(exchange, status);
+                } else {
+                    Map<String, Object> none = new LinkedHashMap<>(ReviewReplay.about(jobs));
+                    none.put("held", false);
+                    send(exchange, 200, none);
+                }
+            } else if (path.equals("/api/replay/command") && method.equals("POST")) {
+                replayCommand(exchange);
             } else if (path.startsWith("/api/")) {
                 send(exchange, 404, Map.of("error", "no such call: " + method + " " + path));
             } else if (method.equals("GET") || method.equals("HEAD")) {
@@ -186,33 +210,83 @@ public final class ReviewServer implements AutoCloseable {
                     exchange.sendResponseHeaders(303, -1);
                     return;
                 }
-                file(exchange, path.equals("/") ? "/report.html" : path);
+                if (path.startsWith(SESSION_PATH)) {
+                    file(exchange, jobs.session().dir().toAbsolutePath().normalize(), path.substring(SESSION_PATH.length() - 1),
+                            "not in the Review Session: ");
+                } else {
+                    file(exchange, evidence, path.equals("/") ? "/report.html" : path, "not in the run's evidence: ");
+                }
             } else {
                 send(exchange, 405, Map.of("error", method + " " + path));
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
             // the exchange is closed: nothing more to send
         }
     }
 
-    private void submit(HttpExchange exchange) throws IOException {
+    /** Where a job's evidence is served: its directory in the session, as a job's {@code dir} names it. */
+    static final String SESSION_PATH = "/session/";
+
+    /** Files of a held Replay's endpoint, with its token: the server's to read, never the page's. */
+    private static final Set<String> NOT_SERVED = Set.of("console.json", "UnifiedConsole.java", SERVER_FILE);
+
+    private void replayCommand(HttpExchange exchange) throws IOException, InterruptedException {
+        Map<?, ?> m = jsonBody(exchange);
+        if (m == null) {
+            return;
+        }
+        if (!(m.get("command") instanceof String command) || command.isBlank()) {
+            send(exchange, 400, Map.of("error", "send {\"command\": \"step\"}"));
+            return;
+        }
+        answer(exchange, replay.command(jobs, command.strip()));
+    }
+
+    private void answer(HttpExchange exchange, java.util.Optional<ReviewReplay.Answer> answer) throws IOException {
+        if (answer.isEmpty()) {
+            send(exchange, 409, Map.of("error", "no Replay is held: start one with Replay before step …"));
+            return;
+        }
+        byte[] bytes = answer.get().json().getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+        exchange.getResponseHeaders().add("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(answer.get().status(), bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) {
+            exchange.getResponseBody().write(bytes);
+        }
+    }
+
+    /** The request's JSON object; null, with the refusal sent, when it isn't one. */
+    private Map<?, ?> jsonBody(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.toLowerCase(Locale.ROOT).startsWith("application/json")) {
-            send(exchange, 415, Map.of("error", "send the action as application/json"));
-            return;
+            send(exchange, 415, Map.of("error", "send it as application/json"));
+            return null;
         }
         byte[] body;
         try (InputStream in = exchange.getRequestBody()) {
             body = in.readNBytes(64 * 1024);
         }
-        Object parsed;
         try {
-            parsed = JsonReader.parse(new String(body, StandardCharsets.UTF_8));
+            if (JsonReader.parse(new String(body, StandardCharsets.UTF_8)) instanceof Map<?, ?> m) {
+                return m;
+            }
         } catch (RuntimeException e) {
             send(exchange, 400, Map.of("error", "not JSON: " + e.getMessage()));
+            return null;
+        }
+        send(exchange, 400, Map.of("error", "send a JSON object"));
+        return null;
+    }
+
+    private void submit(HttpExchange exchange) throws IOException {
+        Map<?, ?> m = jsonBody(exchange);
+        if (m == null) {
             return;
         }
-        if (!(parsed instanceof Map<?, ?> m) || !(m.get("action") instanceof String action)) {
+        if (!(m.get("action") instanceof String action)) {
             send(exchange, 400, Map.of("error", "send {\"action\": …, \"scenario\": …}"));
             return;
         }
@@ -220,7 +294,7 @@ public final class ReviewServer implements AutoCloseable {
                 : m.get("scenarios") instanceof List<?> l ? String.join(",", l.stream().map(String::valueOf).toList()) : null;
         String step = m.get("step") instanceof String s ? s : m.get("step") instanceof Number n ? String.valueOf(n) : null;
         try {
-            ReviewJobs.Job job = jobs.submit(action, scenario, step);
+            ReviewJobs.Job job = jobs.submit(action, scenario, step, m.get("patch") instanceof String p ? p : null);
             send(exchange, 202, job(job, false));
         } catch (IllegalArgumentException e) {
             send(exchange, 400, Map.of("error", e.getMessage()));
@@ -279,12 +353,13 @@ public final class ReviewServer implements AutoCloseable {
         return m;
     }
 
-    /** A file of the evidence directory; nothing outside it. */
-    private void file(HttpExchange exchange, String path) throws IOException {
+    /** A file of a directory, the run's evidence or the session; nothing outside it, and no token file. */
+    private void file(HttpExchange exchange, Path root, String path, String refusal) throws IOException {
         String relative = URLDecoder.decode(path.substring(1), StandardCharsets.UTF_8);
-        Path file = evidence.resolve(relative).normalize();
-        if (!file.startsWith(evidence) || !Files.isRegularFile(file)) {
-            send(exchange, 404, Map.of("error", "not in the run's evidence: " + path));
+        Path file = root.resolve(relative).normalize();
+        if (!file.startsWith(root) || !Files.isRegularFile(file) || file.getFileName() == null
+                || NOT_SERVED.contains(file.getFileName().toString())) {
+            send(exchange, 404, Map.of("error", refusal + path));
             return;
         }
         exchange.getResponseHeaders().add("Content-Type", type(file.getFileName().toString()));

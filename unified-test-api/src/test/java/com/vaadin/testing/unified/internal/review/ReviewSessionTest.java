@@ -101,6 +101,24 @@ class ReviewSessionTest {
     }
 
     @Test
+    void aBuildThatFailedBeforeTheTestRanIsSaidForARecheckButNotForAReplayOrARecipe() throws Exception {
+        ReviewJobs failing = new ReviewJobs(new ReviewSession(project.resolve("failing"), evidence), project,
+                ReviewCommands.read(evidence, project, project, "1.2.3"), (words, dir, output) -> 1,
+                dir -> Optional.of(AS_TESTED));
+        try {
+            failing.submit("replay", SIGN_UP, "2");
+            failing.submit("apply", SIGN_UP, null);
+            failing.submit("recheck", SIGN_UP, null);
+            ReviewJobsTest.await(() -> !failing.busy());
+
+            assertEquals("failed in CI on 3f2a9c1 → the build failed here before it ran",
+                    failing.session().scenarios(failing.jobs()).get(0).line());
+        } finally {
+            failing.shutdown();
+        }
+    }
+
+    @Test
     void aRecheckThatPassesWithNothingChangedIsFlakyNotFixed() throws Exception {
         run("recheck", SIGN_UP, AS_TESTED, Map.of(SIGN_UP, "passed"));
 

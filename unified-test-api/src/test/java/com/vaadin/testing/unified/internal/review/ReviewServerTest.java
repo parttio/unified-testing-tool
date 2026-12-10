@@ -27,6 +27,8 @@ class ReviewServerTest {
     Path project;
     Path review;
     ReviewServer server;
+    /** What the server's builds do: nothing, unless a test says otherwise. */
+    volatile ReviewJobs.Launcher build = (words, dir, output) -> 0;
 
     @BeforeEach
     void start() throws Exception {
@@ -35,7 +37,7 @@ class ReviewServerTest {
         Files.writeString(project.resolve("secret.txt"), "not served");
         review = project.resolve("unified-review");
         server = ReviewServer.start(evidence, review, ReviewCommands.read(evidence, project, project, "1.2.3"), project,
-                (words, dir, output) -> 0, 0, Map.of("version", "1.2.3"));
+                (words, dir, output) -> build.run(words, dir, output), 0, Map.of("version", "1.2.3"));
     }
 
     @AfterEach
@@ -141,5 +143,121 @@ class ReviewServerTest {
         }
         server.close();
         assertFalse(Files.exists(file));
+    }
+
+    private String post(String path, String json) throws IOException {
+        return request("POST", path, host(), Map.of(ReviewServer.TOKEN_HEADER, server.token(), "Content-Type",
+                "application/json"), json);
+    }
+
+    private static String body(String response) {
+        return response.substring(response.indexOf("\r\n\r\n") + 4);
+    }
+
+    @Test
+    void aJobsEvidenceIsServedFromTheSessionButNotTheReplaysToken() throws Exception {
+        build = (words, dir, output) -> {
+            Path jobDir = Path.of(words.get(words.size() - 1).substring("-Dvaadin.testing.evidence-dir=".length()));
+            Files.createDirectories(jobDir.resolve(SIGN_UP));
+            Files.writeString(jobDir.resolve(SIGN_UP).resolve("user-steps.json"), "{\"status\": \"passed\"}");
+            Files.createDirectories(jobDir.resolve("replay/SignUpTest.registers"));
+            Files.writeString(jobDir.resolve("replay/SignUpTest.registers/console.json"), "{\"token\": \"secret\"}");
+            return 0;
+        };
+        assertEquals(202, status(post("/api/jobs", "{\"action\": \"recheck\", \"scenario\": \"" + SIGN_UP + "\"}")));
+        ReviewJobsTest.await(() -> !server.jobs().busy());
+
+        String dir = "/session/1-recheck-SignUpTest.registers/";
+        String steps = get(dir + SIGN_UP + "user-steps.json");
+        assertEquals(200, status(steps));
+        assertTrue(body(steps).contains("passed"), steps);
+        assertEquals(200, status(get(dir + "build.log")));
+        assertEquals(200, status(get("/session/session.json")));
+        assertEquals(404, status(get(dir + "replay/SignUpTest.registers/console.json")));
+        assertEquals(404, status(get("/session/../../secret.txt")));
+        assertEquals(404, status(get("/session/%2e%2e/%2e%2e/secret.txt")));
+    }
+
+    @Test
+    void aHeldReplayIsReachedThroughTheServerWithItsOwnToken() throws Exception {
+        assertTrue(body(get("/api/replay")).contains("\"state\":\"none\""));
+        String none = get("/api/replay/status");
+        assertEquals(200, status(none));
+        assertTrue(body(none).contains("\"held\":false"), none);
+        // a Replay's endpoint, as ADR 0026 has it: its token in X-Replay-Token, the person's commands with no sender
+        String token = "ab".repeat(24);
+        java.util.List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+        com.sun.net.httpserver.HttpServer endpoint = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        endpoint.createContext("/", exchange -> {
+            try (exchange) {
+                String given = exchange.getRequestHeaders().getFirst("X-Replay-Token");
+                String answer;
+                int code = 200;
+                if (!token.equals(given)) {
+                    code = 403;
+                    answer = "{\"error\": \"wrong token\"}";
+                } else if (exchange.getRequestURI().getPath().equals("/status")) {
+                    answer = "{\"held\": \"before User Step 2: click “Register”\"}";
+                } else {
+                    String command = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    heard.add(command + " from " + exchange.getRequestHeaders().getFirst("X-Replay-From"));
+                    answer = command.equals("end") ? "{\"ended\": true}" : "{\"heldBefore\": \"3\"}";
+                    if (command.equals("end")) {
+                        ended.countDown();
+                    }
+                }
+                byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(code, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        endpoint.start();
+        try {
+            java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+            build = (words, dir, output) -> {
+                assertTrue(words.contains("-Dvaadin.testing.replay.step=2"), words.toString());
+                started.await();
+                Path jobDir = Path.of(words.get(words.size() - 1).substring("-Dvaadin.testing.evidence-dir=".length()));
+                Path replay = Files.createDirectories(jobDir.resolve("replay/SignUpTest.registers"));
+                Files.writeString(replay.resolve("console.json"), "{\"port\": " + endpoint.getAddress().getPort()
+                        + ", \"token\": \"" + token + "\", \"pid\": 1, \"test\": \"SignUpTest.registers\"}");
+                ended.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                Files.delete(replay.resolve("console.json"));
+                return 0;
+            };
+            assertEquals(202, status(post("/api/jobs", "{\"action\": \"replay\", \"scenario\": \"" + SIGN_UP
+                    + "\", \"step\": \"2\"}")));
+            ReviewJobsTest.await(() -> body(uncheckedGet("/api/replay")).contains("\"state\":\"starting\""));
+            started.countDown();
+            ReviewJobsTest.await(() -> body(uncheckedGet("/api/replay")).contains("\"state\":\"held\""));
+
+            String status = get("/api/replay/status");
+            assertEquals(200, status(status));
+            assertTrue(body(status).contains("before User Step 2"), status);
+            // a form can't send a command, as it can't start a job
+            assertEquals(415, status(request("POST", "/api/replay/command", host(),
+                    Map.of(ReviewServer.TOKEN_HEADER, server.token(), "Content-Type", "text/plain"), "step")));
+            String step = post("/api/replay/command", "{\"command\": \"step\"}");
+            assertEquals(200, status(step));
+            assertTrue(body(step).contains("\"heldBefore\": \"3\""), step);
+            assertEquals(200, status(post("/api/replay/command", "{\"command\": \"end\"}")));
+
+            assertEquals(java.util.List.of("step from null", "end from null"), heard);
+            ReviewJobsTest.await(() -> !server.jobs().busy());
+            assertTrue(body(get("/api/replay")).contains("\"state\":\"ended\""));
+            assertEquals(409, status(post("/api/replay/command", "{\"command\": \"step\"}")));
+        } finally {
+            endpoint.stop(0);
+        }
+    }
+
+    private String uncheckedGet(String path) {
+        try {
+            return get(path);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 }

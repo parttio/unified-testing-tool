@@ -1,0 +1,496 @@
+package com.vaadin.testing.unified.playwright;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.options.WaitForSelectorState;
+import com.sun.net.httpserver.HttpServer;
+import com.vaadin.testing.unified.internal.report.UnifiedReport;
+import com.vaadin.testing.unified.internal.review.ReviewCommands;
+import com.vaadin.testing.unified.internal.review.ReviewJobs;
+import com.vaadin.testing.unified.internal.review.ReviewServer;
+import com.vaadin.testing.unified.internal.steps.RunSummary;
+import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
+import com.vaadin.testing.unified.internal.steps.ScenarioResult;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The Unified Report served by the Review Server (ADR 0040, #1047), in Chromium: its buttons run the run's own lines
+ * as jobs, against a real server on a real git checkout. The builds are a stand-in that writes the evidence a run
+ * writes (a {@link ReviewJobs.Launcher}), and the Replay a stand-in endpoint that answers as ADR 0026's does. The same
+ * page opened from disk shows each button's line and how to start the server.
+ */
+class ReviewPageTest {
+
+    /** A failure with no Did you mean: a recheck after a change to the test turns it green. */
+    private static final String CHECKOUT = """
+            {
+              "schemaVersion": 1, "testClass": "demo.CheckoutTest", "testMethod": "pays",
+              "displayName": "A guest pays", "tool": "playwright", "status": "failed",
+              "startedAt": "2026-11-20T10:00:00Z", "durationMs": 2000, "stepCount": 2,
+              "replay": "mvn test -Dtest='CheckoutTest#pays' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+              "failure": {"type": "java.lang.AssertionError", "message": "no receipt", "stepIndex": "2", "stepNumber": 2, "codePath": []},
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Checkout", "verb": "open", "status": "passed", "durationMs": 10%s},
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Pay”", "verb": "click", "status": "failed", "durationMs": 1800%s}
+              ]%s
+            }
+            """;
+
+    /** A Did you mean: the suggested change is applied on a click. */
+    private static final String SIGN_UP = """
+            {
+              "schemaVersion": 1, "testClass": "demo.SignUpTest", "testMethod": "typesEmail",
+              "displayName": "A visitor signs up", "tool": "playwright", "status": "failed",
+              "startedAt": "2026-11-20T10:00:08Z", "durationMs": 2000, "stepCount": 2,
+              "replay": "mvn test -Dtest='SignUpTest#typesEmail' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+              "failure": {"type": "com.vaadin.testing.unified.UnifiedAssertionError", "message": "no field", "stepIndex": "2", "stepNumber": 2, "codePath": [],
+                "expected": "exactly one text field with label “E-mail”", "found": "none", "nearMisses": ["text field “Email”"],
+                "lookup": "find(UnifiedTextField.class).withLabel(\\"E-mail\\")", "suggestion": "find(UnifiedTextField.class).withLabel(\\"Email\\")"},
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Sign Up", "verb": "open", "status": "passed", "durationMs": 10},
+                {"type": "step", "index": "2", "number": 2, "text": "fill text field “E-mail” with “ann@example.com”", "verb": "fill", "status": "failed", "durationMs": 1800}
+              ]
+            }
+            """;
+
+    /** A failure that a recheck passes with nothing changed: flaky, not fixed. */
+    private static final String MENU = """
+            {
+              "schemaVersion": 1, "testClass": "demo.MenuTest", "testMethod": "opens",
+              "displayName": "The menu opens", "tool": "playwright", "status": "failed",
+              "startedAt": "2026-11-20T10:00:09Z", "durationMs": 2000, "stepCount": 2,
+              "replay": "mvn test -Dtest='MenuTest#opens' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+              "failure": {"type": "java.lang.AssertionError", "message": "timed out", "stepIndex": "2", "stepNumber": 2, "codePath": []},
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Menu", "verb": "open", "status": "passed", "durationMs": 10},
+                {"type": "step", "index": "2", "number": 2, "text": "see text “Orders”", "verb": "see", "status": "failed", "durationMs": 1800}
+              ]
+            }
+            """;
+
+    private static final Map<String, String> FIXTURES = Map.of("CheckoutTest/pays/", checkout(false),
+            "SignUpTest/typesEmail/", SIGN_UP, "MenuTest/opens/", MENU);
+
+    private static String checkout(boolean video) {
+        return CHECKOUT.formatted(video ? ", \"video\": {\"startMs\": 0}" : "", video ? ", \"video\": {\"startMs\": 600}" : "",
+                video ? ",\n  \"video\": {\"file\": \"video.webm\"}" : "");
+    }
+
+    /** The scenario as it is when it passes: no failure, every step passed. */
+    private static String passing(String json) {
+        return json.replaceAll("(?s)\"failure\": \\{.*?\"codePath\": \\[\\][^\\n]*\\n", "")
+                .replace("\"status\": \"failed\"", "\"status\": \"passed\"");
+    }
+
+    private static Playwright playwright;
+    private static Browser browser;
+    private static Path recording;
+
+    @TempDir
+    Path project;
+    Path evidence;
+    ReviewServer server;
+    HttpServer endpoint;
+    Page page;
+    final List<String> problems = new ArrayList<>();
+    /** The commands the stand-in Replay heard; it ends on {@code end}. */
+    final List<String> heard = new CopyOnWriteArrayList<>();
+    final CountDownLatch replayEnded = new CountDownLatch(1);
+    static final String REPLAY_TOKEN = "cd".repeat(24);
+
+    @BeforeAll
+    static void launch() {
+        playwright = Playwright.create();
+        browser = playwright.chromium().launch();
+        com.microsoft.playwright.BrowserContext context = browser.newContext(new Browser.NewContextOptions()
+                .setRecordVideoDir(Path.of("target/review-page-video")).setRecordVideoSize(320, 180));
+        Page recorded = context.newPage();
+        recorded.setContent("<body style='margin:0;background:green'><p id=t style='color:white'></p><script>"
+                + "let n = 0; setInterval(() => document.getElementById('t').textContent = ++n, 100)</script>");
+        recorded.waitForTimeout(1500);
+        context.close();
+        recording = recorded.video().path();
+    }
+
+    @AfterAll
+    static void close() {
+        playwright.close();
+    }
+
+    @BeforeEach
+    void start() throws Exception {
+        // a checkout: the test's code committed, the build's files ignored, as in a project
+        Files.createDirectories(project.resolve("src/test/java/demo"));
+        Files.writeString(project.resolve("src/test/java/demo/CheckoutTest.java"), "class CheckoutTest {}\n");
+        Files.writeString(project.resolve(".gitignore"), "target/\n");
+        git("init", "-q");
+        git("add", ".");
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "first");
+        String commit = git("rev-parse", "HEAD").strip();
+
+        evidence = project.resolve("target/surefire-reports/unified-evidence");
+        write(evidence, FIXTURES, commit);
+        endpoint = replayEndpoint();
+        server = ReviewServer.start(evidence, project.resolve("target/unified-review"),
+                ReviewCommands.read(evidence, project, project, "1.2.3"), project, this::build, 0, Map.of("version", "1.2.3"));
+
+        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 1000));
+        page.onConsoleMessage(m -> {
+            if ("error".equals(m.type())) {
+                problems.add("console: " + m.text());
+            }
+        });
+        page.onPageError(e -> problems.add("page error: " + e));
+        page.onRequest(r -> {
+            if (!r.url().startsWith("http://127.0.0.1:" + server.port() + "/") && !r.url().startsWith("file:")
+                    && !r.url().startsWith("data:")) {
+                problems.add("request: " + r.url());
+            }
+        });
+    }
+
+    @AfterEach
+    void stop() {
+        replayEnded.countDown();
+        page.close();
+        server.close();
+        endpoint.stop(0);
+        assertEquals(List.of(), problems);
+    }
+
+    private String git(String... args) throws IOException, InterruptedException {
+        List<String> words = new ArrayList<>(List.of("git", "-C", project.toString()));
+        words.addAll(List.of(args));
+        Process p = new ProcessBuilder(words).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, p.waitFor(), out);
+        return out;
+    }
+
+    /** A run's evidence, as a run writes it: each scenario's user-steps.json, summary.json and report.html. */
+    private static void write(Path dir, Map<String, String> scenarios, String commit) throws Exception {
+        List<ScenarioResult> results = new ArrayList<>();
+        for (Map.Entry<String, String> s : new java.util.TreeMap<>(scenarios).entrySet()) {
+            Path scenarioDir = Files.createDirectories(dir.resolve(s.getKey()));
+            Files.writeString(scenarioDir.resolve("user-steps.json"), s.getValue());
+            results.add(ScenarioResult.parse(s.getValue(), scenarioDir.toString().replace('\\', '/') + "/"));
+        }
+        String json = new RunSummaryJson(new RunSummary("Playwright", results, 0, null), s -> List.of()).json();
+        if (commit != null) {
+            json = json.replaceFirst("\\{", "{\"commit\": \"" + commit + "\", ");
+        }
+        Files.writeString(dir.resolve("summary.json"), json);
+        UnifiedReport.write(dir, json, results);
+    }
+
+    // ---------------------------------------------------------------- the stand-ins
+
+    private static final Pattern TEST = Pattern.compile("-Dtest=([A-Za-z]+)#([A-Za-z]+)");
+
+    /** The build: what a run of the line writes, into the job's evidence directory. */
+    private int build(List<String> words, Path dir, ReviewJobs.Output output) throws IOException, InterruptedException {
+        output.line("[INFO] Scanning for projects...");
+        String last = words.get(words.size() - 1);
+        if (words.stream().anyMatch(w -> w.contains("rewrite-maven-plugin"))) {
+            output.line("[INFO] Changes have been made to src/test/java/demo/SignUpTest.java by:");
+            return 0;
+        }
+        Path jobDir = Path.of(last.substring("-Dvaadin.testing.evidence-dir=".length()));
+        Matcher m = TEST.matcher(String.join(" ", words));
+        String scenario = m.find() ? m.group(1) + "/" + m.group(2) + "/" : null;
+        if (words.stream().anyMatch(w -> w.startsWith("-Dvaadin.testing.replay.step="))) {
+            Path replay = Files.createDirectories(jobDir.resolve("replay/" + scenario.replace('/', '.').replaceAll("\\.$", "")));
+            output.line("Replay held before User Step 2: click button “Pay”");
+            Files.writeString(replay.resolve("console.json"), "{\"port\": " + endpoint.getAddress().getPort()
+                    + ", \"token\": \"" + REPLAY_TOKEN + "\", \"pid\": 1, \"test\": \"CheckoutTest.pays\"}");
+            replayEnded.await(60, TimeUnit.SECONDS);
+            Files.deleteIfExists(replay.resolve("console.json"));
+            return 0;
+        }
+        boolean fixed = Files.readString(project.resolve("src/test/java/demo/CheckoutTest.java")).contains("receipt");
+        Map<String, String> wrote = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, String> s : FIXTURES.entrySet()) {
+            if (scenario != null && !scenario.equals(s.getKey())) {
+                continue;
+            }
+            boolean passes = s.getKey().startsWith("MenuTest") || s.getKey().startsWith("CheckoutTest") && fixed;
+            String json = s.getKey().startsWith("CheckoutTest") && words.contains("-Dvaadin.testing.video=on")
+                    ? checkout(true) : s.getValue();
+            wrote.put(s.getKey(), passes ? passing(json) : json);
+        }
+        try {
+            write(jobDir, wrote, null);
+        } catch (IOException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(e);
+        }
+        if (words.contains("-Dvaadin.testing.video=on")) {
+            Files.copy(recording, jobDir.resolve(scenario).resolve("video.webm"));
+        }
+        output.line("[INFO] Tests run: " + wrote.size());
+        return wrote.values().stream().anyMatch(j -> j.contains("\"status\": \"failed\"")) ? 1 : 0;
+    }
+
+    /** A held Replay's endpoint, as ADR 0026 has it: its token in X-Replay-Token, status and commands. */
+    private HttpServer replayEndpoint() throws IOException {
+        HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        http.createContext("/", exchange -> {
+            try (exchange) {
+                String answer;
+                if (!REPLAY_TOKEN.equals(exchange.getRequestHeaders().getFirst("X-Replay-Token"))) {
+                    answer = "{\"error\": \"wrong token\"}";
+                } else if (exchange.getRequestURI().getPath().equals("/status")) {
+                    answer = """
+                            {"held": "before User Step 2: click button “Pay”", "failure": "AssertionError: no receipt",
+                             "code": "page.find(UnifiedButton.class).withText(\\"Pay\\").click()",
+                             "target": "spotlighted on the page", "heldStep": 2, "tool": "playwright"}""";
+                } else {
+                    String command = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    heard.add(command);
+                    if (command.equals("end")) {
+                        answer = "{\"ended\": true}";
+                        replayEnded.countDown();
+                    } else if (command.startsWith("find ")) {
+                        answer = "{\"matches\": 1, \"found\": [\"button “Pay”   page.find(UnifiedButton.class).withText(\\\"Pay\\\")\"]}";
+                    } else {
+                        answer = "{\"result\": \"failed\", \"error\": \"no receipt: the page shows “Card declined”\", \"held\": true}";
+                    }
+                }
+                byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        http.start();
+        return http;
+    }
+
+    // ---------------------------------------------------------------- the page
+
+    private String base() {
+        return "http://127.0.0.1:" + server.port() + "/report.html";
+    }
+
+    /** Opens the review as the goal prints it, then the page at {@code hash}, its buttons on. */
+    private void openServed(String hash) {
+        page.navigate(server.url());
+        page.locator("#app:not([hidden])").waitFor();
+        page.navigate(base() + hash);
+        page.locator("#app:not([hidden])").waitFor();
+        page.locator("[data-act]").first().waitFor();
+    }
+
+    /** The problem whose title has {@code text}, by its number on the home page. */
+    private int problem(String text) {
+        Locator all = page.locator(".g-views .g-problem, .g-every .g-problem");
+        for (int i = 0; i < all.count(); i++) {
+            if (all.nth(i).textContent().contains(text)) {
+                return Integer.parseInt(all.nth(i).locator(".g-pin").textContent());
+            }
+        }
+        throw new AssertionError("no problem with " + text + ": " + all.allTextContents());
+    }
+
+    private Locator result(Locator box) {
+        Locator r = box.locator(".g-result").last();
+        r.waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        return r;
+    }
+
+    private void shot(String name) {
+        String dir = System.getProperty("review.screenshots");
+        if (dir != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(dir, name + ".png")).setFullPage(true));
+        }
+    }
+
+    @Test
+    void fromDiskEachButtonShowsItsLineAndThePageSaysHowToStartTheServer() {
+        page.navigate(evidence.resolve("report.html").toUri().toString());
+        page.locator("#app:not([hidden])").waitFor();
+        assertTrue(page.locator("#serve").textContent().contains("mvn unified:review"), page.locator("#serve").textContent());
+        assertTrue(page.locator("#serve").textContent().contains("./gradlew unifiedReview"));
+        page.locator(".g-everything button[data-line]").click();
+        assertTrue(page.locator(".g-everything .g-line code").textContent().startsWith("mvn test -Dvaadin.testing.tool=playwright"),
+                page.locator(".g-everything .g-line code").textContent());
+        int n = problem("click button “Pay”");
+
+        for (int stage = 0; stage < 4; stage++) {
+            page.navigate(evidence.resolve("report.html").toUri() + "#problem=" + n + "&stage=" + stage + (stage == 1 ? "&tab=video" : ""));
+            page.locator(".g-card").waitFor();
+            assertEquals(0, page.locator("[data-act]").count(), "no button runs anything from disk");
+            assertTrue(page.locator("#serve").isVisible());
+            // every button of the card does something: a stage, a tab, an option, or its line shown
+            Locator buttons = page.locator(".g-card button");
+            for (int i = 0; i < buttons.count(); i++) {
+                Locator b = buttons.nth(i);
+                boolean does = b.getAttribute("data-line") != null || b.getAttribute("data-stage") != null
+                        || b.getAttribute("data-tab") != null || b.getAttribute("data-option") != null
+                        || b.getAttribute("data-next") != null || "done".equals(b.getAttribute("id"));
+                assertTrue(does, "a dead button: " + b.textContent());
+            }
+            Locator lines = page.locator(".g-card button[data-line]");
+            for (int i = 0; i < lines.count(); i++) {
+                lines.nth(i).click();
+                page.locator(".g-card .g-line:not([hidden]) code").nth(i).waitFor();
+            }
+        }
+        page.navigate(evidence.resolve("report.html").toUri() + "#problem=" + n + "&stage=1&tab=video");
+        page.locator(".g-tab button[data-line]").click();
+        assertTrue(page.locator(".g-tab .g-line code").textContent().contains("-Dvaadin.testing.video=on"),
+                page.locator(".g-tab .g-line code").textContent());
+        shot("disk-coach");
+    }
+
+    @Test
+    void aRecheckThatPassesWithNothingChangedIsFlakyAndOneAfterAChangeIsFixed() throws Exception {
+        openServed("");
+        assertEquals(0, page.locator("#serve").count(), "served: no line to start a server");
+        int menu = problem("see text “Orders”"), checkout = problem("click button “Pay”");
+
+        page.navigate(base() + "#problem=" + menu + "&stage=3");
+        page.locator(".g-card [data-act=recheck]").click();
+        Locator box = page.locator(".g-card [data-job=recheck]");
+        Locator flaky = result(box);
+        assertTrue(flaky.textContent().contains("Passes now, with nothing changed"), flaky.textContent());
+        assertTrue(page.locator(".g-top").textContent().contains("flaky, not fixed"), page.locator(".g-top").textContent());
+        assertTrue(page.locator(".g-history").textContent().contains("passes now, with nothing changed"),
+                page.locator(".g-history").textContent());
+
+        page.navigate(base() + "#problem=" + checkout + "&stage=3");
+        page.locator(".g-card [data-act=recheck]").click();
+        Locator still = result(box);
+        assertTrue(still.textContent().contains("Still fails"), still.textContent());
+        assertTrue(page.locator(".g-history").textContent().contains("fails here, nothing changed")
+                || page.locator(".g-history").textContent().contains("fails, nothing changed"), page.locator(".g-history").textContent());
+        shot("served-recheck-still-fails");
+
+        // the person's own change, in the IDE
+        Files.writeString(project.resolve("src/test/java/demo/CheckoutTest.java"), "class CheckoutTest { /* receipt */ }\n");
+        page.locator(".g-card [data-act=recheck]").click();
+        page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        assertTrue(result(box).textContent().contains("Passes now"), result(box).textContent());
+        assertTrue(page.locator(".g-top .g-chip.ok").textContent().contains("Fixed, rechecked"));
+        assertTrue(page.locator(".g-history").textContent().contains("after a change to `CheckoutTest.java`")
+                || page.locator(".g-history code").textContent().contains("CheckoutTest.java"), page.locator(".g-history").textContent());
+        shot("served-recheck-fixed");
+
+        page.locator("#home").click();
+        Locator fixed = page.locator("#fixed");
+        fixed.waitFor();
+        assertTrue(fixed.textContent().contains("1 problem fixed in this session"), fixed.textContent());
+        assertTrue(fixed.textContent().contains("click button “Pay”"), fixed.textContent());
+        assertFalse(page.locator(".g-views").textContent().contains("click button “Pay”"), "it left the views");
+        assertTrue(page.locator(".g-views").textContent().contains("flaky, not fixed"), "a flaky pass stays");
+        assertTrue(page.locator("#session").textContent().contains("1 fixed, 2 left"), page.locator("#session").textContent());
+
+        page.locator(".g-everything [data-act=recheck-all]").click();
+        Locator all = result(page.locator(".g-everything [data-job]"));
+        assertTrue(all.textContent().contains("2 passed, 1 failed"), all.textContent());
+        shot("served-home-fixed");
+    }
+
+    @Test
+    void aVideoRecordedFromThePagePlaysInSeeItWithItsStepsAsChapters() {
+        openServed("");
+        int checkout = problem("click button “Pay”");
+        page.navigate(base() + "#problem=" + checkout + "&stage=1&tab=video");
+        Locator record = page.locator(".g-tab [data-act=video]");
+        assertEquals("Record a video", record.textContent());
+        record.click();
+
+        Locator chapters = page.locator(".g-chapters button");
+        chapters.first().waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        assertEquals(2, chapters.count());
+        assertTrue(chapters.nth(1).getAttribute("class").contains("bad"));
+        Locator video = page.locator(".g-player video");
+        assertTrue(video.getAttribute("src").startsWith("session/1-video-CheckoutTest.pays/CheckoutTest/pays/video.webm"),
+                video.getAttribute("src"));
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 0.5", video.elementHandle());
+        assertTrue(page.url().contains("tab=video") || page.locator(".g-tabs [data-tab=video]").getAttribute("aria-selected").equals("true"));
+        shot("served-video");
+    }
+
+    @Test
+    void aReplayIsHeldLiveInSeeItAndARecheckWaitsForIt() {
+        openServed("");
+        int checkout = problem("click button “Pay”");
+        page.navigate(base() + "#problem=" + checkout + "&stage=1");
+        page.locator(".g-replay [data-act=replay]").click();
+
+        Locator live = page.locator(".g-live");
+        Locator head = live.locator(".g-live-head");
+        head.waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        assertTrue(head.textContent().contains("Live: the test is held before User Step 2: click button “Pay”"), head.textContent());
+        assertTrue(live.locator("code.g-cmd").textContent().contains("withText(\"Pay\").click()"));
+        Locator step = live.locator("[data-replay=step]");
+        assertEquals("Run step 2", step.textContent());
+
+        step.click();
+        Locator answer = live.locator(".g-answer").first();
+        answer.locator(".ko").waitFor();
+        assertTrue(answer.locator("dl").textContent().contains("failed"), answer.textContent());
+        assertTrue(answer.textContent().contains("Card declined"), answer.textContent());
+        live.locator(".g-find input").fill("page.find(UnifiedButton.class).withText(\"Pay\")");
+        live.locator(".g-find button").click();
+        page.locator(".g-answer pre").first().waitFor();
+        assertTrue(live.locator(".g-answer").first().textContent().contains("1 match"), live.textContent());
+        shot("served-replay-live");
+
+        // one job at a time: a recheck waits for the held Replay, and says so
+        page.locator(".g-stages [data-stage='3']").click();
+        page.locator(".g-card [data-act=recheck]").click();
+        Locator queued = page.locator(".g-card [data-job=recheck] p");
+        queued.first().waitFor();
+        assertTrue(queued.first().textContent().contains("Queued: job 1 (replay) is running"), queued.first().textContent());
+
+        page.locator(".g-stages [data-stage='1']").click();
+        page.locator(".g-live [data-replay=end]").click();
+        page.locator(".g-live").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED).setTimeout(20_000));
+        assertTrue(page.locator(".g-replay .g-result").textContent().contains("The Replay ended"));
+        assertEquals(List.of("step", "find page.find(UnifiedButton.class).withText(\"Pay\")", "end"), heard);
+    }
+
+    @Test
+    void theSuggestedChangeIsAppliedOnlyOnAClick() {
+        openServed("");
+        int signUp = problem("“E-mail”");
+        page.navigate(base() + "#problem=" + signUp + "&stage=2");
+        assertEquals(0, page.locator("[data-act=apply]").count(), "nothing to apply before an option is picked");
+        page.locator(".g-option").first().click();
+        Locator apply = page.locator("[data-act=apply]");
+        assertEquals("Apply the suggested change", apply.textContent());
+        assertTrue(page.locator(".g-card").textContent().contains("Nothing is applied until you click"));
+        apply.click();
+        Locator applied = result(page.locator("[data-job=apply]"));
+        assertTrue(applied.textContent().contains("Applied to the working tree, not committed"), applied.textContent());
+        shot("served-apply");
+    }
+}
