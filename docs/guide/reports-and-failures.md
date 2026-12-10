@@ -615,7 +615,7 @@ Once the plugin is in your `pom.xml`, `mvn unified:review` is enough:
 </plugin>
 ```
 
-It reviews the module's last run, `target/surefire-reports/unified-evidence` or the Failsafe one, whichever is newer; `-Dunified.from=<dir>` names another run's evidence directory. It prints the page's address, opens it in your browser (`-Dunified.open=false` doesn't), and keeps the terminal until Ctrl-C, or 30 minutes with no page open and no job running (`-Dunified.idleMinutes`). The server is your project's own `unified-test-api`, at the version the run used.
+It reviews the module's last run, `target/surefire-reports/unified-evidence` or the Failsafe one, whichever is newer. `-Dunified.from` names another run: a GitHub Actions run's URL, an evidence artifact's zip, or a directory *(unreleased, [#1045](https://github.com/parttio/unified-testing-tool/issues/1045))*. That is how you fix a CI failure locally: run the line the failed run printed at your project's root, as [Reviewing a CI run in your checkout](ci-setup.md#reviewing-a-ci-run-in-your-checkout) says. It prints the page's address, opens it in your browser (`-Dunified.open=false` doesn't), and keeps the terminal until Ctrl-C, or 30 minutes with no page open and no job running (`-Dunified.idleMinutes`). The server is your project's own `unified-test-api`, at the version the run used.
 
 Each action is built from the run's own data, never from a command the page sends:
 

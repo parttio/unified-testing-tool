@@ -20,10 +20,11 @@ class ReviewMojoTest {
         Path module = project.resolve("app");
 
         assertEquals(List.of("--module", module.toString(), "--root", project.toString(), "--port", "0",
-                "--idle-minutes", "30"), List.of(ReviewMojo.args(module, project, null, 0, 30, true)));
+                "--idle-minutes", "30"), List.of(ReviewMojo.args(module, project, null, null, 0, 30, true)));
         assertEquals(List.of("--module", module.toString(), "--root", project.toString(), "--port", "8123",
-                "--idle-minutes", "5", "--evidence", project.resolve("ci-run").toString(), "--no-open"),
-                List.of(ReviewMojo.args(module, project, project.resolve("app/../ci-run"), 8123, 5, false)));
+                "--idle-minutes", "5", "--from", "https://github.com/acme/app/actions/runs/42", "--artifact",
+                "unified-evidence-selenium", "--no-open"), List.of(ReviewMojo.args(module, project,
+                        "https://github.com/acme/app/actions/runs/42", "unified-evidence-selenium", 8123, 5, false)));
     }
 
     @Test

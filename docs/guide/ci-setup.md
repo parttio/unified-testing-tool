@@ -360,6 +360,18 @@ Without it, the settings never reach the tests: the test runs as usual and **the
 
 **What happens next**, from the console page and its commands to the Replay's own report and verdict, is in [Replaying a failure](replay.md). There too: holding before another step, replaying on another Testing Tool or browser, [the last run's failed scenarios](replay.md#the-last-runs-failed-scenarios), and the [timeouts](replay.md#timeouts) that can end a held Replay (a Surefire or Failsafe fork timeout below 15 minutes).
 
+### Reviewing a CI run in your checkout
+
+*(unreleased, [#1045](https://github.com/parttio/unified-testing-tool/issues/1045))* A failed run on GitHub Actions ends its `summary.md`, its job summary and its log with one line that serves the run's report from your checkout, with the [Review Server](reports-and-failures.md#the-review-server). Run it at the project's root; it needs no change to your `pom.xml`:
+
+```
+mvn org.vaadin.addons:unified-test-maven-plugin:<version>:review -Dunified.from=https://github.com/acme/app/actions/runs/42
+```
+
+It downloads the run's evidence artifact with `gh run download` when [`gh`](https://cli.github.com) is installed, else with the GitHub API and a token in `GITHUB_TOKEN` (an artifact needs one even from a public repository). A run with one evidence artifact per Testing Tool asks which, or takes `-Dunified.artifact=unified-evidence-playwright`. The evidence goes into `target/unified-review/run-<id>/<artifact>/`, downloaded once. The module whose tests ran is the one `summary.json` names, and the actions run there, on your code: on another commit than CI's, the review says so and carries on. A line for a Testing Tool or browser you don't have fails as that build would here.
+
+Downloaded the artifact's zip yourself? `-Dunified.from` takes it too, or the directory you unzipped it into. An artifact holding several modules' runs is unzipped, then reviewed one module's directory at a time.
+
 ## Other CI servers
 
 The reports are written the same way on any CI server: only the GitHub job summary needs GitHub. Two things to set up yourself:

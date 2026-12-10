@@ -79,11 +79,13 @@ class RunSummaryJsonTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void theModulesDirectoryInTheRepositoryIsRecordedForTheReviewServer() {
+    void theModulesDirectoryAndTheCiRunAreRecordedForTheReviewServer() {
         String json = new RunSummaryJson(new RunSummary("Playwright", run(), 0, null), s -> List.of(), Map.of(), null,
-                RunSummaryJson::dirInRun, "unified-test-demo").json();
+                RunSummaryJson::dirInRun, "unified-test-demo",
+                "https://github.com/acme/app/actions/runs/42").json();
 
         assertEquals("unified-test-demo", ((Map<String, Object>) JsonReader.parse(json)).get("moduleDir"));
+        assertEquals("https://github.com/acme/app/actions/runs/42", ((Map<String, Object>) JsonReader.parse(json)).get("runUrl"));
         assertFalse(read(new RunSummary("Playwright", run(), 0, null), Map.of()).containsKey("moduleDir"));
     }
 

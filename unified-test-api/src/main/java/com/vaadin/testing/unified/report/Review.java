@@ -3,6 +3,11 @@ package com.vaadin.testing.unified.report;
 import com.vaadin.testing.unified.internal.review.ReviewCommands;
 import com.vaadin.testing.unified.internal.review.ReviewJobs;
 import com.vaadin.testing.unified.internal.review.ReviewServer;
+import com.vaadin.testing.unified.internal.review.ReviewLine;
+import com.vaadin.testing.unified.internal.review.RunSource;
+import com.vaadin.testing.unified.internal.steps.JsonReader;
+import com.vaadin.testing.unified.internal.steps.Revision;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -25,7 +30,7 @@ import java.util.Properties;
  *
  * <pre>
  * java -cp unified-test-api.jar com.vaadin.testing.unified.report.Review --module &lt;dir&gt; [--root &lt;dir&gt;]
- *     [--evidence &lt;dir&gt;] [--port &lt;n&gt;] [--idle-minutes &lt;n&gt;] [--no-open]
+ *     [--evidence &lt;dir&gt; | --from &lt;run URL, zip or dir&gt; [--artifact &lt;name&gt;]] [--port &lt;n&gt;] [--idle-minutes &lt;n&gt;] [--no-open]
  * </pre>
  *
  * Without {@code --evidence}, the module's last run: {@code target/surefire-reports/unified-evidence} or the Failsafe
@@ -54,19 +59,33 @@ public final class Review {
         Map<String, String> options = options(args);
         Path module = Path.of(options.getOrDefault("module", ".")).toAbsolutePath().normalize();
         Path root = Path.of(options.getOrDefault("root", module.toString())).toAbsolutePath().normalize();
-        Optional<Path> evidence = options.containsKey("evidence")
-                ? Optional.of(Path.of(options.get("evidence")).toAbsolutePath().normalize()) : lastRun(module);
+        Optional<Path> evidence;
+        if (options.containsKey("from")) {
+            try {
+                evidence = Optional.of(RunSource.of(System.getenv(), out).resolve(options.get("from"),
+                        options.get("artifact"), module.resolve("target/unified-review")));
+            } catch (IllegalArgumentException e) {
+                out.println("No run to review: " + e.getMessage());
+                return 2;
+            }
+        } else {
+            evidence = options.containsKey("evidence")
+                    ? Optional.of(Path.of(options.get("evidence")).toAbsolutePath().normalize()) : lastRun(module);
+        }
         if (evidence.isEmpty() || !Files.isRegularFile(evidence.get().resolve("summary.json"))) {
             out.println("No run to review in " + module + ": run the tests first (mvn test), or name a run's evidence with "
                     + "-Dunified.from=<dir>. Looked in " + (evidence.isPresent() ? evidence.get() : String.join(" and ", EVIDENCE_DIRS)) + ".");
             return 2;
         }
+        Map<String, Object> summary = summary(evidence.get());
+        module = moduleOf(summary, module, root, out);
         String version = version();
         ReviewCommands commands = ReviewCommands.read(evidence.get(), module, root, version);
         Map<String, Object> about = new LinkedHashMap<>();
         about.put("version", version);
         String inRoot = root.relativize(module).toString().replace('\\', '/');
         about.put("module", inRoot.isEmpty() ? String.valueOf(module.getFileName()) : inRoot);
+        sameCode(summary, root, out).ifPresent(warning -> about.put("commitWarning", warning));
         int port = Integer.parseInt(options.getOrDefault("port", "0"));
         Duration idle = Duration.ofMinutes(Long.parseLong(options.getOrDefault("idle-minutes", "30")));
         try (ReviewServer server = ReviewServer.start(evidence.get(), module.resolve("target/unified-review"), commands,
@@ -95,6 +114,47 @@ public final class Review {
         return 0;
     }
 
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> summary(Path evidence) throws IOException {
+        Object json = JsonReader.parse(Files.readString(evidence.resolve("summary.json"), StandardCharsets.UTF_8));
+        return json instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+    }
+
+    /**
+     * The module the run's lines run in: the one {@code summary.json}'s {@code moduleDir} names when the review was
+     * started at the project's root, as for a run from CI; else the one it was started in.
+     */
+    static Path moduleOf(Map<String, Object> summary, Path module, Path root, PrintStream out) {
+        if (module.equals(root) && summary.get("moduleDir") instanceof String dir && !dir.isBlank()) {
+            Path named = root.resolve(dir).normalize();
+            if (named.startsWith(root) && Files.isDirectory(named)) {
+                out.println("The run's module: " + dir);
+                return named;
+            }
+            out.println("The run's module, " + dir + ", is not in " + root + ": its lines run here.");
+        }
+        return module;
+    }
+
+    /**
+     * A warning when the checkout is at another commit than the run tested, as a Replay's {@code replay.commit}
+     * gives one: the lines run all the same, on the code here.
+     */
+    static Optional<String> sameCode(Map<String, Object> summary, Path root, PrintStream out) {
+        if (!(summary.get("commit") instanceof String tested)) {
+            return Optional.empty();
+        }
+        Optional<String> here = Revision.fromGit(root).map(Revision::commit);
+        if (here.isEmpty() || here.get().equals(tested)) {
+            return Optional.empty();
+        }
+        String warning = "The run tested commit " + tested.substring(0, Math.min(7, tested.length()))
+                + "; this checkout is at " + here.get().substring(0, Math.min(7, here.get().length()))
+                + ". Its lines run on the code here, which may not fail as it did.";
+        out.println("Warning: " + warning);
+        return Optional.of(warning);
+    }
+
     /** The module's last run: the newer of its Surefire and Failsafe evidence. */
     static Optional<Path> lastRun(Path module) {
         Path newest = null;
@@ -114,16 +174,7 @@ public final class Review {
 
     /** This jar's version, from its Maven metadata; {@code unknown} when run from classes. */
     static String version() {
-        try (InputStream in = Review.class.getResourceAsStream("/META-INF/maven/org.vaadin.addons/unified-test-api/pom.properties")) {
-            if (in != null) {
-                Properties p = new Properties();
-                p.load(in);
-                return p.getProperty("version", "unknown");
-            }
-        } catch (IOException e) {
-            // no metadata
-        }
-        return Optional.ofNullable(Review.class.getPackage().getImplementationVersion()).orElse("unknown");
+        return ReviewLine.version();
     }
 
     private static void open(String url, PrintStream out) {
