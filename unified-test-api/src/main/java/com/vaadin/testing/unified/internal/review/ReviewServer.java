@@ -47,6 +47,9 @@ import java.util.concurrent.Executors;
  * GET  /api/replay/status      the held Replay's status, from its endpoint; {"held": false, …} when none is
  * POST /api/replay/command     {"command": "step"}: one command to the held Replay, as the person's
  * POST /api/jobs               {"action": "apply-patch", "patch": "SignUpTest.registers.patch", "scenario": …}
+ * POST /api/jobs               {"action": "apply-patch", "diagnosis": "SignUpTest.registers.json", "option": 0}
+ * POST /api/diagnoses          {"scenario": "CheckoutTest/pays/"}: a Test Diagnosis request, and the line to paste
+ * GET  /api/diagnoses          the latest request of each scenario, with its answer; ?scenario=… for one
  * </pre>
  *
  * A job's evidence is served from the session, as the run's is from its evidence directory, so the page shows a
@@ -71,11 +74,13 @@ public final class ReviewServer implements AutoCloseable {
     private final ReviewJobs jobs;
     private final Map<String, Object> about;
     private final ReviewReplay replay = new ReviewReplay();
+    private final ReviewDiagnoses diagnoses;
     private volatile Instant lastRequest = Instant.now();
 
     private ReviewServer(HttpServer server, ExecutorService executor, String token, Path evidence, Path reviewDir,
-            ReviewJobs jobs, Map<String, Object> about) {
+            ReviewJobs jobs, Map<String, Object> about, ReviewDiagnoses diagnoses) {
         this.server = server;
+        this.diagnoses = diagnoses;
         this.executor = executor;
         this.token = token;
         this.evidence = evidence;
@@ -105,8 +110,9 @@ public final class ReviewServer implements AutoCloseable {
         });
         http.setExecutor(executor);
         ReviewJobs jobs = new ReviewJobs(reviewDir.resolve("session"), workingDir, commands, evidence, launcher);
+        ReviewDiagnoses diagnoses = ReviewDiagnoses.start(reviewDir, evidence, commands, jobs, workingDir);
         ReviewServer server = new ReviewServer(http, executor, token, evidence.toAbsolutePath().normalize(), reviewDir,
-                jobs, about);
+                jobs, about, diagnoses);
         http.createContext("/", server::handle);
         http.start();
         try {
@@ -138,6 +144,10 @@ public final class ReviewServer implements AutoCloseable {
         return jobs;
     }
 
+    public ReviewDiagnoses diagnoses() {
+        return diagnoses;
+    }
+
     /** When the last request came: the goal ends the review after a while with none and no job running. */
     public Instant lastRequest() {
         return lastRequest;
@@ -148,6 +158,7 @@ public final class ReviewServer implements AutoCloseable {
         server.stop(0);
         executor.shutdownNow();
         jobs.shutdown();
+        diagnoses.close();
         try {
             Files.deleteIfExists(reviewDir.resolve(SERVER_FILE));
         } catch (IOException e) {
@@ -187,6 +198,21 @@ public final class ReviewServer implements AutoCloseable {
                     send(exchange, 404, Map.of("error", "no job " + path.substring("/api/jobs/".length())));
                 } else {
                     send(exchange, 200, job(job, true));
+                }
+            } else if (path.equals("/api/diagnoses") && method.equals("POST")) {
+                ask(exchange);
+            } else if (path.equals("/api/diagnoses") && method.equals("GET")) {
+                diagnoses.check();
+                String scenario = query(exchange.getRequestURI().getRawQuery()).get("scenario");
+                if (scenario == null) {
+                    send(exchange, 200, Map.of("diagnoses", diagnoses.list()));
+                } else {
+                    java.util.Optional<Map<String, Object>> one = diagnoses.of(scenario);
+                    if (one.isPresent()) {
+                        send(exchange, 200, one.get());
+                    } else {
+                        send(exchange, 404, Map.of("error", "no Test Diagnosis asked for " + scenario));
+                    }
                 }
             } else if (path.equals("/api/replay") && method.equals("GET")) {
                 send(exchange, 200, ReviewReplay.about(jobs));
@@ -294,8 +320,33 @@ public final class ReviewServer implements AutoCloseable {
                 : m.get("scenarios") instanceof List<?> l ? String.join(",", l.stream().map(String::valueOf).toList()) : null;
         String step = m.get("step") instanceof String s ? s : m.get("step") instanceof Number n ? String.valueOf(n) : null;
         try {
-            ReviewJobs.Job job = jobs.submit(action, scenario, step, m.get("patch") instanceof String p ? p : null);
+            ReviewJobs.Job job;
+            if (action.equals("apply-patch") && m.get("diagnosis") instanceof String name) {
+                // an option of a Test Diagnosis, on the person's click: its patch read and checked now
+                diagnoses.check();
+                String patch = diagnoses.patch(name, m.get("option"));
+                job = jobs.submitPatch(patch, scenario != null ? scenario : diagnoses.scenarioOf(name).orElse(null));
+            } else {
+                job = jobs.submit(action, scenario, step, m.get("patch") instanceof String p ? p : null);
+            }
             send(exchange, 202, job(job, false));
+        } catch (IllegalArgumentException e) {
+            send(exchange, 400, Map.of("error", e.getMessage()));
+        }
+    }
+
+    /** Asks for a Test Diagnosis: the request is written, and the page shows the line to paste. */
+    private void ask(HttpExchange exchange) throws IOException {
+        Map<?, ?> m = jsonBody(exchange);
+        if (m == null) {
+            return;
+        }
+        if (!(m.get("scenario") instanceof String scenario)) {
+            send(exchange, 400, Map.of("error", "send {\"scenario\": …}"));
+            return;
+        }
+        try {
+            send(exchange, 201, diagnoses.request(scenario));
         } catch (IllegalArgumentException e) {
             send(exchange, 400, Map.of("error", e.getMessage()));
         }
@@ -316,6 +367,7 @@ public final class ReviewServer implements AutoCloseable {
             scenarios.add(ReviewSession.json(s));
         }
         m.put("scenarios", scenarios);
+        m.put("diagnoses", diagnoses.list());
         return m;
     }
 

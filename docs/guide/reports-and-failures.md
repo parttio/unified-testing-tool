@@ -566,7 +566,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the *
 
 1. **Understand:** which test, what it checks, how it ended, the failing step and what the run says about it, and the other tests that fail the same way.
 2. **See it:** the test's **Steps**, the failing one marked; **The page when it failed**, the [Findable View](#the-findable-view) with the lines `Did you mean` and `Nearby` name marked; and the **Video**, its steps as chapters in their own words, the failing one red and marked on the timeline. Without a video, the Video tab gives the line that records one, and marks itself as the next thing to look at when the steps and the page don't explain the failure. *Replay before step N* is underneath.
-3. **Fix:** the decision the run offers, as for a renamed label: change the tests with [`ApplyDidYouMean`](#applying-it), or change the application back. Otherwise, a request to paste to your AI Agent for a Test Diagnosis: the cause and the choices, with nothing changed yet.
+3. **Fix:** the decision the run offers, as for a renamed label: change the tests with [`ApplyDidYouMean`](#applying-it), or change the application back. Otherwise, *Ask your AI Agent* for a [Test Diagnosis](#a-test-diagnosis): the cause and the choices, with nothing changed yet.
 4. **Recheck:** the line that runs the problem's tests again; then the next problem.
 
 Opened from disk, each action copies its command and shows it, to run in the project, and the page shows the line that starts the [Review Server](#the-review-server). Served by it, the same buttons run their lines and show the result on the page *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))*. The address names the problem and the stage (`report.html#problem=2&stage=1`).
@@ -649,18 +649,18 @@ Each action is built from the run's own data, never from a command the page send
 | `replay` | its Replay line, held before the step chosen |
 | `apply` | [`ApplyDidYouMean`](#applying-it), over the chosen scenarios' failures only |
 | `recheck-all` | every test of the module, with the run's settings |
-| `apply-patch` | a patch from `target/unified-review/diagnoses/`, `git apply --check` first, then `git apply` *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))* |
+| `apply-patch` | a patch from `target/unified-review/diagnoses/`, or the option of a [Test Diagnosis](#a-test-diagnosis) you picked, `git apply --check` first, then `git apply` *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))* |
 
 The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one, and `./gradlew` as its `gradlew` (else the `gradle` on your `PATH`). `apply` runs the OpenRewrite recipe with Maven, so it is refused for a Gradle run. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
 
 **The page, served** *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))*. Each button of a problem runs its line as a job, and its progress and result show under it: *Queued*, and what for; then the build's last lines while it runs; then what it did, with its report and `build.log`.
 
 - **See it:** *Record a video* runs the test again with a video, and it plays in the Video tab, its steps as chapters. *Replay before step N* starts the Replay, and See it holds it live: where the test is held, the step's code, *Run step N*, *Describe the page*, a lookup to try, *Resume* and *End Replay*, each answer under them. The application waits in its own browser window, as in any [Replay](../spec/12-readable-tests.md#the-replay-line), and the console page opens beside it.
-- **Fix:** *Apply the suggested change* runs `ApplyDidYouMean` for this problem's tests, once you pick that option. Nothing is applied before your click, and nothing is committed: review it with `git diff`.
+- **Fix:** *Apply the suggested change* runs `ApplyDidYouMean` for this problem's tests, once you pick that option. Nothing is applied before your click, and nothing is committed: review it with `git diff`. Where the run offers no decision, *Ask your AI Agent* asks for a [Test Diagnosis](#a-test-diagnosis).
 - **Recheck:** *Recheck now* runs the problem's tests again. A test that passes after a change turns the problem green, and the problems page lists it under *fixed in this session*, with its history. One that passes with nothing changed is marked flaky, not fixed, and stays.
 - **Recheck everything**, on the problems page, runs every test of the module, and says how many pass and which fail anew.
 
-A change you make in your IDE counts as any other: Recheck sees it. The server also applies a patch on a click (`apply-patch`), after `git apply --check`, for the Test Diagnosis to come. A job's evidence is served from the session, under `/session/`, and a held Replay's endpoint is reached through the server, so the page talks to one address.
+A change you make in your IDE counts as any other: Recheck sees it. The server also applies a patch on a click (`apply-patch`), after `git apply --check`: a Test Diagnosis's option. A job's evidence is served from the session, under `/session/`, and a held Replay's endpoint is reached through the server, so the page talks to one address.
 
 **The Review Session** *(unreleased, [#1046](https://github.com/parttio/unified-testing-tool/issues/1046))*. The run the review started from is never written to; each job's evidence is layered over it. A test's result is its latest job's, and its history says how it got there:
 
@@ -673,6 +673,19 @@ Each job records the working tree when it started: the commit, and each file tha
 The session is `target/unified-review/session/session.json`, written after every change: the run it started from, each job (its command, tests, results and working tree), and each test's result and history. An AI Agent reads it as it reads `summary.json`. Stop the review and start it again, and it carries on where it was; a job it left running is marked as an error. `mvn clean` ends it.
 
 Only a page with the server's token is answered: the address the goal prints carries it, and `target/unified-review/server.json` (`build/unified-review/server.json` on Gradle), readable by you only, holds it for an AI Agent. A request whose `Host` isn't `127.0.0.1:<port>` is refused.
+
+### A Test Diagnosis
+
+*(unreleased, [#1048](https://github.com/parttio/unified-testing-tool/issues/1048))* The run shows *what* happened, not *what to change*. Where it offers no decision of its own, Fix has *Ask your AI Agent*: a **Test Diagnosis** is your AI Agent's account of why the test fails or proves nothing, read from the test's code, the application's and this evidence, ending in a question for you. The server never starts an AI Agent: you hand the request to the session you already have open, in your IDE or your terminal, and nothing is billed beyond what that session uses ([ADR 0040](../adr/0040-a-review-server-started-by-a-build-goal-runs-only-the-runs-own-build-lines.md)).
+
+1. *Ask your AI Agent* writes a request, `target/unified-review/requests/<n>.md`: the test, its evidence files, its history in this session, and the task: find the cause, change no file, and write the answer in a fixed format. The page shows one line to paste, and copies it:
+   ```
+   Run the Test Diagnosis in target/unified-review/requests/1.md
+   ```
+2. Your AI Agent answers in `target/unified-review/diagnoses/<test>.json`. The page shows it as soon as the file is written, marked as the AI Agent's, never as the run's: the finding, the files it read, its question, and the options. Pick one to read its note. An option with a change shows the change, and *Apply this change* applies it to the working tree, after `git apply --check`; nothing before your click, and nothing committed. Then Recheck.
+3. The request asks the AI Agent to change nothing. The server records the working tree when the request is written and again when the answer arrives; a file changed in between is listed beside the answer, with its diff.
+
+An answer not in the format is shown as its text, with no options: ask again, or read it as you would any reply. The skill `diagnose-unified-ui-tests`, which every Migration Recipe installs beside `write-unified-ui-tests` ([For agents](for-agents.md#a-test-diagnosis)), tells an AI Agent how to answer one, but the request is enough on its own, for any AI Agent that reads files. Opened from disk, *Ask your AI Agent* copies a request to paste instead, and the answer stays in your AI Agent's session. The format is in [spec 12](../spec/12-readable-tests.md#reports).
 
 ## The run as data
 

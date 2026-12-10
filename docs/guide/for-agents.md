@@ -5,6 +5,7 @@ What an agent that writes, fixes or reviews Unified UI Tests can read, and how t
 | What | Where | For |
 |---|---|---|
 | the `write-unified-ui-tests` skill | `.claude/skills/write-unified-ui-tests/SKILL.md` in your project | writing, fixing and reviewing tests |
+| the `diagnose-unified-ui-tests` skill | `.claude/skills/diagnose-unified-ui-tests/SKILL.md` in your project | answering a [Test Diagnosis](#a-test-diagnosis) request of the Review Server |
 | your project's test rules | `TESTING.md` next to your `AGENTS.md`, written by you | what the skill can't know: base class, test users, naming, how the tests run |
 | the API reference | `META-INF/unified/api-reference.md` in the `unified-test-api` jar | every Wrapper's filters, actions, reads and checks, of the version you use |
 | `llms.txt`, `llms-full.txt` | [on this site](https://parttio.github.io/unified-testing-tool/llms.txt) | the rules, every page as Markdown, the guide in one file |
@@ -53,3 +54,9 @@ An agent reads the same outputs as a person ([Reading reports and failures](repo
 ## Checking what an agent did
 
 Treat a test an agent wrote as a colleague's: read its User Steps against the scenario before its code, run it again, and look for changes outside the tests. [Reviewing a test](reviewing-tests.md) has the checklist and the order, and [Common mistakes](common-mistakes.md) the code to look for. The run summary helps in a pull request: *Changed in this PR* shows how each changed scenario's steps differ, and *Scenarios without a check* lists the tests that end without one.
+
+## A Test Diagnosis
+
+*(unreleased, [#1048](https://github.com/parttio/unified-testing-tool/issues/1048))* On the page the [Review Server](reports-and-failures.md#the-review-server) serves, *Ask your AI Agent* writes a request for a [Test Diagnosis](reports-and-failures.md#a-test-diagnosis), and the person pastes one line into your session: `Run the Test Diagnosis in target/unified-review/requests/1.md`. The request names the test, its evidence and its history in the Review Session, and asks for the cause and a decision, with no file changed, as a JSON file in `target/unified-review/diagnoses/`. The page shows that file as soon as it is written; an option's patch is applied only when the person clicks it.
+
+The `AddTestDiagnosisSkill` recipe writes `.claude/skills/diagnose-unified-ui-tests/SKILL.md`, where `AddUnifiedTestingSkill` writes its skill; every Migration Recipe runs both, and it runs alone too. It keeps a copy that is already there. The skill gives the steps and the format, but the request holds the format too, so an agent without the skill can answer it. The format is in [spec 12](../spec/12-readable-tests.md#reports).

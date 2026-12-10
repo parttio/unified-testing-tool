@@ -825,9 +825,13 @@
           : `<p class="small muted">In the project, after the run, with this version of Unified UI Tests:</p><code class="replay-line g-cmd">${esc(line)}</code>` : ''}` : ''}
         <p class="small muted">${recipe && served() ? 'Nothing is applied until you click, and nothing is committed. Then go on to Recheck.' : 'Make the change, then go on to Recheck.'}</p>`;
     }
+    const intro = `<h2>Fix</h2><p>The run shows <i>what</i> happened, not <i>what to change</i>. Ask your AI Agent for a Test Diagnosis: it reads the test’s code and the application’s with this evidence, and comes back with a cause and a decision for you. It changes nothing.</p>`;
+    if (served()) {
+      return intro + `<section class="g-diagnosis" data-diagnosis="${esc(sc.evidenceDir)}" aria-label="Test Diagnosis">${diagnosisHtml(sc.evidenceDir)}</section>
+        <p class="small muted">Make the change, or apply an option, then go on to Recheck.</p>`;
+    }
     const ask = `Read the Unified UI Tests evidence in ${sc.evidenceDir} (user-steps.json, and the run's summary.json beside it) and the code of ${shortClass(sc)}#${sc.testMethod} and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
-    return `<h2>Fix</h2><p>The run shows <i>what</i> happened, not <i>what to change</i>. Ask your AI Agent for a Test Diagnosis: it reads the test’s code and the application’s with this evidence, and comes back with a cause and a decision for you. It changes nothing.</p>
-      <button type="button" class="g-btn pri" data-line="${esc(ask)}">Ask your AI Agent</button><div class="g-line" hidden></div>
+    return intro + `<button type="button" class="g-btn pri" data-line="${esc(ask)}">Ask your AI Agent</button><div class="g-line" hidden></div>
       <p class="small muted">Make the change, then go on to Recheck.</p>`;
   }
 
@@ -1572,7 +1576,7 @@
    * under session/, as its dir names it.
    */
   const LIVE = { review: null, probing: /^https?:$/.test(location.protocol), outputs: {}, errors: {}, videos: {}, loading: {},
-    replay: null, answers: [], sending: false, timer: null };
+    replay: null, answers: [], sending: false, timer: null, asking: false, diagnosisTimer: null };
   /** A job's own report, opened from the session: its buttons are the base report's, not its own. */
   const SESSION_PAGE = /^\/session\//.test(location.pathname);
   const served = () => !!LIVE.review;
@@ -1746,6 +1750,7 @@
 
   /** The progress boxes and the live Replay, again, without drawing the page again: a video plays on, a lookup typed stays. */
   function refresh() {
+    refreshDiagnoses();
     main.querySelectorAll('[data-job]').forEach((el) => { el.innerHTML = jobBoxes(el.dataset.job, JSON.parse(el.dataset.jobScenarios || '[]')); });
     main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
     // the build's last lines, its newest at the bottom
@@ -1858,6 +1863,105 @@
       .then(() => { LIVE.sending = false; return pollReplay(); }).then(() => { refresh(); poll(); });
   }
 
+  // ---------------------------------------------------------------- Test Diagnosis (#1048)
+
+  /**
+   * A Test Diagnosis, served: Ask your AI Agent writes a request, and the page shows the one line to paste into the
+   * AI Agent session the person has open. The answer, diagnoses/<scenario>.json, shows here as soon as the server sees
+   * it, marked as the AI Agent's: its finding, the files it read, its question and options, an option's patch applied
+   * only on a click. An answer not in the format shows as its text, with no options; files the AI Agent changed,
+   * though asked to change none, show with their diff beside it.
+   */
+  const diagnosisOf = (dir) => served() ? (LIVE.review.diagnoses || []).find((d) => d.scenario === dir) || null : null;
+
+  function diagnosisHtml(dir) {
+    const d = diagnosisOf(dir);
+    const error = LIVE.errors['ask:' + dir] ? `<p class="small ko" role="alert">${esc(LIVE.errors['ask:' + dir])}</p>` : '';
+    const ask = (label, pri) => `<button type="button" class="g-btn ${pri ? 'pri' : ''}" data-ask="${esc(dir)}"${LIVE.asking ? ' disabled' : ''}>${label}</button>`;
+    if (!d) return ask('Ask your AI Agent', true) + error;
+    const line = `<p class="small">Paste this line into the AI Agent session you have open in the project:</p>
+      <div class="g-paste"><code class="g-cmd" id="diagnosis-line">${esc(d.line)}</code><button type="button" class="g-btn" data-copy-line="${esc(d.line)}">Copy</button></div>`;
+    if (d.state === 'waiting') {
+      return line + `<p class="small" role="status"><span class="g-spin" aria-hidden="true"></span>Waiting for the answer in <code>${esc(d.answerFile)}</code>. It shows here as soon as it is written.</p>`
+        + `<p class="small muted">The request, <code>${esc(d.requestFile)}</code>, names the test, its evidence and the session’s history, and asks for a cause and a decision, with no file changed. Nothing is started here: the answer comes from your own session.</p>` + error;
+    }
+    const head = `<p class="g-agent-head"><span class="g-agent-tag">AI Agent</span><b>Test Diagnosis</b> <span class="small muted">by your AI Agent, from request ${esc(d.request)}: its reading of the code, not the run’s</span></p>`;
+    let body;
+    if (d.state === 'answered') {
+      const x = d.diagnosis;
+      const k = S.doption && S.doption.dir === dir ? S.doption.k : null;
+      const o = k != null ? x.options[k] : null;
+      body = `<p class="g-finding">${inlineCode(x.finding)}</p>
+        <details class="small"><summary>${plural(x.filesRead.length, 'file', 'files')} read</summary><ul>${x.filesRead.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>
+        <p><b>${inlineCode(x.question)}</b> <span class="small muted">your decision</span></p>
+        <div class="g-options">${x.options.map((y, i) => `<button type="button" class="g-btn g-option ${i === k ? 'on' : ''}" data-doption="${i}" data-dir="${esc(dir)}" aria-pressed="${i === k}">${esc(y.label)}${y.patch ? ' <span class="small muted">· a change to apply</span>' : ''}</button>`).join('')}</div>
+        ${o ? `${o.note ? `<p class="small">${inlineCode(o.note)}</p>` : ''}${o.patch
+          ? `<pre class="g-out g-diff" aria-label="The option’s change">${esc(o.patch)}</pre>
+            <button type="button" class="g-btn pri" data-apply-diagnosis="${esc(d.answerName)}" data-k="${k}" data-dir="${esc(dir)}">Apply this change</button>
+            <div class="g-job" data-job="apply-patch" data-job-scenarios="${esc(JSON.stringify([dir]))}">${jobBoxes('apply-patch', [dir])}</div>
+            <p class="small muted">Nothing is applied until you click: <code>git apply --check</code>, then <code>git apply</code>, and nothing is committed.</p>`
+          : '<p class="small muted">No change to apply: make it yourself, then go on to Recheck.</p>'}` : ''}
+        ${(x.otherDecisions || []).length ? `<p class="small"><b>Also worth deciding</b></p><ul class="small">${x.otherDecisions.map((t) => `<li>${inlineCode(t)}</li>`).join('')}</ul>` : ''}`;
+    } else {
+      body = `<p class="warn small"><b>Not in the Test Diagnosis format</b>, so it has no options: ${esc((d.errors || []).join('; '))}.</p>
+        <pre class="g-out g-answer-text" aria-label="The answer as written">${esc(d.text)}${d.textCut ? '\n…' : ''}</pre>`;
+    }
+    const changed = (d.changed || []).length ? `<div class="g-changed" role="alert"><p class="warn"><b>The AI Agent changed ${plural(d.changed.length, 'file', 'files')}</b>, though the request said to change none:</p>
+        <ul class="small">${d.changed.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
+        ${d.diff ? `<pre class="g-out g-diff" aria-label="What changed">${esc(d.diff)}</pre>` : ''}${d.diffCut ? '<p class="small muted">The diff is cut here: see <code>git diff</code>.</p>' : ''}</div>` : '';
+    const note = d.treeNote ? `<p class="small muted">${esc(d.treeNote)}.</p>` : '';
+    return `<div class="g-agent">${head}${body}</div>${changed}${note}
+      <p class="small muted">Answered in <code>${esc(d.answerFile)}</code>. ${ask('Ask again', false)}</p>` + error;
+  }
+
+  function refreshDiagnoses() {
+    main.querySelectorAll('[data-diagnosis]').forEach((el) => {
+      const h = diagnosisHtml(el.dataset.diagnosis);
+      if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
+    });
+  }
+
+  function askAgent(dir) {
+    delete LIVE.errors['ask:' + dir];
+    LIVE.asking = true;
+    refreshDiagnoses();
+    postJson('/api/diagnoses', { scenario: dir }).then((d) => {
+      LIVE.review.diagnoses = (LIVE.review.diagnoses || []).filter((x) => x.scenario !== dir).concat([d]);
+      if (S.doption && S.doption.dir === dir) S.doption = null;
+      copy(d.line).catch(() => {});
+    }, (e) => { LIVE.errors['ask:' + dir] = String(e.message || e); })
+      .then(() => { LIVE.asking = false; refreshDiagnoses(); pollDiagnoses(); });
+  }
+
+  /** Reads the answers while one is awaited, every second, then every few: an answer written again shows again. */
+  function pollDiagnoses() {
+    clearTimeout(LIVE.diagnosisTimer);
+    if (!served() || !(LIVE.review.diagnoses || []).length) return;
+    fetchJson('/api/diagnoses').then((r) => { LIVE.review.diagnoses = r.diagnoses || []; refreshDiagnoses(); }, () => {})
+      .then(() => {
+        const waiting = (LIVE.review.diagnoses || []).some((d) => d.state === 'waiting');
+        LIVE.diagnosisTimer = setTimeout(pollDiagnoses, waiting ? 1000 : 3000);
+      });
+  }
+
+  main.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-ask]');
+    if (a && served()) { askAgent(a.dataset.ask); return; }
+    const o = e.target.closest('[data-doption]');
+    if (o && served()) { S.doption = { dir: o.dataset.dir, k: Number(o.dataset.doption) }; refreshDiagnoses(); return; }
+    const ap = e.target.closest('[data-apply-diagnosis]');
+    if (ap && served()) {
+      const dir = ap.dataset.dir, key = jobKey('apply-patch', [dir]);
+      delete LIVE.errors[key];
+      postJson('/api/jobs', { action: 'apply-patch', diagnosis: ap.dataset.applyDiagnosis, option: Number(ap.dataset.k), scenario: dir })
+        .then((job) => { LIVE.review.jobs = (LIVE.review.jobs || []).concat([job]); }, (err) => { LIVE.errors[key] = String(err.message || err); })
+        .then(() => { refresh(); poll(); });
+      return;
+    }
+    const c = e.target.closest('[data-copy-line]');
+    if (c) copy(c.dataset.copyLine).then(() => { c.textContent = 'Copied'; }, () => { c.textContent = 'Select it, and copy'; });
+  });
+
   main.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (b && served()) {
@@ -1884,7 +1988,7 @@
     }, () => {}).then(() => {
       LIVE.probing = false;
       return served() ? loadVideos(false).then(pollReplay) : null;
-    }).then(() => { render(); if (busy()) poll(); });
+    }).then(() => { render(); if (busy()) poll(); pollDiagnoses(); });
   }
 
   /** The run's own build line, every test of the module, from a scenario's line: what Recheck everything runs. */

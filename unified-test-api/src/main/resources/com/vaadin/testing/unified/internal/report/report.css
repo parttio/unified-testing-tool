@@ -263,3 +263,18 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-kv { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--vaadin-gap-s); margin: var(--vaadin-gap-xs) 0 0; }
 .g-kv dt { color: var(--vaadin-text-color-secondary); } .g-kv dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .g-live [hidden] { display: none; }
+
+/* a Test Diagnosis (#1048): the AI Agent's, never the run's, so it is marked and set apart */
+.g-diagnosis { display: flex; flex-direction: column; gap: var(--vaadin-gap-xs); }
+.g-diagnosis p { margin: var(--vaadin-gap-xs) 0; }
+.g-paste { display: flex; gap: var(--vaadin-gap-xs); align-items: center; }
+.g-paste .g-cmd { flex: 1; }
+.g-agent { border: 1px dashed var(--aura-purple, #7c3aed); border-inline-start-width: 4px; border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
+  background: color-mix(in srgb, var(--aura-purple, #7c3aed) 5%, transparent); }
+.g-agent-head { display: flex; align-items: baseline; gap: var(--vaadin-gap-s); flex-wrap: wrap; }
+.g-agent-tag { font-size: var(--aura-font-size-xs); font-weight: var(--aura-font-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--aura-accent-contrast-color, #fff); background: var(--aura-purple, #7c3aed); border-radius: var(--vaadin-radius-s); padding: 0 var(--vaadin-padding-xs); }
+.g-finding { white-space: pre-wrap; }
+.g-diff, .g-answer-text { white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 20rem; }
+.g-changed { border: 1px solid color-mix(in srgb, var(--aura-orange, #d97706) 50%, transparent); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
+  background: color-mix(in srgb, var(--aura-orange, #d97706) 6%, transparent); }

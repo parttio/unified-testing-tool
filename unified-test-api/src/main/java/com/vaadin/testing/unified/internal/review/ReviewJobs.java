@@ -228,15 +228,31 @@ public final class ReviewJobs {
         ReviewCommands.Command command;
         if ("apply-patch".equals(action)) {
             // read once: what is checked is what is applied, whatever happens to the file after the click
-            String text = Files.readString(patch(patch), StandardCharsets.UTF_8);
-            command = commands.applyPatch(text, scenario, dir);
-            Files.createDirectories(dir);
-            Files.writeString(dir.resolve(ReviewCommands.PATCH_FILE), text, StandardCharsets.UTF_8);
+            return submitPatch(Files.readString(patch(patch), StandardCharsets.UTF_8), scenario);
         } else {
             command = commands.command(action, scenario, step, dir);
             Files.createDirectories(dir);
             commands.prepare(command, dir, evidence);
         }
+        Job job = new Job(id, command, dir);
+        jobs.add(job);
+        save();
+        executor.submit(() -> run(job));
+        return job;
+    }
+
+    /**
+     * Queues {@code apply-patch} of a patch's text: a patch file's, or a Test Diagnosis option's, read once when the
+     * person clicked. The job keeps it as {@code change.patch}.
+     *
+     * @throws IllegalArgumentException when the patch changes a file outside the checkout, or there is no checkout
+     */
+    public synchronized Job submitPatch(String text, String scenario) throws IOException {
+        int id = jobs.size() + 1;
+        Path dir = jobsDir.resolve(id + "-apply-patch" + (scenario == null || scenario.isBlank() ? "" : "-" + slug(scenario)));
+        ReviewCommands.Command command = commands.applyPatch(text, scenario, dir);
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve(ReviewCommands.PATCH_FILE), text, StandardCharsets.UTF_8);
         Job job = new Job(id, command, dir);
         jobs.add(job);
         save();
