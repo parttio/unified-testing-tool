@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal;
 
 import com.vaadin.testing.unified.internal.report.UnifiedReport;
+import com.vaadin.testing.unified.internal.review.ReviewLine;
 import com.vaadin.testing.unified.internal.steps.BaseRun;
 import com.vaadin.testing.unified.internal.steps.ChangedFiles;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
@@ -130,8 +131,13 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Revision tested = revision.get().orElse(null);
         RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons, tested);
         ReplayReport replay = replayOf == null || scenarios.isEmpty() ? null : replayOf.apply(scenarios.get(0));
+        // a failed CI run says how to review it in a checkout (ADR 0040); Maven only, until the Gradle plugin
+        String runUrl = replay == null ? ReviewLine.runUrl(env).orElse(null) : null;
+        String reviewLine = runUrl != null && summary.failed() > 0 && maven(scenarios)
+                ? ReviewLine.line(ReviewLine.version(), runUrl) : null;
         String markdown = (replay == null ? "" : "```\n" + String.join("\n", replay.header()) + "\n```\n\n")
-                + summary.markdown();
+                + summary.markdown() + (reviewLine == null ? ""
+                        : "\n#### Review this run in your checkout\n\n```\n" + reviewLine + "\n```\n");
         Path file = evidenceDir.resolve(RunSummary.FILE);
         Files.createDirectories(evidenceDir);
         Files.writeString(file, markdown, StandardCharsets.UTF_8);
@@ -139,17 +145,26 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         // where the module is in the repository, for the Review Server of a downloaded run (ADR 0040)
         String moduleDir = tested == null || replay != null ? null : Revision.moduleDir(workDir).orElse(null);
         String json = new RunSummaryJson(summary, evidence, commandLineSettings, replay, RunSummaryJson::dirInRun,
-                moduleDir).json();
+                moduleDir, runUrl).json();
         Files.writeString(evidenceDir.resolve(RunSummaryJson.FILE), json, StandardCharsets.UTF_8);
         UnifiedReport.write(evidenceDir, json, scenarios);
         String stepSummary = env.get(GITHUB_STEP_SUMMARY);
         if (stepSummary != null && !stepSummary.isBlank() && settings.userStepsGithubSummary()) {
             putInJobSummary(Path.of(stepSummary), key(evidenceDir), markdown);
         }
+        if (reviewLine != null) {
+            log.accept("review this run in your checkout: " + reviewLine);
+        }
         return Optional.of(new Written(file, replay));
     }
 
-    private String toolName() {
+    /** Whether the run's tests ran with Maven: their Replay lines say so. */
+    static boolean maven(List<ScenarioResult> scenarios) {
+        return scenarios.stream().map(ScenarioResult::replay).filter(java.util.Objects::nonNull).findFirst()
+                .map(line -> line.startsWith("mvn ")).orElse(false);
+    }
+
+        private String toolName() {
         return settings.tool().displayName();
     }
 

@@ -44,9 +44,16 @@ public class ReviewMojo extends AbstractMojo {
     @Parameter(defaultValue = "${session}", readonly = true, required = true)
     MavenSession session;
 
-    /** A run's evidence directory to review; the module's last run without it. */
+    /**
+     * The run to review: a GitHub Actions run's URL, an evidence artifact's zip, or a directory; the module's last
+     * run without it.
+     */
     @Parameter(property = "unified.from")
-    File from;
+    String from;
+
+    /** Which of a run's evidence artifacts, when it has one per Testing Tool: {@code unified-evidence-selenium}. */
+    @Parameter(property = "unified.artifact")
+    String artifact;
 
     /** The server's port; a free one without it. */
     @Parameter(property = "unified.port", defaultValue = "0")
@@ -63,13 +70,17 @@ public class ReviewMojo extends AbstractMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         Path module = project.getBasedir().toPath().toAbsolutePath().normalize();
+        if (from != null && !project.isExecutionRoot()) {
+            // one review of the run named, started where the goal was: its module comes from the run
+            return;
+        }
         if (from == null && "pom".equals(project.getPackaging()) && lastRun(module).isEmpty()) {
             // the reactor's root of a multi-module build: the runs are in its modules
             getLog().info("No run in " + project.getArtifactId() + ": run unified:review in the module whose tests ran ("
                     + "mvn unified:review -pl <module>).");
             return;
         }
-        String[] args = args(module, root(module), from == null ? null : from.toPath(), port, idleMinutes, open);
+        String[] args = args(module, root(module), from(module), artifact, port, idleMinutes, open);
         int exit;
         try {
             exit = run(server(project.getArtifacts()), args, System.out);
@@ -79,8 +90,8 @@ public class ReviewMojo extends AbstractMojo {
             throw new MojoExecutionException("The Review Server could not start: " + e, e);
         }
         if (exit == 2) {
-            throw new MojoFailureException("No run to review in " + module + ": run the tests first, or name a run's "
-                    + "evidence with -Dunified.from=<dir>.");
+            throw new MojoFailureException("No run to review: see above. -Dunified.from takes a GitHub Actions run's URL,"
+                    + " an evidence artifact's zip, or a directory.");
         }
     }
 
@@ -91,12 +102,24 @@ public class ReviewMojo extends AbstractMojo {
         return root == null ? module : root.toPath().toAbsolutePath().normalize();
     }
 
-    static String[] args(Path module, Path root, Path from, int port, int idleMinutes, boolean open) {
+    /** {@code unified.from}, a path made absolute against the module the goal ran in. */
+    private String from(Path module) {
+        if (from == null || from.isBlank()) {
+            return null;
+        }
+        return from.matches("[a-z]+://.*") ? from.strip() : module.resolve(from.strip()).normalize().toString();
+    }
+
+    static String[] args(Path module, Path root, String from, String artifact, int port, int idleMinutes, boolean open) {
         List<String> args = new ArrayList<>(List.of("--module", module.toString(), "--root", root.toString(),
                 "--port", String.valueOf(port), "--idle-minutes", String.valueOf(idleMinutes)));
         if (from != null) {
-            args.add("--evidence");
-            args.add(from.toAbsolutePath().normalize().toString());
+            args.add("--from");
+            args.add(from);
+        }
+        if (artifact != null && !artifact.isBlank()) {
+            args.add("--artifact");
+            args.add(artifact.strip());
         }
         if (!open) {
             args.add("--no-open");

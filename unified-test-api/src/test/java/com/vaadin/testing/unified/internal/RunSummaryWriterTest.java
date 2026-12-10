@@ -103,6 +103,36 @@ class RunSummaryWriterTest {
     }
 
     @Test
+    void aFailedRunInGitHubActionsSaysHowToReviewItInACheckout() throws Exception {
+        test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z");
+        Path file = evidence().resolve("EditPersonTest/edits/user-steps.json");
+        Files.writeString(file, Files.readString(file).replace("\"steps\":",
+                "\"replay\": \"mvn test -Dtest='EditPersonTest#edits' -Dvaadin.testing.replay.step=1\",\n \"steps\":"));
+        Map<String, String> github = Map.of("GITHUB_SERVER_URL", "https://github.com", "GITHUB_REPOSITORY", "acme/app",
+                "GITHUB_RUN_ID", "42");
+
+        writer(Map.of(), github).write(List.of(), "1");
+
+        String line = "mvn org.vaadin.addons:unified-test-maven-plugin:" + com.vaadin.testing.unified.internal.review.ReviewLine.version()
+                + ":review -Dunified.from=https://github.com/acme/app/actions/runs/42";
+        assertTrue(summary().endsWith("#### Review this run in your checkout\n\n```\n" + line + "\n```\n"), summary());
+        assertTrue(log.contains("review this run in your checkout: " + line), log.toString());
+        assertTrue(Files.readString(evidence().resolve("summary.json"))
+                .contains("\"runUrl\": \"https://github.com/acme/app/actions/runs/42\""));
+    }
+
+    @Test
+    void aRunThatPassedOrRanLocallyPrintsNoReviewLine() throws Exception {
+        test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
+
+        writer(Map.of(), Map.of("GITHUB_SERVER_URL", "https://github.com", "GITHUB_REPOSITORY", "acme/app",
+                "GITHUB_RUN_ID", "42")).write(List.of(), "1");
+
+        assertFalse(summary().contains("Review this run"), summary());
+        assertTrue(log.stream().noneMatch(l -> l.startsWith("review this run")), log.toString());
+    }
+
+    @Test
     void theCommandLineSettingsAreTheVaadinTestingSystemProperties() {
         java.util.Properties properties = new java.util.Properties();
         properties.setProperty("vaadin.testing.tool", "selenium");
