@@ -7,6 +7,8 @@
  *    filtered scenarios;
  *  - a scenario: the side panel becomes it (why it failed, then its User Steps), the main area the selected step's
  *    evidence, in sections that stay open from step to step.
+ * A run's own report opens on its problems instead (#1050): the headline, then each problem by the application's views
+ * it shows in; a problem opens a coach for one test (#1051): Understand, See it, Fix, Recheck.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool,
  * and the Compare views put the Testing Tools and the Viewports side by side.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
@@ -176,6 +178,14 @@
 
   const changedRun = SUM.changedSince != null;
   const VIEWS = [];
+  /** A run's own report, which summary.json gives its problems (#1049): it opens on them, by the application's views. */
+  const GUIDED = !COMPARED && !SUM.replay && typeof SUM.headline === 'string';
+  const PROBLEMS = GUIDED ? (SUM.problems || []) : [];
+  if (GUIDED) {
+    const dirs = new Set(PROBLEMS.flatMap((p) => p.scenarios || []));
+    VIEWS.push({ id: 'home', label: 'Problems', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)), count: PROBLEMS.filter((p) => p.kind !== 'later').length,
+      cls: SUM.failed ? 'error' : 'warning' });
+  }
   const needsLook = (s) => s.status === 'failed' || attention(s).length > 0;
   VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
   if (changedRun) {
@@ -213,7 +223,7 @@
   VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
   VIEWS.push({ id: 'all', label: 'All scenarios', list: SCENARIOS, cls: '' });
   const view = (id) => VIEWS.find((v) => v.id === id);
-  const firstView = (COMPARED ? VIEWS.find((v) => v.compare) : null)
+  const firstView = (GUIDED ? view('home') : null) || (COMPARED ? VIEWS.find((v) => v.compare) : null)
     || (changedRun && view('changed').list.length ? view('changed') : null)
     || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
 
@@ -228,6 +238,11 @@
     S.query = (p.get('q') || '').trim().toLowerCase();
     S.scenario = p.get('scenario') ? byDir.get(p.get('scenario')) || null : null;
     S.step = p.get('step');
+    // a problem's coach: #problem=2&stage=1&tab=video, its number counted from 1 as the home page shows it
+    const n = Number(p.get('problem'));
+    S.problem = GUIDED && !S.scenario && Number.isInteger(n) && PROBLEMS[n - 1] && PROBLEMS[n - 1].kind !== 'later' ? n - 1 : null;
+    S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
+    S.tab = p.get('tab');
     // a Viewport Comparison's cell: its scenario's row and the Viewport
     S.cell = p.get('row') != null && p.get('size') ? { row: Number(p.get('row')), size: p.get('size') } : null;
   }
@@ -235,6 +250,11 @@
     const p = new URLSearchParams();
     if (S.scenario) p.set('scenario', S.scenario.evidenceDir);
     if (S.scenario && S.step) p.set('step', S.step);
+    if (!S.scenario && S.problem != null) {
+      p.set('problem', S.problem + 1);
+      if (S.stage) p.set('stage', S.stage);
+      if (S.tab && S.stage === 1) p.set('tab', S.tab);
+    }
     if (S.view !== firstView.id) p.set('view', S.view);
     if (S.query) p.set('q', S.query);
     if (!S.scenario && S.cell && view(S.view).viewports) {
@@ -247,7 +267,9 @@
     else history.replaceState(null, '', hash);
   }
   function render() {
+    if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.problem == null)) { PLAYER.stop(); PLAYER = null; }
     if (S.scenario) scenarioView();
+    else if (S.problem != null) coachView();
     else runView();
   }
   addEventListener('popstate', () => { readHash(); render(); });
@@ -343,8 +365,23 @@
   function runView() {
     S.scenario = null;
     S.step = null;
+    S.problem = null;
     document.title = COMPARED ? 'Unified UI Tests · Runs compared' : `Unified UI Tests · ${toolName(SUM.tool)}`;
     const v = view(S.view);
+    sideNav();
+    if (v.id === 'home') {
+      homeView();
+      return;
+    }
+    if (v.viewports) {
+      viewportsView(v);
+      return;
+    }
+    runGrid(v);
+  }
+
+  /** The side panel of the run: its counts, then its views. */
+  function sideNav() {
     const item = (x, slot) => `<vaadin-side-nav-item data-view="${esc(x.id)}"${slot ? ' slot="children"' : ''}>${esc(x.label)}<span class="badge ${(x.count ?? x.list.length) ? x.cls : ''}" slot="suffix">${x.count ?? x.list.length}</span></vaadin-side-nav-item>`;
     // the Compare views under one item, opened: where the runs are side by side
     const compares = VIEWS.filter((x) => x.compare);
@@ -367,14 +404,14 @@
       if (item) {
         S.view = item.dataset.view;
         S.cell = null;
+        S.problem = null;
         writeHash(true);
-        runView();
+        render();
       }
     });
-    if (v.viewports) {
-      viewportsView(v);
-      return;
-    }
+  }
+
+  function runGrid(v) {
     const compared = !!v.compared;
     main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search scenarios, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search scenarios, test classes and steps">
@@ -425,6 +462,395 @@
     });
     app.drawerOpened = app.overlay ? app.drawerOpened : true;
     if (!S.query) requestAnimationFrame(() => search.focus());
+  }
+
+  // ---------------------------------------------------------------------------------------------- the problems (#1050)
+
+  /** A problem's kind: its words, its colour, and how its step is named. */
+  const KINDS = {
+    fails: { cls: 'fails', at: 'Failed at step', ran: 'failed' },
+    'proves-nothing': { cls: 'doubt', at: 'Doubt at step', ran: 'passed, but may prove nothing' },
+    finding: { cls: 'finding', at: 'Seen at step', ran: 'passed, with a Finding' },
+    later: { cls: 'later', at: '', ran: 'passed' },
+  };
+  const kind = (p) => KINDS[p.kind] || KINDS.fails;
+  /** The problems a person fixes, in the suggested order; later ones are listed apart. */
+  const TO_FIX = PROBLEMS.filter((p) => p.kind !== 'later');
+  const LATER = PROBLEMS.filter((p) => p.kind === 'later');
+  const scenarioOf = (dir) => byDir.get(dir);
+  const problemScenarios = (p) => (p.scenarios || []).map(scenarioOf).filter(Boolean);
+
+  /** The views the run reached, by name: those a step opened by their class (open Profile), in the run's order. */
+  function reachedViews() {
+    const out = [];
+    for (const sc of SCENARIOS) for (const r of stepRows(sc)) {
+      const t = r.e.verb === 'open' ? String(r.text || '') : '';
+      if (t.startsWith('open ') && !t.startsWith('open “')) {
+        const name = t.slice(5).trim();
+        if (name && !out.includes(name)) out.push(name);
+      }
+    }
+    return out;
+  }
+
+  /** The step a problem is about in a scenario: its failing or doubtful step, or the first that showed the Finding. */
+  function problemRow(p, sc) {
+    const all = stepRows(sc);
+    if (p.kind === 'fails') return failedRow(sc) || null;
+    if (p.step && sc.evidenceDir === (p.scenarios || [])[0]) {
+      const r = all.find((x) => x.e.index === p.step.index);
+      if (r) return r;
+    }
+    if (p.kind === 'proves-nothing') {
+      const f = (sc.findings || []).find((x) => x.kind === 'changed-nothing' || x.kind === 'misplaced-assertion');
+      return f ? all.find((x) => x.e.index === f.stepIndex) || null : null;
+    }
+    if (p.kind === 'finding') return all.find((x) => (x.e.unnamed || []).length) || null;
+    return null;
+  }
+
+  /** A title that already names the step: “Step 3 fails: see text “Paid””, “A step changes nothing: click …”. */
+  const saysStep = (p, sc) => {
+    const r = sc && problemRow(p, sc);
+    return !!r && String(p.title).includes(r.text);
+  };
+
+  /** The problem's step at a glance, as a chip: “Failed at step 3 of 5: see text “Paid””. */
+  function stepChip(p, sc) {
+    const r = sc && problemRow(p, sc);
+    const all = sc ? stepRows(sc) : [];
+    const words = r ? `${kind(p).at} ${r.e.number ?? r.e.index}${p.kind === 'finding' ? '' : ` of ${all.length}`}: ${r.text}`
+      : p.kind === 'fails' ? 'Failed outside its User Steps' : '';
+    return words ? `<span class="g-chip ${kind(p).cls}">${esc(words)}</span>` : '';
+  }
+
+  function problemLine(p) {
+    const n = PROBLEMS.indexOf(p) + 1, sc = problemScenarios(p)[0];
+    const count = (p.scenarios || []).length;
+    return `<a class="g-problem" href="#problem=${n}" data-problem="${n - 1}"><span class="g-pin ${kind(p).cls}">${n}</span>
+      <span class="g-what"><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}</span></a>`;
+  }
+
+  /** The home page: the headline, the problems seen in every view, a tile per view with its problems in order. */
+  function homeView() {
+    const reached = reachedViews();
+    const shared = TO_FIX.filter((p) => p.everyView);
+    const byView = new Map();
+    const nowhere = [];
+    for (const p of TO_FIX) {
+      if (p.everyView) continue;
+      if (!(p.views || []).length) { nowhere.push(p); continue; }
+      for (const v of p.views) {
+        if (!byView.has(v)) byView.set(v, []);
+        byView.get(v).push(p);
+      }
+    }
+    const passing = reached.filter((v) => !byView.has(v));
+    const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)}</h3>${list.map(problemLine).join('')}</section>`;
+    const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
+    if (nowhere.length) tiles.push(tile('Other places', nowhere));
+    if (passing.length) {
+      tiles.push(`<section class="g-view ok" aria-label="Views whose tests pass"><h3>${plural(passing.length, 'other view', 'other views')}</h3>
+        <p class="small ok">✓ Their tests pass</p><p class="small muted">${passing.map(esc).join(', ')}</p></section>`);
+    }
+    const total = SUM.passed + SUM.failed + SUM.skipped;
+    const later = LATER.map((p) => `<p class="small muted g-later">Later: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))}. ${esc(p.detail)}
+      ${view('unchecked') ? '<a href="#view=unchecked" data-view-link="unchecked">List them</a>' : ''}</p>`).join('');
+    main.innerHTML = replayHeader() + `<div class="g-home">
+      <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed on ${esc(toolName(SUM.tool))}.</p>
+      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>
+      ${TO_FIX.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
+      ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(problemLine).join('')}</section>` : ''}
+      ${tiles.length && TO_FIX.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
+      ${later}
+      <p class="small"><a href="#view=all" data-view-link="all">Browse all ${plural(total, 'test', 'tests')}</a></p></div>`;
+    main.querySelectorAll('[data-problem]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openProblem(Number(a.dataset.problem));
+    }));
+    main.querySelectorAll('[data-view-link]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      S.view = a.dataset.viewLink;
+      writeHash(true);
+      render();
+    }));
+    app.drawerOpened = app.overlay ? app.drawerOpened : true;
+  }
+
+  function openProblem(i) {
+    S.problem = i;
+    S.stage = 0;
+    S.tab = null;
+    writeHash(true);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------------------------- the coach (#1051)
+
+  const STAGES = ['Understand', 'See it', 'Fix', 'Recheck'];
+
+  /** One problem, on its first test, in four stages; the failing step stays in the top bar through all of them. */
+  function coachView() {
+    const p = PROBLEMS[S.problem], sc = problemScenarios(p)[0];
+    if (!sc) { S.problem = null; runView(); return; }
+    sideNav();
+    app.drawerOpened = false;
+    document.title = `${p.title} · Unified UI Tests`;
+    const g = S.stage, r = problemRow(p, sc);
+    const body = [understand, seeIt, fix, recheck][g](p, sc, r);
+    const next = TO_FIX[TO_FIX.indexOf(p) + 1];
+    main.innerHTML = `<div class="g-coach">
+      <div class="g-top"><a href="#" id="home">← All problems</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}</div>
+      <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'done' : ''}" ${k === g ? 'aria-current="step"' : ''}>${k + 1}. ${s}</button></li>`).join('')}</ol>
+      <div class="g-card">${body}
+        <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
+          ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`
+            : next ? `<button type="button" class="g-btn pri" data-next="${PROBLEMS.indexOf(next)}">Next problem: ${esc(next.title)} →</button>`
+            : '<button type="button" class="g-btn pri" id="done">Back to all problems</button>'}</div></div></div>`;
+    main.scrollTop = 0;
+    main.querySelector('#home').onclick = (e) => { e.preventDefault(); goHome(); };
+    const done = main.querySelector('#done');
+    if (done) done.onclick = goHome;
+    main.querySelectorAll('[data-stage]').forEach((b) => (b.onclick = () => {
+      S.stage = Number(b.dataset.stage);
+      S.tab = null;
+      writeHash(true);
+      render();
+    }));
+    main.querySelectorAll('[data-next]').forEach((b) => (b.onclick = () => openProblem(Number(b.dataset.next))));
+    main.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => {
+      S.tab = b.dataset.tab;
+      writeHash(false);
+      render();
+    }));
+    main.querySelectorAll('[data-option]').forEach((b) => (b.onclick = () => {
+      S.option = { problem: S.problem, k: Number(b.dataset.option) };
+      render();
+    }));
+    main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
+    main.querySelectorAll('[data-scenario]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      S.problem = null;
+      open(byDir.get(a.dataset.scenario));
+    }));
+    const slot = main.querySelector('.player-slot');
+    if (slot) coachPlayer(slot, sc, r);
+    if (g === 1 && seeTab(p, sc) === 'page') loadTexts(sc, () => S.problem != null && S.stage === 1 && render());
+  }
+
+  function goHome() {
+    S.problem = null;
+    S.view = 'home';
+    writeHash(true);
+    render();
+  }
+
+  /** The step at a glance: what kind of problem, at which step, and what the run says about it. */
+  function stepCard(p, sc, r) {
+    const all = stepRows(sc);
+    const at = r ? `${kind(p).at} ${r.e.number ?? r.e.index}${p.kind === 'finding' ? '' : ` of ${all.length}`}`
+      : p.kind === 'fails' ? 'Failed outside its User Steps' : kind(p).at.replace(/ at step$/, '');
+    return `<div class="g-step-card ${kind(p).cls}"><div class="k">${esc(at)}</div>${r ? `<div class="s">${esc(r.text)}</div>` : ''}
+      <div class="small">${esc(p.detail)}</div></div>`;
+  }
+
+  function understand(p, sc, r) {
+    const others = problemScenarios(p).slice(1);
+    const tool = toolName(sc.tool || SUM.tool);
+    return `<h2>What’s going on</h2>
+      <p class="g-big"><b>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</b> checks that <i>${esc(sc.displayName)}</i>. It ran on ${esc(tool)} and
+        <b class="${kind(p).cls}">${esc(kind(p).ran)}</b>.</p>
+      ${stepCard(p, sc, r)}
+      ${saysStep(p, sc) ? '' : `<p class="g-explain">${esc(p.title)}.</p>`}
+      ${p.decision ? `<p>The run offers a decision on it: <b>${esc(p.decision.question)}</b> See Fix.</p>` : ''}
+      ${(sc.changedByLines || []).length ? `<p class="small">Changed by ${esc(sc.changedByLines[0])}</p>` : ''}
+      ${others.length ? `<p class="small muted">The same ${p.kind === 'fails' ? 'failure' : 'problem'} is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}. Fix it here, and recheck them together.</p>` : ''}`;
+  }
+
+  /** The tab See it opens on: the one picked, else the video when it explains what the steps and the page can’t. */
+  function seeTab(p, sc) {
+    if (['steps', 'page', 'video'].includes(S.tab)) return S.tab;
+    return videoIsNext(p, sc) && sc.us.video && sc.us.video.file ? 'video' : 'steps';
+  }
+  /** A failure the steps and the page don’t explain: no Did you mean, nothing nearby, nothing it changed. */
+  const videoIsNext = (p, sc) => {
+    const f = sc.us.failure || sc.failure || {};
+    return p.kind === 'fails' && !p.decision && !(f.nearMisses || []).length && !(sc.changedByLines || []).length;
+  };
+
+  function seeIt(p, sc, r) {
+    const tab = seeTab(p, sc), recorded = !!(sc.us.video && sc.us.video.file), next = videoIsNext(p, sc) && !recorded;
+    const tabs = [['steps', 'Steps'], ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'], ['video', 'Video']];
+    let b = '';
+    if (tab === 'steps') b = stepsList(p, sc, r);
+    if (tab === 'page') b = pageAt(p, sc, r);
+    if (tab === 'video') b = recorded ? '<div class="player-slot"></div>' : recordVideo(sc);
+    const replay = r ? replayLine(sc, r) : null;
+    return `<h2>See it</h2>${stepCard(p, sc, r)}
+      ${next ? '<p class="g-explain">The steps and the page don’t say why this failed: the video is the next thing to look at.</p>' : ''}
+      <div class="g-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${n}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted">○</span>' : ''}</button>`).join('')}</div>
+      <div class="g-tab" role="tabpanel">${b}</div>
+      ${replay ? `<p class="small muted g-replay">Still not sure? Replay it, held before step ${esc(r.e.number ?? r.e.index)}: the test runs again up to it and waits, so you can try things on the real page.
+        <button type="button" class="g-btn" data-line="${esc(replay)}">Replay before step ${esc(r.e.number ?? r.e.index)}</button></p><div class="g-line" hidden></div>` : ''}`;
+  }
+
+  /** The test’s steps, the failing or doubtful one marked with what the run says about it. */
+  function stepsList(p, sc, r) {
+    const all = stepRows(sc);
+    return `<ol class="g-steps">${all.map((x) => {
+      const bad = r && x.e.index === r.e.index;
+      return `<li class="${bad ? kind(p).cls : x.e.status === 'failed' ? 'fails' : ''}"><span class="num">${esc(x.e.number ?? x.e.index)}</span><div>${esc(x.text)}
+        ${bad ? `<div class="g-why ${kind(p).cls}">${esc(p.detail)}</div>` : ''}${bad && p.kind === 'fails' && x === all[all.length - 1] ? '<div class="small muted">The test stopped here: no step after it ran.</div>' : ''}</div></li>`;
+    }).join('')}</ol>${all.length ? '' : '<p class="muted">The test recorded no User Step.</p>'}
+      <p class="small"><a href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">All of this test’s evidence, step by step</a></p>`;
+  }
+
+  /** What the test could find on the page there: the Findable View, the lines that matter marked; else its tree. */
+  function pageAt(p, sc, r) {
+    const failed = p.kind === 'fails';
+    // the failure's files: as its user-steps.json names them, else as summary.json lists them
+    const files = !failed ? [] : ((sc.us.failure || {}).evidence || []).length ? sc.us.failure.evidence
+      : (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length));
+    const viewFile = failed ? files.find((x) => x.endsWith('.view.txt')) : r && r.e.view;
+    const tree = failed ? files.find((x) => x.endsWith('.tree.txt')) : r && r.e.snapshot && r.e.snapshot.endsWith('.tree.txt') ? r.e.snapshot : null;
+    const png = failed ? files.find((x) => x.endsWith('.png')) : r && r.e.snapshot && r.e.snapshot.endsWith('.png') ? r.e.snapshot : null;
+    const intro = `<p class="small muted">The components on the page ${failed ? 'when the test gave up' : 'at this step'}, as the test finds them: good for names and labels. For what happened over time, see the video.</p>`;
+    if (viewFile) {
+      const t = text(sc, viewFile);
+      if (t == null) return intro + textBlock(sc, viewFile, 'findable');
+      const words = markWords(sc, p, r);
+      const lines = t.replace(/\n+$/, '').split('\n').map((l) => words.some((w) => l.includes(w)) ? `<span class="hit">${esc(l)}</span>` : esc(l));
+      return intro + `<pre class="text findable g-findable">${lines.join('\n')}</pre><p class="small"><a href="${href(sc.evidenceDir + viewFile)}">${esc(viewFile)}</a></p>`;
+    }
+    if (tree) return intro + treeView(sc, tree);
+    // a screenshot only where there is no video: the video shows the page
+    if (png && !(sc.us.video && sc.us.video.file)) return shot(sc.evidenceDir + png, failed ? (sc.us.failure || {}).highlight : r.e.highlight, `The page of ${sc.displayName}`);
+    return sc.us.video && sc.us.video.file ? '<p class="muted">The run kept no picture of the page here: see the video.</p>'
+      : '<p class="muted">The run kept no picture of the page here. Record a video, or Replay it.</p>';
+  }
+
+  /** The names a failure is about: what Did you mean and Nearby name, quoted as the Findable View quotes them. */
+  function markWords(sc, p, r) {
+    const f = sc.us.failure || sc.failure || {};
+    const out = new Set();
+    const quoted = (s) => { for (const m of String(s || '').matchAll(/“([^”]+)”|"((?:[^"\\]|\\.)*)"/g)) out.add('“' + (m[1] ?? m[2]) + '”'); };
+    if (p.kind === 'fails') {
+      quoted(f.suggestion);
+      (f.nearMisses || []).forEach(quoted);
+    } else if (p.kind === 'finding' && r) {
+      (r.e.unnamed || []).forEach((u) => out.add(String(u)));
+    }
+    return [...out];
+  }
+
+  /** No video yet: the line that records one, from summary.json's runAgain, and why it runs on Playwright. */
+  function recordVideo(sc) {
+    const o = (sc.runAgain || []).find((x) => x.evidence === 'video');
+    if (sc.us.video && sc.us.video.missing) return `<p class="muted">${esc(sc.us.video.missing)}</p>`;
+    if (!o) return '<p>This run kept no video. Run the test again on Playwright with <code>-Dvaadin.testing.video=on</code> to record one, its steps as chapters.</p>';
+    return `<p>This run kept no video. Recording runs this one test again${o.hint ? `: ${esc(o.hint)}` : '.'}</p>
+      <button type="button" class="g-btn pri" data-line="${esc(o.line)}">Record a video</button><div class="g-line" hidden></div>`;
+  }
+
+  /** The scenario’s video in the coach, its steps as chapters beside it in their own words, the failing one red. */
+  function coachPlayer(slot, sc, r) {
+    const pl = player(sc);
+    const steps = stepRows(sc).filter((x) => x.e.video && x.e.video.startMs != null);
+    const bad = r ? r.e.index : null;
+    const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const wrap = document.createElement('div');
+    wrap.className = 'g-player';
+    wrap.innerHTML = `<div class="g-film"></div><ol class="g-chapters" aria-label="Chapters">${steps.map((x) => `<li><button type="button" data-ch="${esc(x.e.index)}" class="${x.e.index === bad ? 'bad' : ''}">
+      <span class="num ${x.e.index === bad ? 'ko' : ''}">${esc(x.e.number ?? x.e.index)}</span><span>${esc(x.text)}${x.e.index === bad ? '<br><span class="small">✘ failed here</span>' : ''}</span><span class="t">${time(x.e.video.startMs)}</span></button></li>`).join('')}</ol>`;
+    slot.append(wrap);
+    wrap.querySelector('.g-film').append(pl.el);
+    // the timeline under the video, a tick where each step starts, the failing one red: made once for the player
+    if (pl.timeline) {
+      chapters(wrap, pl);
+      return;
+    }
+    const line = document.createElement('div');
+    pl.timeline = line;
+    line.className = 'g-timeline';
+    line.innerHTML = '<b></b>';
+    pl.el.querySelector('.stage').after(line);
+    const marks = () => {
+      const d = pl.video.duration;
+      if (!isFinite(d) || d <= 0) return;
+      line.querySelectorAll('i').forEach((i) => i.remove());
+      for (const x of steps) line.insertAdjacentHTML('beforeend', `<i class="${x.e.index === bad ? 'bad' : ''}" style="left:${Math.min(100, x.e.video.startMs / 10 / d)}%" title="${esc(x.text)}"></i>`);
+    };
+    pl.video.addEventListener('loadedmetadata', marks);
+    pl.video.addEventListener('durationchange', marks);
+    marks();
+    pl.video.addEventListener('timeupdate', () => {
+      const d = pl.video.duration;
+      if (isFinite(d) && d > 0) line.querySelector('b').style.width = Math.min(100, pl.video.currentTime / d * 100) + '%';
+    });
+    if (bad && pl.current == null) pl.seek(bad);
+    chapters(wrap, pl);
+  }
+  /** The chapters follow the video, and a chapter picked seeks it. */
+  function chapters(wrap, pl) {
+    const mark = (index) => wrap.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === index));
+    pl.onStep = mark;
+    wrap.querySelectorAll('[data-ch]').forEach((b) => (b.onclick = () => { pl.seek(b.dataset.ch); mark(b.dataset.ch); }));
+    mark(pl.current);
+  }
+
+  function fix(p, sc, r) {
+    const d = p.decision;
+    if (d) {
+      const k = S.option && S.option.problem === S.problem ? S.option.k : null;
+      const o = k != null ? d.options[k] : null;
+      const recipe = o && /ApplyDidYouMean/.test(o.note);
+      const line = 'mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:<version> -Drewrite.activeRecipes=org.vaadin.addons.unified.rewrite.ApplyDidYouMean';
+      return `<h2>Fix</h2><p><b>${esc(d.question)}</b> <span class="small muted">your decision</span></p>
+        <div class="g-options">${d.options.map((x, i) => `<button type="button" class="g-btn g-option ${i === k ? 'on' : ''}" data-option="${i}" aria-pressed="${i === k}">${esc(x.label)}</button>`).join('')}</div>
+        ${o ? `<p class="small">${esc(o.note)}</p>${recipe ? `<p class="small muted">In the project, after the run, with this version of Unified UI Tests:</p><code class="replay-line g-cmd">${esc(line)}</code>` : ''}` : ''}
+        <p class="small muted">Make the change, then go on to Recheck.</p>`;
+    }
+    const ask = `Read the Unified UI Tests evidence in ${sc.evidenceDir} (user-steps.json, and the run's summary.json beside it) and the code of ${shortClass(sc)}#${sc.testMethod} and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
+    return `<h2>Fix</h2><p>The run shows <i>what</i> happened, not <i>what to change</i>. Ask your AI Agent for a Test Diagnosis: it reads the test’s code and the application’s with this evidence, and comes back with a cause and a decision for you. It changes nothing.</p>
+      <button type="button" class="g-btn pri" data-line="${esc(ask)}">Ask your AI Agent</button><div class="g-line" hidden></div>
+      <p class="small muted">Make the change, then go on to Recheck.</p>`;
+  }
+
+  /** The build line that runs the problem's tests again: each one's Replay line without the Replay, else Maven's. */
+  function recheckLine(p) {
+    const scs = problemScenarios(p);
+    const lines = scs.map((sc) => {
+      const replay = sc.us.replay || (sc.us.failure && sc.us.failure.replay);
+      return replay ? replay.replace(/ -Dvaadin\.testing\.replay\.[a-z]+=\S+/g, '') : `mvn test -Dtest=${shell(shortClass(sc).replace(/ › /g, '$') + '#' + sc.testMethod)}`;
+    });
+    const maven = lines.every((l) => /^mvn test -Dtest=/.test(l));
+    if (maven && lines.length > 1) {
+      const tests = scs.map((sc) => String(sc.testClass || '').replace(/^.*\./, '') + '#' + sc.testMethod);
+      return lines[0].replace(/-Dtest=('[^']*'|\S+)/, '-Dtest=' + shell([...new Set(tests)].join(',')));
+    }
+    return lines[0];
+  }
+
+  function recheck(p) {
+    const n = (p.scenarios || []).length;
+    const line = recheckLine(p);
+    return `<h2>Recheck</h2><p>Run ${n > 1 ? `the ${n} tests` : 'the test'} again, and see whether ${p.kind === 'fails' ? (n > 1 ? 'they pass' : 'it passes') : 'the problem is gone'}.</p>
+      ${line ? `<button type="button" class="g-btn pri" data-line="${esc(line)}">Recheck now</button><div class="g-line" hidden></div>` : ''}
+      <p class="small muted">Then open this report again: a fixed problem leaves the list.</p>`;
+  }
+
+  /** An action from disk: it copies its line and shows it, to run in the project or paste to an AI Agent. */
+  function showLine(button) {
+    const line = button.dataset.line;
+    const box = button.parentElement.querySelector('.g-line') || button.nextElementSibling;
+    const agent = button.textContent.includes('AI Agent');
+    const show = (copied) => {
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. ' : 'Copy it. '}${agent ? 'Paste it to your AI Agent, in the project:' : 'Run it in the project:'}</p><code class="replay-line g-cmd">${esc(line)}</code>`
+        + (line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '');
+    };
+    copy(line).then(() => show(true), () => show(false));
   }
 
   // ---------------------------------------------------------------------------------------------- a Viewport Comparison
@@ -902,6 +1328,7 @@
           p.timer = setTimeout(() => { p.holding = false; if (p.playing) video.play(); draw(); }, p.holdMs / p.rate);
         }
         draw();
+        if (p.onStep) p.onStep(index);
         if (index && index !== S.step && S.scenario === sc) selectStep(index, true);
       }
       requestAnimationFrame(tick);
@@ -942,7 +1369,7 @@
     video.addEventListener('pause', () => { if (!p.holding) p.playing = false; draw(); });
     video.addEventListener('ended', () => { p.playing = false; draw(); });
     PLAYER = p;
-    if (S.step) p.seek(S.step);
+    if (S.scenario === sc && S.step) p.seek(S.step);
     draw();
     requestAnimationFrame(tick);
     return p;
@@ -1150,6 +1577,7 @@
   // ---------------------------------------------------------------------------------------------- keys
 
   addEventListener('keydown', (e) => {
+    if (!S.scenario && S.problem != null && e.key === 'Escape' && !e.target.closest('vaadin-text-field, video, input, textarea, select')) { goHome(); return; }
     if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea, select')) return;
     if (e.key === 'Escape') { back(); return; }
     const playing = PLAYER && PLAYER.sc === S.scenario && PLAYER.el.isConnected ? PLAYER : null;

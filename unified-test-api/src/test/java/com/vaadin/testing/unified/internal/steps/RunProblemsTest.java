@@ -195,6 +195,25 @@ class RunProblemsTest {
     }
 
     @Test
+    void theDoubtsOnTheChecksAfterAStepAreCountedNotListed() {
+        ScenarioResult doubted = scenario("AddonTest", "givesStarsAndChecks", "passed", null, """
+                [{"kind": "changed-nothing", "stepIndex": "2", "stepNumber": 2,
+                  "text": "give “3” stars to star rating “Food”: Changed nothing"},
+                 {"kind": "misplaced-assertion", "stepIndex": "3", "stepNumber": 3,
+                  "text": "see star rating “Food” (stars “3”): Misplaced assertion"},
+                 {"kind": "misplaced-assertion", "stepIndex": "4", "stepNumber": 4,
+                  "text": "see star rating “Food” enabled: Misplaced assertion"}]""",
+                step("1", "open Profile", "open", "passed", null),
+                step("2", "give “3” stars to star rating “Food”", "give", "passed", null),
+                step("3", "see star rating “Food” (stars “3”)", "see", "passed", null),
+                step("4", "see star rating “Food” enabled", "see", "passed", null));
+        RunProblems.Problem p = RunProblems.of(List.of(doubted)).get(0);
+
+        assertEquals("give “3” stars to star rating “Food”: Changed nothing, and 2 more doubts after it."
+                + " The test passes, so it may prove nothing.", p.detail());
+    }
+
+    @Test
     void anUnnamedControlSeenOnEveryViewIsOneProblemInEveryView() {
         RunProblems.Problem every = problems().get(3);
 
