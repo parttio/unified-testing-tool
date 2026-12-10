@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -297,5 +298,26 @@ class ReplayLineTest {
                 ReplayLine.words("mvn test -Dtest='Outer$Inner#it'\\''s' '-Dx=a b'"));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> ReplayLine.words("mvn test -Dtest='open"));
+    }
+
+    @Test
+    void aGradleComparisonsRecheckWritesUnderBuildAndComparesViewportsWithTheJar() {
+        String line = "./gradlew test --tests 'demo.PayTest.pays' -Dvaadin.testing.replay.step=2"
+                + " -Dvaadin.testing.tool=playwright -Dvaadin.testing.viewport=phone:375x667";
+        assertEquals("./gradlew test --tests 'demo.PayTest.pays' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=desktop:1280x720 -Dvaadin.testing.evidence-dir=build/unified-recheck/viewport-desktop;"
+                + " ./gradlew test --tests 'demo.PayTest.pays' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=375x667 -Dvaadin.testing.evidence-dir=build/unified-recheck/viewport-375x667;"
+                + " java -cp '<the unified-test-api jar>' com.vaadin.testing.unified.report.CompareRuns"
+                + " --out build/unified-recheck/viewports build/unified-recheck/viewport-desktop"
+                + " build/unified-recheck/viewport-375x667",
+                ReplayLine.atViewports(line, List.of(new com.vaadin.testing.unified.ViewportSize("desktop", 1280, 720),
+                        com.vaadin.testing.unified.ViewportSize.of(375, 667))));
+        assertEquals("./gradlew test --tests 'demo.PayTest.pays' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=phone:375x667 -Dvaadin.testing.evidence-dir=build/unified-recheck/playwright;"
+                + " ./gradlew test --tests 'demo.PayTest.pays' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=phone:375x667 -Dvaadin.testing.evidence-dir=build/unified-recheck/playwright-compared"
+                + " -Dvaadin.testing.user-steps.compare-dir=build/unified-recheck/playwright",
+                ReplayLine.onBoth(line, line));
     }
 }

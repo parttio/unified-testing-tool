@@ -9,7 +9,9 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.vaadin.testing.unified.internal.steps.JsonReader;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -233,5 +235,135 @@ class CompareRunsTest {
         assertTrue(md.contains("Parity: 0 of 0 scenarios pass on both apps; 0 fail on the migrated app only; 0 fail on"
                 + " Vaadin 8 only\n\nBoth runs are of commit `1f5fbf0`.\n\nNo scenario that ran on both apps is marked"
                 + " `@ParityCheck`.\n"), md);
+    }
+
+    // ------------------------------------------------------------------ the comparison's problems (#1057)
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> summaryJson(Path out) throws Exception {
+        return (Map<String, Object>) JsonReader.parse(Files.readString(out.resolve("summary.json")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    private static List<?> list(Object o) {
+        return (List<?>) o;
+    }
+
+    @Test
+    void eachScenarioThatDiffersOnAnotherTestingToolIsAProblemInTheComparisonsSummaryJson() throws Exception {
+        Path browserless = evidence("browserless", "passed", "see notification “Saved”", COMMIT);
+        Path playwright = evidence("playwright", "failed", "see notification “Saved”", COMMIT);
+        Path selenium = evidence("selenium", "passed", "see notification “Saved Alan”", COMMIT);
+
+        assertEquals(0, run(null, selenium, playwright, browserless));
+
+        Map<String, Object> summary = summaryJson(dir.resolve("compared"));
+        assertEquals("1 test fails. 2 things to fix, most important first.", summary.get("headline"));
+        List<?> problems = list(summary.get("problems"));
+        assertEquals(2, problems.size(), problems.toString());
+        String playwrightDir = "../unified-evidence-playwright/app/target/surefire-reports/unified-evidence/EditPersonTest/edits/";
+        String browserlessDir = "../unified-evidence-browserless/app/target/surefire-reports/unified-evidence/EditPersonTest/edits/";
+
+        Map<String, Object> ends = map(problems.get(0));
+        assertEquals("compared", ends.get("kind"));
+        assertEquals("Passes on Browserless, fails on Playwright at step 2", ends.get("title"));
+        assertEquals("On Playwright: Expected notification “Saved”, found none.", ends.get("detail"));
+        assertEquals(List.of("People"), ends.get("views"));
+        assertEquals(List.of(playwrightDir), ends.get("scenarios"));
+        Map<String, Object> compared = map(ends.get("compared"));
+        assertEquals("playwright", compared.get("tool"));
+        assertEquals("browserless", compared.get("with"));
+        // both sides, the passing one first, each with its User Steps and where it failed
+        Map<String, Object> passing = map(list(compared.get("sides")).get(0));
+        Map<String, Object> failing = map(list(compared.get("sides")).get(1));
+        assertEquals("browserless", passing.get("tool"));
+        assertEquals(browserlessDir, passing.get("evidenceDir"));
+        assertEquals(List.of("open People", "see notification “Saved”"), passing.get("steps"));
+        assertEquals("failed", failing.get("status"));
+        assertEquals(2L, ((Number) failing.get("failedAt")).longValue());
+        assertEquals(true, failing.get("here"));
+        // the line that runs it again on both, the reference first, the other compared with it
+        assertEquals("mvn test -Dtest='EditPersonTest#edits' -Dvaadin.testing.tool=browserless"
+                + " -Dvaadin.testing.evidence-dir=target/unified-recheck/browserless;"
+                + " mvn test -Dtest='EditPersonTest#edits' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.evidence-dir=target/unified-recheck/playwright"
+                + " -Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/browserless", compared.get("recheck"));
+
+        Map<String, Object> steps = map(problems.get(1));
+        assertEquals("Passes on both, but Selenium takes other User Steps from step 2", steps.get("title"));
+        assertEquals(Map.of("step", 2L, "here", "see notification “Saved Alan”", "there", "see notification “Saved”"),
+                map(steps.get("compared")).get("partsAt"));
+        // the report opens on them
+        assertTrue(Files.readString(dir.resolve("compared/data.js")).contains("\"headline\": \"1 test fails."));
+    }
+
+    @Test
+    void aParityChecksProblemCarriesTheMigrationConstraintItsFailurePointsAt() throws Exception {
+        Path vaadin8 = parityEvidence("vaadin8", "passed", "see notification “Saved”");
+        Path playwright = parityEvidence("playwright", "failed", "see notification “Saved”");
+        Path test = playwright.resolve("app/target/surefire-reports/unified-evidence/EditPersonTest/edits/user-steps.json");
+        Files.writeString(test, Files.readString(test).replace("\"expected\": \"notification “Saved”\"",
+                "\"expected\": \"exactly one button with text “Save”\", \"nearMisses\": [\"button “Save all”\"],"
+                        + " \"suggestion\": \"find(UnifiedButton.class).withText(\\\"Save all\\\")\""));
+
+        assertEquals(0, run(null, vaadin8, playwright));
+
+        Map<String, Object> p = map(list(summaryJson(dir.resolve("compared")).get("problems")).get(0));
+        assertEquals("Passes on Vaadin 8, fails on Playwright at step 2", p.get("title"));
+        Map<String, Object> compared = map(p.get("compared"));
+        assertEquals(true, compared.get("parityCheck"));
+        assertEquals("keep the Vaadin 8 app's visible texts (Migration Constraint). Did you mean"
+                + " `find(UnifiedButton.class).withText(\"Save all\")`?", compared.get("hint"));
+        // Vaadin 8 runs first: the migrated app is compared with it
+        assertTrue(((String) compared.get("recheck")).startsWith("mvn test -Dtest='EditPersonTest#edits'"
+                + " -Dvaadin.testing.tool=vaadin8 -Dvaadin.testing.evidence-dir=target/unified-recheck/vaadin8; "),
+                (String) compared.get("recheck"));
+    }
+
+    @Test
+    void whatAViewportLosesAndItsLayoutFindingsAreProblemsWithBothScreenshots() throws Exception {
+        Path desktop = atViewport("desktop", 1280, 720, "passed", "",
+                "{\"line\": \"button “Save”\", \"reach\": \"visible\"}, {\"line\": \"button “Export”\", \"reach\": \"visible\"}");
+        Path phone = atViewport("phone", 375, 667, "passed",
+                "{\"kind\": \"scroll\", \"text\": \"the page scrolls sideways by 40 px\", \"box\": [0, 0, 375, 667]}",
+                "{\"line\": \"button “Save”\", \"reach\": \"visible\"}, {\"line\": \"button “Export”\", \"reach\": \"clipped\", \"by\": \"div.toolbar\"}");
+        Path out = dir.resolve("comparison");
+
+        assertEquals(0, CompareRuns.run(List.of(phone, desktop), out, null,
+                new PrintStream(this.out, true, StandardCharsets.UTF_8), new PrintStream(log, true, StandardCharsets.UTF_8)));
+
+        Map<String, Object> summary = summaryJson(out);
+        assertEquals("No test fails. 2 things are worth a look, most important first.", summary.get("headline"));
+        List<?> problems = list(summary.get("problems"));
+        Map<String, Object> lost = map(problems.get(0));
+        assertEquals("viewport", lost.get("kind"));
+        assertEquals("button “Export” clipped by div.toolbar at phone 375 × 667", lost.get("title"));
+        assertEquals(List.of("People"), lost.get("views"));
+        String phoneDir = "../unified-evidence-phone/unified-evidence/EditPersonTest/edits/";
+        assertEquals(List.of(phoneDir), lost.get("scenarios"));
+        Map<String, Object> viewport = map(lost.get("viewport"));
+        assertEquals("phone 375 × 667", viewport.get("size"));
+        assertEquals("desktop 1280 × 720", viewport.get("reference"));
+        assertEquals("button “Export”", viewport.get("line"));
+        List<?> shots = list(viewport.get("shots"));
+        assertEquals("../unified-evidence-desktop/unified-evidence/EditPersonTest/edits/layout/001.png",
+                map(shots.get(0)).get("screenshot"));
+        assertEquals(phoneDir + "layout/001.png", map(shots.get(1)).get("screenshot"));
+        String recheck = (String) viewport.get("recheck");
+        assertTrue(recheck.startsWith("mvn test -Dtest='EditPersonTest#edits' -Dvaadin.testing.tool=playwright"
+                + " -Dvaadin.testing.viewport=desktop:1280x720 -Dvaadin.testing.evidence-dir=target/unified-recheck/viewport-desktop; "),
+                recheck);
+        assertTrue(recheck.endsWith("; mvn exec:java -Dexec.mainClass=com.vaadin.testing.unified.report.CompareRuns"
+                + " -Dexec.classpathScope=test -Dexec.args='--out target/unified-recheck/viewports"
+                + " target/unified-recheck/viewport-desktop target/unified-recheck/viewport-phone'"), recheck);
+
+        Map<String, Object> finding = map(problems.get(1));
+        assertEquals("the page scrolls sideways by 40 px at phone 375 × 667", finding.get("title"));
+        assertEquals("A Layout Finding at point 1 (open People); the widest, desktop 1280 × 720, doesn't have it.",
+                finding.get("detail"));
     }
 }

@@ -10,7 +10,8 @@
  * A run's own report opens on its problems instead (#1050): the headline, then each problem by the application's views
  * it shows in; a problem opens a coach for one test (#1051): Understand, See it, Fix, Recheck.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool,
- * and the Compare views put the Testing Tools and the Viewports side by side.
+ * and the Compare views put the Testing Tools and the Viewports side by side. Its summary has problems too (#1057):
+ * a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach shows both sides.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
  * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
  */
@@ -179,7 +180,7 @@
   const changedRun = SUM.changedSince != null;
   const VIEWS = [];
   /** A run's own report, which summary.json gives its problems (#1049): it opens on them, by the application's views. */
-  const GUIDED = !COMPARED && !SUM.replay && typeof SUM.headline === 'string';
+  const GUIDED = !SUM.replay && typeof SUM.headline === 'string';
   const PROBLEMS = GUIDED ? (SUM.problems || []) : [];
   if (GUIDED) {
     const dirs = new Set(PROBLEMS.flatMap((p) => p.scenarios || []));
@@ -243,6 +244,8 @@
     S.problem = GUIDED && !S.scenario && Number.isInteger(n) && PROBLEMS[n - 1] && PROBLEMS[n - 1].kind !== 'later' ? n - 1 : null;
     S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
     S.tab = p.get('tab');
+    // the home page's filter: only the problems in tests this PR changed
+    S.changed = p.get('changed') === '1';
     // a Viewport Comparison's cell: its scenario's row and the Viewport
     S.cell = p.get('row') != null && p.get('size') ? { row: Number(p.get('row')), size: p.get('size') } : null;
   }
@@ -256,6 +259,7 @@
       if (S.tab && S.stage === 1) p.set('tab', S.tab);
     }
     if (S.view !== firstView.id) p.set('view', S.view);
+    if (!S.scenario && S.problem == null && S.changed && S.view === 'home') p.set('changed', '1');
     if (S.query) p.set('q', S.query);
     if (!S.scenario && S.cell && view(S.view).viewports) {
       p.set('row', S.cell.row);
@@ -393,7 +397,7 @@
         items += `<vaadin-side-nav-item id="compare-group" expanded>Compare${compares.map((c) => item(c, true)).join('')}</vaadin-side-nav-item>`;
       }
     }
-    const files = COMPARED ? (R.viewportComparisons || []).length ? '<a href="viewport-comparison.json">viewport-comparison.json</a>' : ''
+    const files = COMPARED ? (GUIDED ? '<a href="summary.json">summary.json</a>' : '') + ((R.viewportComparisons || []).length ? `${GUIDED ? ' · ' : ''}<a href="viewport-comparison.json">viewport-comparison.json</a>` : '')
       : '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
     drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${items}</vaadin-side-nav>`
       + (files ? `<p class="small muted files">Also: ${files}</p>` : '');
@@ -472,8 +476,14 @@
     'proves-nothing': { cls: 'doubt', at: 'Doubt at step', ran: 'passed, but may prove nothing' },
     finding: { cls: 'finding', at: 'Seen at step', ran: 'passed, with a Finding' },
     later: { cls: 'later', at: '', ran: 'passed' },
+    compared: { cls: 'compared', at: 'Parts at step', ran: 'ran differently' },
+    viewport: { cls: 'viewport', at: 'At step', ran: 'lost something at a Viewport' },
   };
   const kind = (p) => KINDS[p.kind] || KINDS.fails;
+  /** How a problem names its step in a scenario: a comparison's test that failed failed there, else they part there. */
+  const atWords = (p, sc) => p.kind === 'compared' && sc && sc.status === 'failed' ? 'Failed at step' : kind(p).at;
+  /** Whether a step chip counts the test's steps: not for a Finding, or a point of a Viewport Comparison. */
+  const countsSteps = (p) => p.kind !== 'finding' && p.kind !== 'viewport';
   /** The problems a person fixes, in the suggested order; later ones are listed apart. */
   const TO_FIX = PROBLEMS.filter((p) => p.kind !== 'later');
   const LATER = PROBLEMS.filter((p) => p.kind === 'later');
@@ -506,6 +516,7 @@
       return f ? all.find((x) => x.e.index === f.stepIndex) || null : null;
     }
     if (p.kind === 'finding') return all.find((x) => (x.e.unnamed || []).length) || null;
+    if (p.kind === 'compared') return failedRow(sc) || null;
     return null;
   }
 
@@ -519,7 +530,7 @@
   function stepChip(p, sc) {
     const r = sc && problemRow(p, sc);
     const all = sc ? stepRows(sc) : [];
-    const words = r ? `${kind(p).at} ${r.e.number ?? r.e.index}${p.kind === 'finding' ? '' : ` of ${all.length}`}: ${r.text}`
+    const words = r ? `${atWords(p, sc)} ${r.e.number ?? r.e.index}${countsSteps(p) ? ` of ${all.length}` : ''}: ${r.text}`
       : p.kind === 'fails' ? 'Failed outside its User Steps' : '';
     return words ? `<span class="g-chip ${kind(p).cls}">${esc(words)}</span>` : '';
   }
@@ -536,7 +547,12 @@
     const reached = reachedViews();
     // a problem rechecked and fixed in this session leaves the views, for the list of those fixed (#1047)
     const fixedNow = TO_FIX.filter((p) => rechecked(p) === 'fixed');
-    const left = TO_FIX.filter((p) => !fixedNow.includes(p));
+    // Changed in this PR is a filter, not a problem (#1057): the problems in tests the PR changed
+    const changedTests = new Set(SCENARIOS.filter((s) => s.change).map((s) => s.evidenceDir));
+    const inChanged = (p) => (p.scenarios || []).some((d) => changedTests.has(d));
+    const changedCount = TO_FIX.filter(inChanged).length;
+    const onlyChanged = changedRun && S.changed && changedCount > 0;
+    const left = TO_FIX.filter((p) => !fixedNow.includes(p) && (!onlyChanged || inChanged(p)));
     const shared = left.filter((p) => p.everyView);
     const byView = new Map();
     const nowhere = [];
@@ -548,7 +564,9 @@
         byView.get(v).push(p);
       }
     }
-    const passing = reached.filter((v) => !byView.has(v));
+    // a view is passing when no problem shows in it, filtered out or not
+    const withProblems = new Set(TO_FIX.filter((p) => !fixedNow.includes(p)).flatMap((p) => p.views || []));
+    const passing = reached.filter((v) => !byView.has(v) && !withProblems.has(v));
     const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)}</h3>${list.map(problemLine).join('')}</section>`;
     const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
     if (nowhere.length) tiles.push(tile('Other places', nowhere));
@@ -562,10 +580,14 @@
     const fixedList = fixedNow.length ? `<details class="g-fixed" id="fixed" open><summary>✓ ${plural(fixedNow.length, 'problem', 'problems')} fixed in this session</summary>
       ${fixedNow.map((p) => problemLine(p) + sessionLines(p)).join('')}</details>` : '';
     const session = served() && fixedNow.length ? `<p class="g-session" id="session">In this session: ${fixedNow.length} fixed, ${left.length} left${left.length ? '' : '. Recheck everything, then commit'}.</p>` : '';
-    const everything = act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !left.length });
+    const everything = COMPARED ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !left.length });
+    const ranOn = COMPARED ? ranOnWords() : 'on ' + toolName(SUM.tool);
+    const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
+        ${changedCount ? `${changedCount === 1 ? '1 of these problems is' : `${changedCount} of these problems are`} in tests this PR changed` : 'None of these problems is in a test this PR changed'}</button>
+        ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-problems">Show all ${plural(TO_FIX.length, 'problem', 'problems')}</a></span>` : ''}</p>` : '';
     main.innerHTML = replayHeader() + `<div class="g-home">
-      <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed on ${esc(toolName(SUM.tool))}.</p>
-      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}
+      <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
+      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}
       ${left.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
       ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(problemLine).join('')}</section>` : ''}
       ${tiles.length && left.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
@@ -578,6 +600,16 @@
       e.preventDefault();
       openProblem(Number(a.dataset.problem));
     }));
+    const toggle = (on) => (e) => {
+      e.preventDefault();
+      S.changed = on;
+      writeHash(true);
+      render();
+    };
+    const only = main.querySelector('#only-changed');
+    if (only) only.onclick = toggle(!onlyChanged);
+    const all = main.querySelector('#all-problems');
+    if (all) all.onclick = toggle(false);
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
     main.querySelectorAll('[data-view-link]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
@@ -586,6 +618,14 @@
       render();
     }));
     app.drawerOpened = app.overlay ? app.drawerOpened : true;
+  }
+
+  /** Runs compared, as the home page says where they ran: “on Browserless and Playwright”, and the Viewports. */
+  function ranOnWords() {
+    const tools = [...new Set(SUM.runs.map((r) => toolName(r.tool)))];
+    const sizes = (R.viewportComparisons || []).reduce((n, vc) => n + vc.sizes.length, 0);
+    const list = tools.length > 1 ? tools.slice(0, -1).join(', ') + ' and ' + tools[tools.length - 1] : tools[0];
+    return `on ${list}${sizes ? `, at ${plural(sizes, 'Viewport', 'Viewports')}` : ''}`;
   }
 
   function openProblem(i) {
@@ -660,13 +700,14 @@
   /** The step at a glance: what kind of problem, at which step, and what the run says about it. */
   function stepCard(p, sc, r) {
     const all = stepRows(sc);
-    const at = r ? `${kind(p).at} ${r.e.number ?? r.e.index}${p.kind === 'finding' ? '' : ` of ${all.length}`}`
+    const at = r ? `${atWords(p, sc)} ${r.e.number ?? r.e.index}${countsSteps(p) ? ` of ${all.length}` : ''}`
       : p.kind === 'fails' ? 'Failed outside its User Steps' : kind(p).at.replace(/ at step$/, '');
     return `<div class="g-step-card ${kind(p).cls}"><div class="k">${esc(at)}</div>${r ? `<div class="s">${esc(r.text)}</div>` : ''}
       <div class="small">${esc(p.detail)}</div></div>`;
   }
 
   function understand(p, sc, r) {
+    if (p.compared || p.viewport) return understandBoth(p, sc, r);
     const others = problemScenarios(p).slice(1);
     const tool = toolName(sc.tool || SUM.tool);
     return `<h2>What’s going on</h2>
@@ -681,8 +722,16 @@
 
   /** The tab See it opens on: the one picked, else the video when it explains what the steps and the page can’t. */
   function seeTab(p, sc) {
-    if (['steps', 'page', 'video'].includes(S.tab)) return S.tab;
+    if (seeTabs(p).some(([k]) => k === S.tab)) return S.tab;
+    if (p.compared || p.viewport) return seeTabs(p)[0][0];
     return videoIsNext(p, sc) && videoOf(sc) ? 'video' : 'steps';
+  }
+  /** See it's tabs: both runs, or both sizes, first for runs compared (#1057). */
+  function seeTabs(p) {
+    const page = ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'];
+    if (p.compared) return [['both', 'Both runs'], ['steps', 'Steps'], page, ['video', 'Video']];
+    if (p.viewport) return [['sizes', 'Both sizes'], ['steps', 'Steps'], ['video', 'Video']];
+    return [['steps', 'Steps'], page, ['video', 'Video']];
   }
   /** A failure the steps and the page don’t explain: no Did you mean, nothing nearby, nothing it changed. */
   const videoIsNext = (p, sc) => {
@@ -692,8 +741,10 @@
 
   function seeIt(p, sc, r) {
     const tab = seeTab(p, sc), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
-    const tabs = [['steps', 'Steps'], ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'], ['video', 'Video']];
+    const tabs = seeTabs(p);
     let b = '';
+    if (tab === 'both') b = bothRuns(p, sc);
+    if (tab === 'sizes') b = bothSizes(p, sc);
     if (tab === 'steps') b = stepsList(p, sc, r);
     if (tab === 'page') b = pageAt(p, sc, r);
     if (tab === 'video') b = recorded ? '<div class="player-slot"></div>' : recordVideo(sc);
@@ -827,11 +878,12 @@
     }
     const intro = `<h2>Fix</h2><p>The run shows <i>what</i> happened, not <i>what to change</i>. Ask your AI Agent for a Test Diagnosis: it reads the test’s code and the application’s with this evidence, and comes back with a cause and a decision for you. It changes nothing.</p>`;
     if (served()) {
-      return intro + `<section class="g-diagnosis" data-diagnosis="${esc(sc.evidenceDir)}" aria-label="Test Diagnosis">${diagnosisHtml(sc.evidenceDir)}</section>
+      return intro + (p.compared && p.compared.hint ? hintHtml(p.compared) : '') + `<section class="g-diagnosis" data-diagnosis="${esc(sc.evidenceDir)}" aria-label="Test Diagnosis">${diagnosisHtml(sc.evidenceDir)}</section>
         <p class="small muted">Make the change, or apply an option, then go on to Recheck.</p>`;
     }
-    const ask = `Read the Unified UI Tests evidence in ${sc.evidenceDir} (user-steps.json, and the run's summary.json beside it) and the code of ${shortClass(sc)}#${sc.testMethod} and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
-    return intro + `<button type="button" class="g-btn pri" data-line="${esc(ask)}">Ask your AI Agent</button><div class="g-line" hidden></div>
+    const ask = p.compared || p.viewport ? askBoth(p, sc)
+      : `Read the Unified UI Tests evidence in ${sc.evidenceDir} (user-steps.json, and the run's summary.json beside it) and the code of ${shortClass(sc)}#${sc.testMethod} and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
+    return intro + (p.compared && p.compared.hint ? hintHtml(p.compared) : '') + `<button type="button" class="g-btn pri" data-line="${esc(ask)}">Ask your AI Agent</button><div class="g-line" hidden></div>
       <p class="small muted">Make the change, then go on to Recheck.</p>`;
   }
 
@@ -851,6 +903,7 @@
   }
 
   function recheck(p) {
+    if (p.compared || p.viewport) return recheckBoth(p);
     const n = (p.scenarios || []).length;
     const line = recheckLine(p);
     const fixedNow = rechecked(p) === 'fixed';
@@ -873,6 +926,106 @@
         + (line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '');
     };
     copy(line).then(() => show(true), () => show(false));
+  }
+
+  // ---------------------------------------------------------------------------------------------- runs compared (#1057)
+
+  /** “passed on Browserless, failed on Playwright”, or “passed on both”: a comparison's sides in its order. */
+  function sidesWords(c) {
+    const [a, b] = c.sides;
+    return a.status === b.status ? `${a.status} on both` : `${a.status} on ${toolName(a.tool)}, ${b.status} on ${toolName(b.tool)}`;
+  }
+  /** The Parity Check's hint: the Migration Constraint the failure on the migrated app points at, never a verdict. */
+  const hintHtml = (c) => `<p class="g-hint"><b>The Parity Check’s hint:</b> ${inlineCode(c.hint)}</p>`;
+  /** A scenario of the report, or null: a run compared with another holds only its own. */
+  const inReport = (dir) => dir && byDir.has(dir) ? byDir.get(dir) : null;
+  const evidenceLink = (sc, words) => sc ? `<a href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">${esc(words)}</a>` : '';
+
+  function understandBoth(p, sc, r) {
+    const others = problemScenarios(p).slice(1);
+    const test = `<b>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</b> checks that <i>${esc(sc.displayName)}</i>.`;
+    let ran;
+    if (p.compared) {
+      const c = p.compared;
+      ran = `It ran on ${esc(toolName(c.sides[0].tool))} and on ${esc(toolName(c.sides[1].tool))}${c.parityCheck ? ', in a Parity Check' : ''}, and <b class="compared">${esc(sidesWords(c))}</b>${c.sides[0].status === c.sides[1].status ? ', with other User Steps' : ''}.`;
+    } else {
+      const v = p.viewport;
+      ran = `It ran on ${esc(toolName(sc.tool || SUM.tool))} at ${esc(v.reference)}, the widest, and at ${esc(v.size)}, and <b class="viewport">${v.line ? 'loses a component' : 'shows a Layout Finding'} at ${esc(v.size)}</b>.`;
+    }
+    return `<h2>What’s going on</h2><p class="g-big">${test} ${ran}</p>
+      ${stepCard(p, sc, r)}
+      <p class="g-explain">${esc(p.title)}.</p>
+      ${p.compared && p.compared.hint ? hintHtml(p.compared) : ''}
+      ${others.length ? `<p class="small muted">The same is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}.</p>` : ''}`;
+  }
+
+  /** Both runs side by side, parting at the step where they differ: the same steps before it folded, failures marked. */
+  function bothRuns(p, sc) {
+    const c = p.compared, part = c.partsAt ? c.partsAt.step : null;
+    const from = part ? Math.max(1, part - 3) : 1;
+    const column = (x) => {
+      const steps = x.steps || [];
+      const run = x.here ? sc : inReport(x.evidenceDir);
+      const rowsHtml = steps.map((t, k) => {
+        const n = k + 1;
+        if (n < from) return '';
+        const cls = [n === x.failedAt ? 'fails' : '', part && n === part ? 'part' : '', part && n < part ? 'same' : ''].filter(Boolean).join(' ');
+        return `<li class="${cls}"><span class="num">${n}</span><div>${esc(t)}${n === x.failedAt ? '<div class="small ko">✘ failed here</div>' : ''}${part && n === part ? '<div class="small g-parts">⑂ the runs part here</div>' : ''}</div></li>`;
+      }).join('');
+      const ended = part && steps.length < part ? `<li class="part"><span class="num">${part}</span><div class="muted">no more steps<div class="small g-parts">⑂ the runs part here</div></div></li>` : '';
+      return `<section class="g-side" aria-label="On ${esc(toolName(x.tool))}"><h3>${statusMark(x.status)} ${esc(toolName(x.tool))} <span class="small muted">${esc(x.status)}</span></h3>
+        ${from > 1 ? `<p class="small muted">${plural(from - 1, 'step', 'steps')} the same before</p>` : ''}<ol class="g-steps">${rowsHtml}${ended}</ol>
+        <p class="small">${evidenceLink(run, 'This run’s evidence, step by step')}</p></section>`;
+    };
+    return `<p class="small muted">${part ? `The runs take the same User Steps up to step ${part - 1}, then part at step ${part}.` : 'Both runs take the same User Steps, and end differently.'}</p>
+      <div class="g-sides">${c.sides.map(column).join('')}</div>${c.hint ? hintHtml(c) : ''}`;
+  }
+
+  /** The widest's screenshot and that size's side by side, at the point where the size loses something. */
+  function bothSizes(p, sc) {
+    const v = p.viewport;
+    const figure = (x) => {
+      const label = x.size + (x.size === v.reference ? ' (widest)' : '');
+      return `<figure>${x.screenshot ? `<a href="${href(x.screenshot)}"><img src="${href(x.screenshot)}" alt="${esc(label)}, point ${v.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}
+        <figcaption>${esc(label)}${inReport(x.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDir), 'its run') : ''}</figcaption></figure>`;
+    };
+    const cell = viewportCell(sc, v.size);
+    return `<p class="small muted">Point ${esc(v.point)}, after <code>${esc(v.step)}</code>${v.shots.length > 1 ? ': the widest, then ' + esc(v.size) : ''}.</p>
+      <div class="vp-shots g-shots">${v.shots.map(figure).join('')}</div>
+      ${v.line ? `<div class="lost">− ${esc(v.line)} <small>${esc(v.why)} at ${esc(v.size)}, needs review</small></div>` : `<div class="finding">⚠ ${esc(v.finding)}</div>`}
+      ${cell ? `<p class="small"><a href="${cell}">Every point of this test, at every Viewport</a></p>` : ''}`;
+  }
+  /** The Viewport Comparison's cell of this run at this size, as a link; null when it has none. */
+  function viewportCell(sc, size) {
+    for (const v of VIEWS) {
+      if (!v.viewports) continue;
+      const row = v.viewports.scenarios.findIndex((x) => Object.values(x.evidenceDirs || {}).includes(sc.evidenceDir));
+      if (row >= 0) return '#' + new URLSearchParams({ view: v.id, row, size }).toString();
+    }
+    return null;
+  }
+
+  /** What to ask an AI Agent about a comparison: both sides' evidence, and why they differ. */
+  function askBoth(p, sc) {
+    const dirs = p.compared ? p.compared.sides.map((x) => `${toolName(x.tool)}: ${x.here ? sc.evidenceDir : x.evidenceDir || 'its run compared with'}`)
+      : p.viewport.shots.map((x) => `${x.size}: ${x.evidenceDir || sc.evidenceDir}`);
+    return `Read the Unified UI Tests evidence of ${shortClass(sc)}#${sc.testMethod} (user-steps.json, and summary.json) in ${dirs.join('; ')}, and the code of the test and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
+  }
+
+  /**
+   * A comparison's recheck: its line from summary.json, which runs the tests again on both Testing Tools, or at both
+   * Viewports, and compares them. The Review Server runs one build at a time on one run (ADR 0040), so it is a line.
+   */
+  function recheckBoth(p) {
+    const c = p.compared, v = p.viewport, n = (p.scenarios || []).length;
+    const line = (c || v).recheck;
+    const tests = n > 1 ? `the ${n} tests` : 'the test';
+    const where = c ? `on ${toolName(c.sides[0].tool)} and on ${toolName(c.sides[1].tool)}, and compares the runs` : `at ${v.reference} and at ${v.size}, and compares the runs with CompareRuns`;
+    const dirs = [...String(line || '').matchAll(c ? / -Dvaadin\.testing\.evidence-dir=(\S+)/g : /--out (\S+)/g)].map((m) => m[1]);
+    const report = dirs.length ? dirs[dirs.length - 1] + '/report.html' : null;
+    return `<h2>Recheck</h2><p>Run ${tests} again ${where}: this line runs ${c ? 'both' : 'both sizes'}, one after the other.</p>
+      ${line ? `<button type="button" class="g-btn pri" data-line="${esc(line)}">Copy the line</button><div class="g-line" hidden></div>` : ''}
+      <p class="small muted">${report ? `Then open <code>${esc(report)}</code>: it opens on what still differs.` : 'Then open the report it writes.'}${served() ? ' The Review Server runs one Testing Tool and one Viewport at a time, so run this line in the project.' : ''}</p>`;
   }
 
   // ---------------------------------------------------------------------------------------------- a Viewport Comparison
@@ -1591,7 +1744,8 @@
 
   /** Opened from disk: the goal's line that serves this page, so its buttons run their lines. */
   function serverLine() {
-    if (served() || LIVE.probing || SESSION_PAGE) return '';
+    // runs compared have no build of their own: a comparison's recheck is a line to run (#1057)
+    if (served() || LIVE.probing || SESSION_PAGE || COMPARED) return '';
     const from = SUM.runUrl ? ` -Dunified.from=${shell(SUM.runUrl)}` : '';
     const maven = `mvn unified:review${from}`, gradle = `./gradlew unifiedReview${from}`;
     return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the Review Server in the project:

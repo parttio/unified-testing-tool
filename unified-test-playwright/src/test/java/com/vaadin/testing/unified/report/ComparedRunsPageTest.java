@@ -124,7 +124,7 @@ class ComparedRunsPageTest {
                 """);
 
         assertEquals(0, compare(vaadin8, browserless));
-        openReport("");
+        openReport("#view=compare-browserless-vaadin8");
 
         Locator side = page.locator("#side");
         assertTrue(side.locator(".runhead").innerText().contains("Runs compared"), side.innerText());
@@ -133,9 +133,9 @@ class ComparedRunsPageTest {
         Locator group = side.locator("#compare-group");
         assertTrue(group.innerText().contains("Compare"), group.innerText());
         assertTrue(group.locator("vaadin-side-nav-item[data-view='compare-browserless-vaadin8']").isVisible());
-        assertFalse(page.locator("a[href='summary.json']").isVisible(), "a comparison has no summary.json of its own");
+        assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its problems");
 
-        // the Parity Check is the view it opens on: the scenario that fails on the migrated app only
+        // the Parity Check: the scenario that fails on the migrated app only
         assertEquals("Parity Check", page.locator("main h2.view-title").innerText());
         Locator grid = page.locator("#grid");
         assertTrue(grid.innerText().contains("failed on Browserless, passed on Vaadin 8"), grid.innerText());
@@ -184,7 +184,7 @@ class ComparedRunsPageTest {
 
         assertEquals(0, compare(desktop, phone));
         assertFalse(Files.exists(dir.resolve("compared/viewport-comparison.html")));
-        openReport("");
+        openReport("#view=viewports-playwright");
 
         assertEquals("Viewports on Playwright", page.locator("main h2.view-title").innerText());
         Locator cell = page.locator(".vp-cell[data-size='phone 375 × 667']");
@@ -219,5 +219,128 @@ class ComparedRunsPageTest {
 
     private static void png(Path file, int width, int height) throws Exception {
         ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", file.toFile());
+    }
+
+    // ------------------------------------------------------------------ runs compared as problems (#1057)
+
+    private static final String OPEN = """
+            {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed"}""";
+
+    @Test
+    void runsComparedOpenOnTheirProblemsAndADifferenceShowsBothRunsPartingWithTheParityChecksHint() throws Exception {
+        Path vaadin8 = run("vaadin8", "vaadin8", scenario("vaadin8", "passed", "", "", OPEN + """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed"},
+                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "passed"}"""));
+        Path playwright = run("playwright", "playwright", scenario("playwright", "failed", "", """
+                 "failure": {"type": "com.vaadin.testing.unified.UnifiedAssertionError", "stepIndex": "2",
+                             "expected": "exactly one button with text “Save”", "found": "none",
+                             "nearMisses": ["button “Save all”"],
+                             "suggestion": "find(UnifiedButton.class).withText(\\"Save all\\")"},""", OPEN + """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "failed"}"""));
+
+        assertEquals(0, compare(vaadin8, playwright));
+        openReport("");
+
+        assertEquals("1 test fails. 1 thing to fix.", page.locator("#headline").innerText());
+        assertTrue(page.locator(".g-sub").innerText().contains("on Vaadin 8 and Playwright"), page.locator(".g-sub").innerText());
+        Locator tile = page.locator("main .g-view[aria-label='People']");
+        Locator problem = tile.locator(".g-problem");
+        assertTrue(problem.innerText().contains("Passes on Vaadin 8, fails on Playwright at step 2"), problem.innerText());
+        assertTrue(problem.locator(".g-pin.compared").isVisible());
+        shot("compared-home.png");
+
+        problem.click();
+        page.locator(".g-coach").waitFor();
+        Locator card = page.locator(".g-card");
+        assertTrue(card.innerText().contains("It ran on Vaadin 8 and on Playwright, in a Parity Check, and passed on Vaadin 8,"
+                + " failed on Playwright"), card.innerText());
+
+        page.locator("button.pri[data-stage='1']").click();
+        Locator sides = card.locator(".g-side");
+        assertEquals(2, sides.count());
+        assertTrue(sides.nth(0).locator("h3").innerText().contains("Vaadin 8"), sides.nth(0).innerText());
+        assertTrue(sides.nth(1).locator("h3").innerText().contains("Playwright"), sides.nth(1).innerText());
+        // Playwright fails at step 2 and stops, so they part at step 3, where Vaadin 8 runs on
+        assertTrue(sides.nth(1).locator("li.fails").innerText().contains("click button “Save”"));
+        assertTrue(sides.nth(1).locator("li.fails").innerText().contains("failed here"));
+        assertTrue(sides.nth(1).locator("li.part").innerText().contains("no more steps"));
+        assertTrue(sides.nth(0).locator("li.part").innerText().contains("see notification “Saved”"));
+        assertTrue(sides.nth(0).locator("li.part").innerText().contains("the runs part here"));
+        assertEquals(3, sides.nth(0).locator("li").count());
+        assertTrue(card.locator(".g-hint").innerText().contains("keep the Vaadin 8 app's visible texts"), card.innerText());
+        shot("compared-both-runs.png");
+        // each side opens its own run
+        sides.nth(0).locator("a[data-scenario]").click();
+        page.waitForFunction("() => location.hash.includes('scenario=')");
+        assertTrue(page.url().contains("unified-evidence-vaadin8"), page.url());
+        page.goBack();
+        card.locator(".g-side").first().waitFor();
+
+        // Recheck: both Testing Tools again, the migrated app compared with Vaadin 8
+        page.locator("[data-stage='3']").first().click();
+        card.locator("button[data-line]").click();
+        Locator line = card.locator(".g-line code");
+        line.waitFor();
+        assertTrue(line.innerText().contains("-Dvaadin.testing.tool=vaadin8 -Dvaadin.testing.evidence-dir=target/unified-recheck/vaadin8; "),
+                line.innerText());
+        assertTrue(line.innerText().endsWith("-Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/vaadin8"),
+                line.innerText());
+        assertTrue(card.innerText().contains("target/unified-recheck/playwright/report.html"), card.innerText());
+    }
+
+    @Test
+    void whatAViewportLosesIsAProblemOnItsViewWhoseCoachShowsTheWidestAndThatSize() throws Exception {
+        String measured = """
+                {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed",
+                 "layout": {"point": 1, "screenshot": "layout/001.png", "findings": [%s], "components": [%s]}}""";
+        Path desktop = run("desktop", "playwright", scenario("playwright", "passed",
+                "\"viewport\": {\"name\": \"desktop\", \"width\": 1280, \"height\": 720, \"fixed\": false},", "",
+                measured.formatted("", "{\"line\": \"button “Pay”\", \"reach\": \"visible\"}")));
+        Path phone = run("phone", "playwright", scenario("playwright", "passed",
+                "\"viewport\": {\"name\": \"phone\", \"width\": 375, \"height\": 667, \"fixed\": false},", "",
+                measured.formatted("", "{\"line\": \"button “Pay”\", \"reach\": \"clipped\", \"by\": \"div.footer\"}")));
+        png(desktop.resolve("unified-evidence/EditPersonTest/edits/layout/001.png"), 640, 360);
+        png(phone.resolve("unified-evidence/EditPersonTest/edits/layout/001.png"), 375, 667);
+
+        assertEquals(0, compare(desktop, phone));
+        openReport("");
+
+        Locator problem = page.locator("main .g-view[aria-label='People'] .g-problem");
+        assertTrue(problem.innerText().contains("button “Pay” clipped by div.footer at phone 375 × 667"), problem.innerText());
+        assertTrue(problem.locator(".g-pin.viewport").isVisible());
+        shot("viewport-home.png");
+
+        problem.click();
+        page.locator(".g-coach").waitFor();
+        page.locator("button.pri[data-stage='1']").click();
+        Locator shots = page.locator(".g-card .g-shots figure");
+        assertEquals(2, shots.count());
+        assertTrue(shots.nth(0).innerText().contains("desktop 1280 × 720 (widest)"), shots.nth(0).innerText());
+        assertTrue(shots.nth(1).innerText().contains("phone 375 × 667"), shots.nth(1).innerText());
+        shots.nth(1).locator("img").evaluate("img => img.decode()");
+        assertTrue((Boolean) shots.nth(1).locator("img").evaluate("img => img.naturalWidth === 375"),
+                "the phone's screenshot, read from its run's directory");
+        assertTrue((Boolean) shots.nth(0).locator("img").evaluate("img => img.decode().then(() => img.naturalWidth === 640)"));
+        assertTrue(page.locator(".g-card .lost").innerText().contains("button “Pay”"));
+        shot("viewport-both-sizes.png");
+
+        // the cell of the Viewport Comparison, every point at every size
+        page.locator(".g-card a[href*='view=viewports-playwright']").click();
+        page.locator("#vp-detail .vp-shots").waitFor();
+
+        openReport("#problem=1&stage=3");
+        page.locator(".g-card button[data-line]").click();
+        Locator line = page.locator(".g-card .g-line code");
+        line.waitFor();
+        assertTrue(line.innerText().contains("-Dvaadin.testing.viewport=phone:375x667"), line.innerText());
+        assertTrue(line.innerText().contains("CompareRuns"), line.innerText());
+    }
+
+    private void shot(String name) {
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), name)).setFullPage(true));
+        }
     }
 }

@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
  * reached.</li>
  * <li>{@code later}: the scenarios that end without a check, as one problem.</li>
  * </ol>
+ * A run compared with another Testing Tool has its {@code compared} problems after its failures, and runs compared
+ * by {@code CompareRuns} have {@code compared} and {@code viewport} problems ({@link ComparedProblems}, #1057).
  */
 public final class RunProblems {
 
@@ -48,9 +50,21 @@ public final class RunProblems {
      *        null when it has none
      * @param views the views it happens in, by name when a scenario opened the view's class there, else by path;
      *        empty when not known or {@code everyView}
+     * @param more what its kind adds, as {@code summary.json} has it: {@code compared} and {@code viewport}
+     *        (#1057); empty for the others
      */
     public record Problem(String kind, String title, String detail, List<String> views, boolean everyView,
-            List<ScenarioResult> scenarios, Map<String, Object> step, Decision decision) {
+            List<ScenarioResult> scenarios, Map<String, Object> step, Decision decision, Map<String, Object> more) {
+
+        public Problem(String kind, String title, String detail, List<String> views, boolean everyView,
+                List<ScenarioResult> scenarios, Map<String, Object> step, Decision decision) {
+            this(kind, title, detail, views, everyView, scenarios, step, decision, Map.of());
+        }
+
+        /** {@code summary.json}'s problem, as {@link #json(java.util.function.Function)} has it. */
+        public Map<String, Object> asJson(java.util.function.Function<ScenarioResult, String> dirs) {
+            return json(dirs);
+        }
 
         /** As {@code summary.json} has it. */
         Map<String, Object> json(java.util.function.Function<ScenarioResult, String> dirs) {
@@ -77,6 +91,7 @@ public final class RunProblems {
                 }).toList());
                 m.put("decision", d);
             }
+            m.putAll(more);
             return m;
         }
     }
@@ -84,9 +99,22 @@ public final class RunProblems {
     // ------------------------------------------------------------------------------------------------- the problems
 
     public static List<Problem> of(List<ScenarioResult> scenarios) {
+        return of(scenarios, null, List.of());
+    }
+
+    /**
+     * The run's problems, with those of its comparisons with other Testing Tools after its failures (#1057): a run
+     * compared with another through {@code vaadin.testing.user-steps.compare-dir}.
+     *
+     * @param tool the run's Testing Tool, as stored or shown; null without comparisons
+     */
+    public static List<Problem> of(List<ScenarioResult> scenarios, String tool, List<RunComparison> comparisons) {
         Views views = Views.of(scenarios);
         List<Problem> problems = new ArrayList<>();
         problems.addAll(failures(scenarios, views));
+        if (tool != null) {
+            problems.addAll(ComparedProblems.compared(tool, comparisons, views, null));
+        }
         problems.addAll(provesNothing(scenarios, views));
         problems.addAll(unnamed(scenarios, views));
         List<ScenarioResult> unchecked = scenarios.stream().filter(s -> s.unchecked().isPresent()).toList();
@@ -117,7 +145,8 @@ public final class RunProblems {
     private record Group(String key, List<ScenarioResult> scenarios) {
     }
 
-    private static List<Problem> failures(List<ScenarioResult> scenarios, Views views) {
+    /** The failures as problems, most tests first: those of runs compared too, every run's together. */
+    public static List<Problem> failures(List<ScenarioResult> scenarios, Views views) {
         Map<String, List<ScenarioResult>> groups = new LinkedHashMap<>();
         for (ScenarioResult s : scenarios) {
             if (s.failed() && s.failure() != null) {
@@ -374,6 +403,12 @@ public final class RunProblems {
             return current;
         }
 
+        /** The view the step with this index left the scenario on: where a measurement after it was taken. */
+        public String afterStep(ScenarioResult s, String index) {
+            String before = before(s, index);
+            return index == null ? before : s.entry(index).map(e -> after(e, before)).orElse(before);
+        }
+
         String after(Map<String, Object> entry, String current) {
             String name = openedView(entry);
             if (name != null) {
@@ -422,7 +457,7 @@ public final class RunProblems {
         return out;
     }
 
-    private static Map<String, Object> step(ScenarioResult s, String index) {
+    static Map<String, Object> step(ScenarioResult s, String index) {
         if (index == null) {
             return null;
         }
@@ -446,7 +481,7 @@ public final class RunProblems {
         return views.filter(v -> v != null).distinct().toList();
     }
 
-    private static String firstLine(String text) {
+    static String firstLine(String text) {
         if (text == null) {
             return "";
         }
