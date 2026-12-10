@@ -131,13 +131,15 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         Revision tested = revision.get().orElse(null);
         RunSummary summary = new RunSummary(toolName(), scenarios, skipped, changes, base, comparisons, tested);
         ReplayReport replay = replayOf == null || scenarios.isEmpty() ? null : replayOf.apply(scenarios.get(0));
-        // a failed CI run says how to review it in a checkout (ADR 0040); Maven only, until the Gradle plugin
+        // a failed CI run says how to review it in a checkout (ADR 0040), in its build tool's form
         String runUrl = replay == null ? ReviewLine.runUrl(env).orElse(null) : null;
-        String reviewLine = runUrl != null && summary.failed() > 0 && maven(scenarios)
-                ? ReviewLine.line(ReviewLine.version(), runUrl) : null;
+        String reviewLine = runUrl == null || summary.failed() == 0 ? null
+                : maven(scenarios) ? ReviewLine.line(ReviewLine.version(), runUrl)
+                : gradle(scenarios) ? ReviewLine.gradleLine(runUrl) : null;
         String markdown = (replay == null ? "" : "```\n" + String.join("\n", replay.header()) + "\n```\n\n")
                 + summary.markdown() + (reviewLine == null ? ""
-                        : "\n#### Review this run in your checkout\n\n```\n" + reviewLine + "\n```\n");
+                        : "\n#### Review this run in your checkout\n\n```\n" + reviewLine + "\n```\n"
+                                + (reviewLine.startsWith("./gradlew ") ? "\n" + ReviewLine.gradleNote(ReviewLine.version()) + "\n" : ""));
         Path file = evidenceDir.resolve(RunSummary.FILE);
         Files.createDirectories(evidenceDir);
         Files.writeString(file, markdown, StandardCharsets.UTF_8);
@@ -160,8 +162,17 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
 
     /** Whether the run's tests ran with Maven: their Replay lines say so. */
     static boolean maven(List<ScenarioResult> scenarios) {
+        return ranWith(scenarios, "mvn ");
+    }
+
+    /** Whether the run's tests ran with Gradle: their Replay lines say so. */
+    static boolean gradle(List<ScenarioResult> scenarios) {
+        return ranWith(scenarios, "./gradlew ");
+    }
+
+    private static boolean ranWith(List<ScenarioResult> scenarios, String program) {
         return scenarios.stream().map(ScenarioResult::replay).filter(java.util.Objects::nonNull).findFirst()
-                .map(line -> line.startsWith("mvn ")).orElse(false);
+                .map(line -> line.startsWith(program)).orElse(false);
     }
 
         private String toolName() {

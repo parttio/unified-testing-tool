@@ -51,6 +51,28 @@ class ReviewTest {
         assertEquals(Optional.empty(), Review.sameCode(Map.of(), root, out));
     }
 
+    @Test
+    void aGradleReviewKeepsItsFilesWhereItSaysNotInTarget() throws Exception {
+        Path evidence = Files.createDirectories(root.resolve("target/surefire-reports/unified-evidence"));
+        Files.writeString(evidence.resolve("summary.json"), "{\"schemaVersion\": 1, \"scenarios\": []}");
+
+        int exit = Review.run(new String[] {"--module", root.toString(), "--review-dir", "build/unified-review",
+                "--idle-minutes", "0", "--no-open"}, out);
+
+        assertEquals(0, exit, printed.toString(StandardCharsets.UTF_8));
+        assertTrue(printed.toString(StandardCharsets.UTF_8).contains("Review Server: http://127.0.0.1:"));
+        assertTrue(Files.isDirectory(root.resolve("build/unified-review")));
+        assertTrue(Files.notExists(root.resolve("target/unified-review")));
+    }
+
+    @Test
+    void withoutARunItSaysWhereItLookedAndEndsWithTwo() throws Exception {
+        assertEquals(2, Review.run(new String[] {"--module", root.toString(), "--no-open"}, out));
+
+        assertTrue(printed.toString(StandardCharsets.UTF_8).contains("run the tests first, or name a run's evidence"),
+                printed.toString(StandardCharsets.UTF_8));
+    }
+
     private void git(String... args) throws Exception {
         String[] words = new String[args.length + 1];
         words[0] = "git";

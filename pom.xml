@@ -49,6 +49,8 @@
         <module>unified-test-demo</module>
         <module>unified-test-rewrite</module>
         <module>unified-test-maven-plugin</module>
+        <module>unified-test-gradle-plugin</module>
+        <module>unified-test-gradle-plugin-marker</module>
     </modules>
 
     <properties>

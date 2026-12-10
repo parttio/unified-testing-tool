@@ -122,6 +122,23 @@ class RunSummaryWriterTest {
     }
 
     @Test
+    void aFailedGradleRunInGitHubActionsSaysHowToReviewItWithTheGradleTask() throws Exception {
+        test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z");
+        Path file = evidence().resolve("EditPersonTest/edits/user-steps.json");
+        Files.writeString(file, Files.readString(file).replace("\"steps\":",
+                "\"replay\": \"./gradlew test --tests 'demo.EditPersonTest.edits' -Dvaadin.testing.replay.step=1\",\n \"steps\":"));
+
+        writer(Map.of(), Map.of("GITHUB_SERVER_URL", "https://github.com", "GITHUB_REPOSITORY", "acme/app",
+                "GITHUB_RUN_ID", "42")).write(List.of(), "1");
+
+        String line = "./gradlew unifiedReview -Dunified.from=https://github.com/acme/app/actions/runs/42";
+        assertTrue(summary().contains("#### Review this run in your checkout\n\n```\n" + line + "\n```\n"), summary());
+        assertTrue(summary().endsWith("`plugins { id 'org.vaadin.addons.unified' version '"
+                + com.vaadin.testing.unified.internal.review.ReviewLine.version() + "' }`.\n"), summary());
+        assertTrue(log.contains("review this run in your checkout: " + line), log.toString());
+    }
+
+    @Test
     void aRunThatPassedOrRanLocallyPrintsNoReviewLine() throws Exception {
         test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
 

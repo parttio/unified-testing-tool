@@ -23,25 +23,30 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * The Review Server (ADR 0040), as {@code mvn unified:review} starts it: a run's {@code report.html}, served on
- * {@code 127.0.0.1}, whose buttons run the run's own build lines in the project, one job at a time. The goal calls
- * {@link #run(String[], PrintStream)} with this jar at the version the run used, so the evidence and the server
- * always agree; it can be started by hand the same way:
+ * The Review Server (ADR 0040), as {@code mvn unified:review} and {@code ./gradlew unifiedReview} start it: a run's
+ * {@code report.html}, served on {@code 127.0.0.1}, whose buttons run the run's own build lines in the project, one
+ * job at a time. The goal and the task call {@link #run(String[], PrintStream)} with this jar at the version the run
+ * used, so the evidence and the server always agree; it can be started by hand the same way:
  *
  * <pre>
  * java -cp unified-test-api.jar com.vaadin.testing.unified.report.Review --module &lt;dir&gt; [--root &lt;dir&gt;]
  *     [--evidence &lt;dir&gt; | --from &lt;run URL, zip or dir&gt; [--artifact &lt;name&gt;]] [--port &lt;n&gt;] [--idle-minutes &lt;n&gt;] [--no-open]
+ *     [--review-dir &lt;dir in the module&gt;]
  * </pre>
  *
  * Without {@code --evidence}, the module's last run: {@code target/surefire-reports/unified-evidence} or the Failsafe
  * one, whichever is newer. It ends on Ctrl-C, or after {@code --idle-minutes} (30) with no request from a page and no
- * job running.
+ * job running. The review's own files, a downloaded run and the Review Session, go into the module's
+ * {@code --review-dir}: {@code target/unified-review}, and {@code build/unified-review} from Gradle.
  */
 public final class Review {
 
     /** Where a module's runs leave their evidence, Surefire's and Failsafe's. */
     static final List<String> EVIDENCE_DIRS = List.of("target/surefire-reports/unified-evidence",
             "target/failsafe-reports/unified-evidence");
+
+    /** Where, in the module, the review keeps its files, without {@code --review-dir}. */
+    static final String REVIEW_DIR = "target/unified-review";
 
     private Review() {
     }
@@ -59,11 +64,12 @@ public final class Review {
         Map<String, String> options = options(args);
         Path module = Path.of(options.getOrDefault("module", ".")).toAbsolutePath().normalize();
         Path root = Path.of(options.getOrDefault("root", module.toString())).toAbsolutePath().normalize();
+        String reviewDir = options.getOrDefault("review-dir", REVIEW_DIR);
         Optional<Path> evidence;
         if (options.containsKey("from")) {
             try {
                 evidence = Optional.of(RunSource.of(System.getenv(), out).resolve(options.get("from"),
-                        options.get("artifact"), module.resolve("target/unified-review")));
+                        options.get("artifact"), module.resolve(reviewDir)));
             } catch (IllegalArgumentException e) {
                 out.println("No run to review: " + e.getMessage());
                 return 2;
@@ -73,7 +79,7 @@ public final class Review {
                     ? Optional.of(Path.of(options.get("evidence")).toAbsolutePath().normalize()) : lastRun(module);
         }
         if (evidence.isEmpty() || !Files.isRegularFile(evidence.get().resolve("summary.json"))) {
-            out.println("No run to review in " + module + ": run the tests first (mvn test), or name a run's evidence with "
+            out.println("No run to review in " + module + ": run the tests first, or name a run's evidence with "
                     + "-Dunified.from=<dir>. Looked in " + (evidence.isPresent() ? evidence.get() : String.join(" and ", EVIDENCE_DIRS)) + ".");
             return 2;
         }
@@ -88,7 +94,7 @@ public final class Review {
         sameCode(summary, root, out).ifPresent(warning -> about.put("commitWarning", warning));
         int port = Integer.parseInt(options.getOrDefault("port", "0"));
         Duration idle = Duration.ofMinutes(Long.parseLong(options.getOrDefault("idle-minutes", "30")));
-        try (ReviewServer server = ReviewServer.start(evidence.get(), module.resolve("target/unified-review"), commands,
+        try (ReviewServer server = ReviewServer.start(evidence.get(), module.resolve(reviewDir), commands,
                 module, ReviewJobs.PROCESS, port, about)) {
             Thread hook = new Thread(server::close, "unified-review-stop");
             Runtime.getRuntime().addShutdownHook(hook);

@@ -615,6 +615,29 @@ Once the plugin is in your `pom.xml`, `mvn unified:review` is enough:
 </plugin>
 ```
 
+**On Gradle** *(unreleased, [#1052](https://github.com/parttio/unified-testing-tool/issues/1052))*, the task `unifiedReview` does the same, from the plugin `org.vaadin.addons.unified`. Gradle has no form that works without declaring the plugin, so add it to `build.gradle` first, in the project whose tests ran, and Maven Central to `settings.gradle`:
+
+```groovy
+// build.gradle
+plugins {
+    id 'org.vaadin.addons.unified' version '<the Unified API's version>'
+}
+
+// settings.gradle
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+```
+
+```bash
+./gradlew unifiedReview
+```
+
+The plugin also gives every test task the `vaadin.testing.*` settings of the Gradle command line, so the Replay lines, and the jobs below, work without the [`build.gradle` snippet](ci-setup.md#replaying-a-ci-failure). The task takes the same settings as `-D` or `-P` (`-Dunified.from=…`, `-Punified.port=8123`), and keeps its files in `build/unified-review/` instead of `target/unified-review/`. The last run is the newest of the project's test tasks' evidence directories: each task's `vaadin.testing.evidence-dir`, else `target/surefire-reports/unified-evidence`, where the Unified API writes it on Gradle too. Run `./gradlew :app:unifiedReview` in a build of several projects; at the root, each project with the plugin and a run is reviewed in turn.
+
 It reviews the module's last run, `target/surefire-reports/unified-evidence` or the Failsafe one, whichever is newer. `-Dunified.from` names another run: a GitHub Actions run's URL, an evidence artifact's zip, or a directory *(unreleased, [#1045](https://github.com/parttio/unified-testing-tool/issues/1045))*. That is how you fix a CI failure locally: run the line the failed run printed at your project's root, as [Reviewing a CI run in your checkout](ci-setup.md#reviewing-a-ci-run-in-your-checkout) says. It prints the page's address, opens it in your browser (`-Dunified.open=false` doesn't), and keeps the terminal until Ctrl-C, or 30 minutes with no page open and no job running (`-Dunified.idleMinutes`). The server is your project's own `unified-test-api`, at the version the run used.
 
 Each action is built from the run's own data, never from a command the page sends:
@@ -627,7 +650,7 @@ Each action is built from the run's own data, never from a command the page send
 | `apply` | [`ApplyDidYouMean`](#applying-it), over the chosen scenarios' failures only |
 | `recheck-all` | every test of the module, with the run's settings |
 
-The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
+The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one, and `./gradlew` as its `gradlew` (else the `gradle` on your `PATH`). `apply` runs the OpenRewrite recipe with Maven, so it is refused for a Gradle run. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
 
 **The Review Session** *(unreleased, [#1046](https://github.com/parttio/unified-testing-tool/issues/1046))*. The run the review started from is never written to; each job's evidence is layered over it. A test's result is its latest job's, and its history says how it got there:
 
@@ -639,7 +662,7 @@ Each job records the working tree when it started: the commit, and each file tha
 
 The session is `target/unified-review/session/session.json`, written after every change: the run it started from, each job (its command, tests, results and working tree), and each test's result and history. An AI Agent reads it as it reads `summary.json`. Stop the review and start it again, and it carries on where it was; a job it left running is marked as an error. `mvn clean` ends it.
 
-Only a page with the server's token is answered: the address the goal prints carries it, and `target/unified-review/server.json`, readable by you only, holds it for an AI Agent. A request whose `Host` isn't `127.0.0.1:<port>` is refused.
+Only a page with the server's token is answered: the address the goal prints carries it, and `target/unified-review/server.json` (`build/unified-review/server.json` on Gradle), readable by you only, holds it for an AI Agent. A request whose `Host` isn't `127.0.0.1:<port>` is refused.
 
 ## The run as data
 
