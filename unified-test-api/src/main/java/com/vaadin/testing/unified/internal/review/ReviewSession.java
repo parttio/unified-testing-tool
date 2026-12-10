@@ -202,6 +202,9 @@ public final class ReviewSession {
         return out;
     }
 
+    /** The actions whose build runs a scenario for its result: a Replay's verdict is its own, and a recipe runs none. */
+    private static final Set<String> RUNS_THE_TEST = Set.of("recheck", "video", "recheck-all");
+
     /** What a point of a history is. */
     private enum Kind { BASE, BUILD_FAILED, FLAKY, NEW_FAILURE, RESULT }
 
@@ -218,7 +221,9 @@ public final class ReviewSession {
         for (ReviewJobs.Job job : jobs) {
             String result = job.results.get(evidenceDir);
             if (result == null) {
-                if (job.command.scenarios().contains(evidenceDir) && (job.state.equals("failed") || job.state.equals("error"))) {
+                // a build that ran the test and wrote no result; a Replay or a recipe runs no test whose result counts
+                if (RUNS_THE_TEST.contains(job.command.action()) && job.command.scenarios().contains(evidenceDir)
+                        && (job.state.equals("failed") || job.state.equals("error"))) {
                     points.add(new Point(Kind.BUILD_FAILED, null, job.tree, NOTHING));
                 }
                 continue;

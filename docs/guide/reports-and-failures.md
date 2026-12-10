@@ -569,7 +569,7 @@ Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the *
 3. **Fix:** the decision the run offers, as for a renamed label: change the tests with [`ApplyDidYouMean`](#applying-it), or change the application back. Otherwise, a request to paste to your AI Agent for a Test Diagnosis: the cause and the choices, with nothing changed yet.
 4. **Recheck:** the line that runs the problem's tests again; then the next problem.
 
-Opened from disk, each action copies its command and shows it, to run in the project. The address names the problem and the stage (`report.html#problem=2&stage=1`).
+Opened from disk, each action copies its command and shows it, to run in the project, and the page shows the line that starts the [Review Server](#the-review-server). Served by it, the same buttons run their lines and show the result on the page *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))*. The address names the problem and the stage (`report.html#problem=2&stage=1`).
 
 **The lists.** On the left, the Testing Tool, the counts and when the run started, then the lists, each with its count:
 
@@ -649,8 +649,18 @@ Each action is built from the run's own data, never from a command the page send
 | `replay` | its Replay line, held before the step chosen |
 | `apply` | [`ApplyDidYouMean`](#applying-it), over the chosen scenarios' failures only |
 | `recheck-all` | every test of the module, with the run's settings |
+| `apply-patch` | a patch from `target/unified-review/diagnoses/`, `git apply --check` first, then `git apply` *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))* |
 
 The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your project's `mvnw` when it has one, and `./gradlew` as its `gradlew` (else the `gradle` on your `PATH`). `apply` runs the OpenRewrite recipe with Maven, so it is refused for a Gradle run. One job runs at a time, since two builds in one module write the same `target/`; another waits, and says what for. Each job writes into its own directory, `target/unified-review/session/<n>-<action>-<test>/`: its evidence, its report, and the build's output in `build.log`.
+
+**The page, served** *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))*. Each button of a problem runs its line as a job, and its progress and result show under it: *Queued*, and what for; then the build's last lines while it runs; then what it did, with its report and `build.log`.
+
+- **See it:** *Record a video* runs the test again with a video, and it plays in the Video tab, its steps as chapters. *Replay before step N* starts the Replay, and See it holds it live: where the test is held, the step's code, *Run step N*, *Describe the page*, a lookup to try, *Resume* and *End Replay*, each answer under them. The application waits in its own browser window, as in any [Replay](../spec/12-readable-tests.md#the-replay-line), and the console page opens beside it.
+- **Fix:** *Apply the suggested change* runs `ApplyDidYouMean` for this problem's tests, once you pick that option. Nothing is applied before your click, and nothing is committed: review it with `git diff`.
+- **Recheck:** *Recheck now* runs the problem's tests again. A test that passes after a change turns the problem green, and the problems page lists it under *fixed in this session*, with its history. One that passes with nothing changed is marked flaky, not fixed, and stays.
+- **Recheck everything**, on the problems page, runs every test of the module, and says how many pass and which fail anew.
+
+A change you make in your IDE counts as any other: Recheck sees it. The server also applies a patch on a click (`apply-patch`), after `git apply --check`, for the Test Diagnosis to come. A job's evidence is served from the session, under `/session/`, and a held Replay's endpoint is reached through the server, so the page talks to one address.
 
 **The Review Session** *(unreleased, [#1046](https://github.com/parttio/unified-testing-tool/issues/1046))*. The run the review started from is never written to; each job's evidence is layered over it. A test's result is its latest job's, and its history says how it got there:
 

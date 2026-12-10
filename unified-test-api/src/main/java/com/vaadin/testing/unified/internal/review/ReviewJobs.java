@@ -214,16 +214,52 @@ public final class ReviewJobs {
      * @throws IllegalArgumentException when the run has no such scenario, step or line
      */
     public synchronized Job submit(String action, String scenario, String step) throws IOException {
+        return submit(action, scenario, step, null);
+    }
+
+    /**
+     * Queues an action; {@code apply-patch} names its patch, a file of the review's {@value #DIAGNOSES} directory.
+     *
+     * @throws IllegalArgumentException when the run has no such scenario, step or line, or no such patch
+     */
+    public synchronized Job submit(String action, String scenario, String step, String patch) throws IOException {
         int id = jobs.size() + 1;
         Path dir = jobsDir.resolve(id + "-" + action + (scenario == null || scenario.isBlank() ? "" : "-" + slug(scenario)));
-        ReviewCommands.Command command = commands.command(action, scenario, step, dir);
-        Files.createDirectories(dir);
-        commands.prepare(command, dir, evidence);
+        ReviewCommands.Command command;
+        if ("apply-patch".equals(action)) {
+            // read once: what is checked is what is applied, whatever happens to the file after the click
+            String text = Files.readString(patch(patch), StandardCharsets.UTF_8);
+            command = commands.applyPatch(text, scenario, dir);
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve(ReviewCommands.PATCH_FILE), text, StandardCharsets.UTF_8);
+        } else {
+            command = commands.command(action, scenario, step, dir);
+            Files.createDirectories(dir);
+            commands.prepare(command, dir, evidence);
+        }
         Job job = new Job(id, command, dir);
         jobs.add(job);
         save();
         executor.submit(() -> run(job));
         return job;
+    }
+
+    /** Where the review keeps the Test Diagnoses and their patches, beside the session. */
+    public static final String DIAGNOSES = "diagnoses";
+
+    /** A patch the review keeps: a {@code .patch} or {@code .diff} file in {@value #DIAGNOSES}, nothing outside it. */
+    Path patch(String name) {
+        Path diagnoses = jobsDir.toAbsolutePath().normalize().getParent().resolve(DIAGNOSES);
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("apply-patch names its patch, a file in " + DIAGNOSES + "/");
+        }
+        Path file = diagnoses.resolve(name).normalize();
+        String n = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (!file.startsWith(diagnoses) || !(n.endsWith(".patch") || n.endsWith(".diff")) || !Files.isRegularFile(file)
+                || Files.isSymbolicLink(file)) {
+            throw new IllegalArgumentException("no patch " + name + " in the review's " + DIAGNOSES + "/");
+        }
+        return file;
     }
 
     public synchronized List<Job> jobs() {
@@ -266,10 +302,20 @@ public final class ReviewJobs {
         try (Writer log = Files.newBufferedWriter(job.dir.resolve(LOG), StandardCharsets.UTF_8)) {
             writeLine(log, "$ " + job.command.line());
             job.add("$ " + job.command.line());
-            int exit = launcher.run(job.command.words(), workingDir, line -> {
+            ReviewJobs.Output output = line -> {
                 job.add(line);
                 writeLine(log, line);
-            });
+            };
+            if (!job.command.check().isEmpty()) {
+                int checked = launcher.run(job.command.check(), workingDir, output);
+                if (checked != 0) {
+                    job.exitCode = checked;
+                    job.state = "failed";
+                    job.error = "git apply --check refused the patch: nothing was changed";
+                    return;
+                }
+            }
+            int exit = launcher.run(job.command.words(), workingDir, output);
             job.exitCode = exit;
             job.results = results(job);
             job.state = exit == 0 ? "passed" : "failed";

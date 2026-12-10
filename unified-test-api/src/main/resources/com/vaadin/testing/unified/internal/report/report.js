@@ -528,16 +528,19 @@
     const n = PROBLEMS.indexOf(p) + 1, sc = problemScenarios(p)[0];
     const count = (p.scenarios || []).length;
     return `<a class="g-problem" href="#problem=${n}" data-problem="${n - 1}"><span class="g-pin ${kind(p).cls}">${n}</span>
-      <span class="g-what"><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}</span></a>`;
+      <span class="g-what"><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}${sessionChip(p) ? `<span class="g-step">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
   /** The home page: the headline, the problems seen in every view, a tile per view with its problems in order. */
   function homeView() {
     const reached = reachedViews();
-    const shared = TO_FIX.filter((p) => p.everyView);
+    // a problem rechecked and fixed in this session leaves the views, for the list of those fixed (#1047)
+    const fixedNow = TO_FIX.filter((p) => rechecked(p) === 'fixed');
+    const left = TO_FIX.filter((p) => !fixedNow.includes(p));
+    const shared = left.filter((p) => p.everyView);
     const byView = new Map();
     const nowhere = [];
-    for (const p of TO_FIX) {
+    for (const p of left) {
       if (p.everyView) continue;
       if (!(p.views || []).length) { nowhere.push(p); continue; }
       for (const v of p.views) {
@@ -556,18 +559,26 @@
     const total = SUM.passed + SUM.failed + SUM.skipped;
     const later = LATER.map((p) => `<p class="small muted g-later">Later: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))}. ${esc(p.detail)}
       ${view('unchecked') ? '<a href="#view=unchecked" data-view-link="unchecked">List them</a>' : ''}</p>`).join('');
+    const fixedList = fixedNow.length ? `<details class="g-fixed" id="fixed" open><summary>✓ ${plural(fixedNow.length, 'problem', 'problems')} fixed in this session</summary>
+      ${fixedNow.map((p) => problemLine(p) + sessionLines(p)).join('')}</details>` : '';
+    const session = served() && fixedNow.length ? `<p class="g-session" id="session">In this session: ${fixedNow.length} fixed, ${left.length} left${left.length ? '' : '. Recheck everything, then commit'}.</p>` : '';
+    const everything = act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !left.length });
     main.innerHTML = replayHeader() + `<div class="g-home">
       <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed on ${esc(toolName(SUM.tool))}.</p>
-      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>
-      ${TO_FIX.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
+      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}
+      ${left.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
       ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(problemLine).join('')}</section>` : ''}
-      ${tiles.length && TO_FIX.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
+      ${tiles.length && left.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
+      ${fixedList}
       ${later}
+      ${everything ? `<section class="g-everything" aria-label="Recheck everything"><p class="small muted">Once the problems are fixed, run every test of the module again: a fix can break another test, and this is the run to commit with.</p>${everything}</section>` : ''}
+      ${serverLine()}
       <p class="small"><a href="#view=all" data-view-link="all">Browse all ${plural(total, 'test', 'tests')}</a></p></div>`;
     main.querySelectorAll('[data-problem]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       openProblem(Number(a.dataset.problem));
     }));
+    main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
     main.querySelectorAll('[data-view-link]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       S.view = a.dataset.viewLink;
@@ -600,13 +611,13 @@
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
     main.innerHTML = `<div class="g-coach">
-      <div class="g-top"><a href="#" id="home">← All problems</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}</div>
+      <div class="g-top"><a href="#" id="home">← All problems</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
       <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'done' : ''}" ${k === g ? 'aria-current="step"' : ''}>${k + 1}. ${s}</button></li>`).join('')}</ol>
       <div class="g-card">${body}
         <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
           ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`
             : next ? `<button type="button" class="g-btn pri" data-next="${PROBLEMS.indexOf(next)}">Next problem: ${esc(next.title)} →</button>`
-            : '<button type="button" class="g-btn pri" id="done">Back to all problems</button>'}</div></div></div>`;
+            : '<button type="button" class="g-btn pri" id="done">Back to all problems</button>'}</div></div>${serverLine()}</div>`;
     main.scrollTop = 0;
     main.querySelector('#home').onclick = (e) => { e.preventDefault(); goHome(); };
     const done = main.querySelector('#done');
@@ -634,7 +645,8 @@
       open(byDir.get(a.dataset.scenario));
     }));
     const slot = main.querySelector('.player-slot');
-    if (slot) coachPlayer(slot, sc, r);
+    if (slot) coachPlayer(slot, videoOf(sc), r);
+    main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
     if (g === 1 && seeTab(p, sc) === 'page') loadTexts(sc, () => S.problem != null && S.stage === 1 && render());
   }
 
@@ -670,7 +682,7 @@
   /** The tab See it opens on: the one picked, else the video when it explains what the steps and the page can’t. */
   function seeTab(p, sc) {
     if (['steps', 'page', 'video'].includes(S.tab)) return S.tab;
-    return videoIsNext(p, sc) && sc.us.video && sc.us.video.file ? 'video' : 'steps';
+    return videoIsNext(p, sc) && videoOf(sc) ? 'video' : 'steps';
   }
   /** A failure the steps and the page don’t explain: no Did you mean, nothing nearby, nothing it changed. */
   const videoIsNext = (p, sc) => {
@@ -679,7 +691,7 @@
   };
 
   function seeIt(p, sc, r) {
-    const tab = seeTab(p, sc), recorded = !!(sc.us.video && sc.us.video.file), next = videoIsNext(p, sc) && !recorded;
+    const tab = seeTab(p, sc), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
     const tabs = [['steps', 'Steps'], ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'], ['video', 'Video']];
     let b = '';
     if (tab === 'steps') b = stepsList(p, sc, r);
@@ -690,8 +702,8 @@
       ${next ? '<p class="g-explain">The steps and the page don’t say why this failed: the video is the next thing to look at.</p>' : ''}
       <div class="g-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${n}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted">○</span>' : ''}</button>`).join('')}</div>
       <div class="g-tab" role="tabpanel">${b}</div>
-      ${replay ? `<p class="small muted g-replay">Still not sure? Replay it, held before step ${esc(r.e.number ?? r.e.index)}: the test runs again up to it and waits, so you can try things on the real page.
-        <button type="button" class="g-btn" data-line="${esc(replay)}">Replay before step ${esc(r.e.number ?? r.e.index)}</button></p><div class="g-line" hidden></div>` : ''}`;
+      ${replay ? `<div class="small muted g-replay"><p>Still not sure? Replay it, held before step ${esc(r.e.number ?? r.e.index)}: the test runs again up to it and waits, so you can try things on the real page.</p>
+        ${act({ action: 'replay', scenarios: [sc.evidenceDir], step: r.e.index, label: `Replay before step ${r.e.number ?? r.e.index}`, line: replay })}</div>${livePanel(sc, r)}` : ''}`;
   }
 
   /** The test’s steps, the failing or doubtful one marked with what the run says about it. */
@@ -746,10 +758,11 @@
   /** No video yet: the line that records one, from summary.json's runAgain, and why it runs on Playwright. */
   function recordVideo(sc) {
     const o = (sc.runAgain || []).find((x) => x.evidence === 'video');
-    if (sc.us.video && sc.us.video.missing) return `<p class="muted">${esc(sc.us.video.missing)}</p>`;
-    if (!o) return '<p>This run kept no video. Run the test again on Playwright with <code>-Dvaadin.testing.video=on</code> to record one, its steps as chapters.</p>';
-    return `<p>This run kept no video. Recording runs this one test again${o.hint ? `: ${esc(o.hint)}` : '.'}</p>
-      <button type="button" class="g-btn pri" data-line="${esc(o.line)}">Record a video</button><div class="g-line" hidden></div>`;
+    const recordable = !!(o || (served() && sc.us.replay));
+    if (sc.us.video && sc.us.video.missing && !recordable) return `<p class="muted">${esc(sc.us.video.missing)}</p>`;
+    if (!recordable) return '<p>This run kept no video. Run the test again on Playwright with <code>-Dvaadin.testing.video=on</code> to record one, its steps as chapters.</p>';
+    return `<p>This run kept no video. Recording runs this one test again${o && o.hint ? `: ${esc(o.hint)}` : '.'}</p>
+      ${act({ action: 'video', scenarios: [sc.evidenceDir], label: 'Record a video', line: o && o.line, pri: true })}`;
   }
 
   /** The scenario’s video in the coach, its steps as chapters beside it in their own words, the failing one red. */
@@ -807,8 +820,10 @@
       const line = 'mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:<version> -Drewrite.activeRecipes=org.vaadin.addons.unified.rewrite.ApplyDidYouMean';
       return `<h2>Fix</h2><p><b>${esc(d.question)}</b> <span class="small muted">your decision</span></p>
         <div class="g-options">${d.options.map((x, i) => `<button type="button" class="g-btn g-option ${i === k ? 'on' : ''}" data-option="${i}" aria-pressed="${i === k}">${esc(x.label)}</button>`).join('')}</div>
-        ${o ? `<p class="small">${esc(o.note)}</p>${recipe ? `<p class="small muted">In the project, after the run, with this version of Unified UI Tests:</p><code class="replay-line g-cmd">${esc(line)}</code>` : ''}` : ''}
-        <p class="small muted">Make the change, then go on to Recheck.</p>`;
+        ${o ? `<p class="small">${esc(o.note)}</p>${recipe ? served()
+          ? act({ action: 'apply', scenarios: problemScenarios(p).filter((x) => (x.us.failure || {}).suggestion).map((x) => x.evidenceDir), label: 'Apply the suggested change', pri: true })
+          : `<p class="small muted">In the project, after the run, with this version of Unified UI Tests:</p><code class="replay-line g-cmd">${esc(line)}</code>` : ''}` : ''}
+        <p class="small muted">${recipe && served() ? 'Nothing is applied until you click, and nothing is committed. Then go on to Recheck.' : 'Make the change, then go on to Recheck.'}</p>`;
     }
     const ask = `Read the Unified UI Tests evidence in ${sc.evidenceDir} (user-steps.json, and the run's summary.json beside it) and the code of ${shortClass(sc)}#${sc.testMethod} and of the view it tests. Tell me why “${p.title}” and what the choices are; change nothing yet.`;
     return `<h2>Fix</h2><p>The run shows <i>what</i> happened, not <i>what to change</i>. Ask your AI Agent for a Test Diagnosis: it reads the test’s code and the application’s with this evidence, and comes back with a cause and a decision for you. It changes nothing.</p>
@@ -834,9 +849,12 @@
   function recheck(p) {
     const n = (p.scenarios || []).length;
     const line = recheckLine(p);
+    const fixedNow = rechecked(p) === 'fixed';
     return `<h2>Recheck</h2><p>Run ${n > 1 ? `the ${n} tests` : 'the test'} again, and see whether ${p.kind === 'fails' ? (n > 1 ? 'they pass' : 'it passes') : 'the problem is gone'}.</p>
-      ${line ? `<button type="button" class="g-btn pri" data-line="${esc(line)}">Recheck now</button><div class="g-line" hidden></div>` : ''}
-      <p class="small muted">Then open this report again: a fixed problem leaves the list.</p>`;
+      ${act({ action: 'recheck', scenarios: problemScenarios(p).map((sc) => sc.evidenceDir), label: 'Recheck now', line, pri: !fixedNow })}
+      ${sessionLines(p)}
+      ${fixedNow ? '<p class="ok" id="fixed-note"><b>✓ Fixed and rechecked.</b> It is listed under “fixed in this session” on the problems page.</p>'
+        : `<p class="small muted">${served() ? 'A problem whose tests pass after a change moves under “fixed in this session”.' : 'Then open this report again: a fixed problem leaves the list.'}</p>`}`;
   }
 
   /** An action from disk: it copies its line and shows it, to run in the project or paste to an AI Agent. */
@@ -1544,6 +1562,339 @@
     return out;
   }
 
+  // ---------------------------------------------------------------------------------------------- the Review Server (#1047)
+
+  /**
+   * Served by the Review Server (ADR 0040), the page finds it at /api/review and its buttons run the run's own lines,
+   * one job at a time: each shows its progress and its result where its button is, a recheck that passes moves its
+   * problem under “fixed in this session”, a recorded video plays in See it, and a Replay is held live there. Opened
+   * from disk, each button copies its line, and the page says how to start the server. A job's own evidence is served
+   * under session/, as its dir names it.
+   */
+  const LIVE = { review: null, probing: /^https?:$/.test(location.protocol), outputs: {}, errors: {}, videos: {}, loading: {},
+    replay: null, answers: [], sending: false, timer: null };
+  /** A job's own report, opened from the session: its buttons are the base report's, not its own. */
+  const SESSION_PAGE = /^\/session\//.test(location.pathname);
+  const served = () => !!LIVE.review;
+  const jobDone = (j) => j.state !== 'queued' && j.state !== 'running';
+  const GRADLE = SCENARIOS.some((sc) => /^\.\/gradlew /.test(sc.us.replay || (sc.us.failure && sc.us.failure.replay) || ''));
+
+  function fetchJson(url, options) {
+    return fetch(url, Object.assign({ cache: 'no-store', credentials: 'same-origin' }, options || {})).then((r) => r.json()
+      .catch(() => ({ error: `${r.status} ${r.statusText}` })).then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))));
+  }
+  const postJson = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  /** Opened from disk: the goal's line that serves this page, so its buttons run their lines. */
+  function serverLine() {
+    if (served() || LIVE.probing || SESSION_PAGE) return '';
+    const from = SUM.runUrl ? ` -Dunified.from=${shell(SUM.runUrl)}` : '';
+    const maven = `mvn unified:review${from}`, gradle = `./gradlew unifiedReview${from}`;
+    return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the Review Server in the project:
+      <code>${esc(GRADLE ? gradle : maven)}</code>${GRADLE ? '' : `, or <code>${esc(gradle)}</code> with Gradle`}.</p>`;
+  }
+
+  /** The session's word on a scenario: its latest result and how it got there; null from disk. */
+  const sessionOf = (dir) => served() ? (LIVE.review.scenarios || []).find((s) => s.evidenceDir === dir) || null : null;
+  /** A failing problem rechecked in this session: fixed when each of its tests passes after a change, flaky when one passes with nothing changed. */
+  function rechecked(p) {
+    if (!served() || p.kind !== 'fails') return null;
+    const list = (p.scenarios || []).map(sessionOf);
+    if (!list.length || list.some((s) => !s || (s.history || []).length < 2 || s.result !== 'passed')) return null;
+    return list.some((s) => s.flaky) ? 'flaky' : 'fixed';
+  }
+  function sessionChip(p) {
+    const r = rechecked(p);
+    return r === 'fixed' ? '<span class="g-chip ok">✓ Fixed, rechecked</span>'
+      : r === 'flaky' ? '<span class="g-chip doubt">Passes now, with nothing changed: flaky, not fixed</span>' : '';
+  }
+  function sessionLines(p) {
+    return problemScenarios(p).map((sc) => {
+      const s = sessionOf(sc.evidenceDir);
+      return s && (s.history || []).length > 1 ? `<p class="small g-history${s.flaky ? ' warn' : s.result === 'passed' ? ' ok' : ''}">${problemScenarios(p).length > 1 ? esc(shortClass(sc)) + ' › ' + esc(sc.testMethod) + ': ' : ''}${inlineCode(s.line)}</p>` : '';
+    }).join('');
+  }
+
+  /** The jobs an action's button shows: a recheck, a video or a Replay per scenario, else the one for these scenarios. */
+  function jobsOf(action, scenarios) {
+    if (!served()) return [];
+    const all = LIVE.review.jobs || [];
+    const same = (j, list) => j.action === action && j.scenarios.length === list.length && j.scenarios.every((d, i) => d === list[i]);
+    const perScenario = ['recheck', 'video', 'replay'].includes(action);
+    return (perScenario ? scenarios.map((d) => [d]) : [scenarios]).map((list) => all.filter((j) => same(j, list)).pop()).filter(Boolean);
+  }
+  const jobKey = (action, scenarios) => action + ':' + scenarios.join(',');
+
+  /**
+   * An action's button. Served, it runs the action as a job, and its progress and result show under it; from disk,
+   * it copies its line and shows it, or, with no line, isn't there.
+   */
+  function act(o) {
+    const scenarios = o.scenarios || [];
+    if (served()) {
+      const holding = o.action === 'replay' && jobsOf('replay', scenarios).some((j) => !jobDone(j));
+      return `<button type="button" class="g-btn ${o.pri ? 'pri' : ''}"${holding ? ' disabled' : ''} data-act="${esc(o.action)}" data-scenarios="${esc(JSON.stringify(scenarios))}"${o.step ? ` data-step="${esc(o.step)}"` : ''}>${esc(o.label)}</button>
+        <div class="g-job" data-job="${esc(o.action)}" data-job-scenarios="${esc(JSON.stringify(scenarios))}">${jobBoxes(o.action, scenarios)}</div>`;
+    }
+    return o.line ? `<button type="button" class="g-btn ${o.pri ? 'pri' : ''}" data-line="${esc(o.line)}">${esc(o.label)}</button><div class="g-line" hidden></div>` : '';
+  }
+
+  function jobBoxes(action, scenarios) {
+    const error = LIVE.errors[jobKey(action, scenarios)];
+    return (error ? `<p class="small ko" role="alert">${esc(error)}</p>` : '') + jobsOf(action, scenarios).map(jobBox).join('');
+  }
+
+  const RUNNING = {
+    recheck: 'Rechecking: running the test again…', video: 'Recording: running the test again, with a video…',
+    replay: 'Starting the Replay: running the test up to the step, to hold it there…', apply: 'Applying the suggested change…',
+    'recheck-all': 'Rechecking everything: running every test of the module…', 'apply-patch': 'Applying the change: git apply --check, then git apply…',
+  };
+  const jobFile = (j, name) => href(j.dir + '/' + name);
+
+  function jobBox(j) {
+    const tail = (LIVE.outputs[j.id] || []).slice(-12);
+    if (j.state === 'queued') return `<p class="small muted" role="status">Queued${j.waitingFor ? `: ${esc(j.waitingFor)}` : ''}.</p>`;
+    if (j.state === 'running' && j.action === 'replay' && LIVE.replay && LIVE.replay.job === j.id && LIVE.replay.status) {
+      return `<p class="small" role="status"><span class="g-dot" aria-hidden="true"></span> The Replay runs, held below. <span class="muted">Job ${j.id}</span></p>`;
+    }
+    if (j.state === 'running') {
+      return `<p class="small" role="status"><span class="g-spin" aria-hidden="true"></span>${esc(RUNNING[j.action] || 'Running…')} <span class="muted">Job ${j.id}</span></p>`
+        + (tail.length ? `<pre class="g-out" aria-label="The build's last lines">${esc(tail.join('\n'))}</pre>` : '');
+    }
+    return `<div class="g-result" role="status">${jobResult(j)}</div>`;
+  }
+
+  /** What an ended job did, in words, with its evidence a click away. */
+  function jobResult(j) {
+    const log = `<a href="${jobFile(j, 'build.log')}">build.log</a>`;
+    const why = j.error ? `: ${esc(j.error)}` : '';
+    const dir = j.scenarios[0];
+    switch (j.action) {
+      case 'recheck': {
+        const result = (j.results || {})[dir];
+        const s = sessionOf(dir);
+        const latest = jobsOf('recheck', [dir])[0] === j;
+        const report = `<a href="${jobFile(j, 'report.html')}#scenario=${encodeURIComponent(dir)}">its evidence</a>`;
+        if (result === 'passed') {
+          return latest && s && s.flaky ? `<p class="warn"><b>Passes now, with nothing changed.</b> The test is flaky, not fixed: it failed and passed on the same code. ${report}</p>`
+            : `<p class="ok"><b>✓ Passes now.</b> ${report}</p>`;
+        }
+        if (result) return `<p class="ko"><b>✘ Still ${result === 'failed' ? 'fails' : esc(result)}.</b> ${report} · ${log}</p>`;
+        return `<p class="ko"><b>The build ended before the test ran</b>${why}. ${log}</p>`;
+      }
+      case 'video': {
+        const v = LIVE.videos[dir];
+        if (v && v.job === j.id) return '<p class="ok"><b>✓ Recorded.</b> It plays in the Video tab.</p>';
+        if (LIVE.loading[j.id]) return '<p class="small muted">Reading the video…</p>';
+        return `<p class="ko"><b>No video was recorded</b>${why}. ${log}</p>`;
+      }
+      case 'replay':
+        return `<p class="small muted">The Replay ended${j.state === 'error' ? why : ''}. ${log}</p>`;
+      case 'apply':
+      case 'apply-patch':
+        return j.state === 'passed' ? '<p class="ok"><b>✓ Applied</b> to the working tree, not committed. Review it with <code>git diff</code>, then Recheck.</p>'
+          : `<p class="ko"><b>Nothing was applied</b>${why}. ${log}</p>`;
+      case 'recheck-all': {
+        const results = Object.entries(j.results || {});
+        if (!results.length) return `<p class="ko"><b>The build ended before the tests ran</b>${why}. ${log}</p>`;
+        const failed = results.filter(([, st]) => st === 'failed').map(([d]) => d);
+        const fresh = failed.filter((d) => (sessionOf(d) || {}).newFailure);
+        return `<p class="${failed.length ? 'ko' : 'ok'}"><b>${failed.length ? '✘' : '✓'} ${results.length - failed.length} passed, ${failed.length} failed.</b> <a href="${jobFile(j, 'report.html')}">Its report</a></p>`
+          + (fresh.length ? `<p class="small ko">New failures, after a fix: ${fresh.map((d) => esc((byDir.get(d) ? shortClass(byDir.get(d)) + ' › ' + byDir.get(d).testMethod : d))).join(', ')}.</p>` : '');
+      }
+      default:
+        return `<p class="small muted">${esc(j.state)}${why}. ${log}</p>`;
+    }
+  }
+
+  /** Runs an action: one job, or a recheck per scenario. */
+  function submit(action, scenarios, step) {
+    const key = jobKey(action, scenarios);
+    delete LIVE.errors[key];
+    const bodies = action === 'recheck' || action === 'video' ? scenarios.map((d) => ({ action, scenario: d }))
+      : action === 'replay' ? [{ action, scenario: scenarios[0], step }]
+      : action === 'recheck-all' ? [{ action }] : [{ action, scenarios }];
+    let chain = Promise.resolve();
+    for (const body of bodies) {
+      chain = chain.then(() => postJson('/api/jobs', body)).then((job) => { LIVE.review.jobs = (LIVE.review.jobs || []).concat([job]); });
+    }
+    if (action === 'replay') LIVE.answers = [];
+    // a Replay's live panel is drawn with the coach: draw it again once its job is there
+    return chain.catch((e) => { LIVE.errors[key] = String(e.message || e); }).then(() => { if (action === 'replay') render(); else refresh(); poll(); });
+  }
+
+  const busy = () => served() && (LIVE.review.jobs || []).some((j) => !jobDone(j));
+
+  /** Reads the review again while a job runs: progress in place, and the whole page again once one ends. */
+  function poll() {
+    clearTimeout(LIVE.timer);
+    if (!served()) return;
+    const before = new Map((LIVE.review.jobs || []).map((j) => [j.id, j.state]));
+    fetchJson('/api/review').then((review) => {
+      LIVE.review = review;
+      const running = review.jobs.filter((j) => !jobDone(j));
+      return Promise.all(running.map((j) => fetchJson('/api/jobs/' + j.id).then((full) => { LIVE.outputs[j.id] = full.output || []; }, () => {})))
+        .then(() => pollReplay())
+        .then(() => {
+          const ended = review.jobs.filter((j) => jobDone(j) && before.has(j.id) && !jobDone({ state: before.get(j.id) }));
+          if (!ended.length) { refresh(); return; }
+          ended.forEach((j) => { if (j.state !== 'queued') LIVE.outputs[j.id] = LIVE.outputs[j.id] || []; });
+          return loadVideos(true).then(() => render());
+        });
+    }).catch(() => {}).then(() => { if (busy()) LIVE.timer = setTimeout(poll, 1000); });
+  }
+
+  /** The progress boxes and the live Replay, again, without drawing the page again: a video plays on, a lookup typed stays. */
+  function refresh() {
+    main.querySelectorAll('[data-job]').forEach((el) => { el.innerHTML = jobBoxes(el.dataset.job, JSON.parse(el.dataset.jobScenarios || '[]')); });
+    main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
+    // the build's last lines, its newest at the bottom
+    main.querySelectorAll('.g-job .g-out, .g-live-state .g-out').forEach((el) => { el.scrollTop = el.scrollHeight; });
+  }
+
+  /** A recorded video's scenario: the job's own user-steps.json, its files under the job's dir. */
+  function loadVideos(fresh) {
+    const jobs = (LIVE.review.jobs || []).filter((j) => j.action === 'video' && jobDone(j) && !(LIVE.videos[j.scenarios[0]] && LIVE.videos[j.scenarios[0]].job >= j.id) && !LIVE.loading[j.id]);
+    return Promise.all(jobs.map((j) => {
+      const dir = j.scenarios[0], base = byDir.get(dir);
+      if (!base) return null;
+      LIVE.loading[j.id] = true;
+      return fetchJson('/' + jobFile(j, 'summary.json')).then((sum) => {
+        const row = (sum.scenarios || []).find((x) => x.evidenceDir === dir)
+          || (sum.scenarios || []).find((x) => x.testClass === base.testClass && x.testMethod === base.testMethod && String(x.invocation || '') === String(base.invocation || ''));
+        return row ? fetchJson('/' + jobFile(j, row.evidenceDir + 'user-steps.json')).then((us) => {
+          if (!us.video || !us.video.file) return;
+          LIVE.videos[dir] = { job: j.id, sc: Object.assign(Object.create(base), { evidenceDir: j.dir + '/' + row.evidenceDir, us, steps: us.steps || [], _rows: null, _search: null }) };
+          if (fresh && S.problem != null && problemScenarios(PROBLEMS[S.problem])[0] === base) S.tab = 'video';
+        }) : null;
+      }).catch(() => {}).then(() => { delete LIVE.loading[j.id]; });
+    }));
+  }
+  /** The scenario whose video See it plays: the run's own, else one recorded in this session. */
+  const videoOf = (sc) => sc.us.video && sc.us.video.file ? sc : (LIVE.videos[sc.evidenceDir] || {}).sc || null;
+
+  // ---------------------------------------------------------------- live Replay
+
+  /** The held Replay's status, through the server, while the Replay job runs. */
+  function pollReplay() {
+    const job = (LIVE.review.jobs || []).filter((j) => j.action === 'replay').pop();
+    if (!job || job.state !== 'running') { LIVE.replay = null; return Promise.resolve(); }
+    return fetchJson('/api/replay').then((about) => (about.state === 'held'
+      ? fetchJson('/api/replay/status').then((status) => { LIVE.replay = { job: about.job, status }; }, () => { LIVE.replay = { job: about.job }; })
+      : (LIVE.replay = { job: about.job })), () => {});
+  }
+
+  /** The live Replay in See it, while its job is queued or running: where it is held, and its commands. */
+  function livePanel(sc, r) {
+    const job = jobsOf('replay', [sc.evidenceDir])[0];
+    if (!job || jobDone(job)) return '';
+    return `<section class="g-live" data-live="${esc(sc.evidenceDir)}" aria-label="Live Replay">
+      <div class="g-live-state"></div>
+      <div class="g-live-acts">
+        <button type="button" class="g-btn pri" data-replay="step"></button>
+        <button type="button" class="g-btn" data-replay="describe">Describe the page</button>
+        <button type="button" class="g-btn" data-replay="resume">Resume</button>
+        <button type="button" class="g-btn" data-replay="end">End Replay</button>
+      </div>
+      <form class="g-find"><input aria-label="A lookup to try on the live page" placeholder="Try a lookup on the live page, e.g. page.find(UnifiedButton.class).withText(&quot;Save&quot;)"><button type="submit" class="g-btn">Find</button></form>
+      <div class="g-live-answers" aria-live="polite"></div></section>`;
+  }
+
+  function liveRefresh(el) {
+    const job = jobsOf('replay', [el.dataset.live])[0];
+    if (!job) return;
+    const st = LIVE.replay && LIVE.replay.job === job.id ? LIVE.replay.status : null;
+    const held = !!(st && st.held && !st.takenOver);
+    const n = st && st.heldStep;
+    let h;
+    if (job.state === 'queued') h = `<p class="small muted"><b>Replay queued</b>${job.waitingFor ? `: ${esc(job.waitingFor)}` : ''}.</p>`;
+    else if (!st) {
+      const tail = (LIVE.outputs[job.id] || []).slice(-8);
+      h = `<p class="small"><span class="g-spin" aria-hidden="true"></span><b>Starting the Replay:</b> the test runs again up to the step and waits there, its application in a browser window of its own.</p>`
+        + (tail.length ? `<pre class="g-out">${esc(tail.join('\n'))}</pre>` : '');
+    } else if (!st.held) h = '<p class="small"><span class="g-spin" aria-hidden="true"></span>The test runs…</p>';
+    else {
+      h = `<p class="g-live-head"><span class="g-dot" aria-hidden="true"></span><b>Live: the test is held ${esc(st.takenOver ? 'and taken over' : st.held)}</b></p>
+        ${st.failure ? `<p class="small ko">✘ ${esc(st.failure)}</p>` : ''}
+        ${st.code ? `<code class="g-cmd">${esc(st.code)}</code>` : ''}
+        ${st.target ? `<p class="small muted">${esc(/^held step/.test(st.target) ? 'The ' + st.target : 'The held step’s target is ' + st.target)}.</p>` : ''}
+        <p class="small muted">The application waits in its own browser window: look around it, try a lookup here, then run the step.</p>`;
+    }
+    const state = el.querySelector('.g-live-state');
+    if (state.innerHTML !== h) state.innerHTML = h;
+    const acts = el.querySelector('.g-live-acts'), find = el.querySelector('.g-find');
+    acts.hidden = find.hidden = job.state !== 'running' || !st;
+    const stepButton = el.querySelector('[data-replay=step]');
+    stepButton.textContent = n ? `Run step ${n}` : 'Run the step';
+    stepButton.disabled = !held || LIVE.sending;
+    el.querySelectorAll('[data-replay]:not([data-replay=step]), .g-find button, .g-find input').forEach((b) => {
+      b.disabled = LIVE.sending || (!held && b.dataset.replay !== 'end');
+    });
+    const answers = LIVE.answers.slice(0, 5).map((x) => `<div class="g-answer"><code>› ${esc(x.command)}</code>${x.answer ? answerHtml(x.answer) : ' <span class="small muted">…</span>'}</div>`).join('');
+    const box = el.querySelector('.g-live-answers');
+    if (box.innerHTML !== answers) box.innerHTML = answers;
+  }
+
+  /** A Replay's answer, as the console page shows it: an error, a Findable View, a lookup's matches, or its words. */
+  function answerHtml(a) {
+    if (a.error) {
+      const rest = Object.assign({}, a);
+      delete rest.error;
+      return `<div class="small ko">${esc(a.error)}</div>` + (Object.keys(rest).length ? answerHtml(rest) : '');
+    }
+    if (Array.isArray(a.view)) return `<pre class="g-out">${esc(a.view.join('\n'))}</pre>`;
+    if (Array.isArray(a.found)) return `<div class="small">${plural(a.matches ?? a.found.length, 'match', 'matches')}</div><pre class="g-out">${esc(a.found.join('\n'))}</pre>`;
+    const plain = Object.entries(a).filter(([, v]) => v != null && v !== '' && (typeof v !== 'object' || (Array.isArray(v) && v.every((x) => typeof x !== 'object'))));
+    return `<dl class="g-kv small">${plain.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join('\n') : v)}</dd>`).join('')}</dl>`;
+  }
+
+  function replaySend(command) {
+    if (LIVE.sending) return;
+    const entry = { command, answer: null };
+    LIVE.answers.unshift(entry);
+    LIVE.sending = true;
+    refresh();
+    postJson('/api/replay/command', { command }).then((a) => { entry.answer = a; }, (e) => { entry.answer = { error: String(e.message || e) }; })
+      .then(() => { LIVE.sending = false; return pollReplay(); }).then(() => { refresh(); poll(); });
+  }
+
+  main.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (b && served()) {
+      submit(b.dataset.act, JSON.parse(b.dataset.scenarios || '[]'), b.dataset.step || null);
+      return;
+    }
+    const c = e.target.closest('[data-replay]');
+    if (c && served()) replaySend(c.dataset.replay);
+  });
+  main.addEventListener('submit', (e) => {
+    const form = e.target.closest('.g-find');
+    if (!form) return;
+    e.preventDefault();
+    const lookup = form.querySelector('input').value.trim();
+    if (lookup) replaySend('find ' + lookup);
+  });
+
+  /** Served by the Review Server: its review, read once, turns the buttons on. */
+  function connect() {
+    if (!LIVE.probing) return;
+    if (SESSION_PAGE) { LIVE.probing = false; return; }
+    fetchJson('/api/review').then((review) => {
+      if (review && Array.isArray(review.actions)) LIVE.review = review;
+    }, () => {}).then(() => {
+      LIVE.probing = false;
+      return served() ? loadVideos(false).then(pollReplay) : null;
+    }).then(() => { render(); if (busy()) poll(); });
+  }
+
+  /** The run's own build line, every test of the module, from a scenario's line: what Recheck everything runs. */
+  function wholeRunLine() {
+    const sc = SCENARIOS.find((x) => x.us.replay || (x.us.failure && x.us.failure.replay));
+    if (!sc) return null;
+    return (sc.us.replay || sc.us.failure.replay).replace(/ -Dvaadin\.testing\.replay\.[a-z.-]+=('[^']*'|\S+)/g, '')
+      .replace(/ -D(?:it\.)?test=('[^']*'|\S+)/g, '').replace(/ --tests ('[^']*'|\S+)/g, '');
+  }
+
   // ---------------------------------------------------------------------------------------------- Replay lines
 
   /** The scenario's Replay line, held before this step (#781); null inside a Backend Step, or without a line. */
@@ -1595,4 +1946,5 @@
   readHash();
   render();
   app.hidden = false;
+  connect();
 })();
