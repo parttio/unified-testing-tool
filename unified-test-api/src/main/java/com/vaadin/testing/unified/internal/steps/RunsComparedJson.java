@@ -8,8 +8,9 @@ import java.util.Map;
 /**
  * The summary a comparison of runs opens in the Unified Report with (#1035): each Testing Tool's {@code summary.json}
  * made into one. Its {@code runs} say what each Testing Tool ran; each scenario carries its {@code tool}, each
- * comparison the Testing Tool it is {@code of}; the counts are all of them together. A comparison has no
- * {@code summary.json} of its own: this is for its {@code data.js} only.
+ * comparison the Testing Tool it is {@code of}; the counts are all of them together; its {@code problems} are the
+ * runs' differences and the failures they share (#1057). {@code CompareRuns} writes it as the comparison's
+ * {@code summary.json}, and into its {@code data.js}.
  */
 public final class RunsComparedJson {
     private RunsComparedJson() {}
@@ -20,6 +21,17 @@ public final class RunsComparedJson {
      * @param reference the Testing Tool the others are compared with
      */
     public static String json(Map<String, String> byTool, String reference) {
+        return json(byTool, reference, null, List.of());
+    }
+
+    /**
+     * With the runs' problems (#1057), as a run's {@code summary.json} has its own: what the report opens on.
+     *
+     * @param headline the runs in one sentence; null without problems
+     * @param problems each as {@code summary.json} has it, the scenarios by their directory from the report
+     */
+    public static String json(Map<String, String> byTool, String reference, String headline,
+            List<Map<String, Object>> problems) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<Object> runs = new ArrayList<>();
         List<Object> compared = new ArrayList<>();
@@ -62,6 +74,12 @@ public final class RunsComparedJson {
         out.put("passed", passed);
         out.put("failed", failed);
         out.put("skipped", skipped);
+        if (headline != null) {
+            out.put("headline", headline);
+            if (!problems.isEmpty()) {
+                out.put("problems", problems);
+            }
+        }
         if (!compared.isEmpty()) {
             out.put("comparedWith", compared);
         }

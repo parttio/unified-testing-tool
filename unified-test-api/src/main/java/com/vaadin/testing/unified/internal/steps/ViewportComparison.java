@@ -49,8 +49,14 @@ public record ViewportComparison(String tool, ViewportSize reference, List<Viewp
      * @param number its number in the reference run, from 1
      * @param step the User Step that measured it
      * @param atSize what each Viewport has there, by Viewport; the reference included, without lost components
+     * @param index that User Step's {@code index} in the reference run, {@code 3} or {@code 2.1}; null when unknown
      */
-    public record Point(int number, String step, Map<String, AtSize> atSize) {}
+    public record Point(int number, String step, Map<String, AtSize> atSize, String index) {
+
+        public Point(int number, String step, Map<String, AtSize> atSize) {
+            this(number, step, atSize, null);
+        }
+    }
 
     /**
      * A measurement point at one Viewport.
@@ -135,7 +141,7 @@ public record ViewportComparison(String tool, ViewportSize reference, List<Viewp
                         : lost(at.components(), there.components()), there.screenshot() == null ? null
                                 : run.getValue().evidencePath() + there.screenshot()));
             }
-            points.add(new Point(k + 1, at.step(), atSize));
+            points.add(new Point(k + 1, at.step(), atSize, at.index()));
         }
         Map<String, List<String>> steps = new LinkedHashMap<>();
         Map<String, String> evidence = new LinkedHashMap<>();
@@ -177,7 +183,7 @@ public record ViewportComparison(String tool, ViewportSize reference, List<Viewp
 
     /** A measured User Step of a run: its line's position in the run's User Steps, from 0, and its layout. */
     private record Measured(int line, String step, List<String> findings, List<Map<String, Object>> components,
-            String screenshot) {}
+            String screenshot, String index) {}
 
     private static List<Measured> measured(ScenarioResult run) {
         List<Measured> measured = new ArrayList<>();
@@ -196,7 +202,7 @@ public record ViewportComparison(String tool, ViewportSize reference, List<Viewp
                         ScenarioResult.entries(layout.get("findings")).stream()
                                 .map(f -> ScenarioResult.string(f, "text")).toList(),
                         ScenarioResult.entries(layout.get("components")),
-                        layout.get("screenshot") instanceof String s ? s : null));
+                        layout.get("screenshot") instanceof String s ? s : null, ScenarioResult.string(entry, "index")));
             }
             line[0]++;
             if (ScenarioResult.nests(entry)) {

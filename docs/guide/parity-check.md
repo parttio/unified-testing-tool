@@ -461,7 +461,7 @@ java -cp unified-test-api/target/classes com.vaadin.testing.unified.report.Compa
   unified-test-parity/target/evidence-vaadin8 unified-test-parity/target/evidence-playwright
 ```
 
-`CompareRuns` prints the [Parity Check report](#reading-the-parity-check-report), and writes it as a Unified Report into `target/runs-compared` (or `--out <dir>`): open its `report.html`, which opens on the Parity Check under Compare, every scenario of both runs a click away. Instead of it, the second run can compare itself with the first: `-Dvaadin.testing.user-steps.compare-dir=target/evidence-vaadin8` puts the same section in its own `summary.md` and `report.html`.
+`CompareRuns` prints the [Parity Check report](#reading-the-parity-check-report), and writes it as a Unified Report into `target/runs-compared` (or `--out <dir>`): open its `report.html`, which opens on the scenarios that differ, as problems by view *(unreleased, [#1057](https://github.com/parttio/unified-testing-tool/issues/1057))*: `Passes on Vaadin 8, fails on Playwright at step 3`, each opening on both runs' steps side by side, parting where they differ, with the hint. The Parity Check under Compare lists them all, every scenario of both runs a click away. Instead of it, the second run can compare itself with the first: `-Dvaadin.testing.user-steps.compare-dir=target/evidence-vaadin8` puts the same section in its own `summary.md` and `report.html`.
 
 ### In CI
 

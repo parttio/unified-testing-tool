@@ -278,3 +278,24 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-diff, .g-answer-text { white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 20rem; }
 .g-changed { border: 1px solid color-mix(in srgb, var(--aura-orange, #d97706) 50%, transparent); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
   background: color-mix(in srgb, var(--aura-orange, #d97706) 6%, transparent); }
+/* runs compared as problems (#1057): a comparison's two runs side by side, a Viewport's two sizes; the PR filter */
+.g-pin.compared { background: #8250df; } .g-pin.viewport { background: #9a6700; }
+.g-chip.compared { background: color-mix(in srgb, #8250df 14%, transparent); color: #6639ba; }
+.g-chip.viewport { background: color-mix(in srgb, #9a6700 14%, transparent); color: #7d4e00; }
+.g-big .compared { color: #6639ba; } .g-big .viewport { color: #7d4e00; }
+.g-step-card.compared { border-color: #8250df; background: color-mix(in srgb, #8250df 8%, transparent); }
+.g-step-card.viewport { border-color: #9a6700; background: color-mix(in srgb, #9a6700 8%, transparent); }
+.g-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--vaadin-gap-m); }
+.g-side { border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-m); padding: var(--vaadin-padding-s) var(--vaadin-padding-m); min-width: 0; }
+.g-side h3 { margin: 0 0 var(--vaadin-gap-xs); font-size: var(--aura-font-size-m); }
+.g-side p { margin: var(--vaadin-gap-xs) 0; }
+.g-steps li.same { color: var(--vaadin-text-color-secondary); }
+.g-steps li.part { background: color-mix(in srgb, #8250df 10%, transparent); border-radius: var(--vaadin-radius-m); }
+.g-steps li.part .num { background: #8250df; color: #fff; }
+.g-steps li.fails.part .num { background: var(--aura-red); }
+.g-parts { color: #6639ba; font-weight: var(--aura-font-weight-semibold); }
+.g-hint { border-inline-start: 3px solid #8250df; padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); background: color-mix(in srgb, #8250df 8%, transparent); border-radius: 0 var(--vaadin-radius-m) var(--vaadin-radius-m) 0; }
+.g-card .finding { color: #9a6700; }
+.g-card .lost { color: #8250df; }
+.g-filter { margin: 0; display: flex; gap: var(--vaadin-gap-s); align-items: center; flex-wrap: wrap; }
+.g-filter .g-btn.on { background: var(--aura-accent-color); color: var(--aura-accent-contrast-color, #fff); }

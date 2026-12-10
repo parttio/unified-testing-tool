@@ -152,6 +152,8 @@ class UnifiedReportPageTest {
     private static Path recording;
     private Page page;
     private Path report;
+    private Path evidence;
+    private List<ScenarioResult> scenarios;
     private final List<String> problems = new ArrayList<>();
 
     @BeforeAll
@@ -201,7 +203,8 @@ class UnifiedReportPageTest {
                 text field “Email”   page.find(UnifiedTextField.class).withLabel("Email")
                 button “Sign up”     page.find(UnifiedButton.class).withText("Sign up")
                 """);
-        List<ScenarioResult> scenarios = List.of(checkout, people, paired, video, signUp);
+        scenarios = List.of(checkout, people, paired, video, signUp);
+        this.evidence = evidence;
         String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0, null),
                 s -> s == checkout ? List.of("CheckoutTest/pays/failure.png") : List.of()).json();
         UnifiedReport.write(evidence, json, scenarios);
@@ -502,5 +505,37 @@ class UnifiedReportPageTest {
         assertEquals(image.y + y * image.height, box.y, 1.5, "top");
         assertEquals(width * image.width, box.width, 1.5, "width");
         assertEquals(height * image.height, box.height, 1.5, "height");
+    }
+
+    @Test
+    void changedInThisPrIsAFilterOfTheProblemsShownFirst() throws Exception {
+        // the PR changed CheckoutTest: its failure is one of the two problems
+        String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0,
+                com.vaadin.testing.unified.internal.steps.ChangedFiles.of("origin/main",
+                        List.of("src/test/java/demo/CheckoutTest.java"), List.of(),
+                        java.util.Map.of("src/test/java/demo/CheckoutTest.java", "class CheckoutTest {}"))),
+                s -> List.of()).json();
+        UnifiedReport.write(evidence, json, scenarios);
+        open("");
+
+        Locator filter = page.locator("#only-changed");
+        assertEquals("1 of these problems is in tests this PR changed", filter.innerText().strip());
+        Locator first = page.locator(".g-home > *:not(.g-sub):not(.g-headline)").first();
+        assertEquals("changed-filter", first.getAttribute("id"), "the filter comes first, before the problems");
+        assertEquals(2, page.locator("main .g-problem").count());
+
+        filter.click();
+        page.waitForFunction("() => location.hash.includes('changed=1')");
+        Locator shown = page.locator("main .g-problem");
+        assertEquals(1, shown.count());
+        assertTrue(shown.innerText().contains("Step 2 fails: click button “Pay”"), shown.innerText());
+        assertEquals("1", shown.locator(".g-pin").innerText(), "a problem keeps its number");
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "changed-filter.png")).setFullPage(true));
+        }
+
+        page.locator("#all-problems").click();
+        page.waitForFunction("() => !location.hash.includes('changed=1')");
+        assertEquals(2, page.locator("main .g-problem").count());
     }
 }

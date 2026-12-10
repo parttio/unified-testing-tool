@@ -358,6 +358,13 @@ class RunSummaryWriterTest {
         String data = Files.readString(evidence().resolve("summary.json"), StandardCharsets.UTF_8);
         assertTrue(data.contains("\"comparedWith\": ["), data);
         assertTrue(data.contains("\"differsOn\": ["), data);
+        // the difference is one of the run's problems (#1057): both sides' steps, the other run's not in this report
+        assertTrue(data.contains("\"headline\": \"No test fails. 1 thing is worth a look.\""), data);
+        assertTrue(data.contains("\"kind\": \"compared\",\n      \"title\": \"Passes on both, but Playwright takes other User"
+                + " Steps from step 1\""), data);
+        assertTrue(data.contains("\"tool\": \"browserless\",\n            \"status\": \"passed\",\n            \"steps\": [\n"
+                + "              \"open Home\""), data);
+        assertTrue(data.contains("-Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/browserless\""), data);
         assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"lead\": \"1 scenario ran on both Testing Tools"));
         assertEquals(List.of(), log);
     }

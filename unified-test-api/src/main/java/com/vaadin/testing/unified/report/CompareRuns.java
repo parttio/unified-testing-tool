@@ -3,7 +3,9 @@ package com.vaadin.testing.unified.report;
 import com.vaadin.testing.unified.internal.BuildOutput;
 import com.vaadin.testing.unified.internal.report.UnifiedReport;
 
+import com.vaadin.testing.unified.internal.steps.ComparedProblems;
 import com.vaadin.testing.unified.internal.steps.Revision;
+import com.vaadin.testing.unified.internal.steps.RunProblems;
 import com.vaadin.testing.unified.internal.steps.RunComparison;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
@@ -47,8 +49,9 @@ import java.util.stream.Stream;
  * the Testing Tools are compared at their widest Viewport.
  * <p>
  * The comparison is written into {@code --out <dir>} as a Unified Report (ADR 0039, #1035): {@code report.html}
- * opens on every scenario of every run, with a Compare view per comparison, each scenario's evidence read from its
- * run's directory, where it stays.
+ * opens on the runs' problems (#1057), the scenarios that differ and what the Viewports lose, by view, with every
+ * scenario of every run and a Compare view per comparison behind them, each scenario's evidence read from its run's
+ * directory, where it stays. Its {@code summary.json} holds the runs and their problems.
  * <p>
  * It prints Markdown, and appends it to the GitHub job summary when {@code GITHUB_STEP_SUMMARY} is set. It reports:
  * the exit code is 0 whatever the runs say, and 2 when there is nothing to compare: neither two Testing Tools nor
@@ -127,6 +130,7 @@ public final class CompareRuns {
         // every run, every Viewport: the report opens any of them, while the Testing Tools compare at the widest
         Map<String, List<ScenarioResult>> allByTool = new TreeMap<>(byTool);
         List<String> viewportComparisons = new ArrayList<>();
+        List<ViewportComparison> byViewport = new ArrayList<>();
         // a Testing Tool run at several Viewports: a Viewport Comparison (ADR 0011)
         for (Map.Entry<String, List<ScenarioResult>> tool : byTool.entrySet()) {
             ViewportComparison comparison = ViewportComparison.of(tool.getKey(), tool.getValue());
@@ -134,6 +138,7 @@ public final class CompareRuns {
                 md.append(md.length() == 0 ? "" : "\n").append(ViewportComparisonReport.markdown(comparison));
                 String json = ViewportComparisonReport.json(comparison, outDir);
                 viewportComparisons.add(json);
+                byViewport.add(comparison);
                 Files.createDirectories(outDir);
                 Files.writeString(outDir.resolve(ViewportComparisonReport.JSON_FILE), json, StandardCharsets.UTF_8);
                 tool.setValue(atWidest(tool.getValue()));
@@ -164,7 +169,7 @@ public final class CompareRuns {
                         "#### " + shown(tool.getKey()) + " compared with " + shown(reference)));
             }
         }
-        Path page = report(allByTool, comparisons, reference, runs, viewportComparisons, outDir);
+        Path page = report(allByTool, comparisons, reference, runs, viewportComparisons, byViewport, outDir);
         out.print(md);
         appendToSummary(stepSummary, md);
         // not in the Markdown: the job summary can't link a file on the runner
@@ -180,8 +185,8 @@ public final class CompareRuns {
      * @return its {@code report.html}
      */
     private static Path report(Map<String, List<ScenarioResult>> byTool, Map<String, List<RunComparison>> comparisons,
-            String reference, List<Revision.OfRun> runs, List<String> viewportComparisons, Path outDir)
-            throws IOException {
+            String reference, List<Revision.OfRun> runs, List<String> viewportComparisons,
+            List<ViewportComparison> byViewport, Path outDir) throws IOException {
         Function<ScenarioResult, String> dirs = s -> ViewportComparisonReport.dir(s.evidencePath(), outDir);
         Function<ScenarioResult, List<String>> evidence = s -> evidence(s, outDir);
         Map<String, String> summaries = new LinkedHashMap<>();
@@ -197,10 +202,43 @@ public final class CompareRuns {
             all.addAll(byTool.get(tool));
         }
         Files.createDirectories(outDir);
-        UnifiedReport.write(outDir, RunsComparedJson.json(summaries, reference), all, dirs,
+        List<RunProblems.Problem> problems = problems(all, comparisons, byViewport, dirs, outDir);
+        long failed = all.stream().filter(ScenarioResult::failed).count();
+        String summary = RunsComparedJson.json(summaries, reference, RunProblems.headline(failed, problems),
+                problems.stream().map(p -> p.asJson(dirs)).toList());
+        // the comparison's own summary.json: its problems, for an AI Agent as for the page (ADR 0039)
+        Files.writeString(outDir.resolve(RunSummaryJson.FILE), summary, StandardCharsets.UTF_8);
+        UnifiedReport.write(outDir, summary, all, dirs,
                 ",\nviewportComparisons: [" + String.join(",\n", viewportComparisons.stream().map(String::strip)
                         .toList()) + "]");
         return outDir.resolve(UnifiedReport.FILE);
+    }
+
+    /**
+     * The problems the runs compared open on (#1057): each Testing Tool's differences with the reference, then what
+     * each Viewport Comparison finds, then the failures no difference explains, those of every run together, so a
+     * test that fails alike on every run is one problem.
+     */
+    private static List<RunProblems.Problem> problems(List<ScenarioResult> all,
+            Map<String, List<RunComparison>> comparisons, List<ViewportComparison> byViewport,
+            Function<ScenarioResult, String> dirs, Path outDir) {
+        RunProblems.Views views = RunProblems.Views.of(all);
+        List<RunProblems.Problem> problems = new ArrayList<>();
+        java.util.Set<ScenarioResult> differ = new java.util.HashSet<>();
+        comparisons.forEach((tool, list) -> {
+            problems.addAll(ComparedProblems.compared(tool, list, views, dirs));
+            list.forEach(c -> c.differences().forEach(d -> {
+                differ.add(d.here());
+                differ.add(d.there());
+            }));
+        });
+        Map<String, ScenarioResult> byPath = new java.util.HashMap<>();
+        all.forEach(s -> byPath.putIfAbsent(s.evidencePath(), s));
+        for (ViewportComparison vc : byViewport) {
+            problems.addAll(ComparedProblems.viewports(vc, byPath::get, views, outDir));
+        }
+        problems.addAll(RunProblems.failures(all.stream().filter(s -> !differ.contains(s)).toList(), views));
+        return problems;
     }
 
     /**

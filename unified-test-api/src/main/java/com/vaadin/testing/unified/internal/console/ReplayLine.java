@@ -222,6 +222,65 @@ public record ReplayLine(Runner runner, String testClass, String testMethod, Int
         return viewport ? run : remove(run, java.util.regex.Pattern.quote(VIEWPORT));
     }
 
+    // ---------------------------------------------------------------- rechecking runs compared (#1057)
+
+    /**
+     * The line that runs scenarios again on two Testing Tools and compares the runs, from disk (#1057): {@code first}
+     * as a plain run into its own evidence directory, then {@code second} into another, compared with the first's
+     * through {@code vaadin.testing.user-steps.compare-dir}, so that the second run's report holds the comparison.
+     * The two are joined by {@code ;}: the second runs when a test of the first fails.
+     *
+     * @param first the reference's line, a line {@link #command()} built (Vaadin 8 in a Parity Check)
+     * @param second the line of the Testing Tool compared with it
+     */
+    public static String onBoth(String first, String second) {
+        String a = plain(first);
+        String b = plain(second);
+        String dirA = recheckDir(a, tool(a).orElse("first"));
+        String dirB = recheckDir(b, tool(b).orElse("second"));
+        if (dirA.equals(dirB)) {
+            dirB = dirB + "-compared";
+        }
+        return replace(a, EVIDENCE_DIR, dirA) + "; " + replace(replace(b, EVIDENCE_DIR, dirB), COMPARE_DIR, dirA);
+    }
+
+    /**
+     * The line that runs scenarios again at each Viewport of a Viewport Comparison and compares the runs with
+     * {@code CompareRuns}, from disk (#1057): the line once per size, each into its own evidence directory, then
+     * {@code CompareRuns} over them into {@code unified-recheck/viewports}, whose {@code report.html} opens on them.
+     *
+     * @param line a line {@link #command()} built
+     * @param sizes the Viewports, the widest first
+     */
+    public static String atViewports(String line, List<com.vaadin.testing.unified.ViewportSize> sizes) {
+        String plain = plain(line);
+        List<String> runs = new java.util.ArrayList<>();
+        List<String> dirs = new java.util.ArrayList<>();
+        for (com.vaadin.testing.unified.ViewportSize size : sizes) {
+            String value = (size.name().isEmpty() ? "" : size.name() + ":") + size.width() + "x" + size.height();
+            String dir = recheckDir(plain, "viewport-" + (size.name().isEmpty() ? size.width() + "x" + size.height()
+                    : size.name()));
+            dirs.add(dir);
+            runs.add(replace(replace(plain, VIEWPORT, value), EVIDENCE_DIR, dir));
+        }
+        String out = recheckDir(plain, "viewports");
+        String args = "--out " + out + " " + String.join(" ", dirs);
+        runs.add(plain.startsWith("./gradlew ")
+                ? "java -cp '<the unified-test-api jar>' " + COMPARE_RUNS + " " + args
+                : "mvn exec:java -Dexec.mainClass=" + COMPARE_RUNS + " -Dexec.classpathScope=test -Dexec.args="
+                        + shell(args));
+        return String.join("; ", runs);
+    }
+
+    /** Where a recheck of runs compared writes a run's evidence: under the build's own output directory. */
+    static String recheckDir(String line, String name) {
+        return (line.startsWith("./gradlew ") ? "build" : "target") + "/unified-recheck/" + name;
+    }
+
+    private static final String EVIDENCE_DIR = "vaadin.testing.evidence-dir";
+    private static final String COMPARE_DIR = "vaadin.testing.user-steps.compare-dir";
+    private static final String COMPARE_RUNS = "com.vaadin.testing.unified.report.CompareRuns";
+
     /**
      * The words of a line as {@link #command()} writes them, for a program to run without a shell: split at spaces,
      * each single-quoted part taken as it is, with {@code '\''} for a quote.
