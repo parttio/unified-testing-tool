@@ -1381,7 +1381,20 @@
     return out;
   }
 
+  /** The player is in full screen: the step's evidence waits, since drawing it again would take the player out of it. */
+  const playerFullscreen = () => !!(PLAYER && document.fullscreenElement && document.fullscreenElement.contains(PLAYER.el));
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && S.staleView) {
+      S.staleView = false;
+      if (S.scenario) stepView();
+    }
+  });
+
   function stepView() {
+    if (playerFullscreen()) {
+      S.staleView = true;
+      return;
+    }
     const sc = S.scenario;
     const all = stepRows(sc);
     const k = all.findIndex((r) => r.e.index === S.step);
@@ -1437,7 +1450,9 @@
   /**
    * The Video Walkthrough (ADR 0036) of the scenario open: its video.webm, played from disk, with the step's target
    * outlined where it was just before the step acted and the step as a caption. The steps in the side panel are its
-   * chapters: picking one seeks the video, and the video picks the step it reaches. It holds on each step a while.
+   * chapters: picking one pauses the video where that step starts, and the video, played, picks the step it reaches. It
+   * holds on each step a while. Its own full-screen button puts the whole player in full screen, outline and caption
+   * with it: the video's native one would show the bare video, so it is hidden.
    */
   const HOLDS = [0, 800, 1500, 3000];
   let PLAYER = null;
@@ -1447,18 +1462,20 @@
     const steps = stepRows(sc).map((r) => r.e).filter((e) => e.video && e.video.startMs != null);
     const el = document.createElement('div');
     el.className = 'player';
-    el.innerHTML = `<div class="stage"><video controls muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
+    el.innerHTML = `<div class="stage"><video controls controlslist="nofullscreen" disablepictureinpicture muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
       <div class="caption"></div>
       <div class="pcontrols small">
         <vaadin-button theme="primary small" class="play">Play</vaadin-button>
         <span>Hold on each step ${HOLDS.map((ms) => `<button type="button" class="hold-ms" data-ms="${ms}">${ms ? (ms / 1000).toFixed(1) + ' s' : 'none'}</button>`).join('')}</span>
         <span>Speed ${[0.5, 1].map((r) => `<button type="button" class="rate" data-rate="${r}">${r}×</button>`).join('')}</span>
         <label><input type="checkbox" class="show-target" checked> Step Target (h)</label>
+        <button type="button" class="fullscreen" aria-pressed="false" title="Full screen (f), with the Step Target and the caption">⛶ Full screen</button>
         <span class="muted">Space plays or pauses</span>
       </div>`;
     const video = el.querySelector('video'), box = el.querySelector('.target'), hold = el.querySelector('.hold');
     const caption = el.querySelector('.caption'), play = el.querySelector('.play');
-    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true };
+    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true, pin: null };
+    const order = (index) => steps.findIndex((x) => x.index === index);
     const stepAt = (ms) => { let at = null; for (const e of steps) if (e.video.startMs <= ms) at = e; return at; };
     const startOf = (index) => { const e = steps.find((x) => x.index === index); return e ? e.video.startMs / 1000 + 0.001 : null; };
     const draw = () => {
@@ -1476,7 +1493,13 @@
     };
     const tick = () => {
       if (!p.live) return;
-      const at = stepAt(video.currentTime * 1000);
+      // a seek in flight says nothing yet; and a step picked stays picked until the video has gone past it, so a seek
+      // landing a frame early, or two steps within one frame, can't move the pick to the step before
+      let at = video.seeking ? steps.find((x) => x.index === p.current) || null : stepAt(video.currentTime * 1000);
+      if (p.pin && !video.seeking) {
+        if (order(at ? at.index : null) <= order(p.pin.index)) at = steps.find((x) => x.index === p.pin.index);
+        else p.pin = null;
+      }
       const index = at ? at.index : null;
       if (index !== p.current) {
         p.current = index;
@@ -1500,26 +1523,62 @@
         clearTimeout(p.timer);
         video.pause();
       } else {
-        if (video.ended) { p.held.clear(); video.currentTime = 0; }
+        if (video.ended) { p.held.clear(); p.pin = null; video.currentTime = 0; }
         p.playing = true;
         video.play();
       }
       draw();
     };
+    /** A step picked: the video pauses where it starts, and Play goes on from there. */
     p.seek = (index) => {
       const t = startOf(index);
       if (t == null) return;
       clearTimeout(p.timer);
       p.holding = false;
-      const k = steps.findIndex((x) => x.index === index);
+      p.playing = false;
+      video.pause();
+      const k = order(index);
       p.held = new Set(steps.slice(0, k + 1).map((x) => x.index)); // no hold on the step just picked
       p.current = index;
+      p.pin = { index, t };
       if (video.readyState >= 1) video.currentTime = t;
       else video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
       draw();
+      if (p.onStep) p.onStep(index);
     };
+    /** Full screen: the coach's whole player, its chapters with it, else this one; Esc leaves. */
+    p.fullscreen = () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else {
+        const t = el.closest('.g-player') || el;
+        if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
+      }
+    };
+    const fs = el.querySelector('.fullscreen');
+    const onFullscreen = () => {
+      const on = !!document.fullscreenElement && document.fullscreenElement.contains(el);
+      el.classList.toggle('fs', on);
+      fs.setAttribute('aria-pressed', on);
+      fs.textContent = on ? '⛶ Exit full screen' : '⛶ Full screen';
+    };
+    document.addEventListener('fullscreenchange', onFullscreen);
+    fs.addEventListener('click', p.fullscreen);
+    // a double-click goes to this full screen, not the video's own, which would leave the outline and caption behind
+    video.addEventListener('dblclick', (ev) => { ev.preventDefault(); p.fullscreen(); });
+    // the stage takes the video's own shape, so the outline, in % of it, sits on the component at any size
+    const shape = () => { if (video.videoWidth && video.videoHeight) el.style.setProperty('--ar', video.videoWidth / video.videoHeight); };
+    video.addEventListener('loadedmetadata', shape);
+    shape();
+    // a seek of the video's own (its timeline, a key) ends the pick: the position picks the step again
+    video.addEventListener('seeked', () => { if (p.pin && Math.abs(video.currentTime - p.pin.t) > 0.1) p.pin = null; });
     p.toggleTarget = () => { p.highlight = !p.highlight; el.querySelector('.show-target').checked = p.highlight; draw(); };
-    p.stop = () => { p.live = false; clearTimeout(p.timer); video.pause(); };
+    p.stop = () => {
+      p.live = false;
+      clearTimeout(p.timer);
+      video.pause();
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      if (document.fullscreenElement && document.fullscreenElement.contains(el)) document.exitFullscreen().catch(() => {});
+    };
     play.addEventListener('click', p.toggle);
     el.querySelectorAll('.hold-ms').forEach((b2) => (b2.onclick = () => { p.holdMs = Number(b2.dataset.ms); draw(); }));
     el.querySelectorAll('.rate').forEach((b2) => (b2.onclick = () => { p.rate = Number(b2.dataset.rate); video.playbackRate = p.rate; draw(); }));
@@ -2191,12 +2250,19 @@
   // ---------------------------------------------------------------------------------------------- keys
 
   addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && document.fullscreenElement) return; // Esc leaves the full screen, and only that
+    // the player's keys, on the scenario page and in the coach, in full screen too: Space even on its own buttons
+    const live = PLAYER && PLAYER.el.isConnected && (S.scenario ? PLAYER.sc === S.scenario : S.problem != null) ? PLAYER : null;
+    if (live && !e.target.closest('vaadin-text-field, video, input:not([type=checkbox]), textarea, select')) {
+      const own = e.target.closest('.player, .g-player');
+      if (e.key === ' ' && (own || !e.target.closest('vaadin-button, button, a, input'))) { e.preventDefault(); live.toggle(); return; }
+      if (e.key === 'h') { live.toggleTarget(); return; }
+      if (e.key === 'f') { live.fullscreen(); return; }
+    }
     if (!S.scenario && S.problem != null && e.key === 'Escape' && !e.target.closest('vaadin-text-field, video, input, textarea, select')) { goHome(); return; }
     if (!S.scenario || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('vaadin-text-field, video, input, textarea, select')) return;
     if (e.key === 'Escape') { back(); return; }
-    const playing = PLAYER && PLAYER.sc === S.scenario && PLAYER.el.isConnected ? PLAYER : null;
-    if (playing && e.key === ' ' && !e.target.closest('vaadin-button, button, a')) { e.preventDefault(); playing.toggle(); return; }
-    if (playing && e.key === 'h') { playing.toggleTarget(); return; }
     const down = e.key === 'ArrowDown' || e.key === '.', up = e.key === 'ArrowUp' || e.key === ',';
     if (!down && !up) return;
     const all = stepRows(S.scenario), k = all.findIndex((r) => r.e.index === S.step), n = all[k + (down ? 1 : -1)];
