@@ -139,7 +139,11 @@ export function status(afterCommand) {
 
 let reading = false;
 
-/** Reads the conversation's new entries, but the person's own commands: those are History lines already. */
+/**
+ * Reads the conversation's new entries, but the person's own commands from this page: those are History lines
+ * already. The person's commands from the served report's live panel (`via: 'report'`, #1068) have no line here, so
+ * they are kept.
+ */
 function readConversation() {
   if (reading) return;
   reading = true;
@@ -149,7 +153,7 @@ function readConversation() {
       (c.entries || []).forEach(function (e) {
         if (e.number <= state.said) return;
         state.said = e.number;
-        if (!(e.from === 'person' && e.kind === 'command')) state.conversation.push(e);
+        if (!(e.from === 'person' && e.kind === 'command' && !e.via)) state.conversation.push(e);
       });
       changed();
     })

@@ -39,6 +39,13 @@ public final class Pairing {
         }
     }
 
+    /**
+     * The person's commands from the served report's live panel (#1068), which the Review Server sends with
+     * {@code X-Replay-From: report}: every one is kept, reads included, since the console page has no line of its own
+     * for them.
+     */
+    public static final String VIA_REPORT = "report";
+
     /** The commands that act on the test: only the Driver's are taken. */
     public static final Set<String> ACTS = Set.of("step", "run", "simulate", "bypass", "finish", "run-to", "resume",
             "take-over");
@@ -67,8 +74,14 @@ public final class Pairing {
      * @param text the command, the note, {@code agent} or {@code person} for a change of Driver, or the step before
      *        which the page was used by hand
      * @param answer the command's answer, JSON; null for anything else
+     * @param via where the person sent a command from, when not from the console page: {@value #VIA_REPORT}, the
+     *        served report's live panel (#1068); null otherwise
      */
-    public record Entry(int number, Instant at, Side from, Kind kind, String text, String answer) {
+    public record Entry(int number, Instant at, Side from, Kind kind, String text, String answer, String via) {
+
+        public Entry(int number, Instant at, Side from, Kind kind, String text, String answer) {
+            this(number, at, from, kind, text, answer, null);
+        }
 
         /** The entry in one line, as {@code fromPerson} gives it to the AI Agent. */
         String line() {
@@ -180,9 +193,17 @@ public final class Pairing {
      * not recorded: the console page reads on its own (the Found line, the rows), and the AI Agent needs their acts.
      */
     synchronized String answered(Side from, String command, String answer) {
+        return answered(from, null, command, answer);
+    }
+
+    /**
+     * A command and its answer, as {@link #answered(Side, String, String)}; a command {@code via} the served report
+     * ({@value #VIA_REPORT}) is always recorded, reads included: the console page shows it as the person's own line.
+     */
+    synchronized String answered(Side from, String via, String command, String answer) {
         String verb = command.strip().split("\\s+", 2)[0];
-        if (from == Side.AGENT || ACTS.contains(verb)) {
-            add(from, Kind.COMMAND, command, answer);
+        if (from == Side.AGENT || ACTS.contains(verb) || via != null) {
+            add(from, Kind.COMMAND, command, answer, from == Side.PERSON ? via : null);
         }
         return reply(from, answer);
     }
@@ -224,7 +245,11 @@ public final class Pairing {
     }
 
     private Entry add(Side from, Kind kind, String text, String answer) {
-        Entry entry = new Entry(entries.size() + 1, Instant.now(), from, kind, text, answer);
+        return add(from, kind, text, answer, null);
+    }
+
+    private Entry add(Side from, Kind kind, String text, String answer, String via) {
+        Entry entry = new Entry(entries.size() + 1, Instant.now(), from, kind, text, answer, via);
         entries.add(entry);
         try {
             changed.accept(this);
@@ -252,8 +277,15 @@ public final class Pairing {
     public synchronized List<Map<String, String>> said(UnaryOperator<String> mask) {
         List<Map<String, String>> said = new ArrayList<>();
         for (Entry e : entries) {
-            said.add(Map.of("at", e.at().toString(), "from", e.from().word(), "kind", e.kind().word(), "text",
-                    mask.apply(e.text())));
+            Map<String, String> m = new java.util.LinkedHashMap<>();
+            m.put("at", e.at().toString());
+            m.put("from", e.from().word());
+            m.put("kind", e.kind().word());
+            m.put("text", mask.apply(e.text()));
+            if (e.via() != null) {
+                m.put("via", e.via());
+            }
+            said.add(m);
         }
         return said;
     }
@@ -263,6 +295,9 @@ public final class Pairing {
         for (Entry e : since(after)) {
             Json entry = Json.object().with("number", e.number()).with("at", e.at().toString())
                     .with("from", e.from().word()).with("kind", e.kind().word()).with("text", mask.apply(e.text()));
+            if (e.via() != null) {
+                entry.with("via", e.via());
+            }
             if (e.answer() != null) {
                 entry.withRaw("answer", mask.apply(e.answer()));
             }

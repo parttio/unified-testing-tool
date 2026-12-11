@@ -10,13 +10,18 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import com.sun.net.httpserver.HttpServer;
+import com.vaadin.testing.unified.UnifiedElement;
+import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.internal.console.Replay;
 import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import com.vaadin.testing.unified.internal.review.ReviewCommands;
 import com.vaadin.testing.unified.internal.review.ReviewJobs;
 import com.vaadin.testing.unified.internal.review.ReviewServer;
+import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
+import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -93,8 +98,40 @@ class ReviewPageTest {
             }
             """;
 
+    /** A test that passes but may prove nothing (#1068): its Save changes nothing it checks. */
+    private static final String PROFILE = """
+            {
+              "schemaVersion": 1, "testClass": "demo.ProfileTest", "testMethod": "savesName",
+              "displayName": "A user saves their name", "tool": "playwright", "status": "passed",
+              "startedAt": "2026-11-20T10:00:10Z", "durationMs": 900, "stepCount": 3,
+              "replay": "mvn test -Dtest='ProfileTest#savesName' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Profile", "verb": "open", "status": "passed", "durationMs": 10},
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed", "durationMs": 20},
+                {"type": "step", "index": "3", "number": 3, "text": "see text “Profile”", "verb": "see", "status": "passed", "durationMs": 5}
+              ],
+              "findings": [{"kind": "changed-nothing", "stepIndex": "2", "text": "Clicking button “Save” changed nothing on the page"}]
+            }
+            """;
+
+    /** A test that passes on a view with two Unnamed Controls (#1068). */
+    private static final String ORDERS = """
+            {
+              "schemaVersion": 1, "testClass": "demo.OrdersTest", "testMethod": "lists",
+              "displayName": "The orders are listed", "tool": "playwright", "status": "passed",
+              "startedAt": "2026-11-20T10:00:11Z", "durationMs": 900, "stepCount": 2,
+              "replay": "mvn test -Dtest='OrdersTest#lists' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright",
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Orders", "verb": "open", "status": "passed", "durationMs": 10,
+                 "unnamed": ["button with icon “vaadin:trash”", "button with icon “vaadin:edit”"]},
+                {"type": "step", "index": "2", "number": 2, "text": "see text “Orders”", "verb": "see", "status": "passed", "durationMs": 5}
+              ]
+            }
+            """;
+
     private static final Map<String, String> FIXTURES = Map.of("CheckoutTest/pays/", checkout(false),
-            "SignUpTest/typesEmail/", SIGN_UP, "MenuTest/opens/", MENU);
+            "SignUpTest/typesEmail/", SIGN_UP, "MenuTest/opens/", MENU, "ProfileTest/savesName/", PROFILE,
+            "OrdersTest/lists/", ORDERS);
 
     private static String checkout(boolean video) {
         return CHECKOUT.formatted(video ? ", \"video\": {\"startMs\": 0}" : "", video ? ", \"video\": {\"startMs\": 600}" : "",
@@ -147,6 +184,9 @@ class ReviewPageTest {
         // a checkout: the test's code committed, the build's files ignored, as in a project
         Files.createDirectories(project.resolve("src/test/java/demo"));
         Files.writeString(project.resolve("src/test/java/demo/CheckoutTest.java"), "class CheckoutTest {}\n");
+        Files.writeString(project.resolve("src/test/java/demo/ProfileTest.java"), "class ProfileTest {}\n");
+        Files.createDirectories(project.resolve("src/main/java/demo"));
+        Files.writeString(project.resolve("src/main/java/demo/OrdersView.java"), "class OrdersView {}\n");
         Files.writeString(project.resolve(".gitignore"), "target/\n");
         git("init", "-q");
         git("add", ".");
@@ -227,6 +267,9 @@ class ReviewPageTest {
         Path jobDir = Path.of(last.substring("-Dvaadin.testing.evidence-dir=".length()));
         Matcher m = TEST.matcher(String.join(" ", words));
         String scenario = m.find() ? m.group(1) + "/" + m.group(2) + "/" : null;
+        if (realReplay && words.stream().anyMatch(w -> w.startsWith("-Dvaadin.testing.replay.step="))) {
+            return realReplay(jobDir.resolve("replay/" + scenario.replace('/', '.').replaceAll("\\.$", "")), output);
+        }
         if (words.stream().anyMatch(w -> w.startsWith("-Dvaadin.testing.replay.step="))) {
             Path replay = Files.createDirectories(jobDir.resolve("replay/" + scenario.replace('/', '.').replaceAll("\\.$", "")));
             output.line("Replay held before User Step 2: click button “Pay”");
@@ -245,6 +288,16 @@ class ReviewPageTest {
             boolean passes = s.getKey().startsWith("MenuTest") || s.getKey().startsWith("CheckoutTest") && fixed;
             String json = s.getKey().startsWith("CheckoutTest") && words.contains("-Dvaadin.testing.video=on")
                     ? checkout(true) : s.getValue();
+            // the person's own fixes: an assertion on what Save changed, names for the icon buttons
+            if (s.getKey().startsWith("ProfileTest")
+                    && Files.readString(project.resolve("src/test/java/demo/ProfileTest.java")).contains("notification")) {
+                json = json.replaceAll("(?s),\\s*\"findings\": \\[\\{.*?\\}\\]", "")
+                        .replace("see text “Profile”", "see notification “Saved”");
+            }
+            if (s.getKey().startsWith("OrdersTest")
+                    && Files.readString(project.resolve("src/main/java/demo/OrdersView.java")).contains("setAriaLabel")) {
+                json = json.replaceAll("(?s),\\s*\"unnamed\": \\[[^\\]]*\\]", "");
+            }
             wrote.put(s.getKey(), passes ? passing(json) : json);
         }
         try {
@@ -259,6 +312,70 @@ class ReviewPageTest {
         }
         output.line("[INFO] Tests run: " + wrote.size());
         return wrote.values().stream().anyMatch(j -> j.contains("\"status\": \"failed\"")) ? 1 : 0;
+    }
+
+    /** Whether a Replay job runs a real Replay, with its own endpoint and console page, in place of the stand-in. */
+    volatile boolean realReplay;
+
+    /**
+     * A real Replay of CheckoutTest, held before its step 2 with a console page for a person (ADR 0026), its files in
+     * the job's evidence as a Replay writes them: the server reads its console.json. It ends on {@code end}.
+     */
+    private int realReplay(Path dir, ReviewJobs.Output output) {
+        Replay replay = new Replay("2", "CheckoutTest#pays", dir, java.time.Duration.ofMinutes(1),
+                new java.io.PrintStream(java.io.OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8));
+        StepRecorder steps = new StepRecorder();
+        replay.originalRun(null);
+        replay.ranOn("Playwright", "chromium");
+        replay.page((UnifiedPage) java.lang.reflect.Proxy.newProxyInstance(ReviewPageTest.class.getClassLoader(),
+                new Class<?>[] { UnifiedPage.class }, (proxy, method, args) -> switch (method.getName()) {
+                    case "describe" -> "Findable view of “/checkout”: 1 component\n"
+                            + "button “Pay”  page.find(UnifiedButton.class).withText(\"Pay\")\n";
+                    case "toString" -> "page";
+                    default -> null;
+                }));
+        replay.window(new Replay.Window() {
+            @Override
+            public boolean openConsolePage(String url) {
+                // the Replay's own second window, in the test's browser: not this page's
+                return true;
+            }
+
+            @Override
+            public boolean consolePageOpen() {
+                return true;
+            }
+
+            @Override
+            public boolean browserClosed() {
+                return false;
+            }
+
+            @Override
+            public boolean spotlight(UnifiedElement target) {
+                return false;
+            }
+
+            @Override
+            public void clearSpotlight() {
+            }
+        });
+        output.line("Replay held before User Step 2: click button “Pay”");
+        steps.holds(replay);
+        String status = "passed";
+        try {
+            steps.action(() -> Phrase.of("open Checkout", null), null, () -> {
+            });
+            steps.action(() -> Phrase.of("click button “Pay”", null), null, () -> {
+            });
+        } catch (Replay.Ended e) {
+            status = "ended";
+        } finally {
+            steps.holds(null);
+            replay.testEnded(status);
+            replay.close();
+        }
+        return 0;
     }
 
     /** A held Replay's endpoint, as ADR 0026 has it: its token in X-Replay-Token, status and commands. */
@@ -413,11 +530,11 @@ class ReviewPageTest {
         assertTrue(fixed.textContent().contains("click button “Pay”"), fixed.textContent());
         assertFalse(page.locator(".g-views").textContent().contains("click button “Pay”"), "it left the views");
         assertTrue(page.locator(".g-views").textContent().contains("flaky, not fixed"), "a flaky pass stays");
-        assertTrue(page.locator("#session").textContent().contains("1 fixed, 2 left"), page.locator("#session").textContent());
+        assertTrue(page.locator("#session").textContent().contains("1 fixed, 4 left"), page.locator("#session").textContent());
 
         page.locator(".g-everything [data-act=recheck-all]").click();
         Locator all = result(page.locator(".g-everything [data-job]"));
-        assertTrue(all.textContent().contains("2 passed, 1 failed"), all.textContent());
+        assertTrue(all.textContent().contains("4 passed, 1 failed"), all.textContent());
         shot("served-home-fixed");
     }
 
@@ -480,6 +597,110 @@ class ReviewPageTest {
         page.locator(".g-live").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED).setTimeout(20_000));
         assertTrue(page.locator(".g-replay .g-result").textContent().contains("The Replay ended"));
         assertEquals(List.of("step", "find page.find(UnifiedButton.class).withText(\"Pay\")", "end"), heard);
+    }
+
+    @Test
+    void openTheFullConsoleShowsTheHeldReplaysOwnPageWithThePanelsCommandsInItsConversation() {
+        realReplay = true;
+        openServed("");
+        int checkout = problem("click button “Pay”");
+        page.navigate(base() + "#problem=" + checkout + "&stage=1");
+        page.locator(".g-replay [data-act=replay]").click();
+        Locator live = page.locator(".g-live");
+        live.locator(".g-live-head").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+
+        // the panel's quick commands, as the person's
+        live.locator("[data-replay=describe]").click();
+        live.locator(".g-answer pre").first().waitFor();
+        assertTrue(live.locator(".g-answer").first().textContent().contains("button “Pay”"), live.textContent());
+        live.locator(".g-find input").fill("page.find(UnifiedButton.class).withText(\"Pay\")");
+        live.locator(".g-find button").click();
+        page.waitForCondition(() -> live.locator(".g-answer").count() == 2 && !live.locator(".g-answer").first().textContent().contains("…"));
+
+        Locator open = live.locator("#open-console");
+        assertEquals("Open the full console", open.textContent().strip());
+        assertEquals("_blank", open.getAttribute("target"));
+        assertTrue(open.getAttribute("rel").contains("noopener"));
+        shot("served-replay-open-console");
+        Page console = page.context().waitForPage(open::click);
+        console.onPageError(e -> problems.add("console page error: " + e));
+        console.locator("#top").waitFor();
+        // the Replay's own page, at its own endpoint: not embedded, not through the server
+        assertFalse(console.url().startsWith("http://127.0.0.1:" + server.port() + "/"), console.url());
+        assertTrue(console.url().matches("http://127\\.0\\.0\\.1:[0-9]+/\\?token=[0-9a-f]+"), console.url());
+
+        // its Conversation has what the panel sent, as the person's own lines from the report
+        console.locator("#history-tab").click();
+        console.waitForCondition(() -> console.locator("#history .h-report").count() == 2);
+        assertEquals("2", console.locator("#history-count").textContent().strip());
+        @SuppressWarnings("unchecked")
+        List<String> lines = (List<String>) console.evaluate("() => [...document.querySelectorAll('#history .h-report .h-line')]"
+                + ".map(l => l.querySelector('.h-who').textContent + ' ' + l.querySelector('.h-cmd').textContent)");
+        assertEquals(List.of("You, from the report find page.find(UnifiedButton.class).withText(\"Pay\")",
+                "You, from the report describe"), lines);
+
+        // and what the panel sends while the console page is open shows there too
+        live.locator("[data-replay=describe]").click();
+        console.waitForCondition(() -> console.locator("#history .h-report").count() == 3);
+        if (System.getProperty("review.screenshots") != null) {
+            console.screenshot(new Page.ScreenshotOptions().setFullPage(true)
+                    .setPath(Path.of(System.getProperty("review.screenshots"), "served-replay-console-conversation.png")));
+        }
+        console.close();
+
+        live.locator("[data-replay=end]").click();
+        page.locator(".g-live").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED).setTimeout(20_000));
+        assertTrue(page.locator(".g-replay .g-result").textContent().contains("The Replay ended"));
+    }
+
+    @Test
+    void aDoubtAndUnnamedControlsMoveUnderFixedAfterAChangeAndARecheckButNotAfterARecheckWithNothingChanged()
+            throws Exception {
+        openServed("");
+        int doubt = problem("A step changes nothing: click button “Save”"), unnamed = problem("2 controls have no name");
+
+        // rechecks with nothing changed: they pass, as before, and their evidence still has the problem
+        page.navigate(base() + "#problem=" + doubt + "&stage=3");
+        assertTrue(page.locator(".g-card").textContent().contains("A recheck with nothing changed doesn’t move it"),
+                page.locator(".g-card").textContent());
+        page.locator(".g-card [data-act=recheck]").click();
+        Locator box = page.locator(".g-card [data-job=recheck]");
+        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the problem"), result(box).textContent());
+        assertTrue(page.locator(".g-top").textContent().contains("its evidence still has it"), page.locator(".g-top").textContent());
+        page.navigate(base() + "#problem=" + unnamed + "&stage=3");
+        page.locator(".g-card [data-act=recheck]").click();
+        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the problem"), result(box).textContent());
+        page.locator("#home").click();
+        page.locator("#headline").waitFor();
+        assertEquals(0, page.locator("#fixed").count(), "neither moved");
+        assertTrue(page.locator(".g-views").textContent().contains("click button “Save”"));
+        assertTrue(page.locator(".g-views").textContent().contains("2 controls have no name"));
+
+        // the person's own changes: an assertion on what Save changed, names for the icon buttons
+        Files.writeString(project.resolve("src/test/java/demo/ProfileTest.java"),
+                "class ProfileTest { /* assert the notification */ }\n");
+        page.navigate(base() + "#problem=" + doubt + "&stage=3");
+        page.locator(".g-card [data-act=recheck]").click();
+        page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        assertTrue(result(box).textContent().contains("Passes, and the problem is gone from its evidence"), result(box).textContent());
+        assertTrue(page.locator(".g-top .g-chip.ok").textContent().contains("Fixed, rechecked"));
+
+        Files.writeString(project.resolve("src/main/java/demo/OrdersView.java"),
+                "class OrdersView { /* trash.setAriaLabel(\"Delete\"); edit.setAriaLabel(\"Edit\"); */ }\n");
+        page.navigate(base() + "#problem=" + unnamed + "&stage=3");
+        page.locator(".g-card [data-act=recheck]").click();
+        page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        shot("served-recheck-unnamed-fixed");
+
+        page.locator("#home").click();
+        Locator fixed = page.locator("#fixed");
+        fixed.waitFor();
+        assertTrue(fixed.textContent().contains("2 problems fixed in this session"), fixed.textContent());
+        assertTrue(fixed.textContent().contains("click button “Save”") && fixed.textContent().contains("2 controls have no name"),
+                fixed.textContent());
+        assertFalse(page.locator(".g-views").textContent().contains("click button “Save”"), "it left the views");
+        assertFalse(page.locator(".g-views").textContent().contains("2 controls have no name"), "it left the views");
+        shot("served-home-doubt-and-unnamed-fixed");
     }
 
     @Test

@@ -73,6 +73,8 @@ Reading a failure's evidence doesn't always show why a step failed. The person o
   _Amended 2026-12-04 in [#932](https://github.com/parttio/unified-testing-tool/issues/932):_ the page loads those components from a CDN instead, so a person's console page needs the network; `UnifiedConsole.java` doesn't ([ADR 0030](0030-the-console-page-loads-its-vaadin-web-components-from-a-cdn.md)).
   _Amended 2026-12-09 in [#1036](https://github.com/parttio/unified-testing-tool/issues/1036):_ the console page is the Unified Report's live mode: the report's layout and components, served by the same endpoint with no CDN and no network ([ADR 0039](0039-the-unified-report-is-one-offline-page-of-vaadin-components-reading-the-runs-own-files.md)).
 
+  _Amended 2026-12-11 in [#1068](https://github.com/parttio/unified-testing-tool/issues/1068):_ the Review Server is a third sender (ADR 0040). It sends the person's commands from the served report's live panel with `X-Replay-From: report`. They are the person's, and the Driver rule is the same, but the conversation keeps every one of them, reads included, marked `via: report`: the console page has no History line for a command it didn't send, so its Conversation shows them as the person's own, *from the report*.
+
 ## Considered Options
 
 - **Standard input, or a file the JVM polls.** Stdin is the build tool's pipe in a forked test JVM, and a polled file has no good way to send answers back.

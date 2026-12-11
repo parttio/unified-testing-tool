@@ -37,6 +37,8 @@ class ReviewSessionTest {
     final Deque<WorkingTree> trees = new ArrayDeque<>();
     /** Each job's results, in order: what its build writes into its summary.json. */
     final Deque<Map<String, String>> results = new ArrayDeque<>();
+    /** Each job's problems, in order, as its summary.json's {@code problems} array; empty: none is written. */
+    final Deque<String> problems = new ArrayDeque<>();
 
     @BeforeEach
     void start() throws Exception {
@@ -57,7 +59,10 @@ class ReviewSessionTest {
                     StringBuilder json = new StringBuilder("{\"schemaVersion\": 1, \"scenarios\": [");
                     results.removeFirst().forEach((d, st) -> json.append("{\"evidenceDir\": \"").append(d)
                             .append("\", \"status\": \"").append(st).append("\"},"));
-                    Files.writeString(Path.of(evidenceDir).resolve("summary.json"), json.toString().replaceAll(",$", "") + "]}");
+                    String withProblems = problems.isEmpty() ? "" : problems.removeFirst();
+                    Files.writeString(Path.of(evidenceDir).resolve("summary.json"), json.toString().replaceAll(",$", "") + "]"
+                            + (withProblems.isEmpty() ? "" : ", \"headline\": \"…\"" + (withProblems.equals("[]") ? ""
+                                    : ", \"problems\": " + withProblems)) + "}");
                     return 0;
                 }, dir -> Optional.ofNullable(trees.pollFirst()));
     }
@@ -196,5 +201,154 @@ class ReviewSessionTest {
         } finally {
             resumed.shutdown();
         }
+    }
+
+    // ---------------------------------------------------------------- the base's problems (#1068)
+
+    static final String DOUBT = "A step changes nothing: click “Save”";
+    static final String UNNAMED = "2 controls have no name, on Profile";
+
+    /** The base with problems: SignUpTest fails; ProfileTest passes with a doubt, Unnamed Controls and a comparison. */
+    private void withProblems() throws Exception {
+        String summary = Files.readString(evidence.resolve("summary.json")).strip();
+        Files.writeString(evidence.resolve("summary.json"), summary.substring(0, summary.length() - 1) + """
+                , "headline": "1 test fails", "problems": [
+                  {"kind": "fails", "title": "Step 2 fails", "views": ["Sign Up"], "scenarios": ["%1$s"]},
+                  {"kind": "proves-nothing", "title": "%3$s", "views": ["Profile"], "scenarios": ["%2$s"]},
+                  {"kind": "finding", "title": "%4$s", "views": ["Profile"], "scenarios": ["%2$s"]},
+                  {"kind": "compared", "title": "Differs on Selenium", "views": [], "scenarios": ["%2$s"]}
+                ]}""".formatted(SIGN_UP, PROFILE, DOUBT, UNNAMED));
+        jobs.shutdown();
+        jobs = jobs();
+    }
+
+    /** What the session tells of each base problem, by its place: its state. */
+    private Map<Integer, String> states() {
+        Map<Integer, String> out = new java.util.TreeMap<>();
+        for (Map<String, Object> p : jobs.session().problems(jobs.jobs())) {
+            if (p.get("state") != null) {
+                out.put((Integer) p.get("index"), (String) p.get("state"));
+            }
+        }
+        return out;
+    }
+
+    /** A recheck of ProfileTest that passes, its evidence with these problems. */
+    private void recheckProfile(WorkingTree tree, String problemsJson) throws Exception {
+        problems.add(problemsJson);
+        run("recheck", PROFILE, tree, Map.of(PROFILE, "passed"));
+    }
+
+    private static String problem(String kind, String title, String views) {
+        return "{\"kind\": \"" + kind + "\", \"title\": \"" + title + "\", \"views\": " + views
+                + ", \"scenarios\": [\"" + PROFILE + "\"]}";
+    }
+
+    @Test
+    void aDoubtAndUnnamedControlsGoneFromTheRechecksOwnEvidenceAfterAChangeAreFixed() throws Exception {
+        withProblems();
+        assertEquals(Map.of(), states(), "nothing rechecked yet");
+
+        recheckProfile(FIXED, "[]");
+
+        // the comparison is never told: the server doesn't run its recheck
+        assertEquals(Map.of(1, "fixed", 2, "fixed"), states());
+    }
+
+    @Test
+    void aRecheckWithNothingChangedMovesNeitherAndOneWhoseEvidenceStillHasItSaysSo() throws Exception {
+        withProblems();
+
+        recheckProfile(AS_TESTED, "[" + problem("proves-nothing", DOUBT, "[\"Profile\"]") + ", "
+                + problem("finding", UNNAMED, "[\"Profile\"]") + "]");
+        assertEquals(Map.of(1, "still", 2, "still"), states());
+
+        // gone, on the same code: not fixed
+        recheckProfile(AS_TESTED, "[]");
+        assertEquals(Map.of(1, "flaky", 2, "flaky"), states());
+
+        // a change, then a recheck: fixed; and again with nothing changed since, still fixed
+        recheckProfile(FIXED, "[]");
+        assertEquals(Map.of(1, "fixed", 2, "fixed"), states());
+        recheckProfile(FIXED, "[]");
+        assertEquals(Map.of(1, "fixed", 2, "fixed"), states());
+    }
+
+    @Test
+    void unnamedControlsOnAnotherViewOrAnotherDoubtLeaveTheProblemFixed() throws Exception {
+        withProblems();
+
+        recheckProfile(FIXED, "[" + problem("proves-nothing", "A step changes nothing: click “Cancel”", "[\"Profile\"]")
+                + ", " + problem("finding", "1 control has no name, on Settings", "[\"Settings\"]") + "]");
+        assertEquals(Map.of(1, "fixed", 2, "fixed"), states());
+
+        recheckProfile(FIXED, "[{\"kind\": \"finding\", \"title\": \"1 control has no name, in every view\", \"views\": [],"
+                + " \"everyView\": true, \"scenarios\": [\"" + PROFILE + "\"]}]");
+        assertEquals("still", states().get(2), "seen on every view, Profile too");
+    }
+
+    @Test
+    void aTestThatFailsNowOrEvidenceThatDoesntSayItsProblemsTellsNothing() throws Exception {
+        withProblems();
+
+        problems.add("[]");
+        run("recheck", PROFILE, FIXED, Map.of(PROFILE, "failed"));
+        assertEquals(Map.of(), states());
+        assertEquals(List.of(), jobs.session().problems(jobs.jobs()));
+
+        // a summary.json without a headline: written before a run had problems
+        run("recheck", PROFILE, FIXED, Map.of(PROFILE, "passed"));
+        assertEquals(Map.of(), states());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void eachTestOfAProblemIsToldOnItsOwnAndTheProblemOnceEveryTestTells() throws Exception {
+        String summary = Files.readString(evidence.resolve("summary.json")).strip();
+        Files.writeString(evidence.resolve("summary.json"), summary.substring(0, summary.length() - 1) + """
+                , "headline": "1 test fails", "problems": [
+                  {"kind": "finding", "title": "%3$s", "views": ["Profile"], "scenarios": ["%1$s", "%2$s"]}]}"""
+                .formatted(SIGN_UP, PROFILE, UNNAMED));
+        jobs.shutdown();
+        jobs = jobs();
+
+        recheckProfile(FIXED, "[]");
+
+        Map<String, Object> told = jobs.session().problems(jobs.jobs()).get(0);
+        assertEquals(null, told.get("state"), "SignUpTest isn't rechecked");
+        Map<String, Object> each = (Map<String, Object>) told.get("scenarios");
+        assertEquals("fixed", each.get(PROFILE));
+        assertTrue(each.containsKey(SIGN_UP) && each.get(SIGN_UP) == null, each.toString());
+    }
+
+    @Test
+    void aFailureIsFixedAfterAChangeAndFlakyWithNothingChanged() throws Exception {
+        withProblems();
+
+        run("recheck", SIGN_UP, AS_TESTED, Map.of(SIGN_UP, "passed"));
+        assertEquals(Map.of(0, "flaky"), states());
+        run("recheck", SIGN_UP, FIXED, Map.of(SIGN_UP, "passed"));
+        assertEquals(Map.of(0, "fixed"), states());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sessionJsonKeepsEachJobsProblemsAndWhatTheyTellAndARestartedReviewReadsThemBack() throws Exception {
+        withProblems();
+        recheckProfile(FIXED, "[" + problem("finding", UNNAMED, "[\"Profile\"]") + "]");
+
+        Map<String, Object> session = (Map<String, Object>) JsonReader.parse(
+                Files.readString(project.resolve("session").resolve(ReviewSession.FILE)));
+        Map<String, Object> job = ((List<Map<String, Object>>) session.get("jobs")).get(0);
+        assertEquals(Map.of(PROFILE, List.of(Map.of("kind", "finding", "title", UNNAMED, "views", List.of("Profile")))),
+                job.get("problems"));
+        List<Map<String, Object>> told = (List<Map<String, Object>>) session.get("problems");
+        assertEquals(List.of("1 proves-nothing " + DOUBT + ": fixed", "2 finding " + UNNAMED + ": still"),
+                told.stream().map(p -> ((Number) p.get("index")).intValue() + " " + p.get("kind") + " " + p.get("title")
+                        + ": " + p.get("state")).toList());
+
+        jobs.shutdown();
+        jobs = jobs();
+        assertEquals(Map.of(1, "fixed", 2, "still"), states());
     }
 }

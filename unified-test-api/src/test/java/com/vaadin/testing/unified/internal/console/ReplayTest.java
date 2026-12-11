@@ -1818,4 +1818,26 @@ class ReplayTest {
         assertTrue(saved.contains("app bug: Save reverts the name"), saved);
         assertTrue(replay.status().contains("\"said\": 2"), replay.status());
     }
+
+    @Test
+    void thePersonsCommandsFromTheServedReportAreKeptReadsTooAsThePersonsFromTheReport() throws Exception {
+        startPaired();
+        // as the Review Server sends the live panel's commands (#1068)
+        HttpRequest find = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + "/command"))
+                .header(ConsoleEndpoint.TOKEN_HEADER, token()).header(ConsoleEndpoint.FROM_HEADER, Pairing.VIA_REPORT)
+                .POST(HttpRequest.BodyPublishers.ofString("describe")).build();
+        assertTrue(client.send(find, HttpResponse.BodyHandlers.ofString()).body().contains("\"view\""));
+        // the console page's own read is not kept: it has its own line for it
+        send("describe");
+
+        HttpRequest read = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + "/conversation?after=0"))
+                .header(ConsoleEndpoint.TOKEN_HEADER, token()).GET().build();
+        String conversation = client.send(read, HttpResponse.BodyHandlers.ofString()).body();
+        assertTrue(conversation.contains("\"from\": \"person\", \"kind\": \"command\", \"text\": \"describe\", "
+                + "\"via\": \"report\", \"answer\": {"), conversation);
+        assertEquals(1, conversation.split("\"kind\": \"command\"").length - 1, conversation);
+        // the AI Agent hears what the person did from the report
+        String agent = sendAsAgent("status");
+        assertTrue(agent.contains("\"fromPerson\": [\"ran describe\"]"), agent);
+    }
 }
