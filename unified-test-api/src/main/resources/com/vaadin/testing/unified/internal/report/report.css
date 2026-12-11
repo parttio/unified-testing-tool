@@ -184,6 +184,12 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-chip.doubt { background: color-mix(in srgb, var(--aura-orange, #c77700) 16%, transparent); color: var(--aura-orange-text, #7a4f00); }
 .g-chip.finding { background: var(--aura-accent-surface); color: var(--aura-accent-text-color, var(--aura-accent-color)); }
 .g-later { margin: var(--vaadin-gap-s) 0 0; }
+/* a scenario's problem in one line (#1056): in the grid behind Browse all tests, and on its page, where it opens the coach */
+.g-tags { display: flex; flex-direction: column; gap: var(--vaadin-gap-xs); }
+.g-tag { display: inline-flex; gap: var(--vaadin-gap-xs); align-items: flex-start; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.g-tag .g-pin { width: 1.25rem; height: 1.25rem; }
+a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-accent-color)); text-decoration: underline; }
+.g-compared { margin: 0; }
 .g-top { display: flex; gap: var(--vaadin-gap-m); align-items: center; flex-wrap: wrap; }
 .g-top .spacer { flex: 1; }
 .g-stages { list-style: none; padding: 0; margin: var(--vaadin-gap-s) 0; display: flex; gap: var(--vaadin-gap-xs); flex-wrap: wrap; }

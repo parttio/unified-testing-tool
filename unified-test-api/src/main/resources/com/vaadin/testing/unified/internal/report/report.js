@@ -2,16 +2,17 @@
  * The Unified Report (ADR 0039): a run's evidence for a person, opened from disk.
  *
  * It reads window.unifiedReport, which data.js sets: the run's summary.json and each scenario's user-steps.json as
- * they are. Two views, in the URL's hash so that a link or the Back button can return to them:
- *  - the run: filters in the side panel (Failed, Needs a look, Changed in this PR, …) and a searchable grid of the
- *    filtered scenarios;
- *  - a scenario: the side panel becomes it (why it failed, then its User Steps), the main area the selected step's
- *    evidence, in sections that stay open from step to step.
- * A run's own report opens on its problems instead (#1050): the headline, then each problem by the application's views
- * it shows in; a problem opens a coach for one test (#1051): Understand, See it, Fix, Recheck.
- * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool,
- * and the Compare views put the Testing Tools and the Viewports side by side. Its summary has problems too (#1057):
- * a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach shows both sides.
+ * they are. Views, in the URL's hash so that a link or the Back button can return to them:
+ *  - a run's own report opens on its problems (#1050): the headline, then each problem by the application's views it
+ *    shows in; a problem opens a coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
+ *    only ways to browse (#1056): All tests, Video Walkthroughs, Changed in this PR, each a searchable grid that names
+ *    each scenario's problem;
+ *  - a report without problems, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
+ *  - a scenario: the side panel becomes it (why it failed, its problems, then its User Steps), the main area the
+ *    selected step's evidence, in sections that stay open from step to step.
+ * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool.
+ * Its problems (#1057) are a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach
+ * shows both sides; the Viewports views keep each Viewport Comparison as a table.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
  * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
  */
@@ -160,12 +161,13 @@
     const layout = layoutFindingCount(sc);
     if (layout) out.push({ level: 'warning', text: plural(layout, 'Layout Finding', 'Layout Findings') });
     if ((sc.unnamed || []).length) out.push({ level: 'warning', text: plural(sc.unnamed.length, 'Unnamed Control', 'Unnamed Controls') });
-    if (sc.unchecked) out.push({ level: 'warning', text: sc.escapeHatch ? 'Escape Hatch, no check seen' : sc.unchecked === 'all' ? 'no check' : 'ends without a check' });
+    if (sc.unchecked) out.push(uncheckedBadge(sc));
     for (const d of sc.differsOn || []) {
       out.push({ level: 'info', text: d.status !== sc.status ? `${d.status} on ${toolName(d.tool)}` : `different steps on ${toolName(d.tool)}` });
     }
     return out;
   }
+  const uncheckedBadge = (sc) => ({ level: 'warning', text: sc.escapeHatch ? 'Escape Hatch, no check seen' : sc.unchecked === 'all' ? 'no check' : 'ends without a check' });
   function layoutFindingCount(sc) {
     if (sc._layout == null) {
       sc._layout = 0;
@@ -179,40 +181,25 @@
 
   const changedRun = SUM.changedSince != null;
   const VIEWS = [];
-  /** A run's own report, which summary.json gives its problems (#1049): it opens on them, by the application's views. */
+  /** A run's own report, which summary.json gives its problems (#1049): it opens on them; a Replay's keeps the lists. */
   const GUIDED = !SUM.replay && typeof SUM.headline === 'string';
   const PROBLEMS = GUIDED ? (SUM.problems || []) : [];
+  const unchecked = SCENARIOS.filter((s) => s.unchecked);
+  const changedView = () => changedRun && VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change), cls: '' });
   if (GUIDED) {
     const dirs = new Set(PROBLEMS.flatMap((p) => p.scenarios || []));
     VIEWS.push({ id: 'home', label: 'Problems', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)), count: PROBLEMS.filter((p) => p.kind !== 'later').length,
       cls: SUM.failed ? 'error' : 'warning' });
+    changedView();
+    // the tests that end without a check, which the problems list under Later, open from there
+    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '', hidden: true });
+  } else {
+    VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
+    changedView();
+    VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter((s) => s.status === 'failed' || attention(s).length > 0), cls: 'warning' });
+    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
   }
-  const needsLook = (s) => s.status === 'failed' || attention(s).length > 0;
-  VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
-  if (changedRun) {
-    VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change), cls: '' });
-  }
-  VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter(needsLook), cls: 'warning' });
-  const unchecked = SCENARIOS.filter((s) => s.unchecked);
-  if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
-  // the Compare views: a run's comparison with another Testing Tool's, or, in runs compared, each Testing Tool's with
-  // the reference, then each Viewport Comparison
-  const parityChecks = (SUM.comparedWith || []).filter((c) => c.parityCheck).length;
-  for (const c of SUM.comparedWith || []) {
-    const id = 'compare-' + (c.of ? c.of + '-' : '') + c.tool;
-    const of = (s) => !c.of || s.tool === c.of;
-    if (c.parityCheck) {
-      const list = [];
-      for (const g of c.parityCheck.groups || []) for (const p of g.scenarios || []) {
-        const s = byDir.get(p.evidenceDir);
-        if (s) list.push(Object.assign(Object.create(s), { parity: p, group: g.heading }));
-      }
-      VIEWS.push({ id, label: c.of && parityChecks > 1 ? `Parity Check: ${toolName(c.of)}` : 'Parity Check', list, compared: c, cls: '', compare: true });
-    } else {
-      VIEWS.push({ id, label: c.of ? `${toolName(c.of)} compared with ${toolName(c.tool)}` : `Compared with ${toolName(c.tool)}`,
-        list: SCENARIOS.filter((s) => of(s) && (s.differsOn || []).some((d) => d.tool === c.tool)), compared: c, cls: '', compare: true });
-    }
-  }
+  // the Viewport Comparisons of runs compared: each a table of scenarios against Viewports, which no problem replaces
   (R.viewportComparisons || []).forEach((vc, i) => {
     const runs = new Set(vc.scenarios.flatMap((x) => Object.values(x.evidenceDirs || {})));
     const fails = vc.scenarios.filter((x) => Object.values(x.status).some((st) => st !== 'passed')).length;
@@ -221,11 +208,10 @@
   });
   const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
   if (recorded.length) VIEWS.push({ id: 'video', label: 'Video Walkthroughs', list: recorded, cls: '' });
-  VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
-  VIEWS.push({ id: 'all', label: 'All scenarios', list: SCENARIOS, cls: '' });
+  if (!GUIDED) VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
+  VIEWS.push({ id: 'all', label: GUIDED ? 'All tests' : 'All scenarios', list: SCENARIOS, cls: '' });
   const view = (id) => VIEWS.find((v) => v.id === id);
-  const firstView = (GUIDED ? view('home') : null) || (COMPARED ? VIEWS.find((v) => v.compare) : null)
-    || (changedRun && view('changed').list.length ? view('changed') : null)
+  const firstView = view('home') || (changedRun && view('changed').list.length ? view('changed') : null)
     || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
@@ -323,12 +309,6 @@
 
   /** What the view is about, above its grid. */
   function lead(v) {
-    const c = v.compared;
-    if (c && c.parityCheck) {
-      return `<p class="lead">${esc(c.parityCheck.verdict)}</p><p class="lead">${c.sameCode === false ? '<strong>Not the same code.</strong> ' : ''}${esc(c.commitLine || '')}</p>`
-        + (c.parityCheck.scenarios ? '' : '<p class="lead">No scenario that ran on both apps is marked <code>@ParityCheck</code>.</p>');
-    }
-    if (c) return `<p class="lead">${esc(c.lead || '')}</p><p class="lead">${c.sameCode === false ? '<strong>Not the same code.</strong> ' : ''}${esc(c.commitLine || '')}</p>`;
     if (v.id === 'changed') {
       const n = v.list.length;
       return `<p class="lead">${n ? plural(n, 'scenario calls', 'scenarios call') : 'No scenario calls'} code changed since <code>${esc(SUM.changedSince)}</code>.</p>`;
@@ -349,15 +329,15 @@
 
   /** The grid's third column: what to look at in the row, for its view. */
   function lookCell(sc, v) {
-    if (sc.parity) return `${esc(sc.parity.sides)}${sc.parity.hint ? `<div class="small muted">Hint: ${inlineCode(sc.parity.hint)}</div>` : ''}<div class="small muted">${esc(sc.group)}</div>`;
-    if (v.compared) {
-      const d = (sc.differsOn || []).find((x) => x.tool === v.compared.tool);
-      return d ? `${esc(d.status === sc.status ? sc.status + ' on both, different User Steps' : `${sc.status} on ${toolName(sc.tool || SUM.tool)}, ${d.status} on ${toolName(d.tool)}`)}${d.partsAt ? `<div class="small muted">parts at step ${d.partsAt.step}</div>` : ''}` : '';
-    }
     const parts = [];
     if (v.id === 'changed' || (changedRun && sc.change)) {
       parts.push(`<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)}</span>`);
       if (sc.stepsDiff) parts.push(sc.stepsDiff.added || sc.stepsDiff.removed ? `<span class="small"><span class="ok">+${sc.stepsDiff.added}</span> <span class="ko">−${sc.stepsDiff.removed}</span> against the base run</span>` : '<span class="small muted">same User Steps as the base run</span>');
+    }
+    if (GUIDED) {
+      // a run's own report names each scenario's problem, as the problems page numbers it, rather than what to look at
+      parts.push(problemsOf(sc).map((p) => problemTag(p, false)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
+      return parts.join(' ');
     }
     if (sc.status === 'failed') parts.push(`at <code>${esc(sc.failedStep || 'no User Step')}</code>`);
     parts.push(badges(attention(sc)));
@@ -391,16 +371,16 @@
     const compares = VIEWS.filter((x) => x.compare);
     let items = '', grouped = false;
     for (const x of VIEWS) {
+      if (x.hidden) continue;
       if (!x.compare) items += item(x);
       else if (!grouped) {
         grouped = true;
         items += `<vaadin-side-nav-item id="compare-group" expanded>Compare${compares.map((c) => item(c, true)).join('')}</vaadin-side-nav-item>`;
       }
     }
-    const files = COMPARED ? (GUIDED ? '<a href="summary.json">summary.json</a>' : '') + ((R.viewportComparisons || []).length ? `${GUIDED ? ' · ' : ''}<a href="viewport-comparison.json">viewport-comparison.json</a>` : '')
-      : '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
-    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${items}</vaadin-side-nav>`
-      + (files ? `<p class="small muted files">Also: ${files}</p>` : '');
+    const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
+      + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
+    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Scenarios">${items}</vaadin-side-nav><p class="small muted files">Also: ${files}</p>`;
     const nav = drawer.querySelector('#nav');
     nav.querySelectorAll('vaadin-side-nav-item').forEach((item) => setCurrent(item, item.dataset.view === S.view));
     nav.addEventListener('click', (e) => {
@@ -416,14 +396,13 @@
   }
 
   function runGrid(v) {
-    const compared = !!v.compared;
     main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search scenarios, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search scenarios, test classes and steps">
         <vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field><span class="muted" id="count" role="status"></span></div>
       <vaadin-grid id="grid" theme="row-stripes wrap-cell-content" aria-label="${esc(v.label)}">
         <vaadin-grid-column id="c-st" width="3rem" flex-grow="0" header=""></vaadin-grid-column>
         <vaadin-grid-column id="c-name" header="Scenario" flex-grow="3"></vaadin-grid-column>
-        <vaadin-grid-column id="c-look" header="${compared ? (v.compared.parityCheck ? 'On both apps' : 'On ' + esc(toolName(v.compared.tool))) : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
+        <vaadin-grid-column id="c-look" header="${GUIDED ? 'Problem' : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
         <vaadin-grid-column id="c-time" header="Time" width="5.5rem" flex-grow="0" text-align="end"></vaadin-grid-column>
       </vaadin-grid>
       <p class="muted" id="empty" hidden></p>`;
@@ -460,9 +439,7 @@
     });
     filter();
     grid.addEventListener('active-item-changed', (e) => {
-      const sc = e.detail.value;
-      // a Parity Check's row wraps its scenario
-      if (sc) open(byDir.get(sc.evidenceDir) || sc);
+      if (e.detail.value) open(e.detail.value);
     });
     app.drawerOpened = app.overlay ? app.drawerOpened : true;
     if (!S.query) requestAnimationFrame(() => search.focus());
@@ -542,6 +519,15 @@
       <span class="g-what"><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}${sessionChip(p) ? `<span class="g-step">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
+  /** The problems to fix a scenario is in, in their order. */
+  const problemsOf = (sc) => TO_FIX.filter((p) => (p.scenarios || []).includes(sc.evidenceDir));
+  /** A problem in one line, its number and title: a link to its coach, or plain where its row opens the scenario. */
+  function problemTag(p, link) {
+    const n = PROBLEMS.indexOf(p) + 1;
+    const inner = `<span class="g-pin ${kind(p).cls}">${n}</span><span>${esc(p.title)}</span>`;
+    return link ? `<a class="g-tag" href="#problem=${n}" data-problem="${n - 1}">${inner}</a>` : `<span class="g-tag">${inner}</span>`;
+  }
+
   /** The home page: the headline, the problems seen in every view, a tile per view with its problems in order. */
   function homeView() {
     const reached = reachedViews();
@@ -587,7 +573,7 @@
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-problems">Show all ${plural(TO_FIX.length, 'problem', 'problems')}</a></span>` : ''}</p>` : '';
     main.innerHTML = replayHeader() + `<div class="g-home">
       <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
-      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}
+      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}${comparedLines()}
       ${left.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
       ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(problemLine).join('')}</section>` : ''}
       ${tiles.length && left.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
@@ -619,6 +605,10 @@
     }));
     app.drawerOpened = app.overlay ? app.drawerOpened : true;
   }
+
+  /** Each comparison with another Testing Tool as a whole, its differences being problems (#1057): counts, and whether it is the same code. */
+  const comparedLines = () => (SUM.comparedWith || []).map((c) => `<p class="small muted g-compared">${c.of ? `${esc(toolName(c.of))} compared with ${esc(toolName(c.tool))}` : `Compared with ${esc(toolName(c.tool))}`}:
+    ${esc(c.parityCheck ? c.parityCheck.verdict : c.lead)}${c.sameCode === false ? ' <strong>Not the same code.</strong>' : ''} ${esc(c.commitLine || '')}</p>`).join('');
 
   /** Runs compared, as the home page says where they ran: “on Browserless and Playwright”, and the Viewports. */
   function ranOnWords() {
@@ -916,16 +906,8 @@
 
   /** An action from disk: it copies its line and shows it, to run in the project or paste to an AI Agent. */
   function showLine(button) {
-    const line = button.dataset.line;
     const box = button.parentElement.querySelector('.g-line') || button.nextElementSibling;
-    const agent = button.textContent.includes('AI Agent');
-    const show = (copied) => {
-      if (!box) return;
-      box.hidden = false;
-      box.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. ' : 'Copy it. '}${agent ? 'Paste it to your AI Agent, in the project:' : 'Run it in the project:'}</p><code class="replay-line g-cmd">${esc(line)}</code>`
-        + (line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '');
-    };
-    copy(line).then(() => show(true), () => show(false));
+    if (box) copyInto(box, button.dataset.line, button.textContent.includes('AI Agent') ? 'Paste it to your AI Agent, in the project:' : 'Run it in the project:', 'replay-line g-cmd');
   }
 
   // ---------------------------------------------------------------------------------------------- runs compared (#1057)
@@ -1135,8 +1117,10 @@
       <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
       <div class="small muted">${COMPARED ? `On ${esc(toolName(sc.tool))} · ` : ''}${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this scenario ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
     if (sc.status === 'failed') d += `<h3>Why it failed</h3>${failureBox(sc)}`;
-    const look = attention(sc);
-    if (look.length || sc.change) d += `<h3>To look at</h3>${toLook(sc)}`;
+    // a run's own report: its problems, each opening its coach, whose Understand says what the old badges said
+    const own = problemsOf(sc);
+    if (own.length) d += `<h3>To fix</h3><div class="g-tags">${own.map((p) => problemTag(p, true)).join('')}</div>`;
+    if (GUIDED ? sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing) : attention(sc).length || sc.change) d += `<h3>To look at</h3>${toLook(sc)}`;
     d += sideFiles(sc);
     d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}<div id="steps" role="listbox" aria-label="User Steps">`;
     for (const r of rows(sc)) {
@@ -1159,19 +1143,16 @@
     if (again) {
       const select = again.querySelector('select'), hint = again.querySelector('.hint'), shown = again.querySelector('.again-line');
       select.onchange = () => { hint.textContent = sc.runAgain[select.selectedIndex].hint || ''; shown.hidden = true; };
-      again.querySelector('vaadin-button').onclick = () => {
-        const line = sc.runAgain[select.selectedIndex].line;
-        const note = line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '';
-        const show = (copied) => {
-          shown.hidden = false;
-          shown.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. Run it in the project:' : 'Copy it, and run it in the project:'}</p><code class="replay-line">${esc(line)}</code>${note}`;
-        };
-        copy(line).then(() => show(true), () => show(false));
-      };
+      again.querySelector('vaadin-button').onclick = () => copyInto(shown, sc.runAgain[select.selectedIndex].line, 'Run it in the project:');
     }
     drawer.querySelector('#back').onclick = back;
-    drawer.querySelector('#prev-sc').onclick = () => prev && open(byDir.get(prev.evidenceDir) || prev);
-    drawer.querySelector('#next-sc').onclick = () => next && open(byDir.get(next.evidenceDir) || next);
+    drawer.querySelectorAll('[data-problem]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      S.scenario = null;
+      openProblem(Number(a.dataset.problem));
+    }));
+    drawer.querySelector('#prev-sc').onclick = () => prev && open(prev);
+    drawer.querySelector('#next-sc').onclick = () => next && open(next);
     drawer.querySelectorAll('.sstep').forEach((el) => (el.onclick = () => selectStep(el.dataset.i)));
     const diff = drawer.querySelector('#steps-diff');
     if (diff) diff.addEventListener('opened-changed', (e) => (S.open.diff = e.detail.value));
@@ -1227,13 +1208,15 @@
 
   /** A passing scenario's lines to look at, and under Changed in this PR why it is there and its steps' diff. */
   function toLook(sc) {
-    let h = `<div class="badges">${sc.change ? `<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)} in this PR</span> ` : ''}${badges(attention(sc))}</div>`;
+    // a run's own report leaves out what its problems say: the Unnamed Controls, how it went on another Testing Tool
+    const look = !GUIDED ? attention(sc) : sc.unchecked ? [uncheckedBadge(sc)] : [];
+    let h = `<div class="badges">${sc.change ? `<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)} in this PR</span> ` : ''}${badges(look)}</div>`;
     if (sc.unchecked && sc.unchecked !== 'all' && (sc.uncheckedSteps || []).length) {
       const steps = sc.uncheckedSteps;
       h += `<p class="small">No check after: ${steps.slice(0, 3).map((s) => `“${esc(s)}”`).join(', ')}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}</p>`;
     }
-    if ((sc.unnamed || []).length) h += `<p class="small">Unnamed: ${sc.unnamed.map((u) => `<code>${esc(u)}</code>`).join(', ')}</p>`;
-    for (const d of sc.differsOn || []) {
+    if (!GUIDED && (sc.unnamed || []).length) h += `<p class="small">Unnamed: ${sc.unnamed.map((u) => `<code>${esc(u)}</code>`).join(', ')}</p>`;
+    for (const d of GUIDED ? [] : sc.differsOn || []) {
       h += `<p class="small">On ${esc(toolName(d.tool))}: ${esc(d.status)}${d.partsAt ? `; parts at step ${esc(d.partsAt.step)}: ${d.partsAt.here ? `<code>${esc(d.partsAt.here)}</code>` : 'no more steps'} here, ${d.partsAt.there ? `<code>${esc(d.partsAt.there)}</code>` : 'no more steps'} there` : ''}${d.failure ? `; <code>${esc(errorLine(d.failure))}</code>` : ''}</p>`;
     }
     if (sc.calledFromChangedFiles) {
@@ -1436,7 +1419,7 @@
     main.querySelectorAll('vaadin-details').forEach(started);
     main.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
     main.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
-    if (replay) main.querySelector('#replay').onclick = () => copyLine(replay);
+    if (replay) main.querySelector('#replay').onclick = () => copyInto(main.querySelector('#replay-line'), replay, 'Run it in the project to hold the test before this step:');
     const target = main.querySelector('.tree .target');
     if (target) target.scrollIntoView({ block: 'center' });
   }
@@ -2162,16 +2145,14 @@
     return line.replace(/ -Dvaadin\.testing\.replay\.step=\S+/, ' -Dvaadin.testing.replay.step=' + shell(r.e.index));
   }
   const shell = (v) => /^[A-Za-z0-9_.,:/=@%+-]+$/.test(v) ? v : "'" + v.replace(/'/g, "'\\''") + "'";
-  const GRADLE_NOTE = 'needs the build.gradle snippet that forwards -D to the tests';
-  const GRADLE_SNIPPET_URL = 'https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure';
 
-  /** Copies the line, and shows it, so that it can be copied by hand where the browser refuses. */
-  function copyLine(line) {
-    const box = main.querySelector('#replay-line');
-    const note = line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line ${GRADLE_NOTE}: <a href="${GRADLE_SNIPPET_URL}">${GRADLE_SNIPPET_URL}</a></p>` : '';
+  /** Copies the line, and shows it in its box, so that it can be copied by hand where the browser refuses. */
+  function copyInto(box, line, words, cls = 'replay-line') {
+    const snippet = 'https://parttio.github.io/unified-testing-tool/guide/ci-setup/#replaying-a-ci-failure';
+    const note = line.startsWith('./gradlew ') ? `<p class="small muted">The Gradle line needs the build.gradle snippet that forwards -D to the tests: <a href="${snippet}">${snippet}</a></p>` : '';
     const show = (copied) => {
       box.hidden = false;
-      box.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. Run it in the project to hold the test before this step:' : 'Copy it, and run it in the project to hold the test before this step:'}</p><code class="replay-line">${esc(line)}</code>${note}`;
+      box.innerHTML = `<p class="small ${copied ? 'ok' : 'muted'}" role="status">${copied ? 'Copied. ' : 'Copy it. '}${words}</p><code class="${cls}">${esc(line)}</code>${note}`;
     };
     copy(line).then(() => show(true), () => show(false));
   }

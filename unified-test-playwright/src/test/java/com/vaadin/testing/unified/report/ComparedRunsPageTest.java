@@ -106,7 +106,7 @@ class ComparedRunsPageTest {
     }
 
     @Test
-    void aParityCheckOpensFirstAndEachScenarioOpensFromItsOwnRunWithItsTexts() throws Exception {
+    void aParityCheckIsItsProblemsAndEachTestOpensFromItsOwnRunWithItsTexts() throws Exception {
         Path vaadin8 = run("vaadin8", "vaadin8", scenario("vaadin8", "passed", "", "", """
                 {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed"},
                 {"type": "step", "index": "2", "number": 2, "text": "see notification “Saved”", "verb": "see", "status": "passed"}"""));
@@ -124,28 +124,32 @@ class ComparedRunsPageTest {
                 """);
 
         assertEquals(0, compare(vaadin8, browserless));
-        openReport("#view=compare-browserless-vaadin8");
+        openReport("");
 
         Locator side = page.locator("#side");
         assertTrue(side.locator(".runhead").innerText().contains("Runs compared"), side.innerText());
         assertTrue(side.locator(".runs").innerText().contains("Vaadin 8 (reference)"), side.innerText());
         assertTrue(side.locator(".runs").innerText().contains("Browserless"), side.innerText());
-        Locator group = side.locator("#compare-group");
-        assertTrue(group.innerText().contains("Compare"), group.innerText());
-        assertTrue(group.locator("vaadin-side-nav-item[data-view='compare-browserless-vaadin8']").isVisible());
         assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its problems");
-
-        // the Parity Check: the scenario that fails on the migrated app only
-        assertEquals("Parity Check", page.locator("main h2.view-title").innerText());
-        Locator grid = page.locator("#grid");
-        assertTrue(grid.innerText().contains("failed on Browserless, passed on Vaadin 8"), grid.innerText());
-        assertTrue(grid.innerText().contains("Browserless"), grid.innerText());
+        // the Parity Check is its problems (#1057), and its verdict a line over them: no Compare list (#1056)
+        assertEquals(0, side.locator("#compare-group").count(), side.innerText());
+        assertEquals("[home, all]", side.locator("vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
+        Locator verdict = page.locator("main .g-compared");
+        assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 scenario pass on both apps"),
+                verdict.innerText());
+        assertTrue(page.locator("main .g-problem").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
+                page.locator("main .g-problem").innerText());
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parity.png")));
         }
 
-        page.locator("vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Editing a person")).first()
-                .click();
+        // every test of both runs, each with its Testing Tool and its problem
+        page.locator("main a[data-view-link=all]").click();
+        Locator grid = page.locator("#grid");
+        grid.locator("vaadin-grid-cell-content", new Locator.LocatorOptions().setHasText("Passes on Vaadin 8, fails on Browserless")).first().waitFor();
+        assertTrue(grid.innerText().contains("Vaadin 8"), grid.innerText());
+        page.locator("vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Editing a person"))
+                .filter(new Locator.FilterOptions().setHasText("Browserless")).first().click();
         page.waitForFunction("() => location.hash.includes('scenario=')");
         assertTrue(page.url().contains("unified-evidence-browserless"), page.url());
         assertTrue(side.innerText().contains("On Browserless"), side.innerText());
