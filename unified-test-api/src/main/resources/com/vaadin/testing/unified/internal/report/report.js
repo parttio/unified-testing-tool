@@ -571,7 +571,7 @@
     const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
         ${changedCount ? `${changedCount === 1 ? '1 of these problems is' : `${changedCount} of these problems are`} in tests this PR changed` : 'None of these problems is in a test this PR changed'}</button>
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-problems">Show all ${plural(TO_FIX.length, 'problem', 'problems')}</a></span>` : ''}</p>` : '';
-    main.innerHTML = replayHeader() + `<div class="g-home">
+    main.innerHTML = replayHeader() + experimentalBanner() + `<div class="g-home">
       <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
       <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}${comparedLines()}
       ${left.length ? '<p class="muted">Where in the application each problem shows. Numbers are the order to fix them in.</p>' : ''}
@@ -629,6 +629,14 @@
   // ---------------------------------------------------------------------------------------------- the coach (#1051)
 
   const STAGES = ['Understand', 'See it', 'Fix', 'Recheck'];
+  /** What each stage is for, under its name in the stage header. */
+  const STAGE_HINTS = ['What went wrong', 'Watch it happen', 'Change the code', 'Run it again'];
+
+  /** The guided report, its coach and the Review Server are experimental: said on each of their pages. */
+  function experimentalBanner() {
+    return `<p class="g-experimental" role="note"><b>Experimental.</b> This guided report${served() ? ' and the Review Server behind it are' : ' is'} new and may change.
+      Tell us what helps and what doesn’t in <a href="https://github.com/parttio/unified-testing-tool/issues" target="_blank" rel="noopener">the project’s issues</a>.</p>`;
+  }
 
   /** One problem, on its first test, in four stages; the failing step stays in the top bar through all of them. */
   function coachView() {
@@ -640,9 +648,10 @@
     const g = S.stage, r = problemRow(p, sc);
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
-    main.innerHTML = `<div class="g-coach">
+    main.innerHTML = `<div class="g-coach">${experimentalBanner()}
       <div class="g-top"><a href="#" id="home">← All problems</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
-      <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'done' : ''}" ${k === g ? 'aria-current="step"' : ''}>${k + 1}. ${s}</button></li>`).join('')}</ol>
+      <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'seen' : ''}" ${k === g ? 'aria-current="step"' : ''}>
+        <span class="g-stage-name">${k + 1}. ${s}</span><span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
       <div class="g-card">${body}
         <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
           ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`

@@ -199,12 +199,26 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
 .g-compared { margin: 0; }
 .g-top { display: flex; gap: var(--vaadin-gap-m); align-items: center; flex-wrap: wrap; }
 .g-top .spacer { flex: 1; }
-.g-stages { list-style: none; padding: 0; margin: var(--vaadin-gap-s) 0; display: flex; gap: var(--vaadin-gap-xs); flex-wrap: wrap; }
-.g-stages li { flex: 1 1 8rem; }
-.g-stages button { width: 100%; text-align: start; font: inherit; font-weight: var(--aura-font-weight-semibold); padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); border: 0;
-  border-radius: var(--vaadin-radius-m); background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary); cursor: pointer; }
+.g-stages { list-style: none; padding: 0; margin: var(--vaadin-gap-s) 0; display: flex; }
+.g-stages li { flex: 1 1 0; min-width: 0; }
+/* the stages as arrows, one after the other: a wizard's steps, not tabs */
+.g-stages button { --notch: 0.875rem; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: start; font: inherit; border: 0; cursor: pointer;
+  padding: var(--vaadin-padding-s) calc(var(--notch) + var(--vaadin-padding-xs)) var(--vaadin-padding-s) calc(var(--notch) + var(--vaadin-padding-m));
+  margin-inline-end: calc(-1 * var(--notch) + 4px); background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary);
+  clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%, var(--notch) 50%); }
+.g-stages li:first-child button { padding-inline-start: var(--vaadin-padding-m); border-radius: var(--vaadin-radius-m) 0 0 var(--vaadin-radius-m);
+  clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%); }
+.g-stages li:last-child button { margin-inline-end: 0; padding-inline-end: var(--vaadin-padding-m); border-radius: 0 var(--vaadin-radius-m) var(--vaadin-radius-m) 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--notch) 50%); }
+.g-stage-name { font-weight: var(--aura-font-weight-semibold); }
+.g-stage-hint { font-size: var(--aura-font-size-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-stages button:hover { color: var(--vaadin-text-color); }
+.g-stages button.seen { background: color-mix(in srgb, var(--aura-accent-color) 12%, var(--vaadin-background-container)); color: var(--vaadin-text-color); }
 .g-stages button.on { background: var(--aura-accent-color); color: var(--aura-accent-contrast-color, #fff); }
-.g-stages button.done { background: color-mix(in srgb, var(--aura-green) 18%, transparent); color: var(--aura-green-text); }
+@media (max-width: 40rem) { .g-stage-hint { display: none; } }
+.g-experimental { margin: 0 0 var(--vaadin-gap-s); padding: var(--vaadin-padding-xs) var(--vaadin-padding-m); border-radius: var(--vaadin-radius-m);
+  background: color-mix(in srgb, var(--aura-orange, #c77700) 12%, transparent); border: 1px solid color-mix(in srgb, var(--aura-orange, #c77700) 40%, transparent);
+  font-size: var(--aura-font-size-s); }
 .g-card { background: var(--vaadin-background-color, #fff); border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-m) var(--vaadin-padding-l); }
 .g-card h2 { margin: 0 0 var(--vaadin-gap-s); }
 .g-big { font-size: var(--aura-font-size-l); }
