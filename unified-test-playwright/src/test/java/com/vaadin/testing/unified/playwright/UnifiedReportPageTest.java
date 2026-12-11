@@ -251,6 +251,8 @@ class UnifiedReportPageTest {
     void theRunOpensOnItsProblemsByTheViewsTheyShowIn() {
         open("");
         assertEquals("2 tests fail. 2 things to fix, most important first.", page.locator("#headline").textContent());
+        assertTrue(page.locator("main .g-experimental").textContent().startsWith("Experimental."),
+                "the guided report says it is experimental");
         Locator views = page.locator("main .g-view");
         assertEquals(List.of("Checkout", "Sign Up"), views.locator("h3").allTextContents().subList(0, 2));
         Locator checkout = views.nth(0).locator(".g-problem");
@@ -287,8 +289,16 @@ class UnifiedReportPageTest {
         assertTrue(card.locator(".g-step-card").textContent().contains("Failed at step 2 of 2"));
         assertTrue(card.locator(".g-step-card .s").textContent().contains("click button “Pay”"));
 
+        assertTrue(page.locator(".g-coach .g-experimental").isVisible(), "the coach says it is experimental too");
+        // the stages are a wizard's: each with what it is for, the current one marked, those before it seen, not done
+        Locator stages = page.locator(".g-stages button");
+        assertEquals(List.of("1. Understand", "2. See it", "3. Fix", "4. Recheck"), stages.locator(".g-stage-name").allTextContents());
+        assertEquals("What went wrong", stages.first().locator(".g-stage-hint").textContent());
+        assertEquals("step", stages.first().getAttribute("aria-current"));
+
         page.locator("button.pri[data-stage='1']").click();
         assertTrue(page.url().endsWith("#problem=1&stage=1"), page.url());
+        assertEquals(List.of("seen", "on", "", ""), stages.evaluateAll("bs => bs.map(b => b.className)"));
         Locator marked = card.locator(".g-steps li.fails");
         assertEquals(1, marked.count());
         assertTrue(marked.textContent().contains("click button “Pay”"), marked.textContent());
@@ -413,6 +423,7 @@ class UnifiedReportPageTest {
         assertTrue(page.locator(".replay-header").textContent().startsWith("Replay of PeopleTest › <b>People</b> are edited"),
                 page.locator(".replay-header").textContent());
         assertEquals("Needs a look", page.locator("h2.view-title").textContent());
+        assertEquals(0, page.locator(".g-experimental").count(), "a Replay's report isn't the guided report");
         assertEquals("[failed, look, unchecked, passed, all]",
                 page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
         assertEquals("What to look at", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
