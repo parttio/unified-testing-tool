@@ -486,6 +486,10 @@ public record UserStepsReport(String testClass, String testMethod, String displa
                     for (String key : List.of("at", "from", "kind", "text")) {
                         json.field(key, entry.get(key));
                     }
+                    if (entry.get("via") != null) {
+                        // the person's command from the served report's live panel (#1068)
+                        json.field("via", entry.get("via"));
+                    }
                     json.close('}');
                 }
                 json.close(']');

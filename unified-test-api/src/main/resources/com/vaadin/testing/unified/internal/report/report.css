@@ -263,6 +263,7 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
 .g-live-head { display: flex; align-items: center; gap: var(--vaadin-gap-s); }
 .g-dot { display: inline-block; flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--aura-green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aura-green) 25%, transparent); }
 .g-live-acts { display: flex; gap: var(--vaadin-gap-xs); flex-wrap: wrap; }
+a.g-btn.g-console { display: inline-flex; align-items: center; text-decoration: none; box-sizing: border-box; margin-left: auto; }
 .g-find { display: flex; gap: var(--vaadin-gap-xs); }
 .g-find input { flex: 1; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--aura-font-size-s); padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-m); }
 .g-answer { border-top: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); padding-top: var(--vaadin-padding-xs); }

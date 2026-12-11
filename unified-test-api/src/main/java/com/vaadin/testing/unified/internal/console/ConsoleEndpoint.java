@@ -47,7 +47,10 @@ final class ConsoleEndpoint {
     static final String CONSOLE_JSON = "console.json";
     static final String CONSOLE_PROGRAM = "UnifiedConsole.java";
     static final String TOKEN_HEADER = "X-Replay-Token";
-    /** Sent by {@code UnifiedConsole.java} as {@code agent}: the AI Agent's commands, in a person's Replay (#905). */
+    /**
+     * Sent by {@code UnifiedConsole.java} as {@code agent}: the AI Agent's commands, in a person's Replay (#905); and by
+     * the Review Server as {@code report}: the person's commands from the served report's live panel (#1068).
+     */
     static final String FROM_HEADER = "X-Replay-From";
     /** The most one command may be: a lookup, not a document. */
     private static final int MAX_COMMAND = 64 * 1024;
@@ -193,8 +196,9 @@ final class ConsoleEndpoint {
                         .with("error", "give a command: step, run, simulate, bypass, finish, run-to, describe, find, status, resume or end"));
                 return;
             }
-            Pairing.Side from = pairing.sender("agent".equalsIgnoreCase(
-                    exchange.getRequestHeaders().getFirst(FROM_HEADER)));
+            String fromHeader = exchange.getRequestHeaders().getFirst(FROM_HEADER);
+            Pairing.Side from = pairing.sender("agent".equalsIgnoreCase(fromHeader));
+            String via = Pairing.VIA_REPORT.equalsIgnoreCase(fromHeader) ? Pairing.VIA_REPORT : null;
             String[] words = line.strip().split("\\s+", 2);
             String verb = words[0].toLowerCase(java.util.Locale.ROOT);
             String rest = words.length > 1 ? words[1].strip() : "";
@@ -230,7 +234,7 @@ final class ConsoleEndpoint {
             } catch (java.util.concurrent.ExecutionException e) {
                 json = Json.object().with("error", String.valueOf(e.getCause())).toString();
             }
-            send(exchange, 200, pairing.answered(from, line.strip(), json));
+            send(exchange, 200, pairing.answered(from, via, line.strip(), json));
         }
     }
 

@@ -60,6 +60,13 @@ public final class ReviewJobs {
         /** Each scenario's result, by evidence directory, from the job's {@code summary.json}. */
         volatile Map<String, String> results = Map.of();
         final Deque<String> tail = new ArrayDeque<>();
+        /**
+         * The problems each scenario is in, in the job's own evidence (#1068): by evidence directory, each problem's
+         * {@code kind}, {@code title}, {@code views} and {@code everyView}, as its {@code summary.json} has them; a
+         * scenario in none has an empty list. Null when its {@code summary.json} doesn't say (none, or one written
+         * before a run had problems).
+         */
+        volatile Map<String, List<Map<String, Object>>> problems;
         /** The working tree when it started; null before, or without git. */
         volatile WorkingTree tree;
 
@@ -180,6 +187,9 @@ public final class ReviewJobs {
             Map<String, String> results = new LinkedHashMap<>();
             r.forEach((k, v) -> results.put(String.valueOf(k), String.valueOf(v)));
             job.results = results;
+        }
+        if (m.get("problems") instanceof Map<?, ?> p) {
+            job.problems = problemsOf(p);
         }
         if (m.get("workingTree") instanceof Map<?, ?> t && t.get("commit") instanceof String commit) {
             Map<String, String> files = new LinkedHashMap<>();
@@ -334,6 +344,7 @@ public final class ReviewJobs {
             int exit = launcher.run(job.command.words(), workingDir, output);
             job.exitCode = exit;
             job.results = results(job);
+            job.problems = problems(job);
             job.state = exit == 0 ? "passed" : "failed";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -377,6 +388,74 @@ public final class ReviewJobs {
         } catch (IOException | RuntimeException e) {
             // a summary.json cut short: no result read
         }
+        return out;
+    }
+
+    /**
+     * The problems each scenario the job ran is in, from the {@code summary.json} its tests wrote (#1068): every
+     * scenario with a result has a list, empty when it is in none. Null when the job ran no test, or its summary
+     * doesn't say: a run writes {@code headline} with its problems, and leaves {@code problems} out when there are none.
+     */
+    static Map<String, List<Map<String, Object>>> problems(Job job) {
+        Path summary = job.dir.resolve("summary.json");
+        if (!job.command.test() || !Files.isRegularFile(summary)) {
+            return null;
+        }
+        try {
+            if (JsonReader.parse(Files.readString(summary, StandardCharsets.UTF_8)) instanceof Map<?, ?> m
+                    && m.containsKey("headline")) {
+                Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+                if (m.get("scenarios") instanceof List<?> list) {
+                    for (Object o : list) {
+                        if (o instanceof Map<?, ?> s && s.get("evidenceDir") instanceof String dir) {
+                            out.put(dir, new ArrayList<>());
+                        }
+                    }
+                }
+                if (m.get("problems") instanceof List<?> list) {
+                    for (Object o : list) {
+                        if (o instanceof Map<?, ?> problem && problem.get("scenarios") instanceof List<?> dirs) {
+                            Map<String, Object> kept = problem(problem);
+                            for (Object d : dirs) {
+                                out.computeIfAbsent(String.valueOf(d), k -> new ArrayList<>()).add(kept);
+                            }
+                        }
+                    }
+                }
+                return out;
+            }
+        } catch (IOException | RuntimeException e) {
+            // a summary.json cut short: its problems not known
+        }
+        return null;
+    }
+
+    /** What the session keeps of a problem, to tell it again in a later run: its kind, title and views. */
+    static Map<String, Object> problem(Map<?, ?> problem) {
+        Map<String, Object> kept = new LinkedHashMap<>();
+        kept.put("kind", String.valueOf(problem.get("kind")));
+        kept.put("title", String.valueOf(problem.get("title")));
+        kept.put("views", problem.get("views") instanceof List<?> v ? v.stream().map(String::valueOf).toList() : List.of());
+        if (Boolean.TRUE.equals(problem.get("everyView"))) {
+            kept.put("everyView", true);
+        }
+        return kept;
+    }
+
+    /** A job's problems as {@code session.json} keeps them. */
+    private static Map<String, List<Map<String, Object>>> problemsOf(Map<?, ?> saved) {
+        Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        saved.forEach((dir, list) -> {
+            List<Map<String, Object>> problems = new ArrayList<>();
+            if (list instanceof List<?> l) {
+                for (Object o : l) {
+                    if (o instanceof Map<?, ?> problem) {
+                        problems.add(problem(problem));
+                    }
+                }
+            }
+            out.put(String.valueOf(dir), problems);
+        });
         return out;
     }
 

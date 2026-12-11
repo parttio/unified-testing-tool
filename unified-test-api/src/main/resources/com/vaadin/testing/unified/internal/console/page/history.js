@@ -26,7 +26,10 @@ function line(entry) {
       : entry.answer.error ? html`<p class="h-error">${entry.answer.error}</p>` : renderAnswer(entry.answer)}</div></vaadin-details>`;
 }
 
-/** One entry of the endpoint's conversation (#905): the AI Agent's command, a note, a change of Driver, hand actions. */
+/**
+ * One entry of the endpoint's conversation (#905): the AI Agent's command, a note, a change of Driver, hand actions;
+ * and the person's own command sent from the served report's live panel (#1068), marked as from the report.
+ */
 function said(e) {
   const agent = e.from === 'agent';
   const who = agent ? 'AI agent' : 'You';
@@ -34,9 +37,10 @@ function said(e) {
     let answer = null;
     try { answer = typeof e.answer === 'string' ? JSON.parse(e.answer) : e.answer; } catch (x) { answer = null; }
     const ok = answer && passed(answer);
-    return html`<vaadin-details class="h-entry h-agent ${ok ? 'h-passed' : 'h-failed'}" theme="small"
+    const report = !agent && e.via === 'report';
+    return html`<vaadin-details class="h-entry ${agent ? 'h-agent' : 'h-person h-report'} ${ok ? 'h-passed' : 'h-failed'}" theme="small"
       ><vaadin-details-summary slot="summary"><span class="h-line"><span class="h-ic">${ok ? '✓' : '✗'}</span><span
-        class="h-who">AI agent</span><code class="h-cmd">${e.text}</code></span></vaadin-details-summary
+        class="h-who" title=${report ? 'Sent from the Live Replay panel of the served report' : ''}>${agent ? 'AI agent' : report ? 'You, from the report' : 'You'}</span><code class="h-cmd">${e.text}</code></span></vaadin-details-summary
       ><div class="h-body">${!answer ? '' : answer.error ? html`<p class="h-error">${answer.error}</p>`
         : renderAnswer(answer)}</div></vaadin-details>`;
   }

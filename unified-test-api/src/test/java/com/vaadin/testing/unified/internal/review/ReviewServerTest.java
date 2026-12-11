@@ -184,7 +184,12 @@ class ReviewServerTest {
         String none = get("/api/replay/status");
         assertEquals(200, status(none));
         assertTrue(body(none).contains("\"held\":false"), none);
-        // a Replay's endpoint, as ADR 0026 has it: its token in X-Replay-Token, the person's commands with no sender
+        // Open the full console, with none held: a page that says so, no redirect
+        String noConsole = get("/replay/console");
+        assertEquals(409, status(noConsole));
+        assertTrue(noConsole.contains("No Replay is held"), noConsole);
+        // a Replay's endpoint, as ADR 0026 has it: its token in X-Replay-Token; the person's commands from the report
+        // say so in X-Replay-From (#1068), so its conversation keeps them for the console page
         String token = "ab".repeat(24);
         java.util.List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
@@ -236,6 +241,15 @@ class ReviewServerTest {
             String status = get("/api/replay/status");
             assertEquals(200, status(status));
             assertTrue(body(status).contains("before User Step 2"), status);
+            // Open the full console (#1068): to the held Replay's own console page, its port and token from its
+            // console.json; a redirect for the person's browser, not a proxy, and the token never in a page's JSON
+            String console = get("/replay/console");
+            assertEquals(303, status(console));
+            assertTrue(console.contains("Location: http://127.0.0.1:" + endpoint.getAddress().getPort() + "/?token=" + token),
+                    console);
+            assertFalse(get("/api/replay").contains(token));
+            assertFalse(get("/api/review").contains(token));
+            assertEquals(403, status(request("GET", "/replay/console", host(), Map.of(), null)), "the server's token first");
             // a form can't send a command, as it can't start a job
             assertEquals(415, status(request("POST", "/api/replay/command", host(),
                     Map.of(ReviewServer.TOKEN_HEADER, server.token(), "Content-Type", "text/plain"), "step")));
@@ -244,9 +258,10 @@ class ReviewServerTest {
             assertTrue(body(step).contains("\"heldBefore\": \"3\""), step);
             assertEquals(200, status(post("/api/replay/command", "{\"command\": \"end\"}")));
 
-            assertEquals(java.util.List.of("step from null", "end from null"), heard);
+            assertEquals(java.util.List.of("step from report", "end from report"), heard);
             ReviewJobsTest.await(() -> !server.jobs().busy());
             assertTrue(body(get("/api/replay")).contains("\"state\":\"ended\""));
+            assertEquals(409, status(get("/replay/console")), "the console page went with the Replay");
             assertEquals(409, status(post("/api/replay/command", "{\"command\": \"step\"}")));
         } finally {
             endpoint.stop(0);

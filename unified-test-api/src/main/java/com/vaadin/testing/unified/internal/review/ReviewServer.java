@@ -46,6 +46,7 @@ import java.util.concurrent.Executors;
  * GET  /api/replay             the review's Replay: queued, starting, held or ended
  * GET  /api/replay/status      the held Replay's status, from its endpoint; {"held": false, …} when none is
  * POST /api/replay/command     {"command": "step"}: one command to the held Replay, as the person's
+ * GET  /replay/console         to the held Replay's own console page, in a window of its own: a redirect
  * POST /api/jobs               {"action": "apply-patch", "patch": "SignUpTest.registers.patch", "scenario": …}
  * POST /api/jobs               {"action": "apply-patch", "diagnosis": "SignUpTest.registers.json", "option": 0}
  * POST /api/diagnoses          {"scenario": "CheckoutTest/pays/"}: a Test Diagnosis request, and the line to paste
@@ -228,6 +229,8 @@ public final class ReviewServer implements AutoCloseable {
                 }
             } else if (path.equals("/api/replay/command") && method.equals("POST")) {
                 replayCommand(exchange);
+            } else if (path.equals(CONSOLE_PATH) && method.equals("GET")) {
+                console(exchange);
             } else if (path.startsWith("/api/")) {
                 send(exchange, 404, Map.of("error", "no such call: " + method + " " + path));
             } else if (method.equals("GET") || method.equals("HEAD")) {
@@ -250,6 +253,32 @@ public final class ReviewServer implements AutoCloseable {
         } catch (RuntimeException e) {
             // the exchange is closed: nothing more to send
         }
+    }
+
+    /** Open the full console (#1068): a redirect to the held Replay's own console page. */
+    static final String CONSOLE_PATH = "/replay/console";
+
+    /**
+     * Open the full console: the held Replay's console page, at its own endpoint, its port and token from the Replay's
+     * {@code console.json}. A redirect, not a proxy: the page talks to its endpoint as when the Replay opens it, and
+     * its address with the token goes only to the person's browser, in the {@code Location} of a page of their own.
+     */
+    private void console(HttpExchange exchange) throws IOException {
+        java.util.Optional<String> url = ReviewReplay.consolePage(jobs);
+        if (url.isEmpty()) {
+            byte[] bytes = ("<!DOCTYPE html><meta charset=utf-8><title>No Replay is held</title>"
+                    + "<p>No Replay is held now: it ended, or it hasn't reached its step yet. Close this window, and "
+                    + "start one with Replay before step … in the report.</p>").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+            exchange.getResponseHeaders().add("Cache-Control", "no-store");
+            exchange.sendResponseHeaders(409, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            return;
+        }
+        exchange.getResponseHeaders().add("Location", url.get());
+        exchange.getResponseHeaders().add("Cache-Control", "no-store");
+        exchange.getResponseHeaders().add("Referrer-Policy", "no-referrer");
+        exchange.sendResponseHeaders(303, -1);
     }
 
     /** Where a job's evidence is served: its directory in the session, as a job's {@code dir} names it. */
@@ -367,6 +396,7 @@ public final class ReviewServer implements AutoCloseable {
             scenarios.add(ReviewSession.json(s));
         }
         m.put("scenarios", scenarios);
+        m.put("problems", jobs.session().problems(jobs.jobs()));
         m.put("diagnoses", diagnoses.list());
         return m;
     }

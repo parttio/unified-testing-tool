@@ -32,8 +32,14 @@ final class ReviewReplay {
     record Answer(int status, String json) {
     }
 
-    /** ADR 0026's header for the token; the person's commands carry no {@code X-Replay-From}. */
+    /** ADR 0026's header for the token. */
     static final String TOKEN_HEADER = "X-Replay-Token";
+    /**
+     * ADR 0026's header for who sent a command: {@code report}, the person's command from the served report's live
+     * panel (#1068), which the Replay keeps in its conversation, so the console page's Conversation shows it.
+     */
+    static final String FROM_HEADER = "X-Replay-From";
+    static final String FROM_REPORT = "report";
 
     private final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
             .connectTimeout(Duration.ofSeconds(5)).build();
@@ -125,8 +131,17 @@ final class ReviewReplay {
             return Optional.empty();
         }
         return Optional.of(send(HttpRequest.newBuilder(uri(endpoint.get(), "/command")).timeout(Duration.ofHours(1))
-                .header(TOKEN_HEADER, endpoint.get().token())
+                .header(TOKEN_HEADER, endpoint.get().token()).header(FROM_HEADER, FROM_REPORT)
                 .POST(HttpRequest.BodyPublishers.ofString(command, StandardCharsets.UTF_8)).build()));
+    }
+
+    /**
+     * The held Replay's own console page (ADR 0026), with its token: where Open the full console sends the person, in
+     * a window of its own (#1068). The page isn't proxied: it talks to its own endpoint, as it does when the Replay
+     * opens it; the server only reads where it is from the Replay's {@code console.json}.
+     */
+    static Optional<String> consolePage(ReviewJobs jobs) {
+        return held(jobs).map(e -> "http://127.0.0.1:" + e.port() + "/?token=" + e.token());
     }
 
     private static Optional<Endpoint> held(ReviewJobs jobs) {

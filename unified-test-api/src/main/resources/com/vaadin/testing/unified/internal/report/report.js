@@ -901,7 +901,9 @@
       ${act({ action: 'recheck', scenarios: problemScenarios(p).map((sc) => sc.evidenceDir), label: 'Recheck now', line, pri: !fixedNow })}
       ${sessionLines(p)}
       ${fixedNow ? '<p class="ok" id="fixed-note"><b>✓ Fixed and rechecked.</b> It is listed under “fixed in this session” on the problems page.</p>'
-        : `<p class="small muted">${served() ? 'A problem whose tests pass after a change moves under “fixed in this session”.' : 'Then open this report again: a fixed problem leaves the list.'}</p>`}`;
+        : `<p class="small muted">${!served() ? 'Then open this report again: a fixed problem leaves the list.'
+          : byEvidence(p) ? `A problem gone from the recheck’s own evidence moves under “fixed in this session”, once ${n > 1 ? 'its tests pass' : 'the test passes'} after a change. A recheck with nothing changed doesn’t move it.`
+          : 'A problem whose tests pass after a change moves under “fixed in this session”.'}</p>`}`;
   }
 
   /** An action from disk: it copies its line and shows it, to run in the project or paste to an AI Agent. */
@@ -1007,7 +1009,7 @@
     const report = dirs.length ? dirs[dirs.length - 1] + '/report.html' : null;
     return `<h2>Recheck</h2><p>Run ${tests} again ${where}: this line runs ${c ? 'both' : 'both sizes'}, one after the other.</p>
       ${line ? `<button type="button" class="g-btn pri" data-line="${esc(line)}">Copy the line</button><div class="g-line" hidden></div>` : ''}
-      <p class="small muted">${report ? `Then open <code>${esc(report)}</code>: it opens on what still differs.` : 'Then open the report it writes.'}${served() ? ' The Review Server runs one Testing Tool and one Viewport at a time, so run this line in the project.' : ''}</p>`;
+      <p class="small muted">${report ? `Then open <code>${esc(report)}</code>: it opens on what still differs.` : 'Then open the report it writes.'}${served() ? ' The Review Server runs one Testing Tool and one Viewport at a time, so run this line in the project. This problem stays on the list until then: no recheck here runs both, so none can tell it gone, and it never moves under “fixed in this session”.' : ''}</p>`;
   }
 
   // ---------------------------------------------------------------------------------------------- a Viewport Comparison
@@ -1284,7 +1286,7 @@
     const what = (c) => c.kind === 'note' ? esc(c.text || '')
       : c.kind === 'driver' ? (c.text === 'agent' ? 'let the AI Agent drive' : 'took the drive back')
       : c.kind === 'hands' ? `used the page by hand before step ${esc(c.text || '')}`
-      : `ran <code>${esc(c.text || '')}</code>`;
+      : `ran <code>${esc(c.text || '')}</code>${c.via === 'report' ? ' <span class="muted">from the report</span>' : ''}`;
     return `<h3 id="conversation">Conversation</h3>
       ${r.driver ? `<p class="small muted">${r.driver === 'agent' ? 'The AI Agent' : 'The person'} drove last.</p>` : ''}
       <ol class="said small">${said.map((c) => `<li class="${esc(c.kind || '')}"><span class="at">${esc(c.at ? new Date(c.at).toLocaleTimeString() : '')}</span> <strong>${c.from === 'agent' ? 'AI Agent' : 'Person'}</strong> ${what(c)}</li>`).join('')}</ol>`;
@@ -1737,17 +1739,28 @@
 
   /** The session's word on a scenario: its latest result and how it got there; null from disk. */
   const sessionOf = (dir) => served() ? (LIVE.review.scenarios || []).find((s) => s.evidenceDir === dir) || null : null;
-  /** A failing problem rechecked in this session: fixed when each of its tests passes after a change, flaky when one passes with nothing changed. */
-  function rechecked(p) {
-    if (!served() || p.kind !== 'fails') return null;
-    const list = (p.scenarios || []).map(sessionOf);
-    if (!list.length || list.some((s) => !s || (s.history || []).length < 2 || s.result !== 'passed')) return null;
-    return list.some((s) => s.flaky) ? 'flaky' : 'fixed';
+  /**
+   * A problem rechecked in this session, as the Review Session tells it (#1068): `fixed`, `flaky` (on the same code:
+   * not fixed) or `still`; null when no recheck told. A failure is fixed when each of its tests passes after a change;
+   * a doubt or Unnamed Controls when each test passes and its recheck's own evidence no longer has it, after a change.
+   * Any change to the working tree counts. A comparison's or a Viewport's problem is never told: the server doesn't
+   * run its recheck.
+   */
+  function rechecked(p, dir) {
+    if (!served()) return null;
+    const i = PROBLEMS.indexOf(p);
+    const told = (LIVE.review.problems || []).find((x) => x.index === i && x.kind === p.kind);
+    if (!told) return null;
+    return (dir === undefined ? told.state : (told.scenarios || {})[dir]) || null;
   }
+  /** Whether a problem is told by its test's own evidence, not by its passing: a doubt, or Unnamed Controls. */
+  const byEvidence = (p) => p.kind === 'proves-nothing' || p.kind === 'finding';
   function sessionChip(p) {
     const r = rechecked(p);
     return r === 'fixed' ? '<span class="g-chip ok">✓ Fixed, rechecked</span>'
-      : r === 'flaky' ? '<span class="g-chip doubt">Passes now, with nothing changed: flaky, not fixed</span>' : '';
+      : r === 'flaky' ? (byEvidence(p) ? '<span class="g-chip doubt">Gone now, with nothing changed: not fixed</span>'
+        : '<span class="g-chip doubt">Passes now, with nothing changed: flaky, not fixed</span>')
+      : r === 'still' ? '<span class="g-chip doubt">Rechecked: its evidence still has it</span>' : '';
   }
   function sessionLines(p) {
     return problemScenarios(p).map((sc) => {
@@ -1816,6 +1829,15 @@
         const s = sessionOf(dir);
         const latest = jobsOf('recheck', [dir])[0] === j;
         const report = `<a href="${jobFile(j, 'report.html')}#scenario=${encodeURIComponent(dir)}">its evidence</a>`;
+        // a doubt or Unnamed Controls: told by the recheck's own evidence, not by its passing (#1068)
+        const coached = S.problem != null ? PROBLEMS[S.problem] : null;
+        if (result === 'passed' && latest && coached && byEvidence(coached) && (coached.scenarios || []).includes(dir)) {
+          const r = rechecked(coached, dir);
+          return r === 'fixed' ? `<p class="ok"><b>✓ Passes, and the problem is gone from its evidence.</b> ${report}</p>`
+            : r === 'flaky' ? `<p class="warn"><b>The problem is gone, with nothing changed.</b> Not fixed: the same code had it. ${report}</p>`
+            : r === 'still' ? `<p class="warn"><b>Passes, but its evidence still has the problem.</b> ${report}</p>`
+            : `<p class="ok"><b>✓ Passes.</b> ${report}</p>`;
+        }
         if (result === 'passed') {
           return latest && s && s.flaky ? `<p class="warn"><b>Passes now, with nothing changed.</b> The test is flaky, not fixed: it failed and passed on the same code. ${report}</p>`
             : `<p class="ok"><b>✓ Passes now.</b> ${report}</p>`;
@@ -1937,6 +1959,8 @@
         <button type="button" class="g-btn" data-replay="describe">Describe the page</button>
         <button type="button" class="g-btn" data-replay="resume">Resume</button>
         <button type="button" class="g-btn" data-replay="end">End Replay</button>
+        <a class="g-btn g-console" id="open-console" href="/replay/console" target="_blank" rel="noopener noreferrer"
+          title="The Replay's own console page, in a window of its own: edit and run the held step, Simulate, Page now, Run to here, Take over, the Conversation">Open the full console</a>
       </div>
       <form class="g-find"><input aria-label="A lookup to try on the live page" placeholder="Try a lookup on the live page, e.g. page.find(UnifiedButton.class).withText(&quot;Save&quot;)"><button type="submit" class="g-btn">Find</button></form>
       <div class="g-live-answers" aria-live="polite"></div></section>`;

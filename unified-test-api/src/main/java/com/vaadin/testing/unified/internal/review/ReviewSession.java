@@ -41,6 +41,8 @@ public final class ReviewSession {
     private final Path dir;
     private final Path base;
     private final Map<String, String> baseResults = new LinkedHashMap<>();
+    /** The base's problems, in {@code summary.json}'s order: the page's, by their place. */
+    private final List<Map<?, ?>> baseProblems = new ArrayList<>();
     private final Revision baseRevision;
     private final String baseRunUrl;
 
@@ -60,7 +62,12 @@ public final class ReviewSession {
                 }
             }
         }
-        baseRevision = summary.get("commit") instanceof String c
+        if (summary.get("problems") instanceof List<?> list) {
+            for (Object o : list) {
+                baseProblems.add(o instanceof Map<?, ?> p ? p : Map.of());
+            }
+        }
+                baseRevision = summary.get("commit") instanceof String c
                 ? new Revision(c, summary.get("uncommittedChanges") instanceof String u ? u : null) : null;
         baseRunUrl = summary.get("runUrl") instanceof String u ? u : null;
     }
@@ -113,6 +120,7 @@ public final class ReviewSession {
             scenarios.add(json(s));
         }
         m.put("scenarios", scenarios);
+        m.put("problems", problems(jobs));
         Files.createDirectories(dir);
         Path tmp = dir.resolve(FILE + ".tmp");
         Files.writeString(tmp, ReviewServer.json(m) + "\n", StandardCharsets.UTF_8);
@@ -177,6 +185,9 @@ public final class ReviewSession {
             m.put("error", job.error);
         }
         m.put("results", job.results);
+        if (job.problems != null) {
+            m.put("problems", job.problems);
+        }
         if (job.tree != null) {
             Map<String, Object> tree = new LinkedHashMap<>();
             tree.put("commit", job.tree.commit());
@@ -200,6 +211,130 @@ public final class ReviewSession {
             out.add(scenario(d, jobs));
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- the base's problems (#1068)
+
+    /** The kinds of problem a recheck tells fixed: a test's failure, or what its own evidence shows. */
+    static final Set<String> RECHECKED_KINDS = Set.of("fails", "proves-nothing", "finding");
+
+    /**
+     * What this session's rechecks say of each of the base's problems, by its place in the base's {@code problems}
+     * ({@code index}, from 0), with what each of its tests' rechecks tell ({@code scenarios}: by evidence directory, a
+     * state or null); a problem no recheck has told about is left out. Its {@code state}, once every test tells:
+     * <ul>
+     * <li>{@code fixed}: {@code fails}, each of its tests passes, and not with nothing changed since it failed;
+     * {@code proves-nothing} and {@code finding}, each of its tests passes, its latest recheck's own evidence no longer
+     * has the problem, and the working tree changed since the last evidence that had it.</li>
+     * <li>{@code flaky}: as fixed, but with nothing changed: a test that failed passes, or the problem is gone from the
+     * evidence, on the same code. Not fixed.</li>
+     * <li>{@code still}: the latest recheck of a test passes, and its evidence still has the problem.</li>
+     * </ul>
+     * A change is any change to the working tree, as each scenario's history says it: a file the scenario doesn't use
+     * counts too. {@code compared} and {@code viewport} problems are not told: their recheck runs two Testing Tools,
+     * or two Viewports, which the server doesn't run yet (ADR 0040, #1057).
+     */
+    public List<Map<String, Object>> problems(List<ReviewJobs.Job> jobs) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < baseProblems.size(); i++) {
+            Map<?, ?> p = baseProblems.get(i);
+            String kind = String.valueOf(p.get("kind"));
+            if (!RECHECKED_KINDS.contains(kind) || !(p.get("scenarios") instanceof List<?> dirs) || dirs.isEmpty()) {
+                continue;
+            }
+            List<String> states = new ArrayList<>();
+            Map<String, Object> each = new LinkedHashMap<>();
+            for (Object d : dirs) {
+                String one = kind.equals("fails") ? failsState(String.valueOf(d), jobs)
+                        : evidenceState(ReviewJobs.problem(p), String.valueOf(d), jobs);
+                states.add(one);
+                each.put(String.valueOf(d), one);
+            }
+            String state = states.contains(null) ? null : states.contains("still") ? "still"
+                    : states.contains("flaky") ? "flaky" : "fixed";
+            if (states.stream().anyMatch(java.util.Objects::nonNull)) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("index", i);
+                m.put("kind", kind);
+                m.put("title", String.valueOf(p.get("title")));
+                if (state != null) {
+                    m.put("state", state);
+                }
+                m.put("scenarios", each);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** A failure: fixed when the test passes now, flaky when it passed with nothing changed, as its history says. */
+    private String failsState(String evidenceDir, List<ReviewJobs.Job> jobs) {
+        Scenario s = scenario(evidenceDir, jobs);
+        if (s.history().size() < 2 || !"passed".equals(s.result())) {
+            return null;
+        }
+        return s.flaky() ? "flaky" : "fixed";
+    }
+
+    /**
+     * A problem of the scenario's evidence: told by its latest job that ran it, when that job's evidence says which
+     * problems it has. Gone after a change since the last evidence that had it (the base, or a job before), it is
+     * fixed; gone with nothing changed, flaky.
+     */
+    private String evidenceState(Map<String, Object> problem, String evidenceDir, List<ReviewJobs.Job> jobs) {
+        ReviewJobs.Job latest = null;
+        for (ReviewJobs.Job job : jobs) {
+            if (job.results.containsKey(evidenceDir)) {
+                latest = job;
+            }
+        }
+        if (latest == null || !"passed".equals(latest.results.get(evidenceDir)) || latest.problems == null) {
+            return null;
+        }
+        if (has(problem, latest.problems.get(evidenceDir))) {
+            return "still";
+        }
+        // the last evidence before it that had the problem: a job's, or else the base's
+        Point lastSeen = new Point(Kind.BASE, baseResults.get(evidenceDir), null, NOTHING);
+        for (ReviewJobs.Job job : jobs) {
+            if (job == latest) {
+                break;
+            }
+            if (job.results.containsKey(evidenceDir) && job.problems != null
+                    && has(problem, job.problems.get(evidenceDir))) {
+                lastSeen = new Point(Kind.RESULT, job.results.get(evidenceDir), job.tree, NOTHING);
+            }
+        }
+        return change(latest.tree, lastSeen).equals(NOTHING) ? "flaky" : "fixed";
+    }
+
+    /**
+     * Whether a scenario's problems, in a run of its own, have the base's {@code problem}: a doubt by its title, which
+     * names its step; Unnamed Controls by a view they share, or either seen on every view.
+     */
+    static boolean has(Map<String, Object> problem, List<Map<String, Object>> problems) {
+        if (problems == null) {
+            return false;
+        }
+        for (Map<String, Object> q : problems) {
+            if (!problem.get("kind").equals(q.get("kind"))) {
+                continue;
+            }
+            if (!problem.get("kind").equals("finding")) {
+                if (problem.get("title").equals(q.get("title"))) {
+                    return true;
+                }
+                continue;
+            }
+            if (Boolean.TRUE.equals(problem.get("everyView")) || Boolean.TRUE.equals(q.get("everyView"))) {
+                return true;
+            }
+            List<?> views = (List<?>) problem.get("views");
+            if (((List<?>) q.get("views")).stream().anyMatch(views::contains)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The actions whose build runs a scenario for its result: a Replay's verdict is its own, and a recipe runs none. */
