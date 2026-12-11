@@ -133,7 +133,8 @@ class UnifiedReportPageTest {
                 {"type": "step", "index": "1", "number": 1, "text": "open Sign Up", "verb": "open",
                  "status": "passed", "durationMs": 10, "video": {"startMs": 0}},
                 {"type": "step", "index": "2", "number": 2, "text": "fill text field “E-mail” with “ann@example.com”",
-                 "verb": "fill", "status": "failed", "durationMs": 1800, "video": {"startMs": 600}}
+                 "verb": "fill", "status": "failed", "durationMs": 1800,
+                 "video": {"startMs": 600, "box": {"x": 0.25, "y": 0.5, "width": 0.5, "height": 0.25}}}
               ]
             }
             """;
@@ -534,6 +535,135 @@ class UnifiedReportPageTest {
                 null, new Page.WaitForFunctionOptions().setTimeout(5000));
         assertTrue(page.locator("main .player video").evaluate("v => v.isConnected").equals(true));
         assertEquals(0, page.locator("a[href*='walkthrough.html']").count());
+    }
+
+    @Test
+    void pickingAStepWhileTheVideoPlaysPausesItThereAndKeepsThatStep() {
+        open("#view=video&scenario=VideoTest/plays/");
+        Locator player = page.locator("main vaadin-details[data-id=video] .player");
+        player.waitFor();
+        Locator video = player.locator("video");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        player.locator("button.hold-ms[data-ms='0']").click();
+
+        // each step, picked while the video plays: it pauses where that step starts, not on the step before, and stays
+        for (String[] step : new String[][] {{"1", "0", "open Video"}, {"2", "0.6", "click button “Go”"}, {"3", "1.2", "see text “Gone”"}}) {
+            page.locator("#steps .sstep[data-i='1']").click();
+            player.locator("vaadin-button.play").click();
+            page.waitForFunction("v => !v.paused && v.currentTime > 0.1", video.elementHandle());
+            page.locator("#steps .sstep[data-i='" + step[0] + "']").click();
+            page.waitForFunction("v => v.paused && !v.seeking", video.elementHandle());
+            page.waitForTimeout(400);
+            assertEquals(Double.parseDouble(step[1]), (Double) video.evaluate("v => v.currentTime"), 0.05, "step " + step[0]);
+            assertEquals(step[0], page.locator("#steps .sstep.sel").getAttribute("data-i"), "the step picked stays picked");
+            assertTrue(player.locator(".caption").textContent().contains(step[2]), player.locator(".caption").textContent());
+            assertEquals("Play", player.locator("vaadin-button.play").textContent());
+        }
+
+        // a seek that lands a frame before the step picked keeps it picked: the video is still on it
+        page.locator("#steps .sstep[data-i='2']").click();
+        video.evaluate("v => { v.currentTime = 0.57; }");
+        page.waitForFunction("v => !v.seeking", video.elementHandle());
+        page.waitForTimeout(300);
+        assertEquals("2", page.locator("#steps .sstep.sel").getAttribute("data-i"));
+        assertTrue(player.locator(".target").isVisible(), "its Step Target with it");
+
+        // Play goes on from the step picked
+        player.locator("vaadin-button.play").click();
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'");
+    }
+
+    @Test
+    void aChapterPickedWhileTheVideoPlaysOrHoldsPausesItThere() {
+        open("#problem=2&stage=1&tab=video");
+        Locator chapters = page.locator(".g-chapters button");
+        chapters.first().waitFor();
+        Locator video = page.locator(".g-player video");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        Locator play = page.locator(".g-player vaadin-button.play");
+        for (int n = 0; n < chapters.count(); n++) {
+            chapters.nth(0).click();
+            play.click();
+            // the second step is reached and held on: a pick in the hold pauses too, and Play stays Play
+            if (n == 1) page.locator(".g-player .hold").waitFor();
+            else page.waitForFunction("v => !v.paused && v.currentTime > 0.1", video.elementHandle());
+            chapters.nth(n).click();
+            page.waitForTimeout(400);
+            assertTrue((Boolean) video.evaluate("v => v.paused"), "chapter " + (n + 1));
+            assertEquals(n == 0 ? 0 : 0.6, (Double) video.evaluate("v => v.currentTime"), 0.05);
+            assertTrue(chapters.nth(n).getAttribute("class").contains("on"), "the chapter picked stays picked");
+            assertEquals(1, page.locator(".g-chapters button.on").count());
+            assertEquals("Play", play.textContent());
+            assertFalse(page.locator(".g-player .hold").isVisible());
+        }
+    }
+
+    @Test
+    void theFullScreenIsThePlayersWithItsStepTargetCaptionAndChapters() {
+        open("#problem=2&stage=1&tab=video");
+        Locator video = page.locator(".g-player video");
+        video.waitFor();
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        assertEquals("nofullscreen", video.getAttribute("controlslist"), "the video's own full screen is hidden");
+        assertTrue((Boolean) video.evaluate("v => v.disablePictureInPicture"));
+        BoundingBox small = video.boundingBox();
+
+        page.locator(".g-player button.fullscreen").click();
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.g-player')");
+        assertTrue(page.locator(".g-player .player").getAttribute("class").contains("fs"));
+        assertEquals("true", page.locator(".g-player button.fullscreen").getAttribute("aria-pressed"));
+        page.locator(".g-chapters button").nth(1).click();
+        page.waitForFunction("v => !v.seeking && Math.abs(v.currentTime - 0.6) < 0.05", video.elementHandle());
+        BoundingBox big = video.boundingBox();
+        assertTrue(big.width > small.width, big.width + " > " + small.width);
+        Locator target = page.locator(".g-player .target");
+        assertTrue(target.isVisible(), "the Step Target is in the full screen");
+        BoundingBox box = target.boundingBox();
+        assertEquals(big.x + 0.25 * big.width, box.x, 1.5);
+        assertEquals(big.y + 0.5 * big.height, box.y, 1.5);
+        assertEquals(0.5 * big.width, box.width, 1.5);
+        assertEquals(0.25 * big.height, box.height, 1.5);
+        assertEquals(big.width / big.height, 16.0 / 9, 0.02, "the stage is the video's shape: no letterbox");
+        Locator caption = page.locator(".g-player .caption");
+        assertTrue(caption.isVisible());
+        assertTrue(caption.textContent().contains("fill text field “E-mail”"), caption.textContent());
+
+        // Space plays and pauses in it, and a chapter picked pauses there
+        page.keyboard().press(" ");
+        page.waitForFunction("() => document.querySelector('.g-player vaadin-button.play').textContent === 'Pause'");
+        page.locator(".g-chapters button").nth(0).click();
+        page.waitForFunction("v => v.paused && v.currentTime < 0.05", video.elementHandle());
+        assertTrue(page.locator(".g-chapters button").nth(0).getAttribute("class").contains("on"));
+        page.waitForFunction("() => !!document.fullscreenElement");
+
+        // a double-click on the video leaves this full screen, as it enters it
+        video.dblclick();
+        page.waitForFunction("() => !document.fullscreenElement");
+        assertFalse(page.locator(".g-player .player").getAttribute("class").contains("fs"));
+        video.dblclick();
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.g-player')");
+    }
+
+    @Test
+    void theScenarioPagesPlayerStaysInFullScreenAsItGoesFromStepToStep() {
+        open("#view=video&scenario=VideoTest/plays/");
+        Locator player = page.locator("main vaadin-details[data-id=video] .player");
+        player.waitFor();
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", player.locator("video").elementHandle());
+        player.locator("button.hold-ms[data-ms='0']").click();
+        page.keyboard().press("f");
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.player')");
+        page.keyboard().press(" ");
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'");
+        assertTrue((Boolean) page.evaluate("() => !!document.fullscreenElement"), "a step reached keeps the full screen");
+        assertTrue(page.locator(".player .caption").textContent().contains("see text “Gone”"));
+        page.keyboard().press("ArrowUp");
+        page.waitForFunction("() => document.querySelector('.player .caption').textContent.includes('click button “Go”')");
+        assertTrue(page.locator(".player .target").isVisible());
+        assertTrue((Boolean) page.evaluate("() => !!document.fullscreenElement"));
+        // leaving it, the step's evidence catches up with the step the video is on
+        page.evaluate("() => document.exitFullscreen()");
+        page.waitForFunction("() => document.querySelector('main .stephead h2').textContent.includes('step 2 of 3')");
     }
 
     /** The box sits at these fractions of its screenshot, give or take a pixel. */

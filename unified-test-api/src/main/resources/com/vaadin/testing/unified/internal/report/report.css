@@ -113,9 +113,16 @@ ul.logs .error-line { color: var(--aura-red-text); } ul.logs .warn-line { color:
 .suggest vaadin-icon { width: 1em; height: 1em; }
 pre.text { background: var(--vaadin-background-container); padding: var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m); max-height: 70vh; overflow: auto; }
 /* the Video Walkthrough */
-.player { max-width: 52rem; }
-.player .stage { position: relative; line-height: 0; overflow: hidden; border-radius: var(--vaadin-radius-m); }
-.player video { width: 100%; display: block; background: #000; }
+.player { max-width: 72rem; }
+/* the stage is the video's own shape (--ar, set from the video), so the outline, in % of it, sits on the component */
+.player .stage { position: relative; line-height: 0; overflow: hidden; border-radius: var(--vaadin-radius-m); aspect-ratio: var(--ar, auto); }
+.player video { width: 100%; height: auto; display: block; background: #000; }
+.player .fullscreen { font: inherit; }
+/* full screen: the player, or the coach's with its chapters, the video as big as fits above its caption and controls */
+.player:fullscreen, .g-player:fullscreen { background: var(--aura-background-color, Canvas); padding: var(--vaadin-gap-m); overflow: auto; }
+.player.fs { max-width: none; }
+.player.fs .stage { width: min(100%, calc((100vh - 11rem) * var(--ar, 1.7778))); margin-inline: auto; }
+.player.fs .caption, .player.fs .pcontrols, .player.fs .g-timeline { max-width: min(100%, calc((100vh - 11rem) * var(--ar, 1.7778))); margin-inline: auto; }
 .player .target { box-shadow: none; outline-width: 3px; }
 .player .hold { position: absolute; top: var(--vaadin-gap-s); right: var(--vaadin-gap-s); line-height: normal; padding: 0 var(--vaadin-gap-s); border-radius: var(--vaadin-radius-s); background: color-mix(in srgb, #000 60%, transparent); color: #fff; }
 .player .caption { margin-block: var(--vaadin-gap-s); }
@@ -220,8 +227,11 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
   background: color-mix(in srgb, var(--aura-red) 10%, transparent); }
 .g-why.doubt { background: color-mix(in srgb, var(--aura-orange, #c77700) 12%, transparent); } .g-why.finding { background: var(--aura-accent-surface); }
 .g-findable .hit { display: inline-block; width: 100%; background: color-mix(in srgb, var(--aura-red) 14%, transparent); color: var(--aura-red-text); font-weight: 700; }
-.g-player { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--vaadin-gap-m); }
-@media (max-width: 60rem) { .g-player { grid-template-columns: 1fr; } }
+/* the video takes the width, its chapters under it; in full screen they are a column beside it */
+.g-player { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vaadin-gap-m); }
+.g-player .g-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0 var(--vaadin-gap-s); align-content: start; }
+.g-player:fullscreen { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+.g-player:fullscreen .g-chapters { grid-template-columns: 1fr; max-height: calc(100vh - 2 * var(--vaadin-gap-m)); overflow: auto; }
 .g-timeline { position: relative; height: 6px; margin: 6px 0 10px; background: var(--vaadin-background-container-strong); border-radius: 3px; }
 .g-timeline b { position: absolute; inset: 0 auto 0 0; background: var(--aura-accent-color); border-radius: 3px; }
 .g-timeline i { position: absolute; top: -4px; width: 3px; height: 14px; background: var(--vaadin-text-color-secondary); border-radius: 2px; }
