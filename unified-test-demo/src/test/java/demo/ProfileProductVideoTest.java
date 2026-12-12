@@ -26,7 +26,9 @@ class ProfileProductVideoTest {
     @Test
     @DisplayName("The user fills in their profile and saves it")
     void savesTheProfile(UnifiedPage page) {
-        ProductVideo video = ProductVideo.of(page);
+        // the notification opens at the bottom: the caption goes to the top
+        ProductVideo video = ProductVideo.of(page).captionsAt(ProductVideo.CaptionPlace.TOP);
+        video.title("Your profile", "Name and email in one place");
         page.navigate(ProfileView.class);
         video.narrate("Your profile holds your name and your email");
 
@@ -42,6 +44,7 @@ class ProfileProductVideoTest {
         assertThat(page.find(UnifiedNotification.class)).hasText("Saved Alice");
         video.narrate("A notification confirms it");
         video.endNarration();
+        video.outro("That's it");
     }
 }
 // --8<-- [end:test]

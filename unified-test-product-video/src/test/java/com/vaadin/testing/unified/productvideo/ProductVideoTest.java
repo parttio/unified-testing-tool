@@ -91,6 +91,66 @@ class ProductVideoTest {
     }
 
     @Test
+    void theCaptionGoesToTheTopWhenAsked() {
+        ProductVideo video = ProductVideo.drawing(page).captionsAt(ProductVideo.CaptionPlace.TOP);
+        video.narrate("Up here, away from the notifications", Duration.ZERO);
+        assertEquals("TOP", state().get("captionAt"));
+
+        video.captionsAt(ProductVideo.CaptionPlace.BOTTOM).narrate("Back down", Duration.ZERO);
+        assertEquals("BOTTOM", state().get("captionAt"));
+    }
+
+    @Test
+    void withCaptionsOffALineIsHeldButNotDrawn() {
+        ProductVideo video = ProductVideo.drawing(page);
+        video.narrate("Shown", Duration.ZERO);
+        video.captions(false);
+        assertNull(state().get("caption"), "turning them off takes the caption shown away");
+
+        long start = System.nanoTime();
+        video.narrate("Not drawn, still held");
+        long held = (System.nanoTime() - start) / 1_000_000;
+        assertNull(state().get("caption"));
+        assertTrue(held >= ProductVideo.readingTime("Not drawn, still held").toMillis(), "held " + held + " ms");
+    }
+
+    @Test
+    void aTitleCardCoversThePageWhileItIsHeldThenGoes() throws Exception {
+        ProductVideo video = ProductVideo.drawing(page);
+        video.narrate("Under the card", Duration.ZERO);
+        video.annotate(page.locator("#save"), "Also under it", Duration.ZERO);
+        // read the overlay from another thread while the title holds the test's
+        Thread title = new Thread(() -> video.title("Editing a profile", "What's new in 25.4", Duration.ofMillis(1500)));
+        title.start();
+        Thread.sleep(700);
+        Map<String, Object> seen = state();
+        title.join();
+
+        assertEquals(Map.of("text", "Editing a profile", "subtitle", "What's new in 25.4"), seen.get("title"));
+        assertNull(state().get("title"), "taken away after its hold");
+        assertEquals("Under the card", state().get("caption"), "the caption is still there");
+    }
+
+    @Test
+    void anOutroStaysSoTheVideoEndsOnIt() {
+        ProductVideo video = ProductVideo.drawing(page);
+        long start = System.nanoTime();
+        video.outro("Try it", "in 25.4");
+        long held = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(held >= 2000, "held " + held + " ms");
+        assertEquals(Map.of("text", "Try it", "subtitle", "in 25.4"), state().get("title"));
+    }
+
+    @Test
+    void aTitleCardIsHeldAtLeastTwoSeconds() {
+        ProductVideo video = ProductVideo.drawing(page);
+        long start = System.nanoTime();
+        video.title("Hi");
+        long held = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(held >= 2000, "held " + held + " ms");
+    }
+
+    @Test
     void theOverlayKeepsOutOfTheTestsWay() {
         ProductVideo video = ProductVideo.drawing(page);
         video.narrate("Save your profile", Duration.ZERO);
@@ -164,6 +224,8 @@ class ProductVideoTest {
         video.annotate(page.locator("#save"), "Not drawn", Duration.ofSeconds(5)).close();
         video.clearAnnotations();
         video.endNarration();
+        video.title("Not drawn either");
+        video.outro("Nor this");
         assertTrue(System.nanoTime() - start < 1_000_000_000L, "no hold");
         assertEquals(false, page.evaluate("() => Symbol.for('vaadin.unified.productVideo') in window"));
     }

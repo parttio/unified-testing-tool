@@ -36,5 +36,6 @@ A Product Video has a different job from a Video Walkthrough. A Video Walkthroug
 
 - A full page load clears the overlay; a route change in a Vaadin application doesn't. A test narrates again after a reload.
 - A callout follows its component on every animation frame while it is shown. It's hidden while the component is gone, for example during a re-render.
-- The caption sits at the bottom centre of the video, where a Vaadin notification can also open. Placing the caption elsewhere is a matter for the presentation follow-up.
-- Still to come, as issues of their own: the presentation (intro and outro titles, captions on or off), pace per scene (such as slower typing), text-to-speech, and keeping the file under a chosen name.
+- The caption sits at the bottom centre of the video, where a Vaadin notification can also open. `captionsAt(CaptionPlace.TOP)` moves it (below).
+- _Amended 2026-12-12 in [#1100](https://github.com/parttio/unified-testing-tool/issues/1100):_ `captionsAt(CaptionPlace.TOP)` moves the caption out of the notifications' way, and `captions(false)` holds each line without drawing it. A title card, `title(..)`, covers the whole page and is taken away after its hold, at least 2 s. A title drawn over the UI would compete with it, and taking it away means a reload can't leave it behind. `outro(..)` leaves its card up, so the video ends on it rather than on the application while the test closes. No theme, colours or fonts: nobody has asked.
+- Still to come, as issues of their own: pace per scene (such as slower typing), text-to-speech, and keeping the file under a chosen name.
