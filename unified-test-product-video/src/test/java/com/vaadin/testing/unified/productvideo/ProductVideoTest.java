@@ -12,6 +12,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.playwright.PlaywrightPace;
+import com.vaadin.testing.unified.playwright.PlaywrightRecording;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -321,6 +322,44 @@ class ProductVideoTest {
         context.close();
         context = browser.newContext();
         assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void theNarrationIsWrittenAsCaptionsBesideEachVideoWhenThePageCloses(@TempDir Path dir) throws Exception {
+        Path evidence = dir.resolve("evidence/video.webm");
+        Path saved = dir.resolve("docs/profile.webm");
+        ProductVideo video = ProductVideo.drawing(page, new PlaywrightRecording(System.nanoTime(), () -> evidence));
+        video.saveAs(saved);
+        video.narrate("Open a person", Duration.ofMillis(200));
+        video.title("A title covers it", "", Duration.ofMillis(200));
+        video.captions(false); // still in the file, not drawn
+        video.narrate("Read by a voice later", Duration.ofMillis(200));
+        video.endNarration();
+        video.narrate("Shown until the page closes", Duration.ofMillis(100));
+
+        List<Captions.Cue> cues = video.cues();
+        assertEquals(List.of("Open a person", "Open a person", "Read by a voice later"),
+                cues.stream().map(Captions.Cue::text).toList());
+        assertTrue(cues.get(0).endMs() <= cues.get(1).startMs() - 150, "the title's time isn't captioned: " + cues);
+
+        context.close();
+        String vtt = Files.readString(dir.resolve("evidence/video.vtt"));
+        assertTrue(vtt.startsWith("WEBVTT\n"), vtt);
+        assertTrue(vtt.contains("\nRead by a voice later\n"), vtt);
+        assertTrue(vtt.contains("\n4\n") && vtt.endsWith("Shown until the page closes\n"), "the last line ends with the video: " + vtt);
+        assertEquals(vtt, Files.readString(dir.resolve("docs/profile.vtt")), "the same captions beside the saved copy");
+        context = browser.newContext();
+    }
+
+    @Test
+    void everyProductVideoOfAPageIsTheSameOne() {
+        UnifiedPage unified = (UnifiedPage) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { UnifiedPage.class }, (proxy, method, args) -> switch (method.getName()) {
+                    case "tryUnwrap" -> args[0] == Page.class ? Optional.of(page) : Optional.empty();
+                    case "toString" -> "a page";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        assertTrue(ProductVideo.of(unified) == ProductVideo.of(unified), "its lines and settings are shared");
     }
 
     @Test

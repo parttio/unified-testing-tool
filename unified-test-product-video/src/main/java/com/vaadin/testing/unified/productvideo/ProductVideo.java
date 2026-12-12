@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.productvideo;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.vaadin.testing.unified.playwright.PlaywrightPace;
+import com.vaadin.testing.unified.playwright.PlaywrightRecording;
 import com.vaadin.testing.unified.HasEscapeHatch;
 import com.vaadin.testing.unified.UnifiedPage;
 import java.io.IOException;
@@ -60,6 +61,12 @@ public final class ProductVideo {
     private final Page page;
     /** How fast the window acts, from the Playwright adapter; null for a bare Playwright page. */
     private final PlaywrightPace pace;
+    /** The window's recording, from the Playwright adapter: the captions' clock; null without one. */
+    private final PlaywrightRecording recording;
+    /** The narration lines with their times, written as WebVTT when the page closes (#1102). */
+    private final Captions lines = new Captions();
+    /** Where {@link #saveAs(Path)} keeps the video too: its captions go beside each. */
+    private final java.util.List<Path> savedAs = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Whether it draws whatever the page: true for the module's tests. */
     private final boolean drawing;
     private final AtomicInteger ids = new AtomicInteger();
@@ -76,11 +83,22 @@ public final class ProductVideo {
         TOP
     }
 
-    private ProductVideo(Page page, PlaywrightPace pace, boolean drawing) {
+    private ProductVideo(Page page, PlaywrightPace pace, PlaywrightRecording recording, boolean drawing) {
         this.page = page;
         this.pace = pace;
+        this.recording = recording;
         this.drawing = drawing;
+        if (recording != null && page != null) {
+            // the video and its file are complete once the page has closed, after the test
+            page.onClose(closed -> writeCaptions());
+        }
     }
+
+    /**
+     * The Product Video of each open page, so that every {@link #of(UnifiedPage)} of a test shares its lines; a page
+     * leaves it when it closes.
+     */
+    private static final Map<Page, ProductVideo> OF_PAGE = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * How fast a scene acts: a pause before each action (a click, a value set, a key pressed, a focus) and the time
@@ -111,22 +129,34 @@ public final class ProductVideo {
     public static ProductVideo of(UnifiedPage page) {
         Objects.requireNonNull(page, "page");
         Page playwright = page.tryUnwrap(Page.class).orElse(null);
-        return new ProductVideo(playwright, page.tryUnwrap(PlaywrightPace.class).orElse(null), false);
+        if (playwright == null) {
+            return new ProductVideo(null, null, null, false);
+        }
+        return OF_PAGE.computeIfAbsent(playwright, p -> {
+            p.onClose(OF_PAGE::remove);
+            return new ProductVideo(p, page.tryUnwrap(PlaywrightPace.class).orElse(null),
+                    page.tryUnwrap(PlaywrightRecording.class).orElse(null), false);
+        });
     }
 
     /** The Product Video of a Playwright page: it draws when the page is recorded. */
     static ProductVideo of(Page page) {
-        return new ProductVideo(page, null, false);
+        return new ProductVideo(page, null, null, false);
     }
 
     /** A Product Video that draws whether or not its page is recorded, and waits as if it were: for tests. */
     static ProductVideo drawing(Page page) {
-        return new ProductVideo(Objects.requireNonNull(page, "page"), null, true);
+        return new ProductVideo(Objects.requireNonNull(page, "page"), null, null, true);
     }
 
     /** Like {@link #drawing(Page)}, with the adapter's pace: for tests. */
     static ProductVideo drawing(Page page, PlaywrightPace pace) {
-        return new ProductVideo(Objects.requireNonNull(page, "page"), pace, true);
+        return new ProductVideo(Objects.requireNonNull(page, "page"), pace, null, true);
+    }
+
+    /** Like {@link #drawing(Page)}, with a recording's clock and file, so it writes captions: for tests. */
+    static ProductVideo drawing(Page page, PlaywrightRecording recording) {
+        return new ProductVideo(Objects.requireNonNull(page, "page"), null, recording, true);
     }
 
     /** Whether this page is recorded, so that narration and callouts are drawn and held. */
@@ -169,6 +199,9 @@ public final class ProductVideo {
         if (captions) {
             page.evaluate("a => (" + OVERLAY + ")().narrate(a.text, a.place)",
                     Map.of("text", text, "place", captionPlace.name()));
+        }
+        if (recording != null) {
+            lines.start(text, recording.nowMillis()); // in the captions file, drawn or not
         }
         hold(hold);
     }
@@ -221,11 +254,17 @@ public final class ProductVideo {
             return;
         }
         showTitle(text, subtitle);
+        if (recording != null) {
+            lines.cover(recording.nowMillis());
+        }
         try {
             hold(hold);
         } finally {
             if (!page.isClosed()) {
                 page.evaluate("() => (" + OVERLAY + ")().title('')");
+                if (recording != null) {
+                    lines.uncover(recording.nowMillis());
+                }
             }
         }
     }
@@ -234,6 +273,9 @@ public final class ProductVideo {
     public void endNarration() {
         if (isRecording()) {
             page.evaluate("() => (" + OVERLAY + ")().narrate('', null)");
+            if (recording != null) {
+                lines.end(recording.nowMillis());
+            }
         }
     }
 
@@ -292,6 +334,9 @@ public final class ProductVideo {
             return;
         }
         showTitle(text, subtitle);
+        if (recording != null) {
+            lines.end(recording.nowMillis()); // the video ends on the card
+        }
         Duration read = readingTime(text + " " + subtitle);
         hold(read.toMillis() < MIN_TITLE_MILLIS ? Duration.ofMillis(MIN_TITLE_MILLIS) : read);
     }
@@ -342,9 +387,36 @@ public final class ProductVideo {
             return this;
         }
         Path target = file.toAbsolutePath().normalize();
+        savedAs.add(target);
         // the video is complete only once its page has closed, after the test; Playwright saves it from there
         page.onClose(closed -> save(closed, target));
         return this;
+    }
+
+    /**
+     * Writes the narration lines as WebVTT beside each copy of the video: the evidence directory's
+     * {@code video.vtt}, and one beside each {@link #saveAs(Path)} file. Nothing when no line was narrated.
+     */
+    private void writeCaptions() {
+        long end = recording.nowMillis();
+        java.util.List<Path> files = new java.util.ArrayList<>();
+        recording.file().map(Captions::beside).ifPresent(files::add);
+        savedAs.stream().map(Captions::beside).forEach(files::add);
+        for (Path file : files) {
+            try {
+                lines.write(file, end);
+            } catch (IOException | RuntimeException e) {
+                System.err.println("The Product Video's captions could not be written to " + file + ": " + e);
+            }
+        }
+        if (files.isEmpty()) {
+            lines.end(end);
+        }
+    }
+
+    /** The narration lines so far, with their times in the video: for tests. */
+    java.util.List<Captions.Cue> cues() {
+        return lines.cues();
     }
 
     private static void save(Page closed, Path target) {
