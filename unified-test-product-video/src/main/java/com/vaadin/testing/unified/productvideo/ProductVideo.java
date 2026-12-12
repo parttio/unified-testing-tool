@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.productvideo;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.vaadin.testing.unified.playwright.PlaywrightPace;
 import com.vaadin.testing.unified.HasEscapeHatch;
 import com.vaadin.testing.unified.UnifiedPage;
 import java.io.IOException;
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * page.navigate(PeopleView.class);
  * video.narrate("Open a person to edit their profile");
  * page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing").click();
+ * video.scene(Pace.SLOW, () -> page.find(UnifiedTextField.class).withLabel("Name").setValue("Alan M. Turing"));
  * try (var callout = video.annotate(page.find(UnifiedButton.class).withText("Save"), "New in 25.4")) {
  *     video.narrate("Save keeps your changes");
  * }
@@ -54,6 +56,8 @@ public final class ProductVideo {
     private static final String OVERLAY = read("overlay.js");
 
     private final Page page;
+    /** How fast the window acts, from the Playwright adapter; null for a bare Playwright page. */
+    private final PlaywrightPace pace;
     /** Whether it draws whatever the page: true for the module's tests. */
     private final boolean drawing;
     private final AtomicInteger ids = new AtomicInteger();
@@ -70,9 +74,32 @@ public final class ProductVideo {
         TOP
     }
 
-    private ProductVideo(Page page, boolean drawing) {
+    private ProductVideo(Page page, PlaywrightPace pace, boolean drawing) {
         this.page = page;
+        this.pace = pace;
         this.drawing = drawing;
+    }
+
+    /**
+     * How fast a scene acts: a pause before each action (a click, a value set, a key pressed, a focus) and the time
+     * between two keys typed into a text field. A text value is typed key by key only into a plain text field, an
+     * email or password field or a text area; any other field is set as usual.
+     */
+    public record Pace(Duration beforeAction, Duration perKey) {
+
+        /** Slow enough to follow: 0.6 s before each action, 80 ms a key, about 12 keys a second. */
+        public static final Pace SLOW = new Pace(Duration.ofMillis(600), Duration.ofMillis(80));
+
+        /** The test's own speed. */
+        public static final Pace NORMAL = new Pace(Duration.ZERO, Duration.ZERO);
+
+        public Pace {
+            Objects.requireNonNull(beforeAction, "beforeAction");
+            Objects.requireNonNull(perKey, "perKey");
+            if (beforeAction.isNegative() || perKey.isNegative()) {
+                throw new IllegalArgumentException("A pace can't be negative: " + beforeAction + ", " + perKey);
+            }
+        }
     }
 
     /**
@@ -82,17 +109,22 @@ public final class ProductVideo {
     public static ProductVideo of(UnifiedPage page) {
         Objects.requireNonNull(page, "page");
         Page playwright = page.tryUnwrap(Page.class).orElse(null);
-        return of(playwright);
+        return new ProductVideo(playwright, page.tryUnwrap(PlaywrightPace.class).orElse(null), false);
     }
 
     /** The Product Video of a Playwright page: it draws when the page is recorded. */
     static ProductVideo of(Page page) {
-        return new ProductVideo(page, false);
+        return new ProductVideo(page, null, false);
     }
 
     /** A Product Video that draws whether or not its page is recorded, and waits as if it were: for tests. */
     static ProductVideo drawing(Page page) {
-        return new ProductVideo(Objects.requireNonNull(page, "page"), true);
+        return new ProductVideo(Objects.requireNonNull(page, "page"), null, true);
+    }
+
+    /** Like {@link #drawing(Page)}, with the adapter's pace: for tests. */
+    static ProductVideo drawing(Page page, PlaywrightPace pace) {
+        return new ProductVideo(Objects.requireNonNull(page, "page"), pace, true);
     }
 
     /** Whether this page is recorded, so that narration and callouts are drawn and held. */
@@ -264,6 +296,35 @@ public final class ProductVideo {
 
     private void showTitle(String text, String subtitle) {
         page.evaluate("a => (" + OVERLAY + ")().title(a.text, a.subtitle)", Map.of("text", text, "subtitle", subtitle));
+    }
+
+    /**
+     * Runs {@code steps}, a scene of the test, at {@code pace}, then goes back to the pace before. Only while the
+     * page is recorded: otherwise the steps run at the test's own speed. The steps stay the test's User Steps, and
+     * Auto-Wait and the checks keep their speed: only the actions slow down.
+     *
+     * <pre>{@code
+     * video.scene(Pace.SLOW, () -> {
+     *     page.find(UnifiedTextField.class).withLabel("Name").setValue("Alice");
+     *     page.find(UnifiedButton.class).withText("Save").click();
+     * });
+     * }</pre>
+     */
+    public void scene(Pace pace, Runnable steps) {
+        Objects.requireNonNull(pace, "pace");
+        Objects.requireNonNull(steps, "steps");
+        if (this.pace == null || !isRecording()) {
+            steps.run();
+            return;
+        }
+        Duration before = this.pace.beforeAction();
+        Duration perKey = this.pace.perKey();
+        this.pace.set(pace.beforeAction(), pace.perKey());
+        try {
+            steps.run();
+        } finally {
+            this.pace.set(before, perKey);
+        }
     }
 
     /** Takes every callout away. */

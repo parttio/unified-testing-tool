@@ -312,11 +312,16 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
 
     @Override
     public void click() {
+        session.pace().pause();
         (dramafinder != null ? dramafinder : generic).click();
     }
 
     @Override
     public void setValueAsUser(Object value) {
+        session.pace().pause();
+        if (session.pace().types() && typeKeyByKey(value)) {
+            return;
+        }
         if (support.setValue(locator, value)) {
             return; // Dramafinder's element set it and waited
         }
@@ -335,6 +340,7 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
 
     @Override
     public void focus() {
+        session.pace().pause();
         if (dramafinder instanceof FocusableElement focusable) {
             focusable.focus();
             return;
@@ -344,7 +350,44 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
         AutoWait.afterAction(page());
     }
 
-    /** The part of a Vaadin component that takes focus: {@code focusElement}, else {@code inputElement}, else itself. */
+    /**
+     * A Product Video's slow typing (#1101): a text value typed into a plain text input or text area one key at a
+     * time, then committed as a user does, by a change event. False, having done nothing, for any other field or
+     * value, which is then set as usual.
+     */
+    private boolean typeKeyByKey(Object value) {
+        if (!(value instanceof CharSequence)) {
+            return false;
+        }
+        boolean isInput = List.of("input", "textarea").contains(generic.getTagName());
+        Locator input = isInput ? locator : locator.locator("input, textarea").first();
+        Object plain = input.evaluate(PLAIN_TEXT);
+        if (!Boolean.TRUE.equals(plain)) {
+            return false;
+        }
+        input.fill("");
+        input.pressSequentially(value.toString(),
+                new Locator.PressSequentiallyOptions().setDelay(session.pace().perKey().toMillis()));
+        input.dispatchEvent("change");
+        AutoWait.afterAction(page());
+        return true;
+    }
+
+    /**
+     * A native text input or text area, or the one inside Vaadin's text, email or password field or text area: a
+     * combo box's, a date picker's or a number field's input is set as usual.
+     */
+    private static final String PLAIN_TEXT = """
+            el => {
+              if (el.readOnly || el.disabled) return false;
+              const free = ['text', 'email', 'password', 'search', 'tel', 'url'];
+              if (el.tagName === 'INPUT' ? !free.includes(el.type) : el.tagName !== 'TEXTAREA') return false;
+              const owner = el.parentElement ? el.parentElement.localName : '';
+              const fields = ['vaadin-text-field', 'vaadin-email-field', 'vaadin-password-field', 'vaadin-text-area'];
+              return !owner.startsWith('vaadin-') || fields.includes(owner);
+            }""";
+
+    /** The part of a Vaadin component that takes focus: {@code focusElement}, else {@code inputElement}, else it. */
     private static final String FOCUS = "el => (el.focusElement || el.inputElement || el).focus()";
 
     @Override
@@ -354,6 +397,7 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
 
     @Override
     public void pressKey(String key) {
+        session.pace().pause();
         focusable().getFocusLocator().press(key);
         AutoWait.afterAction(page());
     }
