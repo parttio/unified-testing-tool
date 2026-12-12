@@ -176,6 +176,10 @@ _Avoid_: Rerun, recording, debug mode, time travel
 A recording of one Unified UI Test's run in a browser, played back for a person with its User Steps as chapters, its Step Targets highlighted and its View Changes listed, to review what the test does.
 _Avoid_: Video receipt, screencast, demo video, test recording
 
+**Product Video**:
+A recording of a Unified UI Test's run with narration and callouts drawn into the page, so that the video plays on its own as a product demo, a user-guide clip or a release-notes video; not a Video Walkthrough, which is for review.
+_Avoid_: Demo mode, demo video, screencast, tutorial video
+
 **Unified Report**:
 The one app that shows a run's evidence to a person: its To-dos in order, and for each test its User Steps with what each step left behind, from the screenshot and the View Changes to the Findable View and the video; opened from disk, served by the Review Server, and in a Replay with the Unified Console's controls.
 _Avoid_: HTML report, dashboard, test report viewer

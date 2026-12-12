@@ -1,0 +1,10 @@
+---
+section: New
+---
+- **Product Video** ([#769](https://github.com/parttio/unified-testing-tool/issues/769), [ADR 0042](../adr/0042-a-product-video-draws-its-narration-and-callouts-into-the-page-from-a-module-of-its-own.md)):
+  the new opt-in module `unified-test-product-video` turns a Unified UI Test into a product demo, a user-guide clip
+  or a release-notes video. `ProductVideo.of(page).narrate("Save keeps your changes")` shows a caption, and
+  `annotate(button, "New in 25.4")` outlines a component with a callout. Both are drawn into the page while
+  Playwright records it (`-Dvaadin.testing.video=on`), so the test's `video.webm` plays on its own, and the run
+  holds long enough to read each line. They aren't User Steps. Without a recording, on Browserless or Selenium,
+  they do nothing and the test runs as usual. [Making a Product Video](../guide/product-video.md).

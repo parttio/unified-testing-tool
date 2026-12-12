@@ -1,0 +1,198 @@
+package com.vaadin.testing.unified.productvideo;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.vaadin.testing.unified.UnifiedPage;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** A Product Video's narration and callouts, drawn into the page and kept out of the test's way (ADR 0042). */
+class ProductVideoTest {
+
+    private static Playwright playwright;
+    private static Browser browser;
+    private BrowserContext context;
+    private Page page;
+
+    @BeforeAll
+    static void launch() {
+        playwright = Playwright.create();
+        browser = playwright.chromium().launch();
+    }
+
+    @AfterAll
+    static void quit() {
+        if (playwright != null) {
+            playwright.close();
+        }
+    }
+
+    @BeforeEach
+    void open() {
+        context = browser.newContext(new Browser.NewContextOptions().setViewportSize(800, 600));
+        page = context.newPage();
+        // a button where the caption is drawn, at the bottom centre, that counts its clicks
+        page.setContent("""
+                <body style="margin:0;height:100vh">
+                  <button id="save" style="position:absolute;left:340px;bottom:40px;width:120px;height:40px"
+                          onclick="this.dataset.clicks = (+this.dataset.clicks || 0) + 1">Save</button>
+                </body>""");
+    }
+
+    @AfterEach
+    void close() {
+        context.close();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> state() {
+        return (Map<String, Object>) page.evaluate("() => window[Symbol.for('vaadin.unified.productVideo')].state()");
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> callouts() {
+        return (List<Map<String, Object>>) state().get("callouts");
+    }
+
+    private static double number(Object value) {
+        return ((Number) value).doubleValue();
+    }
+
+    @Test
+    void aNarrationLineIsTheCaptionUntilTheNext() {
+        ProductVideo video = ProductVideo.drawing(page);
+        video.narrate("Open a person to edit them", Duration.ZERO);
+        assertEquals("Open a person to edit them", state().get("caption"));
+
+        video.narrate("Save keeps your changes", Duration.ZERO);
+        assertEquals("Save keeps your changes", state().get("caption"));
+
+        video.endNarration();
+        assertNull(state().get("caption"));
+    }
+
+    @Test
+    void theOverlayKeepsOutOfTheTestsWay() {
+        ProductVideo video = ProductVideo.drawing(page);
+        video.narrate("Save your profile", Duration.ZERO);
+        video.annotate(page.locator("#save"), "New in 25.4", Duration.ZERO);
+
+        // lookups don't meet it: a closed shadow root outside <body>
+        assertEquals(0, page.getByText("Save your profile").count());
+        assertEquals(0, page.getByText("New in 25.4").count());
+        assertEquals(1, page.locator("body > *").count(), "nothing added to the body");
+        assertEquals("UNIFIED-PRODUCT-VIDEO", page.evaluate("() => document.documentElement.lastElementChild.tagName"));
+        // a click under the caption and the callout reaches the button, as the layout checks' hit test does
+        page.locator("#save").click(new Locator.ClickOptions().setTimeout(2000));
+        assertEquals("1", page.locator("#save").getAttribute("data-clicks"));
+        assertEquals("save", page.evaluate("() => document.elementFromPoint(400, 540).id"));
+    }
+
+    @Test
+    void aCalloutOutlinesItsComponentFollowsItAndIsRemoved() {
+        ProductVideo video = ProductVideo.drawing(page);
+        ProductVideo.Annotation callout = video.annotate(page.locator("#save"), "New in 25.4", Duration.ZERO);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> box = (Map<String, Object>) callouts().get(0).get("box");
+        assertEquals("New in 25.4", callouts().get(0).get("text"));
+        assertEquals(340 - 6, number(box.get("left")), 0.5, "around the button, with room for its border");
+        assertEquals(120 + 2 * 6, number(box.get("width")), 0.5);
+
+        // the component moves: the callout follows it on the next frames
+        page.evaluate("() => document.getElementById('save').style.left = '100px'");
+        page.waitForFunction("() => window[Symbol.for('vaadin.unified.productVideo')].state().callouts[0].box.left < 100");
+
+        callout.remove();
+        assertTrue(callouts().isEmpty());
+        callout.remove(); // twice is nothing
+    }
+
+    @Test
+    void aCalloutOnAComponentThatIsGoneIsHiddenAndClearedWithTheOthers() {
+        ProductVideo video = ProductVideo.drawing(page);
+        video.annotate(page.locator("#save"), "", Duration.ZERO);
+        video.annotate(page.locator("body"), "The whole page", Duration.ZERO);
+        page.evaluate("() => document.getElementById('save').remove()");
+        page.waitForFunction("() => !window[Symbol.for('vaadin.unified.productVideo')].state().callouts[0].shown");
+
+        video.clearAnnotations();
+        assertTrue(callouts().isEmpty());
+    }
+
+    @Test
+    void aLineHoldsTheRunForItsReadingTime() {
+        ProductVideo video = ProductVideo.drawing(page);
+        long start = System.nanoTime();
+        video.narrate("Five words to read here");
+        long held = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(held >= ProductVideo.readingTime("Five words to read here").toMillis(), "held " + held + " ms");
+    }
+
+    @Test
+    void theReadingTimeGrowsWithTheWords() {
+        assertEquals(Duration.ZERO, ProductVideo.readingTime("  "));
+        assertEquals(Duration.ofMillis(1500), ProductVideo.readingTime("Save"));
+        assertEquals(Duration.ofMillis(800 + 250 * 8), ProductVideo.readingTime("Open a person, then save their new name"));
+    }
+
+    @Test
+    void withoutARecordingNothingIsDrawnAndNothingWaits() {
+        ProductVideo video = ProductVideo.of(page);
+        assertFalse(video.isRecording());
+        long start = System.nanoTime();
+        video.narrate("A long line that would be held for a while if it were recorded");
+        video.annotate(page.locator("#save"), "Not drawn", Duration.ofSeconds(5)).close();
+        video.clearAnnotations();
+        video.endNarration();
+        assertTrue(System.nanoTime() - start < 1_000_000_000L, "no hold");
+        assertEquals(false, page.evaluate("() => Symbol.for('vaadin.unified.productVideo') in window"));
+    }
+
+    @Test
+    void onATestingToolWithoutPlaywrightEveryCallDoesNothing() {
+        UnifiedPage browserless = (UnifiedPage) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { UnifiedPage.class }, (proxy, method, args) -> switch (method.getName()) {
+                    case "tryUnwrap" -> Optional.empty();
+                    case "toString" -> "a Browserless page";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        ProductVideo video = ProductVideo.of(browserless);
+        assertFalse(video.isRecording());
+        video.narrate("Nothing to draw on");
+        video.annotate(browserless, "Nor here").remove();
+    }
+
+    @Test
+    void aRecordedPageIsDrawnIntoAndItsVideoCarriesTheOverlay(@TempDir Path dir) {
+        BrowserContext recorded = browser.newContext(new Browser.NewContextOptions().setViewportSize(640, 360)
+                .setRecordVideoDir(dir).setRecordVideoSize(640, 360));
+        Page p = recorded.newPage();
+        p.setContent("<button>Save</button>");
+        ProductVideo video = ProductVideo.of(p);
+        assertTrue(video.isRecording());
+        video.narrate("Recorded", Duration.ofMillis(300));
+        assertEquals("Recorded", p.evaluate("() => window[Symbol.for('vaadin.unified.productVideo')].state().caption"));
+        recorded.close();
+        assertTrue(Files.exists(p.video().path()));
+    }
+}

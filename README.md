@@ -48,6 +48,7 @@ class ProfileViewTest {
 | `unified-test-selenium` | Selenium adapter on TestBench 25.3 (needs a TestBench license) |
 | `unified-test-spring` | `@UnifiedSpringBootTest`, test-only login endpoint for browsers |
 | `unified-test-archunit` | `UnifiedStyleRules`: the Unified UI Test style as ArchUnit rules, opt-in at test scope ([Checking the style](docs/guide/style-rules.md)) |
+| `unified-test-product-video` | `ProductVideo`: narration and callouts drawn into a Playwright recording, so the video plays on its own as a product demo, opt-in at test scope ([Making a Product Video](docs/guide/product-video.md)) |
 | `unified-test-bom` | versions of the above and of the Testing Tools |
 | `unified-test-demo` | Spring Boot + Vaadin demo app and its Unified UI Tests |
 | `unified-test-rewrite` | OpenRewrite Migration Recipes from TestBench, Browserless and Dramafinder to Unified UI Tests ([ADR 0004](docs/adr/0004-test-migration-openrewrite-recipes-then-agent-skill.md), [ADR 0005](docs/adr/0005-browserless-migration-recipes.md)); `ApplyDidYouMean`, which writes a failed lookup's `Did you mean` into the test ([Reading reports and failures](docs/guide/reports-and-failures.md#applying-it)); `FindTestClassesToMigrate`, a dry run listing the test classes a migration converts or skips, and why |
