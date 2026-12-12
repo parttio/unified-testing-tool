@@ -523,7 +523,7 @@ class ReviewPageTest {
                 || page.locator(".g-history code").textContent().contains("CheckoutTest.java"), page.locator(".g-history").textContent());
         shot("served-recheck-fixed");
 
-        page.locator("#home").click();
+        page.locator("#crumb-back").click();
         Locator fixed = page.locator("#fixed");
         fixed.waitFor();
         assertTrue(fixed.textContent().contains("1 To-do fixed in this session"), fixed.textContent());
@@ -670,7 +670,7 @@ class ReviewPageTest {
         page.navigate(base() + "#todo=" + unnamed + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
         assertTrue(result(box).textContent().contains("Passes, but its evidence still has the To-do"), result(box).textContent());
-        page.locator("#home").click();
+        page.locator("#crumb-back").click();
         page.locator("#headline").waitFor();
         assertEquals(0, page.locator("#fixed").count(), "neither moved");
         assertTrue(page.locator(".g-views").textContent().contains("click button “Save”"));
@@ -692,7 +692,7 @@ class ReviewPageTest {
         page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
         shot("served-recheck-unnamed-fixed");
 
-        page.locator("#home").click();
+        page.locator("#crumb-back").click();
         Locator fixed = page.locator("#fixed");
         fixed.waitFor();
         assertTrue(fixed.textContent().contains("2 To-dos fixed in this session"), fixed.textContent());

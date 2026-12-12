@@ -212,7 +212,9 @@ class UnifiedReportPageTest {
         UnifiedReport.write(evidence, json, scenarios);
         report = evidence.resolve(UnifiedReport.FILE);
 
-        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900));
+        // screenshots for a review (-Dshots=<dir>) at twice the pixels
+        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900)
+                .setDeviceScaleFactor(System.getProperty("shots") != null ? 2 : 1));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add("console: " + m.text());
@@ -274,7 +276,7 @@ class UnifiedReportPageTest {
         assertTrue(page.url().endsWith("#todo=2"), page.url());
         assertTrue(page.locator(".g-top .g-chip").textContent().contains("fill text field “E-mail”"));
 
-        page.locator("#home").click();
+        page.locator("#crumb-back").click();
         page.locator("#headline").waitFor();
         page.locator("main a[data-view-link=all]").click();
         page.locator("h2.view-title").waitFor();
@@ -289,7 +291,7 @@ class UnifiedReportPageTest {
         assertTrue(card.locator(".g-step-card").textContent().contains("Failed at step 2 of 2"));
         assertTrue(card.locator(".g-step-card .s").textContent().contains("click button “Pay”"));
 
-        assertTrue(page.locator(".g-coach .g-experimental").isVisible(), "the coach says it is experimental too");
+        assertTrue(page.locator("main .g-experimental").isVisible(), "the coach says it is experimental too");
         // the stages are a wizard's: each with what it is for, the current one marked, those before it seen, not done
         Locator stages = page.locator(".g-stages button");
         assertEquals(List.of("1. Understand", "2. See it", "3. Fix", "4. Recheck"), stages.locator(".g-stage-name").allTextContents());
@@ -404,9 +406,9 @@ class UnifiedReportPageTest {
     void theSidePanelOnlyBrowsesAndEachTestNamesItsToDoAndTheSearchFindsAStep() {
         // the To-dos are the one way to what needs fixing (#1056): no Failed, Needs a look or Passed list
         open("#view=all");
-        assertTrue(page.locator("#side").textContent().contains("2 failed"));
-        assertEquals("[home, video, all]",
-                page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
+        assertTrue(page.locator("#run-words").textContent().contains("2 failed"));
+        assertEquals("[home, all, video]",
+                page.locator("#rail .menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
         assertEquals("To-do", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
         Locator cells = page.locator("vaadin-grid-cell-content");
         Locator pays = cells.filter(new Locator.FilterOptions().setHasText("Step 2 fails: click button “Pay”"));
@@ -549,7 +551,7 @@ class UnifiedReportPageTest {
     @Test
     void aRecordedScenarioPlaysItsVideoFromDiskWithItsStepsAsChapters() {
         open("");
-        assertTrue(page.locator("#side vaadin-side-nav-item[data-view=video]").textContent().contains("Video Walkthroughs"));
+        assertTrue(page.locator("#rail a[data-view=video]").textContent().contains("Videos"));
 
         open("#view=video&scenario=VideoTest/plays/");
         Locator player = page.locator("main vaadin-details[data-id=video] .player");
@@ -762,5 +764,167 @@ class UnifiedReportPageTest {
         page.locator("#all-todos").click();
         page.waitForFunction("() => !location.hash.includes('changed=1')");
         assertEquals(2, page.locator("main .g-todo").count());
+    }
+
+    // ------------------------------------------------------------------ the shell (#1081)
+
+    private List<String> crumbs() {
+        return page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList();
+    }
+
+    private String menuCount(String item) {
+        return page.locator("#rail a[data-item=" + item + "] .count").innerText().strip();
+    }
+
+    @Test
+    void everyGuidedPageNamesTheRunInWordsWithAMainMenuThatCountsWhatItLists() {
+        open("");
+        page.locator("#headline").waitFor();
+        // landmarks: the top bar, the main menu, the breadcrumb and the page
+        assertEquals(1, page.locator("header.topbar").count());
+        assertEquals(1, page.locator("nav[aria-label='Main menu']").count());
+        assertEquals(1, page.locator("nav[aria-label=Breadcrumb]").count());
+        assertEquals(1, page.locator("main").count());
+
+        String words = page.locator("#run-words").innerText();
+        assertTrue(words.startsWith("Playwright run · "), words);
+        assertTrue(words.endsWith(" · 3 of 5 tests passed, 2 failed"), words);
+        assertFalse(words.contains("commit"), "no commit when summary.json has none: " + words);
+
+        assertEquals("[home, all, video]",
+                page.locator("#rail .menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString(),
+                "To do, All tests and Videos; no Compare without a base or runs compared");
+        assertEquals(List.of("To do", "All tests", "Videos"), page.locator("#rail .menu .label").allInnerTexts());
+        assertEquals("2 left", menuCount("home"));
+        assertEquals("5 tests", menuCount("all"), "as many as the top bar counts");
+        assertEquals("2 videos", menuCount("video"));
+        assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"));
+        assertEquals(1, page.locator("#rail [aria-current]").count());
+        assertTrue(page.locator("#help-toggle").isVisible(), "Help, at the bottom of the menu");
+        assertFalse(page.locator("vaadin-drawer-toggle").isVisible(), "a wide page shows the menu, and no button for it");
+        assertEquals(List.of("To do"), crumbs());
+        assertEquals("page", page.locator("#crumbs li span").getAttribute("aria-current"));
+        assertTrue(page.locator("main .g-experimental").isVisible());
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-home.png")));
+        }
+
+        page.locator("#rail a[data-item=all]").click();
+        page.locator("h2.view-title").waitFor();
+        assertTrue(page.url().endsWith("#view=all"), page.url());
+        assertEquals("page", page.locator("#rail a[data-item=all]").getAttribute("aria-current"));
+        assertEquals(List.of("All tests"), crumbs());
+        assertEquals("5 of 5", page.locator("#count").textContent());
+        assertTrue(page.locator("main .g-experimental").isVisible(), "the notice is on every page");
+
+        page.locator("#help-toggle").click();
+        assertTrue(page.locator("#help").isVisible());
+        assertEquals("true", page.locator("#help-toggle").getAttribute("aria-expanded"));
+        page.locator("#help-close").click();
+        assertFalse(page.locator("#help").isVisible());
+    }
+
+    @Test
+    void allTestsCountsTheTestsSkippedWithoutStartingAsTheTopBarDoes() throws Exception {
+        String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 2, null), s -> List.of()).json();
+        UnifiedReport.write(evidence, json, scenarios);
+        open("#view=all");
+        page.locator("#not-started").waitFor();
+        assertTrue(page.locator("#run-words").innerText().endsWith("3 of 7 tests passed, 2 failed, 2 skipped"),
+                page.locator("#run-words").innerText());
+        assertEquals("7 tests", menuCount("all"));
+        assertTrue(page.locator("#not-started").innerText().startsWith("7 tests: the 5 ones below, and 2 tests skipped without starting"),
+                page.locator("#not-started").innerText());
+    }
+
+    @Test
+    void compareIsInTheMenuOnlyWhenThereIsABaseToCompareWith() throws Exception {
+        String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0,
+                com.vaadin.testing.unified.internal.steps.ChangedFiles.of("origin/main",
+                        List.of("src/test/java/demo/CheckoutTest.java"), List.of(),
+                        java.util.Map.of("src/test/java/demo/CheckoutTest.java", "class CheckoutTest {}"))),
+                s -> List.of()).json();
+        UnifiedReport.write(evidence, json, scenarios);
+        open("");
+        page.locator("#headline").waitFor();
+        assertEquals("[home, all, video, compare]",
+                page.locator("#rail .menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
+        assertEquals("1 changed", menuCount("compare"));
+
+        page.locator("#rail a[data-item=compare]").click();
+        page.locator("h2.view-title").waitFor();
+        assertEquals("Changed in this PR", page.locator("h2.view-title").innerText());
+        assertEquals(List.of("Compare", "Changed in this PR"), crumbs());
+        assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));
+    }
+
+    @Test
+    void aToDosPageAndATestsDetailsSayWhereTheyAreAndBackReturnsToTheCoachItCameFrom() {
+        open("#todo=2&stage=1&tab=steps");
+        page.locator(".g-card").waitFor();
+        assertEquals(List.of("To do", "2. The test looks for “E-mail”; the page has “Email”"), crumbs());
+        assertEquals("← Back to the To do list", page.locator("#crumb-back").innerText());
+        assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"),
+                "a To-do's page is under To do");
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-coach.png")));
+        }
+
+        page.locator(".g-card a[data-scenario]").click();
+        page.locator("#steps").waitFor();
+        assertTrue(page.url().contains("scenario=SignUpTest%2FtypesEmail%2F"), page.url());
+        assertTrue(page.url().contains("todo=2&stage=1&tab=steps"), "the coach it came from, in its link: " + page.url());
+        assertEquals(List.of("To do", "2. The test looks for “E-mail”; the page has “Email”", "Test details"), crumbs());
+        assertEquals("page", page.locator("#crumbs li").last().locator("span").getAttribute("aria-current"));
+        assertEquals("← Back to the to-do", page.locator("#crumb-back").innerText());
+        assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"));
+        assertTrue(page.locator("#side h2.side-title").isVisible(), "the test's page names its test");
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-test-details.png")));
+        }
+
+        page.locator("#crumb-back").click();
+        page.locator(".g-card").waitFor();
+        assertTrue(page.url().endsWith("#todo=2&stage=1&tab=steps"), "back to the stage it was opened from: " + page.url());
+        assertEquals("on", page.locator(".g-stages button").nth(1).getAttribute("class"));
+
+        // so does Escape, and a test's page opened from a list goes back to that list
+        page.locator(".g-card a[data-scenario]").click();
+        page.locator("#steps").waitFor();
+        page.keyboard().press("Escape");
+        page.locator(".g-card").waitFor();
+        assertTrue(page.url().endsWith("#todo=2&stage=1&tab=steps"), page.url());
+
+        open("#view=all&scenario=PeopleTest/edits/");
+        assertEquals(List.of("All tests", "Test details"), crumbs());
+        assertEquals("← Back to All tests", page.locator("#crumb-back").innerText());
+        page.locator("#crumb-back").click();
+        page.locator("h2.view-title").waitFor();
+        assertTrue(page.url().endsWith("#view=all"), page.url());
+    }
+
+    @Test
+    void belowAbout50remTheMainMenuFoldsIntoADrawerTheKeyboardOpens() {
+        page.setViewportSize(700, 900);
+        open("");
+        page.locator("#headline").waitFor();
+        Locator toggle = page.locator("vaadin-drawer-toggle");
+        assertTrue(toggle.isVisible(), "a button opens the main menu");
+        assertFalse(page.locator("#rail a[data-item=all]").isVisible(), "the menu is folded away");
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-narrow.png")));
+        }
+        toggle.focus();
+        page.keyboard().press("Enter");
+        page.locator("#rail a[data-item=all]").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        // the drawer slides in
+        page.waitForFunction("() => document.getElementById('rail').getBoundingClientRect().left >= 0 && !document.getAnimations().length");
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-narrow-menu.png")));
+        }
+        page.locator("#rail a[data-item=all]").click();
+        page.locator("h2.view-title").waitFor();
+        page.waitForFunction("() => !document.getElementById('app').drawerOpened");
+        assertEquals(List.of("All tests"), crumbs());
     }
 }

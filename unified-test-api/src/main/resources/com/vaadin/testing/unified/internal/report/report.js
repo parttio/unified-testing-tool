@@ -10,6 +10,9 @@
  *  - a report without To-dos, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
  *  - a scenario: the side panel becomes it (why it failed, its To-dos, then its User Steps), the main area the
  *    selected step's evidence, in sections that stay open from step to step.
+ * A run's own report draws its views in a shell (#1081): a top bar naming the run in words, a main menu on the left
+ * (To do, All tests, Videos, Compare, Help) that folds into a drawer, and a breadcrumb whose Back returns to where the
+ * page was opened from; a scenario is then a page of two columns, the side panel's and its step's evidence.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool.
  * Its To-dos (#1057) are a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach
  * shows both sides; the Viewports views keep each Viewport Comparison as a table.
@@ -28,8 +31,10 @@
   /** Runs compared by CompareRuns, rather than one run. */
   const COMPARED = Array.isArray(SUM.runs);
   const app = document.getElementById('app');
-  const drawer = document.getElementById('side');
-  const main = document.getElementById('main');
+  /** The side panel: the app layout's drawer; in the guided report, the test page's own left column (#1081). */
+  let drawer = document.getElementById('side');
+  /** Where a view draws: the app layout's main area; in the guided report, the page under the shell's breadcrumb. */
+  let main = document.getElementById('main');
 
   // ---------------------------------------------------------------------------------------------- words and marks
 
@@ -216,6 +221,7 @@
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
   const S = { view: firstView.id, query: '', open: { video: true, page: true, changes: true, failure: true } };
+  if (GUIDED) initShell();
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
@@ -228,9 +234,12 @@
     // a To-do's coach: #todo=2&stage=1&tab=video, its number counted from 1 as the home page shows it; an old
     // #problem=2 (before #1080) still opens its To-do
     const n = Number(p.get('todo') ?? p.get('problem'));
-    S.todo = GUIDED && !S.scenario && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
+    const todo = GUIDED && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
     S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
     S.tab = p.get('tab');
+    S.todo = S.scenario ? null : todo;
+    // a test's page opened from a To-do's coach keeps where it came from, for its breadcrumb and Back (#1081)
+    S.from = S.scenario && todo != null ? { todo, stage: S.stage, tab: S.tab } : null;
     // the home page's filter: only the To-dos in tests this PR changed
     S.changed = p.get('changed') === '1';
     // a Viewport Comparison's cell: its scenario's row and the Viewport
@@ -240,6 +249,11 @@
     const p = new URLSearchParams();
     if (S.scenario) p.set('scenario', S.scenario.evidenceDir);
     if (S.scenario && S.step) p.set('step', S.step);
+    if (S.scenario && S.from) {
+      p.set('todo', S.from.todo + 1);
+      if (S.from.stage) p.set('stage', S.from.stage);
+      if (S.from.tab && S.from.stage === 1) p.set('tab', S.from.tab);
+    }
     if (!S.scenario && S.todo != null) {
       p.set('todo', S.todo + 1);
       if (S.stage) p.set('stage', S.stage);
@@ -264,6 +278,201 @@
     else runView();
   }
   addEventListener('popstate', () => { readHash(); render(); });
+
+  // ---------------------------------------------------------------------------------------------- the shell (#1081)
+
+  /*
+   * The guided report's shell, on every one of its pages (ADR 0041): a top bar naming the run in words, a main menu
+   * as a rail on the left (a drawer below about 50rem), and under the top bar the Experimental notice and a
+   * breadcrumb that says where you are and the way back. A Replay's report keeps its own side panel (#1085).
+   */
+  function initShell() {
+    app.classList.add('guided');
+    const brand = document.getElementById('brand');
+    const top = document.createElement('header');
+    top.className = 'topbar';
+    top.slot = 'navbar';
+    brand.removeAttribute('slot');
+    top.append(brand);
+    top.insertAdjacentHTML('beforeend', '<p class="run-words" id="run-words"></p>');
+    app.append(top);
+    app.querySelector('vaadin-drawer-toggle').setAttribute('aria-label', 'Show or hide the main menu');
+    const rail = drawer;
+    rail.id = 'rail';
+    rail.className = 'rail';
+    drawer = null;
+    const shellMain = main;
+    shellMain.removeAttribute('id');
+    shellMain.className = 'shell';
+    shellMain.innerHTML = `<div class="shell-top"><div id="notice"></div><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <section class="help" id="help" aria-labelledby="help-title" hidden></section></div><div class="content page" id="main"></div>`;
+    main = shellMain.querySelector('#main');
+    rail.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-view]');
+      if (a) {
+        e.preventDefault();
+        go({ view: a.dataset.view });
+        return;
+      }
+      if (e.target.closest('#help-toggle')) toggleHelp();
+    });
+    shellMain.querySelector('#crumbs').addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-crumb]');
+      if (!a) return;
+      e.preventDefault();
+      const k = a.dataset.crumb;
+      const c = k === 'back' ? CRUMBS.back : CRUMBS.list[Number(k)];
+      if (c && c.go) c.go();
+    });
+  }
+
+  /** The run in words, as the top bar names it: its Testing Tool, when, its commit, and its counts. */
+  function runWords() {
+    const parts = [];
+    if (COMPARED) parts.push(`<b>Runs compared</b> on ${esc(andList([...new Set(SUM.runs.map((r) => toolName(r.tool)))]))}`);
+    else parts.push(`<b>${esc(toolName(SUM.tool))} run</b>`);
+    const at = shortWhen(SUM.startedAt);
+    if (at) parts.push(esc(at));
+    if (!COMPARED && SUM.commit) parts.push(`commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}`);
+    const total = SUM.passed + SUM.failed + SUM.skipped;
+    parts.push(`<span class="ok">${SUM.passed} of ${plural(total, 'test', 'tests')} passed</span>${SUM.failed ? `, <span class="ko">${SUM.failed} failed</span>` : ''}${SUM.skipped ? `, ${SUM.skipped} skipped` : ''}`);
+    return parts.join('<span class="sep" aria-hidden="true"> · </span>');
+  }
+  const andList = (xs) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  /** When the run started, in the reader's time: “3 Dec 17:25”, with its year when it isn't this one. */
+  function shortWhen(iso) {
+    const d = new Date(iso || '');
+    if (isNaN(d) || d.getTime() <= 0) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /** Every test of the run, as the top bar counts them: those it skipped without starting are in no list. */
+  const testCount = () => SUM.passed + SUM.failed + SUM.skipped;
+  /** The views runs are compared in: Changed in this PR against the base, a Viewport Comparison. */
+  const compareViews = () => VIEWS.filter((v) => v.id === 'changed' || v.viewports);
+  const todosLeft = () => TO_FIX.filter((p) => rechecked(p) !== 'fixed').length;
+  /** The main menu's item the page is under. */
+  function menuItem() {
+    if (S.scenario && S.from) return 'home';
+    if (!S.scenario && S.todo != null) return 'home';
+    if (S.view === 'unchecked') return 'home';
+    return compareViews().some((v) => v.id === S.view) ? 'compare' : S.view;
+  }
+
+  function railHtml() {
+    const current = menuItem();
+    const item = (id, label, count, view = id) => `<li><a href="#${view === firstView.id ? '' : 'view=' + encodeURIComponent(view)}" data-view="${esc(view)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
+      <span class="label">${esc(label)}</span><span class="count">${esc(count)}</span></a></li>`;
+    let items = item('home', 'To do', `${todosLeft()} left`)
+      + item('all', 'All tests', plural(testCount(), 'test', 'tests'));
+    const video = view('video');
+    if (video) items += item('video', 'Videos', plural(video.list.length, 'video', 'videos'));
+    const compares = compareViews();
+    if (compares.length) {
+      const words = (v) => v.viewports ? plural(v.viewports.sizes.length, 'Viewport', 'Viewports') : `${v.list.length} changed`;
+      items += item('compare', 'Compare', compares.length === 1 ? words(compares[0]) : `${compares.length} ways`, compares[0].id);
+      if (compares.length > 1) {
+        items = items.replace(/<\/li>$/, `<ul class="sub">${compares.map((v) => `<li><a href="#view=${encodeURIComponent(v.id)}" data-view="${esc(v.id)}"${S.view === v.id && !S.scenario ? ' aria-current="page"' : ''}>
+          <span class="label">${esc(v.label)}</span><span class="count">${esc(words(v))}</span></a></li>`).join('')}</ul></li>`);
+      }
+    }
+    const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
+      + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
+    return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${COMPARED ? 'These runs' : 'This run'}</p><ul>${items}</ul></nav>
+      <div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span aria-hidden="true">?</span> Help</button>
+      ${COMPARED ? comparedHead() : ''}<p class="small muted files">The same results as text: ${files}</p></div>`;
+  }
+
+  /** Help, for now how to use the report in a few lines and the guide (#1084 adds the glossary). */
+  function toggleHelp() {
+    S.help = !S.help;
+    const help = document.getElementById('help');
+    help.hidden = !S.help;
+    help.innerHTML = S.help ? `<h2 id="help-title">Help</h2>
+      <p><b>To do</b> lists what this run asks you to do, in the order to do it. Open one to go through it in four stages: Understand, See it, Fix, Recheck.</p>
+      <p><b>All tests</b> lists every test of the run; open one for everything the run kept of it, step by step.</p>
+      <p>More in the guide: <a href="https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/" target="_blank" rel="noopener">Reports and failures</a>.</p>
+      <button type="button" class="g-btn" id="help-close">Close</button>` : '';
+    const close = help.querySelector('#help-close');
+    if (close) close.onclick = () => { toggleHelp(); document.getElementById('help-toggle').focus(); };
+    document.getElementById('help-toggle').setAttribute('aria-expanded', String(!!S.help));
+  }
+
+  /** Goes to a view of the run, or to a To-do's coach where its stage and tab were: a new entry in the history. */
+  function go(to) {
+    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
+    S.scenario = null;
+    S.step = null;
+    S.from = null;
+    S.cell = to.cell || null;
+    if (to.todo != null) {
+      S.todo = to.todo;
+      S.stage = to.stage || 0;
+      S.tab = to.tab || null;
+    } else {
+      S.todo = null;
+      S.view = to.view;
+    }
+    if (app.overlay) app.drawerOpened = false;
+    writeHash(true);
+    render();
+  }
+
+  const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}`;
+  const viewHash = (id) => id === firstView.id ? '#' : '#view=' + encodeURIComponent(id);
+  /** A view's own crumbs: its place under the main menu. */
+  function viewCrumbs(id) {
+    const home = { label: 'To do', href: '#', go: () => go({ view: 'home' }) };
+    const v = view(id);
+    if (id === 'home' || !v) return [home];
+    if (id === 'unchecked') return [home, { label: 'Later: tests without a check', href: viewHash(id), go: () => go({ view: id }) }];
+    const label = { all: 'All tests', video: 'Videos' }[id] || v.label;
+    const cell = S.cell;
+    const here = { label, href: viewHash(id), go: () => go({ view: id, cell }) };
+    if (compareViews().includes(v)) return [{ label: 'Compare', href: viewHash(compareViews()[0].id), go: () => go({ view: compareViews()[0].id }) }, here];
+    return [here];
+  }
+  let CRUMBS = { list: [], back: null };
+  /** Where the page is, and the way back: to where the person came from, never home by default. */
+  function crumbs() {
+    let list, back = null;
+    if (S.scenario) {
+      const f = S.from;
+      if (f) {
+        const p = TODOS[f.todo];
+        list = [viewCrumbs('home')[0], { label: `${f.todo + 1}. ${p.title}`, href: todoHash(f), go: () => go(f) }];
+        back = { label: '← Back to the to-do', href: todoHash(f), go: () => go(f) };
+      } else {
+        list = viewCrumbs(S.view);
+        const to = list[list.length - 1];
+        back = { label: S.view === 'home' ? '← Back to the To do list' : `← Back to ${to.label}`, href: to.href, go: to.go };
+      }
+      list = list.concat([{ label: 'Test details' }]);
+    } else if (S.todo != null) {
+      list = [viewCrumbs('home')[0], { label: `${S.todo + 1}. ${TODOS[S.todo].title}` }];
+      back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+    } else {
+      list = viewCrumbs(S.view);
+      if (S.view === 'unchecked') back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+    }
+    CRUMBS = { list, back };
+    const last = list.length - 1;
+    return `<ol>${list.map((c, k) => k === last ? `<li><span aria-current="page">${esc(c.label)}</span></li>`
+      : `<li><a href="${esc(c.href)}" data-crumb="${k}">${esc(c.label)}</a></li>`).join('')}</ol>
+      ${back ? `<a class="crumb-back" id="crumb-back" href="${esc(back.href)}" data-crumb="back">${esc(back.label)}</a>` : ''}`;
+  }
+
+  /** Draws the shell around the page: the run's words, the main menu, the notice and the breadcrumb. */
+  function drawShell() {
+    if (!GUIDED) return;
+    document.getElementById('run-words').innerHTML = runWords();
+    document.getElementById('rail').innerHTML = railHtml();
+    document.getElementById('notice').innerHTML = experimentalBanner();
+    document.getElementById('crumbs').innerHTML = crumbs();
+    main.classList.toggle('split', !!S.scenario);
+  }
 
   // ---------------------------------------------------------------------------------------------- the run
 
@@ -324,6 +533,11 @@
       return `<p class="lead">The same tests on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
     }
     if (v.id === 'video') return '<p class="lead">The tests recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
+    if (v.id === 'all' && GUIDED && testCount() > SCENARIOS.length) {
+      // the top bar counts every test of the run: those skipped without starting left no evidence to list (#1081)
+      const gone = testCount() - SCENARIOS.length;
+      return `<p class="lead" id="not-started">${testCount()} tests: the ${plural(SCENARIOS.length, 'one', 'ones')} below, and ${plural(gone, 'test', 'tests')} skipped without starting, which left no evidence. The build's own test report names ${gone === 1 ? 'it' : 'them'}.</p>`;
+    }
     if (v.id === 'look') return '<p class="lead">Failed tests, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
     return '';
   }
@@ -351,9 +565,11 @@
     S.scenario = null;
     S.step = null;
     S.todo = null;
+    S.from = null;
     document.title = COMPARED ? 'Unified UI Tests · Runs compared' : `Unified UI Tests · ${toolName(SUM.tool)}`;
     const v = view(S.view);
     sideNav();
+    drawShell();
     if (v.id === 'home') {
       homeView();
       return;
@@ -367,6 +583,7 @@
 
   /** The side panel of the run: its counts, then its views. */
   function sideNav() {
+    if (GUIDED) return; // the shell's main menu instead (#1081)
     const item = (x, slot) => `<vaadin-side-nav-item data-view="${esc(x.id)}"${slot ? ' slot="children"' : ''}>${esc(x.label)}<span class="badge ${(x.count ?? x.list.length) ? x.cls : ''}" slot="suffix">${x.count ?? x.list.length}</span></vaadin-side-nav-item>`;
     // the Compare views under one item, opened: where the runs are side by side
     const compares = VIEWS.filter((x) => x.compare);
@@ -572,7 +789,7 @@
     const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
         ${changedCount ? `${changedCount === 1 ? '1 of these To-dos is' : `${changedCount} of these To-dos are`} in tests this PR changed` : 'None of these To-dos is in a test this PR changed'}</button>
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-todos">Show all ${plural(TO_FIX.length, 'To-do', 'To-dos')}</a></span>` : ''}</p>` : '';
-    main.innerHTML = replayHeader() + experimentalBanner() + `<div class="g-home">
+    main.innerHTML = replayHeader() + `<div class="g-home">
       <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
       <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}${comparedLines()}
       ${left.length ? '<p class="muted">Where in the application each To-do shows. Numbers are the order to do them in.</p>' : ''}
@@ -643,14 +860,13 @@
   function coachView() {
     const p = TODOS[S.todo], sc = todoScenarios(p)[0];
     if (!sc) { S.todo = null; runView(); return; }
-    sideNav();
-    app.drawerOpened = false;
+    drawShell();
     document.title = `${p.title} · Unified UI Tests`;
     const g = S.stage, r = todoRow(p, sc);
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
-    main.innerHTML = `<div class="g-coach">${experimentalBanner()}
-      <div class="g-top"><a href="#" id="home">← All To-dos</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
+    main.innerHTML = `<div class="g-coach">
+      <div class="g-top"><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
       <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'seen' : ''}" ${k === g ? 'aria-current="step"' : ''}>
         <span class="g-stage-name">${k + 1}. ${s}</span><span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
       <div class="g-card">${body}
@@ -659,7 +875,6 @@
             : next ? `<button type="button" class="g-btn pri" data-next="${TODOS.indexOf(next)}">Next To-do: ${esc(next.title)} →</button>`
             : '<button type="button" class="g-btn pri" id="done">Back to all To-dos</button>'}</div></div>${serverLine()}</div>`;
     main.scrollTop = 0;
-    main.querySelector('#home').onclick = (e) => { e.preventDefault(); goHome(); };
     const done = main.querySelector('#done');
     if (done) done.onclick = goHome;
     main.querySelectorAll('[data-stage]').forEach((b) => (b.onclick = () => {
@@ -681,8 +896,10 @@
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
     main.querySelectorAll('[data-scenario]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
+      // the test's page keeps the coach it came from: its breadcrumb and Back return to this stage (#1081)
+      const from = { todo: S.todo, stage: S.stage, tab: S.tab };
       S.todo = null;
-      open(byDir.get(a.dataset.scenario));
+      open(byDir.get(a.dataset.scenario), null, from);
     }));
     const slot = main.querySelector('.player-slot');
     if (slot) coachPlayer(slot, videoOf(sc), r);
@@ -1103,9 +1320,10 @@
     else item.toggleAttribute('current', current);
   }
 
-  function open(sc, step) {
+  function open(sc, step, from) {
     S.scenario = sc;
     S.step = step || null;
+    S.from = from || null;
     writeHash(true);
     scenarioView();
   }
@@ -1119,8 +1337,14 @@
     S.step = st ? st.e.index : null;
     document.title = `${sc.displayName} · Unified UI Tests`;
     const list = visible(), i = list.findIndex((x) => x.evidenceDir === sc.evidenceDir), prev = list[i - 1], next = list[i + 1];
+    if (GUIDED) {
+      // in the shell, the test's page is two columns of the page: the test and its steps, then the step's evidence
+      main.innerHTML = '<div class="t-page"><aside class="side" id="side" aria-label="The test"></aside><section class="t-step" id="step" aria-label="The step’s evidence"></section></div>';
+      drawer = main.querySelector('#side');
+      drawShell();
+    }
     let d = `<div class="nav-row">
-        <vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>
+        ${GUIDED ? '' : `<vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>`}
         <span class="spacer"></span>
         ${i >= 0 ? `<span class="small muted">${i + 1} of ${list.length}</span>` : ''}
         <vaadin-button theme="tertiary small icon" id="prev-sc" ${prev ? '' : 'disabled'} aria-label="Previous test" title="Previous test"><vaadin-icon icon="vaadin:angle-up"></vaadin-icon></vaadin-button>
@@ -1157,7 +1381,7 @@
       select.onchange = () => { hint.textContent = sc.runAgain[select.selectedIndex].hint || ''; shown.hidden = true; };
       again.querySelector('vaadin-button').onclick = () => copyInto(shown, sc.runAgain[select.selectedIndex].line, 'Run it in the project:');
     }
-    drawer.querySelector('#back').onclick = back;
+    if (!GUIDED) drawer.querySelector('#back').onclick = back;
     drawer.querySelectorAll('[data-todo]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
       S.scenario = null;
@@ -1175,6 +1399,7 @@
   }
 
   function back() {
+    if (S.from) { go(S.from); return; }
     if (PLAYER) { PLAYER.stop(); PLAYER = null; }
     S.scenario = null;
     S.step = null;
@@ -1406,17 +1631,18 @@
       return;
     }
     const sc = S.scenario;
+    const pane = stepPane();
     const all = stepRows(sc);
     const k = all.findIndex((r) => r.e.index === S.step);
     const r = all[k];
     if (!r) {
-      main.innerHTML = '<p class="muted">This test has no User Step.</p>';
+      pane.innerHTML = '<p class="muted">This test has no User Step.</p>';
       return;
     }
     const e = r.e, failed = e.status === 'failed';
     const ev = evidence(sc, r);
     const replay = replayLine(sc, r);
-    main.innerHTML = `<div class="stephead">
+    pane.innerHTML = `<div class="stephead">
         <span class="num ${failed ? 'ko' : 'sel'}">${esc(e.number ?? e.index)}</span>
         <h2>${failed ? 'Failed at' : 'After'} step ${esc(e.number ?? e.index)} of ${all.length}: <code>${esc(r.text)}</code></h2>
         <vaadin-button theme="tertiary small" id="open-all">Open all</vaadin-button>
@@ -1430,10 +1656,10 @@
           <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
           <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
     if (S.shown !== sc.evidenceDir + '#' + e.index) {
-      main.scrollTop = 0;
+      pane.scrollTop = 0;
       S.shown = sc.evidenceDir + '#' + e.index;
     }
-    main.querySelectorAll('vaadin-details').forEach((el) => el.addEventListener('opened-changed', (event) => {
+    pane.querySelectorAll('vaadin-details').forEach((el) => el.addEventListener('opened-changed', (event) => {
       const id = el.dataset.id, was = !!S.open[id];
       S.open[id] = event.detail.value;
       if (event.detail.value && !was) {
@@ -1441,13 +1667,16 @@
         started(el);
       }
     }));
-    main.querySelectorAll('vaadin-details').forEach(started);
-    main.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
-    main.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
-    if (replay) main.querySelector('#replay').onclick = () => copyInto(main.querySelector('#replay-line'), replay, 'Run it in the project to hold the test before this step:');
-    const target = main.querySelector('.tree .target');
+    pane.querySelectorAll('vaadin-details').forEach(started);
+    pane.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
+    pane.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
+    if (replay) pane.querySelector('#replay').onclick = () => copyInto(pane.querySelector('#replay-line'), replay, 'Run it in the project to hold the test before this step:');
+    const target = pane.querySelector('.tree .target');
     if (target) target.scrollIntoView({ block: 'center' });
   }
+
+  /** Where the step's evidence goes: the main area, or in the shell the test page's right column. */
+  const stepPane = () => (GUIDED && main.querySelector('#step')) || main;
 
   /** A section opened: the Video section takes the scenario's player, which keeps playing from step to step. */
   function started(el) {
