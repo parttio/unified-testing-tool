@@ -98,9 +98,33 @@ public final class UnifiedReport {
             first = false;
             texts(dir, s);
         }
-        data.append("\n}").append(more).append("};\n");
+        data.append("\n}").append(conversation(evidenceDir)).append(more).append("};\n");
         Files.writeString(evidenceDir.resolve(DATA_FILE), data, StandardCharsets.UTF_8);
         Files.write(evidenceDir.resolve(FILE), resource(FILE));
+    }
+
+    /** The conversation a Replay saved in its directory, with its answers ({@value #CONVERSATION_FILE}). */
+    public static final String CONVERSATION_FILE = "conversation.json";
+
+    /**
+     * A Replay's {@value #CONVERSATION_FILE}, the commands with their answers (#1085), as {@code conversation} of
+     * {@code window.unifiedReport}: what was tried on the page, for its report. Empty when the directory has none, or
+     * one that isn't a JSON object.
+     */
+    private static String conversation(Path evidenceDir) throws IOException {
+        Path file = evidenceDir.resolve(CONVERSATION_FILE);
+        if (!Files.isRegularFile(file)) {
+            return "";
+        }
+        String json = Files.readString(file, StandardCharsets.UTF_8).strip();
+        try {
+            if (!(com.vaadin.testing.unified.internal.steps.JsonReader.parse(json) instanceof Map<?, ?>)) {
+                return "";
+            }
+        } catch (RuntimeException e) {
+            return "";
+        }
+        return ",\nconversation: " + json;
     }
 
     /** Writes the scenario's {@value #TEXTS_FILE}: each text file its steps and failure name, by its path there. */

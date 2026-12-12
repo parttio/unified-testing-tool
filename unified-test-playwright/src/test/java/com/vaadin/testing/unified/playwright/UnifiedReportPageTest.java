@@ -478,7 +478,7 @@ class UnifiedReportPageTest {
 
     @Test
     void theSidePanelOnlyBrowsesAndEachTestNamesItsToDoAndTheSearchFindsAStep() {
-        // the To-dos are the one way to what needs fixing (#1056): no Failed, Needs a look or Passed list
+        // the To-dos are the one way to what needs fixing (#1056): no list of the failed or the passed tests
         open("#view=all");
         assertTrue(page.locator("#run-words").textContent().contains("2 failed"));
         assertEquals("[home, all, video]",
@@ -489,7 +489,7 @@ class UnifiedReportPageTest {
         pays.first().waitFor();
         assertEquals("1.", pays.first().locator(".g-num").textContent(), "the To-do's number, as the To do list has it");
         assertEquals(0, cells.filter(new Locator.FilterOptions().setHasText("partly asserted")).count(),
-                "no What to look at badges");
+                "no badges of what the steps left unchecked");
 
         open("#view=failed");
         page.locator("#headline").waitFor();
@@ -512,13 +512,13 @@ class UnifiedReportPageTest {
         assertTrue(shot.locator("img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         assertBoxAt(shot, 0.1, 0.25, 0.3, 0.05);
 
-        // its To-do instead of To look at, continued in its coach: Understand says what the badges said
+        // its To-do, continued in its coach: Understand says what the badges said
         assertTrue(page.locator("#side").isVisible(), "Test details opens with its side panel open");
         Locator in = page.locator("#side .g-in-todos");
         assertEquals("This test is in a To-do:", in.locator("p").innerText());
         assertEquals(1, in.locator("li").count());
         assertTrue(in.locator("li").textContent().contains("Step 2 fails: click button “Pay”"), in.textContent());
-        assertFalse(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
+        assertFalse(page.locator("#side").textContent().contains("look at"), page.locator("#side").textContent());
         Locator go = in.locator("a[data-continue]");
         assertEquals("Continue this to-do →", go.innerText());
         go.click();
@@ -532,27 +532,110 @@ class UnifiedReportPageTest {
         assertFalse(page.url().contains("scenario="), page.url());
     }
 
+    /** A Replay of CheckoutTest held before step 2, where a person tried two commands, then ended it. */
+    private static final String CHECKOUT_REPLAYED = """
+            {
+              "schemaVersion": 1, "testClass": "demo.CheckoutTest", "testMethod": "pays",
+              "displayName": "A guest pays", "tool": "playwright", "browser": "chromium", "status": "failed",
+              "startedAt": "2026-11-21T09:40:00Z", "durationMs": 360000, "stepCount": 1,
+              "failure": {"type": "com.vaadin.testing.unified.internal.console.Replay$Ended",
+                          "message": "Replay ended: ended by the end command", "codePath": [],
+                          "replay": "mvn test -Dtest='CheckoutTest#pays' -Dvaadin.testing.replay.step=1"},
+              "steps": [
+                {"type": "step", "index": "1", "number": 1, "text": "open Checkout", "verb": "open",
+                 "status": "passed", "durationMs": 10, "snapshot": "steps/001.png"}
+              ],
+              "replayEvidence": {"driver": "person", "conversation": [
+                {"at": "2026-11-21T09:41:00Z", "from": "person", "kind": "command", "text": "describe button \\"Pay\\""},
+                {"at": "2026-11-21T09:45:00Z", "from": "person", "kind": "command", "text": "end"}]}
+            }
+            """;
+
+    /** The Replay's conversation.json: its commands, each with its answer. */
+    private static final String CONVERSATION = """
+            {"driver": "person", "entries": [
+              {"number": 1, "at": "2026-11-21T09:41:00Z", "from": "person", "kind": "command",
+               "text": "describe button \\"Pay\\"", "answer": {"ok": true, "answer": "button “Pay”, disabled"}},
+              {"number": 2, "at": "2026-11-21T09:45:00Z", "from": "person", "kind": "command", "text": "end",
+               "answer": {"ok": true, "answer": "ended"}}]}
+            """;
+
     @Test
-    void aReplaysReportHasNoToDosAndKeepsItsListsWithWhatToLookAt() throws Exception {
-        ScenarioResult people = scenarios.get(1);
-        ReplayReport replay = ReplayReport.of(people, ReplayReport.Origin.unknown(), "2", "headless", null);
-        String json = new RunSummaryJson(new RunSummary("Browserless", List.of(people), 0, null), s -> List.of(),
+    void aReplaysReportIsAPageOfItsToDoInTheShellAndBackReturnsToTheToDo() throws Exception {
+        // the Replay's own report, where a local Replay writes it: replay/<Class>.<method>/ beside the run's report
+        Path dir = evidence.resolve("replay/CheckoutTest.pays");
+        ScenarioResult replayed = scenario(dir, "CheckoutTest/pays", CHECKOUT_REPLAYED);
+        png(dir.resolve("CheckoutTest/pays/steps/001.png"));
+        Files.writeString(dir.resolve(UnifiedReport.CONVERSATION_FILE), CONVERSATION);
+        ReplayReport replay = ReplayReport.of(replayed, ReplayReport.Origin.ofEvidence(CHECKOUT, "../../summary.json",
+                "../../report.html"), "2", "visible", new ReplayReport.Held("2", false, "click button “Pay”"));
+        String json = new RunSummaryJson(new RunSummary("Playwright", List.of(replayed), 0, null), s -> List.of(),
                 java.util.Map.of(), replay).json();
-        UnifiedReport.write(evidence, json, List.of(people));
+        UnifiedReport.write(dir, json, List.of(replayed));
+        page.navigate(dir.resolve(UnifiedReport.FILE).toUri().toString());
+        page.locator("#app:not([hidden])").waitFor();
+
+        // the shell of the run it replayed: its words in the top bar, its menu, a breadcrumb to the To-do
+        page.locator("#verdict").waitFor();
+        assertTrue(page.locator("#run-words").textContent().contains("2 failed"), page.locator("#run-words").textContent());
+        assertEquals(1, page.locator("#rail").count(), "the shell's main menu");
+        String crumbs = String.join(" › ", page.locator("#crumbs ol > li").allInnerTexts());
+        assertTrue(crumbs.matches("To do › 1\\. .+ › Replay before step 2, \\d\\d:\\d\\d"), crumbs);
+        assertEquals("Held before step 2, then ended by you", page.locator("#verdict-words").innerText());
+        String meta = page.locator("#verdict").innerText();
+        assertTrue(meta.contains("Playwright (chromium)"), meta);
+        // from disk, Replay again copies its line, held before the same step
+        Locator again = page.locator("#verdict button[data-line]");
+        assertEquals("Replay again", again.innerText());
+        again.click();
+        page.locator("#verdict .g-line", new Page.LocatorOptions().setHasText("-Dvaadin.testing.replay.step=2")).waitFor();
+        assertTrue(page.locator("#intro").innerText().contains("where it held"), page.locator("#intro").innerText());
+        assertTrue(page.locator("#intro .term").count() > 0, "the intro underlines its glossary words");
+
+        // its steps: the one it ran, the one it held before, which the run had
+        Locator steps = page.locator(".a-panel .sstep");
+        assertEquals(2, steps.count());
+        assertTrue(steps.nth(0).innerText().contains("ran"), steps.nth(0).innerText());
+        assertTrue(steps.nth(1).innerText().contains("click button “Pay”"), steps.nth(1).innerText());
+        assertTrue(steps.nth(1).innerText().contains("held before"), steps.nth(1).innerText());
+
+        // what was tried on the page, with each answer
+        Locator tried = page.locator("#tried");
+        Locator commands = tried.locator("> li");
+        assertEquals(2, commands.count());
+        assertTrue(commands.nth(0).innerText().contains("describe button \"Pay\""), commands.nth(0).innerText());
+        assertTrue(commands.nth(0).innerText().contains("disabled"), commands.nth(0).innerText());
+
+        shot("replay-report.png");
+
+        // Back to the to-do: the run's report, on the To-do's coach at See it
+        page.locator("#crumb-back").click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().endsWith("/report.html#todo=1&stage=1"), page.url());
+    }
+
+    @Test
+    void aReportWrittenBeforeReportsHadAToDoListOpensInTheShellOnAllTests() throws Exception {
+        String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0, null), s -> List.of()).json()
+                .replace("\"headline\"", "\"before\"").replace("\"todos\"", "\"beforeTodos\"");
+        UnifiedReport.write(evidence, json, scenarios);
         open("");
 
-        assertTrue(page.locator(".replay-header").textContent().startsWith("Replay of PeopleTest › <b>People</b> are edited"),
-                page.locator(".replay-header").textContent());
-        assertEquals("Needs a look", page.locator("h2.view-title").textContent());
-        assertEquals(0, page.locator(".g-experimental").count(), "a Replay's report isn't the guided report");
-        assertEquals("[failed, look, unchecked, passed, all]",
-                page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
-        assertEquals("What to look at", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
-        page.locator("vaadin-grid-cell-content .badge.warning", new Page.LocatorOptions().setHasText("no check")).waitFor();
+        assertEquals("All tests", page.locator("h2.view-title").textContent());
+        assertTrue(page.locator("#crumbs").isVisible(), "the shell's breadcrumb");
+        assertEquals("[all, video]",
+                page.locator("#rail .menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
+        assertEquals("Result", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
+        page.locator("vaadin-grid-cell-content", new Page.LocatorOptions().setHasText("Failed at")).first().waitFor();
+        assertEquals(0, page.locator("#headline").count(), "no To do list");
+        String text = page.locator("#app").innerText();
+        for (String old : List.of("Needs a look", "To look at", "What to look at")) {
+            assertFalse(text.contains(old), old);
+        }
 
-        open("#scenario=PeopleTest/edits/");
-        assertTrue(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
-        assertEquals(0, page.locator("#side a.g-tag").count());
+        open("#scenario=CheckoutTest/pays/");
+        assertTrue(page.locator("#side .failure").textContent().contains("no receipt"));
+        assertEquals(0, page.locator("#side .g-in-todos").count());
     }
 
     @Test

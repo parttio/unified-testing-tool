@@ -356,7 +356,8 @@ public final class ReviewServer implements AutoCloseable {
                 String patch = diagnoses.patch(name, m.get("option"));
                 job = jobs.submitPatch(patch, scenario != null ? scenario : diagnoses.scenarioOf(name).orElse(null));
             } else {
-                job = jobs.submit(action, scenario, step, m.get("patch") instanceof String p ? p : null);
+                job = jobs.submit(action, scenario, step, m.get("patch") instanceof String p ? p : null,
+                        m.get("todo") instanceof Number n ? Integer.valueOf(n.intValue()) : null);
             }
             send(exchange, 202, job(job, false));
         } catch (IllegalArgumentException e) {
@@ -429,6 +430,7 @@ public final class ReviewServer implements AutoCloseable {
         }
         m.put("results", job.results);
         m.put("dir", reviewDir.relativize(job.dir).toString().replace('\\', '/'));
+        ReviewSession.page(job, m);
         if (output) {
             m.put("output", job.tail());
         }

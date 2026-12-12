@@ -18,6 +18,7 @@ import com.vaadin.testing.unified.internal.review.ReviewCommands;
 import com.vaadin.testing.unified.internal.review.ReviewJobs;
 import com.vaadin.testing.unified.internal.review.ReviewServer;
 import com.vaadin.testing.unified.internal.steps.Phrase;
+import com.vaadin.testing.unified.internal.steps.ReplayReport;
 import com.vaadin.testing.unified.internal.steps.RunSummary;
 import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
@@ -216,9 +217,13 @@ class ReviewPageTest {
     }
 
     @AfterEach
-    void stop() {
+    void stop() throws InterruptedException {
         replayEnded.countDown();
         page.close();
+        // a job still running, a recheck queued behind a Replay, writes into the project while @TempDir deletes it (#1093)
+        for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(60); server.jobs().busy() && System.nanoTime() < until;) {
+            Thread.sleep(50);
+        }
         server.close();
         endpoint.stop(0);
         assertEquals(List.of(), errors);
@@ -278,6 +283,7 @@ class ReviewPageTest {
                     + ", \"token\": \"" + REPLAY_TOKEN + "\", \"pid\": 1, \"test\": \"CheckoutTest.pays\"}");
             replayEnded.await(60, TimeUnit.SECONDS);
             Files.deleteIfExists(replay.resolve("console.json"));
+            writeReplay(replay);
             return 0;
         }
         boolean fixed = Files.readString(project.resolve("src/test/java/demo/CheckoutTest.java")).contains("receipt");
@@ -313,6 +319,39 @@ class ReviewPageTest {
         }
         output.line("[INFO] Tests run: " + wrote.size());
         return wrote.values().stream().anyMatch(j -> j.contains("\"status\": \"failed\"")) ? 1 : 0;
+    }
+
+    /**
+     * The report the stand-in Replay of CheckoutTest leaves when it ends, as a Replay writes it: held before step 2,
+     * ended by the end command, with the commands it heard.
+     */
+    private void writeReplay(Path dir) throws IOException {
+        StringBuilder said = new StringBuilder();
+        for (String command : heard) {
+            said.append(said.isEmpty() ? "" : ", ").append("{\"at\": \"").append(java.time.Instant.now())
+                    .append("\", \"from\": \"person\", \"kind\": \"command\", \"via\": \"report\", \"text\": \"")
+                    .append(command.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"}");
+        }
+        String json = """
+                {
+                  "schemaVersion": 1, "testClass": "demo.CheckoutTest", "testMethod": "pays",
+                  "displayName": "A guest pays", "tool": "playwright", "browser": "chromium", "status": "failed",
+                  "startedAt": "%s", "durationMs": 5000, "stepCount": 1,
+                  "failure": {"type": "com.vaadin.testing.unified.internal.console.Replay$Ended",
+                              "message": "Replay ended: ended by the end command", "codePath": []},
+                  "steps": [{"type": "step", "index": "1", "number": 1, "text": "open Checkout", "verb": "open",
+                             "status": "passed", "durationMs": 10}],
+                  "replayEvidence": {"driver": "person", "conversation": [%s]}
+                }
+                """.formatted(java.time.Instant.now(), said);
+        Path scenarioDir = Files.createDirectories(dir.resolve("CheckoutTest/pays"));
+        Files.writeString(scenarioDir.resolve("user-steps.json"), json);
+        ScenarioResult result = ScenarioResult.parse(json, scenarioDir.toString().replace('\\', '/') + "/");
+        ReplayReport replay = ReplayReport.of(result, ReplayReport.Origin.ofEvidence(checkout(false), null, null), "2",
+                "visible", new ReplayReport.Held("2", false, "click button “Pay”"));
+        String summary = new RunSummaryJson(new RunSummary("Playwright", List.of(result), 0, null), s -> List.of(),
+                Map.of(), replay).json();
+        UnifiedReport.write(dir, summary, List.of(result));
     }
 
     /** Whether a Replay job runs a real Replay, with its own endpoint and console page, in place of the stand-in. */
@@ -604,6 +643,91 @@ class ReviewPageTest {
         page.locator(".g-live").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED).setTimeout(20_000));
         assertTrue(page.locator(".g-replay .g-result").textContent().contains("The Replay ended"));
         assertEquals(List.of("step", "find page.find(UnifiedButton.class).withText(\"Pay\")", "end"), heard);
+    }
+
+    /** The job directory of the session whose name starts with {@code prefix}, as the server named it. */
+    private String jobDir(String prefix) throws IOException {
+        try (var dirs = Files.list(project.resolve("target/unified-review/session"))) {
+            return dirs.map(d -> d.getFileName().toString()).filter(n -> n.startsWith(prefix)).findFirst()
+                    .orElseThrow(() -> new AssertionError("no job " + prefix));
+        }
+    }
+
+    @Test
+    void aReplaysAndARechecksReportArePagesOfTheirToDoWithWhatWasTriedOnIt() throws Exception {
+        openServed("");
+        int checkout = todo("click button “Pay”");
+
+        // a Replay, ended from the page
+        page.navigate(base() + "#todo=" + checkout + "&stage=1");
+        page.locator(".g-replay [data-act=replay]").click();
+        Locator live = page.locator(".g-live");
+        live.locator(".g-live-head").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        live.locator("[data-replay=step]").click();
+        live.locator(".g-answer .ko").first().waitFor();
+        live.locator("[data-replay=end]").click();
+        page.locator(".g-replay .g-result").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        Locator its = page.locator(".g-replay .g-result a", new Page.LocatorOptions().setHasText("Its report"));
+        assertEquals(1, its.count(), page.locator(".g-replay .g-result").textContent());
+
+        // a recheck that still fails, then one after the person's change that passes
+        page.locator(".g-stages [data-stage='3']").click();
+        Locator box = page.locator(".g-card [data-job=recheck]");
+        page.locator(".g-card [data-act=recheck]").click();
+        assertTrue(result(box).textContent().contains("Still fails"), result(box).textContent());
+        Files.writeString(project.resolve("src/test/java/demo/CheckoutTest.java"), "class CheckoutTest { /* receipt */ }\n");
+        page.locator(".g-card [data-act=recheck]").click();
+        page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+
+        // the passing recheck's report: a page of its To-do, in the shell of the run it rechecked
+        page.locator(".g-card [data-job=recheck] .g-result a", new Page.LocatorOptions().setHasText("its report")).last().click();
+        page.locator("#verdict").waitFor();
+        assertTrue(page.url().contains("/session/" + jobDir("3-recheck-") + "/report.html"), page.url());
+        assertEquals("✓ Passes. To-do " + checkout + " is done.", page.locator("#verdict-words").innerText());
+        assertTrue(page.locator("#verdict").innerText().contains("CheckoutTest.java"), page.locator("#verdict").innerText());
+        List<String> crumbs = page.locator("#crumbs ol > li").allInnerTexts();
+        assertEquals(3, crumbs.size(), crumbs.toString());
+        assertEquals("To do", crumbs.get(0));
+        assertTrue(crumbs.get(1).startsWith(checkout + ". "), crumbs.toString());
+        assertTrue(crumbs.get(2).matches("Recheck 2, \\d\\d:\\d\\d"), crumbs.toString());
+        assertTrue(page.locator("#run-words").textContent().contains("failed"), page.locator("#run-words").textContent());
+        assertTrue(page.locator("#intro .term").count() > 0, "the intro underlines its glossary words");
+
+        // tried on this to-do: the Replay, the recheck that failed, this one, in the order they ran
+        Locator chips = page.locator("#tried-chips .chip");
+        assertEquals(3, chips.count(), page.locator("#tried-chips").innerText());
+        assertTrue(chips.nth(0).innerText().contains("Replay before step 2"), chips.nth(0).innerText());
+        assertTrue(chips.nth(1).getAttribute("class").contains("ko"), chips.nth(1).innerText());
+        assertEquals("page", chips.nth(2).getAttribute("aria-current"));
+        assertTrue(page.locator("#since").innerText().contains("Step 2 passes now (it failed in the run)."), page.locator("#since").innerText());
+        Locator next = page.locator("#next-todo");
+        assertTrue(next.innerText().startsWith("Next to-do") || next.innerText().startsWith("Back to the To do list"), next.innerText());
+        shot("served-recheck-report");
+
+        // the Replay's report from its chip: a page of the same To-do
+        chips.nth(0).click();
+        page.locator("#verdict-words").waitFor();
+        assertTrue(page.url().contains("/session/" + jobDir("1-replay-") + "/replay/"), page.url());
+        assertEquals("Held before step 2, then ended by you", page.locator("#verdict-words").innerText());
+        crumbs = page.locator("#crumbs ol > li").allInnerTexts();
+        assertTrue(crumbs.get(2).matches("Replay before step 2, \\d\\d:\\d\\d"), crumbs.toString());
+        Locator tried = page.locator("#tried > li");
+        assertEquals(2, tried.count(), page.locator("#tried").innerText());
+        assertTrue(tried.nth(0).innerText().contains("step"), tried.nth(0).innerText());
+        assertTrue(page.locator("#verdict [data-act=replay]").isVisible(), "served, Replay again starts one");
+        shot("served-replay-report");
+
+        // Back to the to-do: the run's coach, at See it
+        page.locator("#crumb-back").click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().endsWith("/report.html#todo=" + checkout + "&stage=1"), page.url());
+
+        // from disk, the recheck's page still finds its run and its session
+        page.navigate(project.resolve("target/unified-review/session/" + jobDir("3-recheck-") + "/report.html").toUri().toString());
+        page.locator("#verdict-words").waitFor();
+        assertTrue(page.locator("#verdict-words").innerText().startsWith("✓ Passes."), page.locator("#verdict-words").innerText());
+        assertEquals(3, page.locator("#tried-chips .chip").count());
+        assertEquals("To do", page.locator("#crumbs ol > li").first().innerText());
     }
 
     @Test
