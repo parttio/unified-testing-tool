@@ -17,7 +17,8 @@
  * from. A Replay's and a recheck's shell are the run's they were run on: its words, its menu, its To-do.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool.
  * Its To-dos (#1057) are a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach
- * shows both sides; the Viewports views keep each Viewport Comparison as a table.
+ * shows both runs side by side; its Compare page (#1094, #view=compare) is a table of tests × runs for each
+ * comparison, Testing Tools, a Parity Check or Viewports, each cell opening that test on that run.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
  * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
  */
@@ -258,11 +259,11 @@
     // the map of views, a page of its own from the To do list (#1082)
     VIEWS.push({ id: 'map', label: 'Where they are in the app', list: [] });
   }
-  // the Viewport Comparisons of runs compared: each a table of scenarios against Viewports, which no To-do replaces
-  (R.viewportComparisons || []).forEach((vc) => {
-    const runs = new Set(vc.scenarios.flatMap((x) => Object.values(x.evidenceDirs || {})));
-    VIEWS.push({ id: 'viewports-' + vc.tool, label: `Viewports on ${toolName(vc.tool)}`, list: SCENARIOS.filter((s) => runs.has(s.evidenceDir)), viewports: vc });
-  });
+  // runs compared, Testing Tools, a Parity Check or Viewports: one Compare page of tests × runs (#1094)
+  const COMPARISONS = comparisons();
+  if (COMPARISONS.length) {
+    VIEWS.push({ id: 'compare', label: 'Compare', list: [...new Set(COMPARISONS.flatMap((c) => c.rows.flatMap((r) => r.cells.map((x) => x.sc).filter(Boolean))))] });
+  }
   const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
   if (recorded.length) VIEWS.push({ id: 'video', label: 'Videos', list: recorded });
   VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS });
@@ -278,7 +279,8 @@
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
     const v = p.get('view');
-    S.view = v && view(v) ? v : firstView.id;
+    // the Viewports table of before #1094, #view=viewports-playwright, is the Compare page now
+    S.view = v && view(v) ? v : v && /^viewports-/.test(v) && view('compare') ? 'compare' : firstView.id;
     S.query = (p.get('q') || '').trim().toLowerCase();
     S.scenario = p.get('scenario') ? byDir.get(p.get('scenario')) || null : null;
     S.step = p.get('step');
@@ -296,8 +298,8 @@
     S.from = S.scenario && todo != null ? { todo, stage: S.stage, tab: S.tab, test: S.scenario.evidenceDir } : null;
     // the home page's filter: only the To-dos in tests this PR changed
     S.changed = p.get('changed') === '1';
-    // a Viewport Comparison's cell: its scenario's row and the Viewport
-    S.cell = p.get('row') != null && p.get('size') ? { row: Number(p.get('row')), size: p.get('size') } : null;
+    // the Compare page's filter: every test, not only those that differ
+    S.all = p.get('all') === '1';
   }
   function writeHash(push) {
     const p = new URLSearchParams();
@@ -317,10 +319,7 @@
     if (S.view !== firstView.id) p.set('view', S.view);
     if (!S.scenario && S.todo == null && S.changed && S.view === 'home') p.set('changed', '1');
     if (S.query) p.set('q', S.query);
-    if (!S.scenario && S.cell && view(S.view).viewports) {
-      p.set('row', S.cell.row);
-      p.set('size', S.cell.size);
-    }
+    if (S.all && S.view === 'compare') p.set('all', '1');
     const hash = '#' + p.toString();
     if (hash === location.hash || (hash === '#' && !location.hash)) return;
     if (push) history.pushState(null, '', hash);
@@ -415,14 +414,15 @@
 
   /** Every test of the run, as the top bar counts them: those it skipped without starting are in no list. */
   const testCount = () => SUM.passed + SUM.failed + SUM.skipped;
-  /** The views runs are compared in: Changed in this PR against the base, a Viewport Comparison. */
-  const compareViews = () => VIEWS.filter((v) => v.id === 'changed' || v.viewports);
+  /** The views runs are compared in: the Compare page of runs compared (#1094), Changed in this PR against the base. */
+  const compareViews = () => VIEWS.filter((v) => v.id === 'compare' || v.id === 'changed');
   const todosLeft = () => TO_FIX.filter((p) => rechecked(p) !== 'fixed').length;
   /** The main menu's item the page is under. */
   function menuItem() {
     if (AWAY) return ORIGIN && ORIGIN.todo != null ? 'home' : ORIGIN ? 'all' : 'here';
     if (S.scenario && S.from) return 'home';
-    if (!S.scenario && S.todo != null) return 'home';
+    // a To-do opened from the Compare page is under Compare (#1094)
+    if (!S.scenario && S.todo != null) return S.view === 'compare' ? 'compare' : 'home';
     if (S.view === 'unchecked' || S.view === 'map') return 'home';
     return compareViews().some((v) => v.id === S.view) ? 'compare' : S.view;
   }
@@ -438,7 +438,7 @@
     if (video) items += item('video', 'Videos', plural(video.list.length, 'video', 'videos'));
     const compares = compareViews();
     if (compares.length) {
-      const words = (v) => v.viewports ? plural(v.viewports.sizes.length, 'Viewport', 'Viewports') : `${v.list.length} changed`;
+      const words = (v) => v.id === 'compare' ? differenceWords() : `${v.list.length} changed`;
       items += item('compare', 'Compare', compares.length === 1 ? words(compares[0]) : `${compares.length} ways`, compares[0].id);
       if (compares.length > 1) {
         items = items.replace(/<\/li>$/, `<ul class="sub">${compares.map((v) => `<li><a href="#view=${encodeURIComponent(v.id)}" data-view="${esc(v.id)}"${S.view === v.id && !S.scenario ? ' aria-current="page"' : ''}>
@@ -513,7 +513,6 @@
     S.scenario = null;
     S.step = null;
     S.from = null;
-    S.cell = to.cell || null;
     if (to.todo != null) {
       S.todo = to.todo;
       S.stage = to.stage || 0;
@@ -529,7 +528,7 @@
   }
 
   const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}${testParam(f.todo, f.test) ? '&test=' + encodeURIComponent(f.test) : ''}`;
-  const viewHash = (id) => id === firstView.id ? '#' : '#view=' + encodeURIComponent(id);
+  const viewHash = (id) => id === firstView.id && id !== 'compare' ? '#' : '#view=' + encodeURIComponent(id);
   /** A view's own crumbs: its place under the main menu. */
   function viewCrumbs(id) {
     const home = { label: 'To do', href: '#', go: () => go({ view: 'home' }) };
@@ -538,8 +537,8 @@
     if (id === 'unchecked') return [home, { label: 'Later: tests without a check', href: viewHash(id), go: () => go({ view: id }) }];
     if (id === 'map') return [home, { label: 'Where they are in the app', href: viewHash(id), go: () => go({ view: id }) }];
     const label = { all: 'All tests' }[id] || v.label;
-    const cell = S.cell;
-    const here = { label, href: viewHash(id), go: () => go({ view: id, cell }) };
+    const here = { label, href: viewHash(id), go: () => go({ view: id }) };
+    if (id === 'compare') return [here];
     if (compareViews().includes(v)) return [{ label: 'Compare', href: viewHash(compareViews()[0].id), go: () => go({ view: compareViews()[0].id }) }, here];
     return [here];
   }
@@ -562,7 +561,7 @@
       const f = S.from;
       if (f) {
         const p = TODOS[f.todo];
-        list = [viewCrumbs('home')[0], { label: `${f.todo + 1}. ${todoName(p)}`, href: todoHash(f), go: () => go(f) }];
+        list = [viewCrumbs(S.view === 'compare' ? 'compare' : 'home')[0], { label: `${f.todo + 1}. ${todoName(p)}`, href: todoHash(f), go: () => go(f) }];
         back = { label: '← Back to the to-do', href: todoHash(f), go: () => go(f) };
       } else {
         list = viewCrumbs(S.view);
@@ -571,10 +570,11 @@
       }
       list = list.concat([{ label: 'Test details' }]);
     } else if (S.todo != null) {
-      // a To-do opened from the map of views goes back there (#1082)
-      const map = S.view === 'map';
-      list = (map ? viewCrumbs('map') : [viewCrumbs('home')[0]]).concat([{ label: `${S.todo + 1}. ${todoName(TODOS[S.todo])}` }]);
+      // a To-do opened from the map of views goes back there (#1082), one opened from the Compare page to it (#1094)
+      const map = S.view === 'map', cmp = S.view === 'compare' && !!view('compare');
+      list = (map || cmp ? viewCrumbs(S.view) : [viewCrumbs('home')[0]]).concat([{ label: `${S.todo + 1}. ${todoName(TODOS[S.todo])}` }]);
       back = map ? { label: '← Back to where they are in the app', href: viewHash('map'), go: () => go({ view: 'map' }) }
+        : cmp ? { label: '← Back to Compare', href: viewHash('compare'), go: () => go({ view: 'compare' }) }
         : { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
     } else {
       list = viewCrumbs(S.view);
@@ -629,10 +629,6 @@
       return `<p class="lead">Passing tests that end on User Steps nothing checks: no <code>see</code> step follows them, and the test reads no value after them.`
         + (hatch ? ` ${plural(hatch, 'of them uses', 'of them use')} the Escape Hatch: their checks may be assertions the report can't see. Move checks of the UI to <code>assertThat(..)</code>, and declare the others with <code>page.backendStep(..)</code>.` : '') + '</p>';
     }
-    if (v.viewports) {
-      const vc = v.viewports;
-      return `<p class="lead">The same tests on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
-    }
     if (v.id === 'all' && testCount() > SCENARIOS.length) {
       // the top bar counts every test of the run: those skipped without starting left no evidence to list (#1081)
       const gone = testCount() - SCENARIOS.length;
@@ -682,8 +678,8 @@
       mapView();
       return;
     }
-    if (v.viewports) {
-      viewportsView(v);
+    if (v.id === 'compare') {
+      compareView();
       return;
     }
     runGrid(v);
@@ -906,6 +902,7 @@
     }).join('');
     const everything = COMPARED || !TO_FIX.length ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !open.length });
     const links = [TO_FIX.length && view('map') ? '<a href="#view=map" data-view-link="map" id="map-link">See where they are in the app →</a>' : '',
+      view('compare') ? `<a href="#view=compare" data-view-link="compare" id="compare-link">Compare the runs, test by test: ${esc(differenceWords())} →</a>` : '',
       `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join('');
     main.innerHTML = `<div class="g-home">
       <h2 class="view-title">To do</h2>
@@ -1089,6 +1086,7 @@
       if (r && pl.current == null) pl.seek(r.e.index);
     }
     main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
+    viewLinks();
     if (g === 1 && !textsLoaded(sc)) loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
   }
 
@@ -1176,7 +1174,7 @@
     const parts = stepParts(sc, r, markWords(sc, p, r));
     const tabs = [['steps', 'Steps']].concat(parts.map((x) => [x.id, x.title]));
     if (p.compared) tabs.unshift(['both', 'Both runs']);
-    if (p.viewport) tabs.unshift(['sizes', 'Both sizes']);
+    if (p.viewport) tabs.unshift(['sizes', 'Both sizes'], ['both', 'Both runs']);
     const tab = seeTab(p, sc, tabs), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
     const b = tab === 'both' ? bothRuns(p, sc) : tab === 'sizes' ? bothSizes(p, sc)
       : tab === 'steps' ? stepsPart(sc, { mark: r && { index: r.e.index, cls: kind(p).cls, why: p.kind === 'fails' ? failureLine(sc) : p.detail } })
@@ -1744,26 +1742,54 @@
       ${others.length ? `<p class="small muted">The same is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}.</p>` : ''}`;
   }
 
-  /** Both runs side by side, parting at the step where they differ: the same steps before it folded, failures marked. */
+  /**
+   * Both runs side by side (#1094): each run a panel with its result, in the shared steps list (#1083), the steps both
+   * take, the step where they part marked, the failed step, and the steps it didn't run; each links to that test on
+   * that run. A difference on another Testing Tool's, and a Viewport's, the widest and that size.
+   */
   function bothRuns(p, sc) {
-    const c = p.compared, part = c.partsAt ? c.partsAt.step : null;
-    const from = part ? Math.max(1, part - 3) : 1;
-    const column = (x) => {
-      const steps = x.steps || [];
-      const run = x.here ? sc : inReport(x.evidenceDir);
-      const rowsHtml = steps.map((t, k) => {
-        const n = k + 1;
-        if (n < from) return '';
-        const cls = [n === x.failedAt ? 'fails' : '', part && n === part ? 'part' : '', part && n < part ? 'same' : ''].filter(Boolean).join(' ');
-        return `<li class="sstep ${cls}"><span class="num">${n}</span><span class="txt">${esc(t)}${n === x.failedAt ? '<span class="small ko d-block">✘ failed here</span>' : ''}${part && n === part ? '<span class="small g-parts d-block">⑂ the runs part here</span>' : ''}</span></li>`;
-      }).join('');
-      const ended = part && steps.length < part ? `<li class="sstep part"><span class="num">${part}</span><span class="txt muted">no more steps<span class="small g-parts d-block">⑂ the runs part here</span></span></li>` : '';
-      return `<section class="g-side" aria-label="On ${esc(toolName(x.tool))}"><h3>${statusMark(x.status)} ${esc(toolName(x.tool))} <span class="small muted">${esc(x.status)}</span></h3>
-        ${from > 1 ? `<p class="small muted">${plural(from - 1, 'step', 'steps')} the same before</p>` : ''}<ol class="steps">${rowsHtml}${ended}</ol>
-        <p class="small">${evidenceLink(run, 'This run’s evidence, step by step')}</p></section>`;
+    let sides, part;
+    if (p.compared) {
+      const c = p.compared;
+      part = c.partsAt ? c.partsAt.step : null;
+      sides = c.sides.map((x) => ({ name: toolName(x.tool), reference: COMPARED && x.tool === SUM.reference, sc: x.here ? sc : inReport(x.evidenceDir) || linesRun(x) }));
+      // the reference first, as the Compare page has it
+      sides.sort((a, b) => b.reference - a.reference);
+    } else {
+      const v = p.viewport, row = vcRow(sc);
+      part = row && row.x.partings[v.size] ? row.x.partings[v.size].position : null;
+      sides = v.shots.map((x) => ({ name: x.size, reference: x.size === v.reference && v.shots.length > 1, sc: inReport(x.evidenceDir) || (x.size === v.size ? sc : null) }))
+        .filter((x) => x.sc);
+    }
+    const panel = (x, k) => {
+      const other = sides[1 - k] && sides[1 - k].sc;
+      return `<section class="g-side" aria-label="On ${esc(x.name)}"><h3>${statusMark(x.sc.status)} ${esc(x.name)} <span class="small muted">${x.reference ? `${term('Reference', 'reference')} · ` : ''}${esc(endedWords(x.sc))}</span></h3>
+        ${runSteps(x.sc, part, other)}
+        ${x.sc.evidenceDir ? `<p class="small">${evidenceLink(x.sc, `This test on ${x.name} →`)}</p>` : ''}</section>`;
     };
-    return `<p class="small muted">${part ? `The runs take the same User Steps up to step ${part - 1}, then part at step ${part}.` : 'Both runs take the same User Steps, and end differently.'}</p>
-      <div class="g-sides">${c.sides.map(column).join('')}</div>${c.hint ? hintHtml(c) : ''}`;
+    const line = part ? `The runs take the same ${term('Step', 'steps')} up to step ${part - 1}, then part at step ${part}.`
+      : `Both runs take the same ${term('Step', 'steps')}${p.compared ? ', and end differently' : ''}.`;
+    return `<p class="small">${line}</p><div class="g-sides">${sides.map(panel).join('')}</div>${p.compared && p.compared.hint ? hintHtml(p.compared) : ''}`;
+  }
+  /** A run compared with this one whose evidence this report doesn't hold: its steps, from the comparison's lines. */
+  const linesRun = (x) => ({ status: x.status, us: {}, steps: (x.steps || []).map((t, k) => ({ type: 'step', index: String(k + 1), number: k + 1, text: t, status: k + 1 === x.failedAt ? 'failed' : 'passed' })) });
+  /** How a test ended, in words: passed, or failed at step N. */
+  function endedWords(sc) {
+    if (sc.status !== 'failed') return sc.status || 'not run';
+    const r = failedRow(sc);
+    return r ? `failed at step ${r.e.number ?? r.e.index}` : 'failed';
+  }
+  /**
+   * One run's steps in the shared steps list: where the runs part (part, 1-based among its entries as the comparison
+   * counts them) marked, its failure marked, and the steps the other run took that this one never reached.
+   */
+  function runSteps(sc, part, other) {
+    const all = rows(sc), at = part ? all[part - 1] : null, bad = failedRow(sc);
+    const more = part && !at ? [{ cls: 'part', num: part, text: 'no more steps', st: '', parts: true }] : [];
+    const last = (x) => { const r = stepRows(x); return r.length ? Number(r[r.length - 1].e.number ?? r.length) : 0; };
+    const mine = last(sc), theirs = other ? last(other) : 0;
+    const skipped = sc.status === 'failed' && theirs > mine ? `<p class="small muted">${theirs > mine + 1 ? `Steps ${mine + 1}–${theirs}` : `Step ${theirs}`} didn’t run.</p>` : '';
+    return stepsPart(sc, { part: at && at.e, more, quiet: true, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } }) + skipped;
   }
 
   /** The widest's screenshot and that size's side by side, at the point where the size loses something. */
@@ -1774,18 +1800,16 @@
       return `<figure>${x.screenshot ? `<a href="${href(x.screenshot)}"><img src="${href(x.screenshot)}" alt="${esc(label)}, point ${v.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}
         <figcaption>${esc(label)}${inReport(x.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDir), 'its run') : ''}</figcaption></figure>`;
     };
-    const cell = viewportCell(sc, v.size);
     return `<p class="small muted">Point ${esc(v.point)}, after <code>${esc(v.step)}</code>${v.shots.length > 1 ? ': the widest, then ' + esc(v.size) : ''}.</p>
       <div class="vp-shots g-shots">${v.shots.map(figure).join('')}</div>
       ${v.line ? `<div class="lost">− ${esc(v.line)} <small>${esc(v.why)} at ${esc(v.size)}, needs review</small></div>` : `<div class="finding">⚠ ${esc(v.finding)}</div>`}
-      ${cell ? `<p class="small"><a href="${cell}">Every point of this test, at every Viewport</a></p>` : ''}`;
+      ${view('compare') ? '<p class="small"><a href="#view=compare" data-view-link="compare">Every test at every Viewport, in Compare</a></p>' : ''}`;
   }
-  /** The Viewport Comparison's cell of this run at this size, as a link; null when it has none. */
-  function viewportCell(sc, size) {
-    for (const v of VIEWS) {
-      if (!v.viewports) continue;
-      const row = v.viewports.scenarios.findIndex((x) => Object.values(x.evidenceDirs || {}).includes(sc.evidenceDir));
-      if (row >= 0) return '#' + new URLSearchParams({ view: v.id, row, size }).toString();
+  /** The Viewport Comparison's row of this run, and the comparison; null when it has none. */
+  function vcRow(sc) {
+    for (const vc of R.viewportComparisons || []) {
+      const x = vc.scenarios.find((y) => Object.values(y.evidenceDirs || {}).includes(sc.evidenceDir));
+      if (x) return { vc, x };
     }
     return null;
   }
@@ -1813,80 +1837,169 @@
       <p class="small muted">${report ? `Then open <code>${esc(report)}</code>: it opens on what still differs.` : 'Then open the report it writes.'}${served() ? ' The Review Server runs one Testing Tool and one Viewport at a time, so run this line in the project. This To-do stays on the list until then: no recheck here runs both, so none can tell it gone, and it never moves under “fixed in this session”.' : ''}</p>`;
   }
 
-  // ---------------------------------------------------------------------------------------------- a Viewport Comparison
+  // ---------------------------------------------------------------------------------------------- the Compare page (#1094)
 
-  /** A cell's marks, as viewport-comparison.json's Markdown has them: status, findings, lost, where the runs part. */
-  function vpPills(x, size, reference) {
-    const st = x.status[size] || 'missing';
-    if (st === 'missing') return '<span class="pill muted">– not run</span>';
-    let out = st === 'passed' ? '' : `<span class="pill x">✘ ${st === 'failed' ? 'fails' : esc(st)}</span>`;
-    let findings = 0, lost = 0;
-    for (const pt of x.points) {
-      const at = pt.atSize[size];
-      if (at) { findings += at.findings.length; lost += at.lost.filter((l) => l.review).length; }
-    }
-    if (findings) out += `<span class="pill f">${findings} ⚠</span>`;
-    if (lost && size !== reference) out += `<span class="pill l">${lost} lost</span>`;
-    const part = x.partings[size];
-    if (part) out += `<span class="pill n">⑂ parts at step ${part.position}</span>`;
-    return out || '<span class="pill ok">✔</span>';
+  /*
+   * Runs compared on one page, whatever is compared: two Testing Tools, a Parity Check (the old Vaadin 8 app and the
+   * migrated one), or one Testing Tool at several Viewports. Each comparison is a table of tests × runs, the reference
+   * first; a cell says in words how the test ended on that run and opens it there, and a row that differs opens its
+   * To-do's both runs.
+   */
+
+  /** The last two directories of a test's evidence, EditPersonTest/edits: the same test on every run. */
+  function evidenceKey(dir) {
+    return String(dir || '').split('/').filter(Boolean).slice(-2).join('/');
+  }
+  /** The To-dos a test's runs are in, by their evidence directories: its own and, a difference's, the other run's. */
+  function todoDirs(p) {
+    return (p.scenarios || []).concat(p.compared ? p.compared.sides.map((x) => x.evidenceDir).filter(Boolean) : []);
   }
 
-  function viewportsView(v) {
-    const vc = v.viewports;
-    const sizes = vc.sizes, ref = vc.reference;
-    const rowsHtml = vc.scenarios.map((x, r) => `<tr><th scope="row">${esc(x.displayName)}<small class="muted">${esc(String(x.testClass).replace(/^.*\./, ''))}</small></th>${sizes.map((size) => {
-      const on = S.cell && S.cell.row === r && S.cell.size === size;
-      return `<td><button class="vp-cell${on ? ' on' : ''}" data-row="${r}" data-size="${esc(size)}" aria-pressed="${on}" aria-label="${esc(x.displayName)} at ${esc(size)}">${vpPills(x, size, ref)}</button></td>`;
-    }).join('')}</tr>`).join('');
-    const fixed = (vc.fixed || []).length ? `<p class="small muted">Declare their Viewport (<code>@Viewport</code>), so they run at that size every time and aren’t compared: ${vc.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : '';
-    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${intro(`The same ${term('Test', 'tests')} at each ${term('Viewport')}, compared with the widest. <b>Next:</b> pick a cell to see both screenshots; ⚠ marks a ${term('Layout Finding')}.`)}${lead(v)}
-      <div class="vp-wrap"><table class="vp-matrix"><thead><tr><th scope="col">Test</th>${sizes.map((size) => `<th scope="col">${esc(size)}${size === ref ? ' <span class="small muted">(widest)</span>' : ''}</th>`).join('')}</tr></thead>
-      <tbody>${rowsHtml}</tbody></table></div>${fixed}<section id="vp-detail">${S.cell && vc.scenarios[S.cell.row] ? vpDetail(vc, vc.scenarios[S.cell.row], S.cell.size) : ''}</section>`;
-    main.querySelectorAll('.vp-cell').forEach((b) => b.addEventListener('click', () => {
-      S.cell = { row: Number(b.dataset.row), size: b.dataset.size };
+  /** Each comparison of the runs: its columns, the reference first, and a row per test, from summary.json and viewport-comparison.json. */
+  function comparisons() {
+    if (!COMPARED) return [];
+    const out = [];
+    const runs = SUM.runs.filter((r, k) => SUM.runs.findIndex((x) => x.tool === r.tool) === k);
+    if (runs.length >= 2) {
+      // each Testing Tool at its widest Viewport, as CompareRuns compares them
+      const width = (sc) => sc.us.viewport && !sc.us.viewport.fixed ? sc.us.viewport.width : Infinity;
+      const byTest = new Map();
+      for (const sc of SCENARIOS) {
+        const k = sc.testClass + '\n' + evidenceKey(sc.evidenceDir);
+        if (!byTest.has(k)) byTest.set(k, new Map());
+        const m = byTest.get(k), had = m.get(sc.tool);
+        if (!had || width(sc) > width(had)) m.set(sc.tool, sc);
+      }
+      const parity = runs.some((r) => r.tool === 'vaadin8');
+      const cols = runs.map((r) => ({ id: r.tool, name: toolName(r.tool), reference: r.tool === SUM.reference,
+        what: [parity ? (r.tool === 'vaadin8' ? 'the old app' : 'the migrated app') : '', r.browser || (r.tool === 'browserless' ? 'no browser' : '')].filter(Boolean).join(' · ') }));
+      const rows = [...byTest.values()].map((m) => testRow(cols.map((c) => cell(m.get(c.id))), 'compared'));
+      out.push({ kind: parity ? 'parity' : 'tools', title: parity ? 'Parity Check' : 'Testing Tools', cols, rows, tool: null });
+    }
+    for (const vc of R.viewportComparisons || []) {
+      const cols = vc.sizes.map((size) => ({ id: size, name: size, reference: size === vc.reference, what: size === vc.reference ? 'the widest' : `on ${toolName(vc.tool)}` }));
+      const rows = vc.scenarios.map((x) => testRow(vc.sizes.map((size) => {
+        let lost = 0, findings = 0;
+        for (const pt of x.points) {
+          const at = pt.atSize[size];
+          if (at) { findings += at.findings.length; if (size !== vc.reference) lost += at.lost.filter((l) => l.review).length; }
+        }
+        return cell(byDir.get((x.evidenceDirs || {})[size]) || null, (x.status || {})[size], findings, lost, x.partings && x.partings[size]);
+      }), 'viewport', x));
+      out.push({ kind: 'viewports', title: `Viewports on ${toolName(vc.tool)}`, cols, rows, tool: vc.tool, fixed: vc.fixed || [] });
+    }
+    return out;
+  }
+
+  /** A test on one run: how it ended, its Layout Findings, the components it lost and where it parts from the reference. */
+  function cell(sc, status, findings, lost, parting) {
+    const st = status || (sc ? sc.status : 'missing');
+    if (findings == null && sc) findings = stepRows(sc).reduce((n, r) => n + (r.e.layout && Array.isArray(r.e.layout.findings) ? r.e.layout.findings.length : 0), 0);
+    return { sc, status: st, findings: findings || 0, lost: lost || 0, parting: parting || null };
+  }
+
+  /**
+   * A row of the table: the test, its cells, whether it differs and the To-do that is about it. It differs when it
+   * ends otherwise on a run, or loses a component, or is in a To-do of runs compared.
+   */
+  function testRow(cells, todoKind, x) {
+    const first = (cells.find((c) => c.sc) || {}).sc;
+    const dirs = cells.map((c) => c.sc && c.sc.evidenceDir).filter(Boolean);
+    const ran = cells.filter((c) => c.status !== 'missing');
+    const ofIt = TODOS.map((p, i) => ({ p, i })).filter(({ p }) => p.kind !== 'later' && todoDirs(p).some((d) => dirs.includes(d)));
+    const todo = ofIt.find(({ p }) => p.kind === todoKind) || (ran.length > 1 ? ofIt.find(({ p }) => p.kind === 'compared' || p.kind === 'viewport') : null) || null;
+    const diff = ran.length > 1 && (new Set(ran.map((c) => c.status)).size > 1 || cells.some((c) => c.lost || c.parting) || !!todo);
+    // the To-do's test: the run of this row it is about
+    const test = todo ? (todo.p.scenarios || []).find((d) => dirs.includes(d)) : null;
+    return { name: first ? first.displayName : x ? x.displayName : '', where: first ? `${shortClass(first)} › ${first.testMethod}` : x ? `${String(x.testClass).replace(/^.*\./, '')} › ${x.testMethod}` : '',
+      cells, ran: ran.length, diff, todo, test };
+  }
+
+  /** How many tests differ, in words, as the main menu counts them. */
+  function differenceWords() {
+    const n = COMPARISONS.reduce((k, c) => k + c.rows.filter((r) => r.diff).length, 0);
+    return n ? plural(n, 'difference', 'differences') : 'no differences';
+  }
+
+  /** A cell in words: ✓ passed, ✘ failed at step N, ⚠ passed but lost a component, not run; its Layout Findings beside. */
+  function cellHtml(c, col) {
+    if (c.status === 'missing') return '<span class="cell na">not run</span>';
+    let words, cls;
+    if (c.status === 'failed') { words = '✘ ' + (c.sc ? endedWords(c.sc) : 'failed'); cls = 'ko'; }
+    else if (c.status === 'passed' && c.lost) { words = `⚠ passed but lost ${c.lost === 1 ? 'a component' : c.lost + ' components'}`; cls = 'warn'; }
+    else if (c.status === 'passed') { words = '✓ passed'; cls = 'ok'; }
+    else { words = '– ' + c.status; cls = 'na'; }
+    const label = `${words.slice(2)} on ${col.name}`;
+    const shown = c.sc ? `<a class="cell ${cls}" href="#scenario=${encodeURIComponent(c.sc.evidenceDir)}" data-cell="${esc(c.sc.evidenceDir)}" aria-label="${esc(label)}: open this test on ${esc(col.name)}">${esc(words)}</a>`
+      : `<span class="cell ${cls}">${esc(words)}</span>`;
+    const more = [c.lost && c.status !== 'passed' ? `lost ${c.lost === 1 ? 'a component' : c.lost + ' components'}` : '', c.findings ? plural(c.findings, 'Layout Finding', 'Layout Findings') : '',
+      c.parting ? `other steps from step ${c.parting.position}` : ''].filter(Boolean);
+    return shown + (more.length ? ` <span class="cell-more small">· ${esc(more.join(' · '))}</span>` : '');
+  }
+
+  /** What a comparison found, in one sentence: how many ran on every run, how many end the same, and those that ran on one only. */
+  function comparisonSentence(c) {
+    const n = c.cols.length, two = n === 2;
+    const onAll = c.rows.filter((r) => r.ran === n), differ = onAll.filter((r) => r.diff).length;
+    const where = c.kind === 'viewports' ? (two ? 'at both sizes' : `at all ${n} sizes`) : two ? 'on both' : `on all ${n} runs`;
+    let s = `${plural(onAll.length, 'test', 'tests')} ran ${where}.`;
+    if (onAll.length) s += differ === onAll.length ? ` ${differ === 1 ? 'It ends differently' : `All ${differ} end differently`}.` : differ ? ` ${onAll.length - differ} ${onAll.length - differ === 1 ? 'ends' : 'end'} the same; ${differ} ${differ === 1 ? 'ends' : 'end'} differently.` : ` ${onAll.length === 1 ? 'It ends' : 'All end'} the same.`;
+    const only = c.cols.map((col, k) => ({ col, k: c.rows.filter((r) => r.ran === 1 && r.cells[k].status !== 'missing').length })).filter((x) => x.k);
+    if (only.length) {
+      const prep = c.kind === 'viewports' ? 'at' : 'on';
+      const ran = only.map((x, i) => i ? `${x.k} ${prep} ${x.col.name} only` : `${plural(x.k, 'test', 'tests')} ran ${prep} ${x.col.name} only`);
+      s += ` ${andList(ran)}, so ${only.reduce((a, x) => a + x.k, 0) === 1 ? 'it can’t' : 'they can’t'} be compared.`;
+    }
+    return s;
+  }
+
+  function compareView() {
+    const all = S.all, many = COMPARISONS.length > 1;
+    const diffs = COMPARISONS.reduce((k, c) => k + c.rows.filter((r) => r.diff).length, 0);
+    const total = COMPARISONS.reduce((k, c) => k + c.rows.length, 0);
+    const kinds = new Set(COMPARISONS.map((c) => c.kind));
+    const what = many ? 'on each run' : kinds.has('parity') ? `on the old Vaadin 8 app and on the migrated one, a ${term('Parity Check')}` : kinds.has('tools') ? `on each of ${COMPARISONS[0].cols.length === 2 ? 'two' : COMPARISONS[0].cols.length} ${term('Testing Tool', 'Testing Tools')}` : `at each ${term('Viewport')}`;
+    const title = many ? 'Compare' : kinds.has('parity') ? 'Compare the old app and the migrated one' : kinds.has('tools') ? `Compare ${COMPARISONS[0].cols.length === 2 ? 'two' : COMPARISONS[0].cols.length} Testing Tools` : `Compare ${COMPARISONS[0].cols.length} Viewports on ${toolName(COMPARISONS[0].tool)}`;
+    const section = (c, k) => {
+      const shown = c.rows.filter((r) => all || r.diff);
+      const verdicts = c.kind === 'viewports' ? [] : (SUM.comparedWith || []);
+      const head = c.cols.map((col) => `<th scope="col">${esc(col.name)}${col.reference || col.what ? `<small>${col.reference ? term('Reference', 'reference') + (col.what ? ' · ' : '') : ''}${esc(col.what)}</small>` : ''}</th>`).join('');
+      const body = shown.map((r) => `<tr class="${r.diff ? 'diff' : 'same'}"><th scope="row"><div class="tn">${esc(r.name)}</div><div class="tc">${esc(r.where)}</div>${r.diff && r.todo ? `<div class="small td">${esc(r.todo.p.title)}</div>` : ''}</th>
+        ${r.cells.map((x, i) => `<td class="c">${cellHtml(x, c.cols[i])}</td>`).join('')}
+        <td class="see">${r.diff && r.todo ? `<a href="#todo=${r.todo.i + 1}&stage=1&tab=${seeBothTab(r.todo.p)}" data-see="${r.todo.i}" data-test="${esc(r.test || '')}">${r.todo.p.compared || r.todo.p.viewport ? 'See both →' : 'Open its To-do →'}</a>` : ''}</td></tr>`).join('');
+      return `<section class="cmp" aria-labelledby="cmp-${k}">${many ? `<h3 id="cmp-${k}">${c.kind === 'parity' ? term('Parity Check') : esc(c.title)}</h3>` : `<h3 class="sr-only" id="cmp-${k}">${esc(c.title)}</h3>`}
+        ${verdicts.filter((v) => v.parityCheck).map((v) => `<p class="cmp-verdict"><b>${esc(v.parityCheck.verdict)}</b></p>`).join('')}
+        <p class="cmp-sentence">${esc(comparisonSentence(c))}</p>
+        ${verdicts.filter((v) => v.sameCode === false).map((v) => `<p class="cmp-warn" role="note"><b>Not the same code.</b> ${esc(v.commitLine || '')} A difference may come from the code, not from the ${c.kind === 'parity' ? 'migration' : 'Testing Tool'}.</p>`).join('')}
+        ${shown.length ? `<div class="mx-wrap"><table class="mx" aria-label="${esc(c.title)}: tests × runs"><thead><tr><th scope="col">Test</th>${head}<th scope="col"><span class="sr-only">Both runs</span></th></tr></thead><tbody>${body}</tbody></table></div>`
+          : `<p class="muted" >No test differs${c.rows.length ? `: <a href="#view=compare&all=1" data-all="1">show all ${plural(c.rows.length, 'test', 'tests')}</a>` : ''}.</p>`}
+        ${(c.fixed || []).length ? `<p class="small muted">Not compared, as they declare their Viewport (<code>@Viewport</code>) and run at that size every time: ${c.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : ''}</section>`;
+    };
+    main.innerHTML = `<div class="g-compare"><h2 class="view-title">${esc(title)}</h2>
+      ${intro(`Every ${term('Test', 'test')} ${what}, one row each, the reference first. <b>Next:</b> pick a cell to open that test on that run, or <b>See both</b> on a highlighted row to see the runs side by side${kinds.has('viewports') ? `; a ${term('Layout Finding')} is counted beside its cell` : ''}.`)}
+      <div class="cmp-filter" role="group" aria-label="Show"><button type="button" class="g-btn${all ? '' : ' on'}" id="only-differences" aria-pressed="${!all}">Only differences <b>${diffs}</b></button><button type="button" class="g-btn${all ? ' on' : ''}" id="all-tests" aria-pressed="${all}">All ${total}</button></div>
+      ${COMPARISONS.map(section).join('')}</div>`;
+    const filter = (on) => () => {
+      if (S.all === on) return;
+      S.all = on;
       writeHash(true);
-      viewportsView(v);
-      main.querySelector('#vp-detail').scrollIntoView({ block: 'start' });
+      compareView();
+    };
+    main.querySelector('#only-differences').onclick = filter(false);
+    main.querySelector('#all-tests').onclick = filter(true);
+    main.querySelectorAll('[data-all]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); filter(true)(); }));
+    main.querySelectorAll('[data-cell]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      open(byDir.get(a.dataset.cell));
     }));
-    main.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
-      const sc = byDir.get(a.dataset.open);
-      if (sc) { e.preventDefault(); open(sc); }
+    main.querySelectorAll('[data-see]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      const i = Number(a.dataset.see);
+      go({ todo: i, stage: 1, tab: seeBothTab(TODOS[i]), test: a.dataset.test || null });
     }));
   }
-
-  /** A cell: each measurement point at the widest and at its Viewport side by side, then both runs' User Steps. */
-  function vpDetail(vc, x, size) {
-    const ref = vc.reference, part = x.partings[size];
-    const openLink = (at) => x.evidenceDirs && x.evidenceDirs[at] && byDir.has(x.evidenceDirs[at])
-      ? `<a href="#scenario=${encodeURIComponent(x.evidenceDirs[at])}" data-open="${esc(x.evidenceDirs[at])}">Open the run at ${esc(at)}</a>` : '';
-    let h = `<h3>${esc(x.displayName)} at ${esc(size)}</h3>
-      <p class="small">${[openLink(size), size !== ref ? openLink(ref) : ''].filter(Boolean).join(' · ')}</p>`;
-    if ((x.status[size] || 'missing') === 'missing') return h + `<p class="muted">It didn’t run at ${esc(size)}.</p>`;
-    if (part) {
-      h += `<p class="lead">At ${esc(size)} it takes other User Steps from step ${part.position}: ${part.here ? `<code>${esc(part.here)}</code>` : 'none'} where the widest has ${part.reference ? `<code>${esc(part.reference)}</code>` : 'none'}. The points after that aren’t compared.</p>`;
-    }
-    for (const pt of x.points) {
-      const at = pt.atSize[size], wide = pt.atSize[ref];
-      h += `<div class="vp-point"><h4>Point ${pt.point} · <code>${esc(pt.step)}</code></h4>`;
-      if (!at) { h += '<p class="small muted">Not compared: the runs parted before it.</p></div>'; continue; }
-      const shot = (a, label) => `<figure>${a && a.screenshot ? `<a href="${href(a.screenshot)}"><img src="${href(a.screenshot)}" alt="${esc(label)}, point ${pt.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}<figcaption>${esc(label)}</figcaption></figure>`;
-      h += `<div class="vp-shots">${size !== ref ? shot(wide, ref + ' (widest)') : ''}${shot(at, size)}</div>`;
-      for (const f of at.findings) h += `<div class="finding">⚠ ${esc(f)}</div>`;
-      for (const l of at.lost) h += `<div class="lost${l.review ? '' : ' explained'}">${l.review ? '−' : '◌'} ${esc(l.line)} <small>${esc(l.why)}${l.review ? ', needs review' : ', a disclosure Vaadin makes on purpose'}</small></div>`;
-      if (!at.findings.length && !at.lost.length) h += '<div class="small muted">Nothing found, nothing lost.</div>';
-      h += '</div>';
-    }
-    const mine = (x.steps || {})[size] || [], wide = (x.steps || {})[ref] || [];
-    if (mine.length) {
-      const common = part ? part.position - 1 : mine.length;
-      const list = (lines, from) => `<ol start="${from + 1}">${lines.map((l) => `<li><code>${esc(l)}</code></li>`).join('')}</ol>`;
-      h += `<details class="vp-steps"><summary>User Steps</summary>${list(mine.slice(0, common), 0)}`
-        + (part && size !== ref ? `<div class="vp-fork"><div><div class="small muted">At ${esc(ref)}</div>${list(wide.slice(common), common)}</div><div><div class="small muted">At ${esc(size)}</div>${list(mine.slice(common), common)}</div></div>` : '')
-        + '</details>';
-    }
-    return h;
-  }
+  /** The tab of See it that shows a difference's runs: Both runs, or a Viewport's Both sizes; none for another To-do. */
+  const seeBothTab = (p) => p.compared ? 'both' : p.viewport ? 'sizes' : '';
 
   function open(sc, step, from) {
     S.scenario = sc;
@@ -2014,7 +2127,8 @@
    * The steps list: every User Step under its User Tasks, each with its number, its words and how it ended, the step
    * a To-do or the failure is about marked with why under it. Test details picks a step in it, as a list box. A
    * Replay's and a recheck's page say how each step ran (o.st, null for the usual), and add the steps it didn't run
-   * (o.more).
+   * (o.more). Two runs side by side mark the entry where they part (o.part), and say no more under the failed step
+   * (o.quiet).
    */
   function stepsPart(sc, o) {
     const all = stepRows(sc);
@@ -2023,22 +2137,25 @@
     let h = `<ol class="steps${o.pick ? ' pick' : ''}" ${o.pick ? 'id="steps" role="listbox"' : ''} aria-label="User Steps">`;
     for (const r of rows(sc)) {
       const pad = r.depth ? ` style="margin-inline-start:${r.depth * 0.9}rem"` : '';
+      // where two runs part (#1094): marked, with the words that say so
+      const parts = o.part && r.e === o.part;
+      const pn = parts ? '<div class="pn">⑂ the runs part here</div>' : '';
       if (r.row === 'task') {
-        h += `<li class="stask ${r.e.status === 'failed' ? 'ko' : ''}" role="presentation"${pad}><vaadin-icon icon="vaadin:folder-open-o" aria-hidden="true"></vaadin-icon>${esc(r.e.name)}</li>`;
+        h += `<li class="stask ${r.e.status === 'failed' ? 'ko' : ''}${parts ? ' part' : ''}" role="presentation"${pad}><vaadin-icon icon="vaadin:folder-open-o" aria-hidden="true"></vaadin-icon>${esc(r.e.name)}${pn}</li>`;
       } else if (r.row === 'gap') {
-        h += `<li class="sgap small muted" role="presentation"${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}</li>`;
+        h += `<li class="sgap small muted${parts ? ' part' : ''}" role="presentation"${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}${pn}</li>`;
       } else {
         const e = r.e, failed = e.status === 'failed', sel = o.sel != null && e.index === o.sel, m = mark && e.index === mark.index;
-        const cls = [m ? mark.cls : failed ? 'fails' : '', sel ? 'sel' : '', r.backend ? 'backend' : ''].filter(Boolean).join(' ');
+        const cls = [m ? mark.cls : failed ? 'fails' : '', sel ? 'sel' : '', r.backend ? 'backend' : '', parts ? 'part' : ''].filter(Boolean).join(' ');
         const ended = (o.st && o.st(r)) || (failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`);
         h += `<li class="sstep ${cls}" data-i="${esc(e.index)}"${o.pick ? ` role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}"` : ''}${pad}>
           <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(e.index)}">${esc(e.number ?? e.index)}</span>
           <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span>${ended}
-          ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
+          ${pn}${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick && !o.quiet && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
       }
     }
     for (const x of o.more || []) {
-      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span>${x.st}</li>`;
+      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span>${x.st}${x.parts ? '<div class="pn">⑂ the runs part here</div>' : ''}</li>`;
     }
     return h + '</ol>';
   }
