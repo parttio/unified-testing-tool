@@ -235,6 +235,48 @@ class RunSummaryWriterTest {
         assertFalse(texts.contains("failure.gone.txt"), texts);
     }
 
+    /** Gives a test's {@code user-steps.json} the Replay line its build tool wrote: Maven's or Gradle's. */
+    private void ranWith(String testDir, String replay) throws Exception {
+        Path file = evidence().resolve(testDir).resolve("user-steps.json");
+        Files.writeString(file, Files.readString(file).replace("\"steps\":", "\"replay\": \"" + replay + "\",\n \"steps\":"));
+    }
+
+    @Test
+    void aMavenRunWithoutVideosPrintsTheReportsLinkAndTheNextToDo() throws Exception {
+        test("demo.EditPersonTest", "edits", "failed", "2026-11-16T10:00:05Z", "failure.png");
+        test("demo.OrderTest", "orders", "passed", "2026-11-16T10:00:06Z");
+        ranWith("EditPersonTest/edits", "mvn test -Dtest='EditPersonTest#edits' -Dvaadin.testing.replay.step=1");
+
+        List<String> lines = writer(Map.of(), Map.of()).writeForTheLog(Set.of(), "1");
+
+        String page = evidence().resolve("report.html").toAbsolutePath().normalize().toUri().toString();
+        assertEquals(List.of("Unified Report: " + page + "   (open it in a browser)",
+                "Next to do: 1. Fix a failing test — EditPersonTest › edits: The test fails outside its User Steps → "
+                        + page + "#todo=1"), lines);
+        assertTrue(summary().contains("1. [Fix a failing test](report.html#todo=1): EditPersonTest › edits"), summary());
+        assertTrue(UnifiedReport.videoLine(evidence()).isEmpty(), "no video, and the report's link all the same");
+    }
+
+    @Test
+    void aGradleRunWithoutVideosPrintsTheReportsLinkAndThatThereIsNothingToDo() throws Exception {
+        test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
+        ranWith("EditPersonTest/edits", "./gradlew test --tests 'demo.EditPersonTest.edits' -Dvaadin.testing.replay.step=1");
+
+        List<String> lines = writer(Map.of(), Map.of()).writeForTheLog(Set.of(), "1");
+
+        String page = evidence().resolve("report.html").toAbsolutePath().normalize().toUri().toString();
+        // its one step is an open, which nothing checks: Later, not a To-do
+        assertEquals(List.of("Unified Report: " + page + "   (open it in a browser)",
+                "Nothing to do now. Later: a test ends without a check."), lines);
+        assertTrue(Files.isRegularFile(evidence().resolve("report.html")));
+        assertTrue(writer(Map.of(), Map.of()).writeForTheLog(Set.of(), "1").get(0).startsWith("Unified Report: file:"));
+    }
+
+    @Test
+    void aRunWithoutAUnifiedUiTestPrintsNothing() throws Exception {
+        assertEquals(List.of(), writer(Map.of(), Map.of()).writeForTheLog(Set.of(), "1"));
+    }
+
     @Test
     void aRecordedVideoPlaysInTheReportWhoseListOfThemTheRunPrints() throws Exception {
         test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
@@ -249,7 +291,7 @@ class RunSummaryWriterTest {
 
         assertFalse(Files.exists(evidence().resolve("walkthrough.html")), "the report plays it");
         assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"video\": {\"file\": \"video.webm\"}"));
-        assertEquals(java.util.Optional.of("Video Walkthroughs: " + evidence().resolve("report.html").toAbsolutePath()
+        assertEquals(java.util.Optional.of("Videos: " + evidence().resolve("report.html").toAbsolutePath()
                 .normalize().toUri() + "#view=video   (open it in a browser)"), UnifiedReport.videoLine(evidence()));
     }
 
@@ -301,7 +343,7 @@ class RunSummaryWriterTest {
         test("demo.EditPersonTest", "edits", "passed", "2026-11-16T10:00:05Z");
 
         writer(Map.of(), Map.of("GITHUB_BASE_REF", "main")).write(Set.of(), "1");
-        assertTrue(summary().contains("#### Changed in this PR\n\n1 scenario calls code changed since `origin/main`."),
+        assertTrue(summary().contains("#### Changed in this PR\n\n1 test calls code changed since `origin/main`."),
                 summary());
 
         writer(Map.of(Settings.USER_STEPS_CHANGED_SINCE, "v1.0"), Map.of("GITHUB_BASE_REF", "main")).write(Set.of(), "1");
@@ -349,7 +391,7 @@ class RunSummaryWriterTest {
 
         writer(Map.of(Settings.USER_STEPS_COMPARE_DIR, other.toString()), Map.of()).write(Set.of(), "1");
 
-        assertTrue(summary().contains("#### Compared with Browserless\n\n1 scenario ran on both Testing Tools: 0 end "
+        assertTrue(summary().contains("#### Compared with Browserless\n\n1 test ran on both Testing Tools: 0 end "
                 + "differently, 1 takes different User Steps. 1 ran on Playwright only, 0 on Browserless only.\n\n"
                 + "Whether both runs are of the same commit is not known: neither run recorded one.\n\n"
                 + "**edits (EditPersonTest)** · passed on both, different User Steps\n\n"
@@ -360,12 +402,13 @@ class RunSummaryWriterTest {
         assertTrue(data.contains("\"differsOn\": ["), data);
         // the difference is one of the run's problems (#1057): both sides' steps, the other run's not in this report
         assertTrue(data.contains("\"headline\": \"No test fails, but 1 test differs on another Testing Tool. 1 thing to do.\""), data);
-        assertTrue(data.contains("\"kind\": \"compared\",\n      \"title\": \"Passes on both, but Playwright takes other User"
+        assertTrue(data.contains("\"kind\": \"compared\",\n      \"name\": \"Make a test end the same on Browserless\",\n"
+                + "      \"title\": \"Passes on both, but Playwright takes other User"
                 + " Steps from step 1\""), data);
         assertTrue(data.contains("\"tool\": \"browserless\",\n            \"status\": \"passed\",\n            \"steps\": [\n"
                 + "              \"open Home\""), data);
         assertTrue(data.contains("-Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/browserless\""), data);
-        assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"lead\": \"1 scenario ran on both Testing Tools"));
+        assertTrue(Files.readString(evidence().resolve("data.js")).contains("\"lead\": \"1 test ran on both Testing Tools"));
         assertEquals(List.of(), log);
     }
 
@@ -402,7 +445,7 @@ class RunSummaryWriterTest {
         assertEquals("""
                 #### Compared with Browserless
 
-                1 scenario ran on both Testing Tools: same result and same User Steps on each.
+                1 test ran on both Testing Tools: same result and same User Steps on each.
 
                 Both runs are of commit `1f5fbf0`.
                 """, same);

@@ -8,10 +8,12 @@ It is recorded on Playwright only, and on demand: pick the tests you want to see
 mvn test -Dtest='CheckoutTest' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on
 ```
 
-The tests run as they always do, at their normal speed. When the run ends, it prints where to watch them:
+The tests run as they always do, at their normal speed. When the run ends, it prints where to watch them, after the report's own link:
 
 ```
-Video Walkthroughs: file:///home/me/app/target/surefire-reports/unified-evidence/report.html#view=video   (open it in a browser)
+Unified Report: file:///home/me/app/target/surefire-reports/unified-evidence/report.html   (open it in a browser)
+Next to do: …
+Videos: file:///home/me/app/target/surefire-reports/unified-evidence/report.html#view=video   (open it in a browser)
 ```
 
 It plays in the run's [Unified Report](reports-and-failures.md#the-html-report), from disk: nothing is served, and nothing waits for you. Open it now or later, or from the evidence artifact of a CI run.

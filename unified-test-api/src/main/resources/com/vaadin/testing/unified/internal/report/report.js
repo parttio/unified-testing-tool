@@ -845,26 +845,11 @@
 
   /**
    * A To-do as what to do, in a few words (ADR 0041): “Fix a failing test”, “Make a test check something”, “Name 2
-   * controls”. Its title, what the run found, is the line of why under it.
+   * controls”. The run words it once, in summary.json's name, as summary.md and the build log say it (#1086). Its
+   * title, what the run found, is the line of why under it.
    */
   function todoName(p) {
-    const n = (p.scenarios || []).length;
-    const tests = (one, many) => n > 1 ? many.replace('#', n) : one;
-    if (p.kind === 'fails') return tests('Fix a failing test', 'Fix # failing tests');
-    if (p.kind === 'proves-nothing') return tests('Make a test check something', 'Make # tests check something');
-    if (p.kind === 'finding') {
-      const m = /^(\d+) controls/.exec(p.title || '');
-      return m ? `Name ${m[1]} controls` : 'Name a control';
-    }
-    if (p.kind === 'compared') {
-      const other = ((p.compared || {}).sides || []).find((x) => !x.here);
-      return tests('Make a test end the same', 'Make # tests end the same') + (other ? ` on ${toolName(other.tool)}` : ' on both Testing Tools');
-    }
-    if (p.kind === 'viewport') {
-      const v = p.viewport || {};
-      return v.line ? `Keep a component within reach at ${v.size}` : `Fix a Layout Finding at ${v.size}`;
-    }
-    return p.title;
+    return p.name || p.title;
   }
   /** Where a To-do is, in words: its first test, how many more, and the views it shows in. */
   function todoWhere(p) {

@@ -68,7 +68,7 @@ class CompareRunsTest {
 
                 #### Playwright compared with Browserless
 
-                1 scenario ran on both Testing Tools: 1 ends differently, 0 take different User Steps.
+                1 test ran on both Testing Tools: 1 ends differently, 0 take different User Steps.
 
                 Both runs are of commit `1f5fbf0`.
 
@@ -78,7 +78,7 @@ class CompareRunsTest {
 
                 #### Selenium compared with Browserless
 
-                1 scenario ran on both Testing Tools: 0 end differently, 1 takes different User Steps.
+                1 test ran on both Testing Tools: 0 end differently, 1 takes different User Steps.
 
                 **Not the same code.** This run is of commit `9999999`, the Browserless run of commit `1f5fbf0`. \
                 A difference below may come from the code, not from the Testing Tool.
@@ -154,7 +154,7 @@ class CompareRunsTest {
                 evidence("playwright", "passed", "see notification “Saved”", COMMIT));
 
         String md = out.toString(StandardCharsets.UTF_8);
-        assertTrue(md.contains("#### Selenium compared with Playwright\n\n1 scenario ran on both Testing Tools: same "
+        assertTrue(md.contains("#### Selenium compared with Playwright\n\n1 test ran on both Testing Tools: same "
                 + "result and same User Steps on each.\n\nBoth runs are of commit `1f5fbf0`.\n"), md);
     }
 
@@ -179,13 +179,13 @@ class CompareRunsTest {
 
                 #### Parity Check: Browserless (migrated app) compared with Vaadin 8
 
-                Parity: 1 of 1 scenario passes on both apps; 0 fail on the migrated app only; 0 fail on Vaadin 8 only
+                Parity: 1 of 1 test passes on both apps; 0 fail on the migrated app only; 0 fail on Vaadin 8 only
 
                 Both runs are of commit `1f5fbf0`.
 
                 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-                Parity: 0 of 1 scenario pass on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8 only
+                Parity: 0 of 1 test pass on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8 only
 
                 Both runs are of commit `1f5fbf0`.
 
@@ -232,8 +232,8 @@ class CompareRunsTest {
                 evidence("browserless", "passed", "see notification “Saved”", COMMIT));
 
         String md = out.toString(StandardCharsets.UTF_8);
-        assertTrue(md.contains("Parity: 0 of 0 scenarios pass on both apps; 0 fail on the migrated app only; 0 fail on"
-                + " Vaadin 8 only\n\nBoth runs are of commit `1f5fbf0`.\n\nNo scenario that ran on both apps is marked"
+        assertTrue(md.contains("Parity: 0 of 0 tests pass on both apps; 0 fail on the migrated app only; 0 fail on"
+                + " Vaadin 8 only\n\nBoth runs are of commit `1f5fbf0`.\n\nNo test that ran on both apps is marked"
                 + " `@ParityCheck`.\n"), md);
     }
 

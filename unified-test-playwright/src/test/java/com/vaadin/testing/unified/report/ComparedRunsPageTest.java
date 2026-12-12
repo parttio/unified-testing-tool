@@ -138,7 +138,7 @@ class ComparedRunsPageTest {
         assertEquals("[home, all]", rail.locator(".menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
         Locator side = page.locator("#side");
         Locator verdict = page.locator("main .g-compared");
-        assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 scenario pass on both apps"),
+        assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 test pass on both apps"),
                 verdict.innerText());
         assertTrue(page.locator("#todos > li").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
                 page.locator("#todos > li").innerText());

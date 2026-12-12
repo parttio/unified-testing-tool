@@ -61,6 +61,63 @@ public final class RunProblems {
             this(kind, title, detail, views, everyView, scenarios, step, decision, Map.of());
         }
 
+        /**
+         * The To-do as what to do, in a few words (ADR 0041): {@code Fix a failing test}, {@code Make 2 tests check
+         * something}, {@code Name 2 controls}, {@code Make a test end the same on Selenium}, {@code Keep a component
+         * within reach at 375x667}. Its title, what the run found, is the line of why under it. The report,
+         * {@code summary.md} and the build log all say it in these words: {@code summary.json} carries it as
+         * {@code name}.
+         */
+        public String name() {
+            int n = scenarios.size();
+            switch (kind) {
+            case "fails":
+                return n > 1 ? "Fix " + n + " failing tests" : "Fix a failing test";
+            case "proves-nothing":
+                return n > 1 ? "Make " + n + " tests check something" : "Make a test check something";
+            case "finding": {
+                Matcher m = CONTROLS.matcher(title);
+                return m.find() ? "Name " + m.group(1) + " controls" : "Name a control";
+            }
+            case "compared": {
+                String other = null;
+                if (more.get("compared") instanceof Map<?, ?> c && c.get("sides") instanceof List<?> sides) {
+                    for (Object side : sides) {
+                        if (side instanceof Map<?, ?> s && !Boolean.TRUE.equals(s.get("here"))
+                                && s.get("tool") != null) {
+                            other = ComparedProblems.shown(String.valueOf(s.get("tool")));
+                            break;
+                        }
+                    }
+                }
+                return (n > 1 ? "Make " + n + " tests end the same" : "Make a test end the same")
+                        + (other == null ? " on both Testing Tools" : " on " + other);
+            }
+            case "viewport": {
+                Map<?, ?> v = more.get("viewport") instanceof Map<?, ?> m ? m : Map.of();
+                return (v.get("line") != null ? "Keep a component within reach at " : "Fix a Layout Finding at ")
+                        + v.get("size");
+            }
+            default:
+                return title;
+            }
+        }
+
+        /**
+         * The To-do's test in words, as the report says it: {@code CheckoutTest › pays}, then how many more,
+         * {@code and 2 other tests}.
+         */
+        public String testInWords() {
+            if (scenarios.isEmpty()) {
+                return "";
+            }
+            ScenarioResult s = scenarios.get(0);
+            String test = s.testClass().substring(s.testClass().lastIndexOf('.') + 1).replace("$", " › ") + " › "
+                    + s.testMethod();
+            int more = scenarios.size() - 1;
+            return test + (more == 0 ? "" : " and " + more + (more == 1 ? " other test" : " other tests"));
+        }
+
         /** {@code summary.json}'s To-do, as {@link #json(java.util.function.Function)} has it. */
         public Map<String, Object> asJson(java.util.function.Function<ScenarioResult, String> dirs) {
             return json(dirs);
@@ -70,6 +127,7 @@ public final class RunProblems {
         Map<String, Object> json(java.util.function.Function<ScenarioResult, String> dirs) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", kind);
+            m.put("name", name());
             m.put("title", title);
             m.put("detail", detail);
             m.put("views", views);
@@ -254,6 +312,7 @@ public final class RunProblems {
         return new Problem("fails", title, detail.toString(), where, false, group, step, null);
     }
 
+    private static final Pattern CONTROLS = Pattern.compile("^(\\d+) controls");
     private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern CURLY = Pattern.compile("“([^”]*)”");
 

@@ -192,7 +192,7 @@ public final class UnifiedReport {
             boolean recorded = files.anyMatch(f -> f.getFileName().toString()
                     .equals(com.vaadin.testing.unified.spi.AdapterSession.VIDEO_FILE)
                     && !evidenceDir.relativize(f).startsWith("replay"));
-            return recorded ? java.util.Optional.of("Video Walkthroughs: " + page.toUri() + "#view=video"
+            return recorded ? java.util.Optional.of("Videos: " + page.toUri() + "#view=video"
                     + "   (open it in a browser)") : java.util.Optional.empty();
         } catch (IOException | RuntimeException e) {
             return java.util.Optional.empty();

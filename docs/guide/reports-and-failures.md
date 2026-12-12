@@ -214,6 +214,8 @@ A failed test prints its User Steps to stdout, so the CI log shows them next to 
 
 The same text is attached to the failure, so Surefire's report (`target/surefire-reports/<test class>.txt`) and the IDE show it under the stack trace. Set `vaadin.testing.user-steps.log` to `all` to print the steps of passing tests too, or to `none`.
 
+When the run ends, the log gives the report's link and the next To-do, on every run ([The report's link in the build log](#the-reports-link-in-the-build-log)).
+
 Everything the Unified API prints is UTF-8, whatever the test JVM's locale *(unreleased)*. A console or a build tool that isn't UTF-8 shows its `“ ”`, `✔` and `✘` as `?` or garbled. With Maven, Maven itself writes the test output to the CI log, in the encoding of the shell it runs in: a container or a minimal CI image often has the POSIX locale. Run Maven with `LANG=C.UTF-8`, or with `MAVEN_OPTS=-Dstdout.encoding=UTF-8`. Setting `stdout.encoding` in Surefire's `argLine` doesn't help, since the test JVM isn't what writes the log. Surefire's report files are UTF-8 either way.
 
 ## The User Steps of a test
@@ -252,7 +254,7 @@ Next to them, a failed test leaves its failure evidence: `failure.png`, a screen
 
 What the recorder can't see is never left out silently. Escape Hatch calls, `page.waitUntil(..)` and a `where(..)` written in the test show as one gap line, such as `… 1 call outside the Unified API (waitUntil)`.
 
-An Escape Hatch gap counts each `unwrap(..)`, not each use of what it returned. Work done later through a kept `Page` or `WebDriver` isn't seen, so the User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](#scenarios-without-a-check):
+An Escape Hatch gap counts each `unwrap(..)`, not each use of what it returned. Work done later through a kept `Page` or `WebDriver` isn't seen, so the User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](#tests-without-a-check):
 
 ```java
 Page playwright = page.unwrap(Page.class);    // … 1 call outside the Unified API (Escape Hatch)
@@ -341,24 +343,32 @@ Failing a build on a status is [#721](https://github.com/parttio/unified-testing
 
 ## The run summary
 
-When the tests have run, the Unified API writes `<evidence dir>/summary.md`: the run's scenarios in the words of the reports, for the reviewer of a pull request. In order:
+When the tests have run, the Unified API writes `<evidence dir>/summary.md`: the run in the words of the reports, for the reviewer of a pull request. It says what the [Unified Report](#the-html-report)'s To do list says, in the same order, then the run in detail *(unreleased, [#1086](https://github.com/parttio/unified-testing-tool/issues/1086))*:
 
 1. a header with the Testing Tool and the counts;
-2. **Changed in this PR**: the scenarios that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every scenario that uses it. A new scenario shows its User Steps, each action's [View Changes](#what-each-action-changed) under it; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
-3. **Failed scenarios**: the failed User Step, the failure, the Near Misses and the evidence directory;
-4. **Compared with another Testing Tool**: the scenarios that end differently, or take different User Steps, on another Testing Tool, when the build gives it that run ([below](#compared-with-another-testing-tool));
-5. **Scenarios without a check**: the passing scenarios that end on User Steps nothing checks ([below](#scenarios-without-a-check)).
+2. **the sentence** the To do list opens with, what the run found: `1 test fails and 2 tests may not check what they should. 3 things to do, in this order.`;
+3. **the To-dos, in order**, one line each: `N. <what to do>: <test> — <why>`. What to do is in the report's words (`Fix a failing test`, `Make a test check something`, `Name 2 controls`), and links to the To-do's page in the report, `report.html#todo=N`, which sits next to `summary.md`;
+4. **Later**, in one line, when tests end without a check: they are listed under *Tests without a check*;
+5. **Changed in this PR**: the tests that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every test that uses it. A new test shows its User Steps, each action's [View Changes](#what-each-action-changed) under it; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
+6. **Failed tests**: the failed User Step, the failure, the Near Misses and the evidence directory;
+7. **Compared with another Testing Tool**: the tests that end differently, or take different User Steps, on another Testing Tool, when the build gives it that run ([below](#compared-with-another-testing-tool));
+8. **Tests without a check**: the passing tests that end on User Steps nothing checks ([below](#tests-without-a-check));
+9. **Unnamed controls**: the tests that showed an [Unnamed Control](#unnamed-controls).
 
-Passing scenarios count in the header only, unless the pull request changed them or they have no check: the summary stays short to read on the job summary page. Every test's User Steps are in its own `user-steps.txt`, in the evidence directory and the CI artifact.
+Passing tests count in the header only, unless a To-do, the pull request or a section names them: the summary stays short to read on the job summary page. Every test's User Steps are in its own `user-steps.txt`, in the evidence directory and the CI artifact. A run with nothing to do says so in its sentence, `No test fails, and there is nothing to do.`
 
 The demo's run, with the base set to the commit before `UserStepsTest` was added (shortened):
 
 ````markdown
 ### Unified UI Tests · Browserless · 2 passed, 1 failed, 0 skipped
 
+1 test fails. 1 thing to do.
+
+1. [Fix a failing test](report.html#todo=1): EditEmailTest › changesTheEmail — The test looks for “E-mail”; the page has “Email”
+
 #### Changed in this PR
 
-3 scenarios call code changed since `5951757~1`.
+3 tests call code changed since `5951757~1`.
 
 **✘ Changing a person's email updates the grid (EditEmailTest)** · new
 
@@ -384,7 +394,7 @@ The demo's run, with the base set to the commit before `UserStepsTest` was added
 
 …
 
-#### Failed scenarios
+#### Failed tests
 
 **✘ Changing a person's email updates the grid (EditEmailTest)**
 
@@ -394,6 +404,19 @@ The demo's run, with the base set to the commit before `UserStepsTest` was added
 - Did you mean: `find(UnifiedTextField.class).withLabel("Email")`
 - Evidence: `target/surefire-reports/unified-evidence/EditEmailTest/changesTheEmail/`
 ````
+
+The To-do's links work where `report.html` is next to `summary.md`: in the evidence directory and its downloaded artifact. On the job summary page, which has no `report.html`, the words are the same and the link leads nowhere; the build log prints the report's full path ([below](#the-reports-link-in-the-build-log)).
+
+### The report's link in the build log
+
+*(unreleased, [#1086](https://github.com/parttio/unified-testing-tool/issues/1086))* After every run, the JVM that wrote the summary prints the report's link and the next To-do, one line each:
+
+```
+Unified Report: file:///home/me/app/target/surefire-reports/unified-evidence/report.html   (open it in a browser)
+Next to do: 1. Fix a failing test — EditEmailTest › changesTheEmail: The test looks for “E-mail”; the page has “Email” → file:///home/me/app/target/surefire-reports/unified-evidence/report.html#todo=1
+```
+
+With nothing to do, the second line is `Nothing to do.`, or `Nothing to do now. Later: 2 tests end without a check.` A run with [videos](video-walkthrough.md) adds `Videos: file://…/report.html#view=video`. It is the same on Maven and Gradle: the test JVM prints it. A Replay prints its own lines instead.
 
 A scenario is *changed* when any of its User Steps or User Tasks is called from a file changed against the base: `git diff` from the merge base of the base ref and `HEAD`, plus uncommitted and untracked files. It is *new* when its test class's file was added, or when its test method wasn't in that file at the base. Without git, or with a base ref git doesn't know, the section is left out and one line is logged.
 
@@ -437,7 +460,7 @@ mvn test -Dvaadin.testing.tool=playwright \
 ```markdown
 #### Compared with Browserless
 
-118 scenarios ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. 13 ran on Playwright only, 12 on Browserless only.
+118 tests ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. 13 ran on Playwright only, 12 on Browserless only.
 
 Both runs are of commit `3e74f89`.
 
@@ -467,7 +490,7 @@ When one of the runs compared is a Vaadin 8 run (`vaadin.testing.tool=vaadin8`),
 ```markdown
 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
+Parity: 41 of 44 tests pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
 
 ##### Fails on the migrated app only
 
@@ -480,14 +503,14 @@ Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1
 - **By side:** first the failures on the migrated app only, the regressions the Parity Check exists to find; then those on both, where the test or the scenario is wrong; then those on Vaadin 8 only. A failure because the Vaadin 8 Testing Tool lacks what the test asked for is labelled `not supported on Vaadin 8`. Then come the scenarios that pass on both and take different User Steps.
 - **Hints:** a failure on the migrated app only gets a Migration Constraint hint when how it failed points at one: a label or text lookup with Near Misses, keep the visible texts (with the failure's *Did you mean*); a lookup `withId` the migrated app lacks, keep the ids; `hasPath`, keep the paths up to the path conversion; `withClassName("v-label")`, a Label becomes a Span or Div that keeps `v-label`; a component found under another type, the type table; a lookup `withAccessibleName` that Vaadin 8 matched through a stand-in name, give the control an `aria-label` with the old tooltip's text (or image's alt text, or Name Map name; [ADR 0034](../adr/0034-a-nameless-vaadin-8-control-is-named-by-its-tooltip-or-the-name-map.md)). The Vaadin 8 run records the stand-in on its User Step as `nameFrom`; the hint reads it from the Vaadin 8 step at the same index with the same text as the failed one. A hint is not a verdict, and a failure matching none gets none.
 
-### Scenarios without a check
+### Tests without a check
 
-A test that fills a form, clicks *Save* and stops there passes whether or not the save works. The run summary lists the passing scenarios that end this way, so the author, or the reviewer of a test an agent wrote, sees them without reading each test:
+A test that fills a form, clicks *Save* and stops there passes whether or not the save works. The run summary lists the passing tests that end this way, and the To do list puts them under *Later*, so the author, or the reviewer of a test an agent wrote, sees them without reading each test:
 
 ```markdown
-#### Scenarios without a check
+#### Tests without a check
 
-2 passing scenarios end on User Steps that nothing checks: no `see` step follows them, and the test reads no value after them.
+2 passing tests end on User Steps that nothing checks: no `see` step follows them, and the test reads no value after them.
 
 - **Opening the dashboard shows the charts (DashboardTest)** · no check
 - **Saving a person closes the dialog (EditPersonTest)** · no check after: `click button “Save”`
@@ -514,7 +537,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 | Setting | With `fail` |
 |---|---|
-| `vaadin.testing.findings.no-check` | a passing scenario that ends without a check fails, unless it used the Escape Hatch: those stay counted apart, as [above](#scenarios-without-a-check) |
+| `vaadin.testing.findings.no-check` | a passing scenario that ends without a check fails, unless it used the Escape Hatch: those stay counted apart, as [above](#tests-without-a-check) |
 | `vaadin.testing.findings.errors` | a passing scenario that logged an error line `hasNoErrors()` would count fails: the level follows `vaadin.testing.user-steps.server-log`, and a line `vaadin.testing.user-steps.ignored-errors` finds doesn't count |
 | `vaadin.testing.findings.unnamed` | a passing scenario that showed an [Unnamed Control](#unnamed-controls) fails |
 | `vaadin.testing.findings.layout` | a Layout Finding fails the User Step that measured it ([Layout](assertions-and-waiting.md#layout)); `vaadin.testing.layout-findings` is its old name |
@@ -528,7 +551,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 - **A failure like any other.** The scenario is failed in every report, with its failure evidence and its User Steps. No step failed, so there is no Replay line held before a failing step; the scenario's own Replay line, from its first step, stays.
 - **A test that logs an error on purpose** names the line in `vaadin.testing.user-steps.ignored-errors`. There is no per-test opt-out.
-- **Turn them on one at a time**, such as `errors` first, and `no-check` once the list under *Scenarios without a check* is empty. A value other than `report` or `fail` fails every test and names the setting.
+- **Turn them on one at a time**, such as `errors` first, and `no-check` once the list under *Tests without a check* is empty. A value other than `report` or `fail` fails every test and names the setting.
 
 ### Unnamed controls
 
@@ -548,7 +571,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
     ```markdown
     #### Unnamed controls
 
-    1 scenario shows fields, buttons or dialogs with no label, text or accessible name, which users of a screen reader can't name either.
+    1 test shows fields, buttons or dialogs with no label, text or accessible name, which users of a screen reader can't name either.
 
     - **Edits the profile (ProfileTest)** · `text field (no name; placeholder “Nickname”)`
     ```
