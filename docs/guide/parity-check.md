@@ -537,7 +537,7 @@ It runs in an ordinary build, without the Vaadin 8 application, so a test that w
 When one of the runs compared is a `vaadin8` run, the comparison is a Parity Check, with the Vaadin 8 run as the reference. Only the tests marked `@ParityCheck` count. The section opens with a verdict line:
 
 ```text
-Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
+Parity: 41 of 44 tests pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
 ```
 
 Then the failures, by side. Read them in this order:

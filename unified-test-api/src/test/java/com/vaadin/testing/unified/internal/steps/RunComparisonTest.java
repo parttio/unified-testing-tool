@@ -115,7 +115,7 @@ class RunComparisonTest {
         assertEquals("""
                 #### Compared with Browserless
 
-                2 scenarios ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. \
+                2 tests ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. \
                 1 ran on Playwright only, 0 on Browserless only.
 
                 Whether both runs are of the same commit is not known: neither run recorded one.
@@ -129,7 +129,7 @@ class RunComparisonTest {
                 - Parts at step 5: `[window 2] see notification “Saved”` on Playwright, \
                 `[window 2] see notification “Saved Alan”` on Browserless
                 """, section);
-        assertTrue(md.indexOf("#### Failed scenarios") < md.indexOf("#### Compared with Browserless"), md);
+        assertTrue(md.indexOf("#### Failed tests") < md.indexOf("#### Compared with Browserless"), md);
     }
 
     @Test
@@ -140,7 +140,7 @@ class RunComparisonTest {
 
         String md = new RunSummary("Playwright", run, 0, null, null, comparisons).markdown();
 
-        assertTrue(md.endsWith("#### Compared with Selenium\n\n1 scenario ran on both Testing Tools: same result and "
+        assertTrue(md.endsWith("#### Compared with Selenium\n\n1 test ran on both Testing Tools: same result and "
                 + "same User Steps on each.\n\nWhether both runs are of the same commit is not known: neither run "
                 + "recorded one.\n"), md);
     }

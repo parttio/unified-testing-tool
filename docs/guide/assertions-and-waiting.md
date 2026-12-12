@@ -77,7 +77,7 @@ The condition is retried as a whole. A lookup or a read inside it doesn't wait o
 
 ## Checking outside the UI
 
-Some checks are not about what the user sees: an order stored in the database, a file written, a mail sent. Put them in a Backend Step, so the reports show them among the User Steps and the run summary counts them as a check ([Scenarios without a check](reports-and-failures.md#scenarios-without-a-check)):
+Some checks are not about what the user sees: an order stored in the database, a file written, a mail sent. Put them in a Backend Step, so the reports show them among the User Steps and the run summary counts them as a check ([Tests without a check](reports-and-failures.md#tests-without-a-check)):
 
 ```java
 page.find(UnifiedButton.class).withText("Place order").click();

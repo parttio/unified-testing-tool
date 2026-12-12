@@ -600,8 +600,8 @@ jobs:
             > parity-report.md || status=$?
           cat parity-report.md
           [ "$status" -eq 0 ] || [ "$status" -eq 2 ]
-      # every scenario passes on both apps, on Playwright and on Selenium: two Parity lines, each "N of N" with N > 0
-      - name: Every scenario passes on both apps
+      # every test passes on both apps, on Playwright and on Selenium: two Parity lines, each "N of N" with N > 0
+      - name: Every test passes on both apps
         if: ${{ !cancelled() }}
         env:
           VAADIN8: ${{ steps.vaadin8.outcome }}
@@ -611,10 +611,10 @@ jobs:
           echo "Runs: Vaadin 8 $VAADIN8, Playwright $PLAYWRIGHT, Selenium $SELENIUM"
           lines=$(grep '^Parity: ' parity-report.md 2>/dev/null || true)
           echo "$lines"
-          ok=$(grep -cE '^Parity: ([1-9][0-9]*) of \1 scenarios? pass' <<<"$lines" || true)
+          ok=$(grep -cE '^Parity: ([1-9][0-9]*) of \1 tests? pass' <<<"$lines" || true)
           if [ "$VAADIN8" != success ] || [ "$PLAYWRIGHT" != success ] || [ "$SELENIUM" != success ] \
               || [ "$(grep -c . <<<"$lines")" -ne 2 ] || [ "$ok" -ne 2 ]; then
-            echo "PetClinic's Parity Check failed: not every scenario passes on both apps, on Playwright and Selenium." \
+            echo "PetClinic's Parity Check failed: not every test passes on both apps, on Playwright and Selenium." \
               | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

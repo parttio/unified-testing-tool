@@ -53,7 +53,7 @@ An agent reads the same outputs as a person ([Reading reports and failures](repo
 
 ## Checking what an agent did
 
-Treat a test an agent wrote as a colleague's: read its User Steps against the scenario before its code, run it again, and look for changes outside the tests. [Reviewing a test](reviewing-tests.md) has the checklist and the order, and [Common mistakes](common-mistakes.md) the code to look for. The run summary helps in a pull request: *Changed in this PR* shows how each changed scenario's steps differ, and *Scenarios without a check* lists the tests that end without one.
+Treat a test an agent wrote as a colleague's: read its User Steps against the scenario before its code, run it again, and look for changes outside the tests. [Reviewing a test](reviewing-tests.md) has the checklist and the order, and [Common mistakes](common-mistakes.md) the code to look for. The run summary helps in a pull request: *Changed in this PR* shows how each changed scenario's steps differ, and *Tests without a check* lists the tests that end without one.
 
 ## A Test Diagnosis
 

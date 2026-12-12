@@ -144,7 +144,7 @@ class OrderTest {
 }
 ```
 
-The same holds for checks: a test whose checks are JUnit assertions on page text, or which has no check at all, passes the rules. The run finds those instead. The run summary lists the passing [scenarios without a check](reports-and-failures.md#scenarios-without-a-check), and a check outside the UI, such as a database query, counts once it is a [Backend Step](assertions-and-waiting.md#checking-outside-the-ui) (`page.backendStep(..)`). Following calls across classes is [out of scope](../../.out-of-scope/style-rules-across-classes.md): from bytecode, a rule can't reliably tell a project helper from library code.
+The same holds for checks: a test whose checks are JUnit assertions on page text, or which has no check at all, passes the rules. The run finds those instead. The run summary lists the passing [tests without a check](reports-and-failures.md#tests-without-a-check), and a check outside the UI, such as a database query, counts once it is a [Backend Step](assertions-and-waiting.md#checking-outside-the-ui) (`page.backendStep(..)`). Following calls across classes is [out of scope](../../.out-of-scope/style-rules-across-classes.md): from bytecode, a rule can't reliably tell a project helper from library code.
 
 The rules also don't see:
 
