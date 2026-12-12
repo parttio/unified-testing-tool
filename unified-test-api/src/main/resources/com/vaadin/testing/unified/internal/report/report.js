@@ -223,7 +223,7 @@
     || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
-  const S = { view: firstView.id, query: '', open: { video: true, page: true, changes: true, failure: true } };
+  const S = { view: firstView.id, query: '', open: { video: true, page: true, view: true, changes: true, failure: true } };
   if (GUIDED) initShell();
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
@@ -241,8 +241,11 @@
     S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
     S.tab = p.get('tab');
     S.todo = S.scenario ? null : todo;
-    // a test's page opened from a To-do's coach keeps where it came from, for its breadcrumb and Back (#1081)
-    S.from = S.scenario && todo != null ? { todo, stage: S.stage, tab: S.tab } : null;
+    // the test a To-do's coach shows: the one it was opened from (#1083), else the To-do's first
+    S.test = S.scenario ? null : p.get('test');
+    // a test's page opened from a To-do's coach keeps where it came from, for its breadcrumb and Back (#1081): the
+    // coach of that To-do on this test
+    S.from = S.scenario && todo != null ? { todo, stage: S.stage, tab: S.tab, test: S.scenario.evidenceDir } : null;
     // the home page's filter: only the To-dos in tests this PR changed
     S.changed = p.get('changed') === '1';
     // a Viewport Comparison's cell: its scenario's row and the Viewport
@@ -261,6 +264,7 @@
       p.set('todo', S.todo + 1);
       if (S.stage) p.set('stage', S.stage);
       if (S.tab && S.stage === 1) p.set('tab', S.tab);
+      if (testParam(S.todo, S.test)) p.set('test', S.test);
     }
     if (S.view !== firstView.id) p.set('view', S.view);
     if (!S.scenario && S.todo == null && S.changed && S.view === 'home') p.set('changed', '1');
@@ -274,6 +278,8 @@
     if (push) history.pushState(null, '', hash);
     else history.replaceState(null, '', hash);
   }
+  /** The test of a To-do's coach, in its hash only when it isn't the To-do's first. */
+  const testParam = (todo, test) => !!test && ((TODOS[todo] || {}).scenarios || []).indexOf(test) > 0;
   function render() {
     if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.todo == null)) { PLAYER.stop(); PLAYER = null; }
     if (S.scenario) scenarioView();
@@ -414,6 +420,7 @@
       S.todo = to.todo;
       S.stage = to.stage || 0;
       S.tab = to.tab || null;
+      S.test = to.test || null;
     } else {
       S.todo = null;
       S.view = to.view;
@@ -423,7 +430,7 @@
     render();
   }
 
-  const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}`;
+  const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}${testParam(f.todo, f.test) ? '&test=' + encodeURIComponent(f.test) : ''}`;
   const viewHash = (id) => id === firstView.id ? '#' : '#view=' + encodeURIComponent(id);
   /** A view's own crumbs: its place under the main menu. */
   function viewCrumbs(id) {
@@ -558,7 +565,7 @@
     }
     if (GUIDED) {
       // a run's own report names each scenario's To-do, as the To-dos page numbers it, rather than what to look at
-      parts.push(todosOf(sc).map((p) => todoTag(p, false)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
+      parts.push(todosOf(sc).map((p) => todoTag(p)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
       return parts.join(' ');
     }
     if (sc.status === 'failed') parts.push(`at <code>${esc(sc.failedStep || 'no User Step')}</code>`);
@@ -784,11 +791,10 @@
 
   /** The To-dos to fix a scenario is in, in their order. */
   const todosOf = (sc) => TO_FIX.filter((p) => (p.scenarios || []).includes(sc.evidenceDir));
-  /** A To-do in one line, its number and what to do: a link to its coach, or plain where its row opens the scenario. */
-  function todoTag(p, link) {
+  /** A To-do in one line: its number, what to do, and why. */
+  function todoTag(p) {
     const n = TODOS.indexOf(p) + 1;
-    const inner = `<span class="g-num">${n}.</span><span>${esc(todoName(p))}</span><span class="small muted">${esc(p.title)}</span>`;
-    return link ? `<a class="g-tag" href="#todo=${n}" data-todo="${n - 1}">${inner}</a>` : `<span class="g-tag">${inner}</span>`;
+    return `<span class="g-tag"><span class="g-num">${n}.</span><span>${esc(todoName(p))}</span><span class="small muted">${esc(p.title)}</span></span>`;
   }
 
   /** Changed in this PR is a filter, not a To-do (#1057): whether a To-do is in a test the PR changed. */
@@ -931,10 +937,11 @@
     return `on ${list}${sizes ? `, at ${plural(sizes, 'Viewport', 'Viewports')}` : ''}`;
   }
 
-  function openTodo(i) {
+  function openTodo(i, test) {
     S.todo = i;
     S.stage = 0;
     S.tab = null;
+    S.test = test || null;
     writeHash(true);
     render();
   }
@@ -951,17 +958,29 @@
       Tell us what helps and what doesn’t in <a href="https://github.com/parttio/unified-testing-tool/issues" target="_blank" rel="noopener">the project’s issues</a>.</p>`;
   }
 
-  /** One To-do, on its first test, in four stages; the failing step stays in the top bar through all of them. */
+  /** The test a To-do's coach shows: the one it was opened from (#1083), else the To-do's first. */
+  function coachTest(p) {
+    const list = todoScenarios(p);
+    return (S.todo != null && TODOS[S.todo] === p && list.find((x) => x.evidenceDir === S.test)) || list[0] || null;
+  }
+
+  /**
+   * One To-do, on the test it was opened from, in four stages; the failing step stays in the top bar through all of
+   * them, and the test's full details are a link away.
+   */
   function coachView() {
-    const p = TODOS[S.todo], sc = todoScenarios(p)[0];
+    const p = TODOS[S.todo], sc = coachTest(p);
     if (!sc) { S.todo = null; runView(); return; }
     drawShell();
     document.title = `${todoName(p)} · Unified UI Tests`;
     const g = S.stage, r = todoRow(p, sc);
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
+    const tests = todoScenarios(p), k = tests.indexOf(sc);
     main.innerHTML = `<div class="g-coach">
-      <div class="g-top"><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
+      <div class="g-top"><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}${tests.length > 1 ? ` · test ${k + 1} of ${tests.length}` : ''}</span>
+        <a class="small" id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a>
+        <span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
       <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'seen' : ''}" ${k === g ? 'aria-current="step"' : ''}>
         <span class="g-stage-name">${k + 1}. ${s}</span><span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
       <div class="g-card">${body}
@@ -983,6 +1002,17 @@
       S.tab = b.dataset.tab;
       writeHash(false);
       render();
+      const on = main.querySelector('[data-tab][aria-selected=true]');
+      if (on) on.focus();
+    }));
+    const tabs = main.querySelector('.g-tabs');
+    if (tabs) tabs.addEventListener('keydown', tabKeys);
+    // another test of the To-do: the coach on it
+    main.querySelectorAll('[data-coach-test]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      S.test = a.dataset.coachTest;
+      writeHash(true);
+      render();
     }));
     main.querySelectorAll('[data-option]').forEach((b) => (b.onclick = () => {
       S.option = { todo: S.todo, k: Number(b.dataset.option) };
@@ -991,15 +1021,29 @@
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
     main.querySelectorAll('[data-scenario]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
-      // the test's page keeps the coach it came from: its breadcrumb and Back return to this stage (#1081)
-      const from = { todo: S.todo, stage: S.stage, tab: S.tab };
+      // the test's page keeps the coach it came from: its breadcrumb and Back return to this stage, on this test (#1081)
+      const from = { todo: S.todo, stage: S.stage, tab: S.tab, test: sc.evidenceDir };
       S.todo = null;
-      open(byDir.get(a.dataset.scenario), null, from);
+      open(byDir.get(a.dataset.scenario), r && a.dataset.scenario === sc.evidenceDir ? r.e.index : null, from);
     }));
     const slot = main.querySelector('.player-slot');
-    if (slot) coachPlayer(slot, videoOf(sc), r);
+    if (slot) {
+      const pl = player(sc);
+      slot.append(pl.wrap);
+      if (r && pl.current == null) pl.seek(r.e.index);
+    }
     main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
-    if (g === 1 && seeTab(p, sc) === 'page') loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
+    if (g === 1 && !textsLoaded(sc)) loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
+  }
+
+  /** The tabs' keys, as a tab list has them: ← → Home End move to a tab and show it. */
+  function tabKeys(e) {
+    const list = [...e.currentTarget.querySelectorAll('[role=tab]')], k = list.indexOf(document.activeElement);
+    if (k < 0) return;
+    const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    list[(to + list.length) % list.length].click();
   }
 
   function goHome() {
@@ -1009,18 +1053,23 @@
     render();
   }
 
-  /** The step at a glance: what kind of To-do, at which step, and what the run says about it. */
+  /** The step at a glance: what kind of To-do, at which step, and what the run says about it; a failure is the failure. */
   function stepCard(p, sc, r) {
+    if (p.kind === 'fails') return failurePart(sc);
     const all = stepRows(sc);
     const at = r ? `${atWords(p, sc)} ${r.e.number ?? r.e.index}${countsSteps(p) ? ` of ${all.length}` : ''}`
-      : p.kind === 'fails' ? 'Failed outside its User Steps' : kind(p).at.replace(/ at step$/, '');
+      : kind(p).at.replace(/ at step$/, '');
     return `<div class="g-step-card ${kind(p).cls}"><div class="k">${esc(at)}</div>${r ? `<div class="s">${esc(r.text)}</div>` : ''}
       <div class="small">${esc(p.detail)}</div></div>`;
   }
 
+  /** The To-do's other tests, each a link to the coach on it. */
+  const otherTests = (p, sc) => todoScenarios(p).filter((o) => o !== sc)
+    .map((o) => `<a href="#todo=${TODOS.indexOf(p) + 1}&test=${encodeURIComponent(o.evidenceDir)}" data-coach-test="${esc(o.evidenceDir)}">${esc(shortClass(o))} › ${esc(o.testMethod)}</a>`).join(', ');
+
   function understand(p, sc, r) {
     if (p.compared || p.viewport) return understandBoth(p, sc, r);
-    const others = todoScenarios(p).slice(1);
+    const others = otherTests(p, sc);
     const tool = toolName(sc.tool || SUM.tool);
     return `<h2>What’s going on</h2>
       <p class="g-big"><b>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</b> checks that <i>${esc(sc.displayName)}</i>. It ran on ${esc(tool)} and
@@ -1028,22 +1077,15 @@
       ${stepCard(p, sc, r)}
       ${saysStep(p, sc) ? '' : `<p class="g-explain">${esc(p.title)}.</p>`}
       ${p.decision ? `<p>The run offers a decision on it: <b>${esc(p.decision.question)}</b> See Fix.</p>` : ''}
-      ${(sc.changedByLines || []).length ? `<p class="small">Changed by ${esc(sc.changedByLines[0])}</p>` : ''}
-      ${others.length ? `<p class="small muted">The same ${p.kind === 'fails' ? 'failure' : 'To-do'} is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}. Fix it here, and recheck them together.</p>` : ''}`;
+      ${p.kind !== 'fails' && (sc.changedByLines || []).length ? `<p class="small">Changed by ${esc(sc.changedByLines[0])}</p>` : ''}
+      ${others ? `<p class="small muted">The same ${p.kind === 'fails' ? 'failure' : 'To-do'} is in ${others}. Fix it here, and recheck them together.</p>` : ''}`;
   }
 
   /** The tab See it opens on: the one picked, else the video when it explains what the steps and the page can’t. */
-  function seeTab(p, sc) {
-    if (seeTabs(p).some(([k]) => k === S.tab)) return S.tab;
-    if (p.compared || p.viewport) return seeTabs(p)[0][0];
+  function seeTab(p, sc, tabs) {
+    if (tabs.some(([k]) => k === S.tab)) return S.tab;
+    if (p.compared || p.viewport) return tabs[0][0];
     return videoIsNext(p, sc) && videoOf(sc) ? 'video' : 'steps';
-  }
-  /** See it's tabs: both runs, or both sizes, first for runs compared (#1057). */
-  function seeTabs(p) {
-    const page = ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'];
-    if (p.compared) return [['both', 'Both runs'], ['steps', 'Steps'], page, ['video', 'Video']];
-    if (p.viewport) return [['sizes', 'Both sizes'], ['steps', 'Steps'], ['video', 'Video']];
-    return [['steps', 'Steps'], page, ['video', 'Video']];
   }
   /** A failure the steps and the page don’t explain: no Did you mean, nothing nearby, nothing it changed. */
   const videoIsNext = (p, sc) => {
@@ -1051,57 +1093,25 @@
     return p.kind === 'fails' && !p.decision && !(f.nearMisses || []).length && !(sc.changedByLines || []).length;
   };
 
+  /**
+   * See it: the To-do's card, then the test's parts as tabs, the same parts as Test details has for the step and in its
+   * order (#1083): the steps list, the page, what the test could find, what the step changed, the video. Runs compared
+   * show both runs, or both sizes, first (#1057).
+   */
   function seeIt(p, sc, r) {
-    const tab = seeTab(p, sc), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
-    const tabs = seeTabs(p);
-    let b = '';
-    if (tab === 'both') b = bothRuns(p, sc);
-    if (tab === 'sizes') b = bothSizes(p, sc);
-    if (tab === 'steps') b = stepsList(p, sc, r);
-    if (tab === 'page') b = pageAt(p, sc, r);
-    if (tab === 'video') b = recorded ? '<div class="player-slot"></div>' : recordVideo(sc);
-    const replay = r ? replayLine(sc, r) : null;
+    const parts = stepParts(sc, r, markWords(sc, p, r));
+    const tabs = [['steps', 'Steps']].concat(parts.map((x) => [x.id, x.title]));
+    if (p.compared) tabs.unshift(['both', 'Both runs']);
+    if (p.viewport) tabs.unshift(['sizes', 'Both sizes']);
+    const tab = seeTab(p, sc, tabs), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
+    const b = tab === 'both' ? bothRuns(p, sc) : tab === 'sizes' ? bothSizes(p, sc)
+      : tab === 'steps' ? stepsPart(sc, { mark: r && { index: r.e.index, cls: kind(p).cls, why: p.kind === 'fails' ? failureLine(sc) : p.detail } })
+      : parts.find((x) => x.id === tab).body();
     return `<h2>See it</h2>${stepCard(p, sc, r)}
       ${next ? '<p class="g-explain">The steps and the page don’t say why this failed: the video is the next thing to look at.</p>' : ''}
-      <div class="g-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${n}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted">○</span>' : ''}</button>`).join('')}</div>
-      <div class="g-tab" role="tabpanel">${b}</div>
-      ${replay ? `<div class="small muted g-replay"><p>Still not sure? Replay it, held before step ${esc(r.e.number ?? r.e.index)}: the test runs again up to it and waits, so you can try things on the real page.</p>
-        ${act({ action: 'replay', scenarios: [sc.evidenceDir], step: r.e.index, label: `Replay before step ${r.e.number ?? r.e.index}`, line: replay })}</div>${livePanel(sc, r)}` : ''}`;
-  }
-
-  /** The test’s steps, the failing or doubtful one marked with what the run says about it. */
-  function stepsList(p, sc, r) {
-    const all = stepRows(sc);
-    return `<ol class="g-steps">${all.map((x) => {
-      const bad = r && x.e.index === r.e.index;
-      return `<li class="${bad ? kind(p).cls : x.e.status === 'failed' ? 'fails' : ''}"><span class="num">${esc(x.e.number ?? x.e.index)}</span><div>${esc(x.text)}
-        ${bad ? `<div class="g-why ${kind(p).cls}">${esc(p.detail)}</div>` : ''}${bad && p.kind === 'fails' && x === all[all.length - 1] ? '<div class="small muted">The test stopped here: no step after it ran.</div>' : ''}</div></li>`;
-    }).join('')}</ol>${all.length ? '' : '<p class="muted">The test recorded no User Step.</p>'}
-      <p class="small"><a href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">All of this test’s evidence, step by step</a></p>`;
-  }
-
-  /** What the test could find on the page there: the Findable View, the lines that matter marked; else its tree. */
-  function pageAt(p, sc, r) {
-    const failed = p.kind === 'fails';
-    // the failure's files: as its user-steps.json names them, else as summary.json lists them
-    const files = !failed ? [] : ((sc.us.failure || {}).evidence || []).length ? sc.us.failure.evidence
-      : (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length));
-    const viewFile = failed ? files.find((x) => x.endsWith('.view.txt')) : r && r.e.view;
-    const tree = failed ? files.find((x) => x.endsWith('.tree.txt')) : r && r.e.snapshot && r.e.snapshot.endsWith('.tree.txt') ? r.e.snapshot : null;
-    const png = failed ? files.find((x) => x.endsWith('.png')) : r && r.e.snapshot && r.e.snapshot.endsWith('.png') ? r.e.snapshot : null;
-    const intro = `<p class="small muted">The components on the page ${failed ? 'when the test gave up' : 'at this step'}, as the test finds them: good for names and labels. For what happened over time, see the video.</p>`;
-    if (viewFile) {
-      const t = text(sc, viewFile);
-      if (t == null) return intro + textBlock(sc, viewFile, 'findable');
-      const words = markWords(sc, p, r);
-      const lines = t.replace(/\n+$/, '').split('\n').map((l) => words.some((w) => l.includes(w)) ? `<span class="hit">${esc(l)}</span>` : esc(l));
-      return intro + `<pre class="text findable g-findable">${lines.join('\n')}</pre><p class="small"><a href="${href(sc.evidenceDir + viewFile)}">${esc(viewFile)}</a></p>`;
-    }
-    if (tree) return intro + treeView(sc, tree);
-    // a screenshot only where there is no video: the video shows the page
-    if (png && !(sc.us.video && sc.us.video.file)) return shot(sc.evidenceDir + png, failed ? (sc.us.failure || {}).highlight : r.e.highlight, `The page of ${sc.displayName}`);
-    return sc.us.video && sc.us.video.file ? '<p class="muted">The run kept no picture of the page here: see the video.</p>'
-      : '<p class="muted">The run kept no picture of the page here. Record a video, or Replay it.</p>';
+      <div class="g-tabs" role="tablist" aria-label="See it">${tabs.map(([k, n]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="tab-panel" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}" class="${k === tab ? 'on' : ''}">${esc(n)}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted" aria-label="not recorded">○</span>' : ''}</button>`).join('')}</div>
+      <div class="g-tab" role="tabpanel" id="tab-panel" aria-labelledby="tab-${esc(tab)}">${b}</div>
+      ${r ? replayPart(sc, r) : ''}`;
   }
 
   /** The names a failure is about: what Did you mean and Nearby name, quoted as the Findable View quotes them. */
@@ -1109,9 +1119,11 @@
     const f = sc.us.failure || sc.failure || {};
     const out = new Set();
     const quoted = (s) => { for (const m of String(s || '').matchAll(/“([^”]+)”|"((?:[^"\\]|\\.)*)"/g)) out.add('“' + (m[1] ?? m[2]) + '”'); };
-    if (p.kind === 'fails') {
-      quoted(f.suggestion);
-      (f.nearMisses || []).forEach(quoted);
+    if (!p || p.kind === 'fails') {
+      if (!r || r.e.status === 'failed') {
+        quoted(f.suggestion);
+        (f.nearMisses || []).forEach(quoted);
+      }
     } else if (p.kind === 'finding' && r) {
       (r.e.unnamed || []).forEach((u) => out.add(String(u)));
     }
@@ -1126,52 +1138,6 @@
     if (!recordable) return '<p>This run kept no video. Run the test again on Playwright with <code>-Dvaadin.testing.video=on</code> to record one, its steps as chapters.</p>';
     return `<p>This run kept no video. Recording runs this one test again${o && o.hint ? `: ${esc(o.hint)}` : '.'}</p>
       ${act({ action: 'video', scenarios: [sc.evidenceDir], label: 'Record a video', line: o && o.line, pri: true })}`;
-  }
-
-  /** The scenario’s video in the coach, its steps as chapters beside it in their own words, the failing one red. */
-  function coachPlayer(slot, sc, r) {
-    const pl = player(sc);
-    const steps = stepRows(sc).filter((x) => x.e.video && x.e.video.startMs != null);
-    const bad = r ? r.e.index : null;
-    const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-    const wrap = document.createElement('div');
-    wrap.className = 'g-player';
-    wrap.innerHTML = `<div class="g-film"></div><ol class="g-chapters" aria-label="Chapters">${steps.map((x) => `<li><button type="button" data-ch="${esc(x.e.index)}" class="${x.e.index === bad ? 'bad' : ''}">
-      <span class="num ${x.e.index === bad ? 'ko' : ''}">${esc(x.e.number ?? x.e.index)}</span><span>${esc(x.text)}${x.e.index === bad ? '<br><span class="small">✘ failed here</span>' : ''}</span><span class="t">${time(x.e.video.startMs)}</span></button></li>`).join('')}</ol>`;
-    slot.append(wrap);
-    wrap.querySelector('.g-film').append(pl.el);
-    // the timeline under the video, a tick where each step starts, the failing one red: made once for the player
-    if (pl.timeline) {
-      chapters(wrap, pl);
-      return;
-    }
-    const line = document.createElement('div');
-    pl.timeline = line;
-    line.className = 'g-timeline';
-    line.innerHTML = '<b></b>';
-    pl.el.querySelector('.stage').after(line);
-    const marks = () => {
-      const d = pl.video.duration;
-      if (!isFinite(d) || d <= 0) return;
-      line.querySelectorAll('i').forEach((i) => i.remove());
-      for (const x of steps) line.insertAdjacentHTML('beforeend', `<i class="${x.e.index === bad ? 'bad' : ''}" style="left:${Math.min(100, x.e.video.startMs / 10 / d)}%" title="${esc(x.text)}"></i>`);
-    };
-    pl.video.addEventListener('loadedmetadata', marks);
-    pl.video.addEventListener('durationchange', marks);
-    marks();
-    pl.video.addEventListener('timeupdate', () => {
-      const d = pl.video.duration;
-      if (isFinite(d) && d > 0) line.querySelector('b').style.width = Math.min(100, pl.video.currentTime / d * 100) + '%';
-    });
-    if (bad && pl.current == null) pl.seek(bad);
-    chapters(wrap, pl);
-  }
-  /** The chapters follow the video, and a chapter picked seeks it. */
-  function chapters(wrap, pl) {
-    const mark = (index) => wrap.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === index));
-    pl.onStep = mark;
-    wrap.querySelectorAll('[data-ch]').forEach((b) => (b.onclick = () => { pl.seek(b.dataset.ch); mark(b.dataset.ch); }));
-    mark(pl.current);
   }
 
   function fix(p, sc, r) {
@@ -1276,11 +1242,11 @@
         const n = k + 1;
         if (n < from) return '';
         const cls = [n === x.failedAt ? 'fails' : '', part && n === part ? 'part' : '', part && n < part ? 'same' : ''].filter(Boolean).join(' ');
-        return `<li class="${cls}"><span class="num">${n}</span><div>${esc(t)}${n === x.failedAt ? '<div class="small ko">✘ failed here</div>' : ''}${part && n === part ? '<div class="small g-parts">⑂ the runs part here</div>' : ''}</div></li>`;
+        return `<li class="sstep ${cls}"><span class="num">${n}</span><span class="txt">${esc(t)}${n === x.failedAt ? '<span class="small ko d-block">✘ failed here</span>' : ''}${part && n === part ? '<span class="small g-parts d-block">⑂ the runs part here</span>' : ''}</span></li>`;
       }).join('');
-      const ended = part && steps.length < part ? `<li class="part"><span class="num">${part}</span><div class="muted">no more steps<div class="small g-parts">⑂ the runs part here</div></div></li>` : '';
+      const ended = part && steps.length < part ? `<li class="sstep part"><span class="num">${part}</span><span class="txt muted">no more steps<span class="small g-parts d-block">⑂ the runs part here</span></span></li>` : '';
       return `<section class="g-side" aria-label="On ${esc(toolName(x.tool))}"><h3>${statusMark(x.status)} ${esc(toolName(x.tool))} <span class="small muted">${esc(x.status)}</span></h3>
-        ${from > 1 ? `<p class="small muted">${plural(from - 1, 'step', 'steps')} the same before</p>` : ''}<ol class="g-steps">${rowsHtml}${ended}</ol>
+        ${from > 1 ? `<p class="small muted">${plural(from - 1, 'step', 'steps')} the same before</p>` : ''}<ol class="steps">${rowsHtml}${ended}</ol>
         <p class="small">${evidenceLink(run, 'This run’s evidence, step by step')}</p></section>`;
     };
     return `<p class="small muted">${part ? `The runs take the same User Steps up to step ${part - 1}, then part at step ${part}.` : 'Both runs take the same User Steps, and end differently.'}</p>
@@ -1447,28 +1413,15 @@
       </div>
       <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
       <div class="small muted">${COMPARED ? `On ${esc(toolName(sc.tool))} · ` : ''}${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this test ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
-    if (sc.status === 'failed') d += `<h3>Why it failed</h3>${failureBox(sc)}`;
-    // a run's own report: its To-dos, each opening its coach, whose Understand says what the old badges said
-    const own = todosOf(sc);
-    if (own.length) d += `<h3>To-dos</h3><div class="g-tags">${own.map((p) => todoTag(p, true)).join('')}</div>`;
+    // a run's own report: the To-dos the test is in, each continued in its coach on this test (#1083)
+    if (GUIDED) d += inTodos(sc);
+    if (sc.status === 'failed') d += failurePart(sc);
     if (GUIDED ? sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing) : attention(sc).length || sc.change) d += `<h3>${GUIDED ? 'Worth knowing' : 'To look at'}</h3>${toLook(sc)}`;
     d += sideFiles(sc);
-    d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}<div id="steps" role="listbox" aria-label="User Steps">`;
-    for (const r of rows(sc)) {
-      const pad = `style="margin-inline-start:${r.depth * 0.9}rem"`;
-      if (r.row === 'task') {
-        d += `<div class="stask ${r.e.status === 'failed' ? 'ko' : ''}" ${pad}><vaadin-icon icon="vaadin:folder-open-o"></vaadin-icon>${esc(r.e.name)}</div>`;
-      } else if (r.row === 'gap') {
-        d += `<div class="sgap small muted" ${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}</div>`;
-      } else {
-        const failed = r.e.status === 'failed', sel = st && r.e.index === st.e.index;
-        d += `<div class="sstep ${sel ? 'sel' : ''} ${r.backend ? 'backend' : ''}" role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-i="${esc(r.e.index)}" ${pad}>
-          <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(r.e.index)}">${esc(r.e.number ?? r.e.index)}</span>
-          <span class="txt">${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.text)} ${assertionBadge(r.e)}${failed ? ' <span class="mark ko" aria-label="failed">✘</span>' : ''}</span></div>`;
-      }
-    }
-    if (!all.length) d += '<p class="muted">(no User Steps)</p>';
-    d += '</div>' + takenOver(sc) + conversation(sc) + runAgain(sc);
+    const bad = failedRow(sc);
+    d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}
+      ${stepsPart(sc, { pick: true, sel: st && st.e.index, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } })}`;
+    d += takenOver(sc) + conversation(sc) + runAgain(sc);
     drawer.innerHTML = d;
     const again = drawer.querySelector('#run-again');
     if (again) {
@@ -1477,10 +1430,11 @@
       again.querySelector('vaadin-button').onclick = () => copyInto(shown, sc.runAgain[select.selectedIndex].line, 'Run it in the project:');
     }
     if (!GUIDED) drawer.querySelector('#back').onclick = back;
-    drawer.querySelectorAll('[data-todo]').forEach((a) => (a.onclick = (e) => {
+    // Continue this to-do: its coach, on this test, where it was left if the page came from it
+    drawer.querySelectorAll('[data-continue]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
-      S.scenario = null;
-      openTodo(Number(a.dataset.todo));
+      const i = Number(a.dataset.continue);
+      go(S.from && S.from.todo === i ? S.from : { todo: i, test: sc.evidenceDir });
     }));
     drawer.querySelector('#prev-sc').onclick = () => prev && open(prev);
     drawer.querySelector('#next-sc').onclick = () => next && open(next);
@@ -1518,24 +1472,146 @@
 
   const viewportText = (v) => `${v.name ? v.name + ' ' : ''}${v.width} × ${v.height}${v.fixed ? ' (fixed)' : ''}`;
 
-  /** The failure, as its failure message has it: Failed at, Expected, Found, Changed by, Nearby, Did you mean, Code. */
-  function failureBox(sc) {
+  // ---------------------------------------------------------------------------------------------- the shared parts
+
+  /*
+   * The parts a To-do's coach and Test details both show (#1083, ADR 0041), each one component with one name on both
+   * pages: the failure, the steps list, the page at step N (its screenshot, or on Browserless its component tree), what
+   * the test could find at step N (the Findable View), what step N changed, and the video. The coach shows them as See
+   * it's tabs, Test details as its step's sections, in the same order.
+   */
+
+  /** The failure in one line, as the steps list says it under its step. */
+  function failureLine(sc) {
+    const f = sc.us.failure || sc.failure;
+    if (!f) return '';
+    return f.expected ? `Expected ${f.expected}, found ${f.found || 'none'}.${(f.nearMisses || []).length ? ' Nearby: ' + f.nearMisses.join(', ') + '.' : ''}` : errorLine(f);
+  }
+
+  /** The failure: at which step, then as its failure message has it: Expected, Found, Changed by, Nearby, Did you mean, Code. */
+  function failurePart(sc) {
     const f = sc.us.failure || sc.failure;
     if (!f) return '<p class="muted">The run recorded no failure.</p>';
     const row = (k, v) => (v ? `<tr><th scope="row">${k}</th><td>${v}</td></tr>` : '');
-    const at = failedRow(sc);
+    const at = failedRow(sc), all = stepRows(sc);
     // as the failure message says it, from summary.json: the action, then at most five of its View Changes
     const lines = sc.changedByLines || [];
     const changedBy = lines.length ? esc(lines[0]) + (lines.length > 1
       ? '<ul class="changes">' + lines.slice(1).map((l) => `<li class="${l.startsWith('… ') ? 'more' : ''}"><code>${esc(l)}</code></li>`).join('') + '</ul>' : '') : '';
-    return `<div class="failure"><table class="kv">
-      ${row('Failed at', at ? `User Step ${esc(at.e.number ?? at.e.index)}: ${esc(at.text)}` : 'outside any User Step')}
+    return `<section class="failure g-step-card fails" aria-label="The failure">
+      <div class="k">${at ? `Failed at step ${esc(at.e.number ?? at.e.index)} of ${all.length}` : 'Failed outside its User Steps'}</div>${at ? `<div class="s">${esc(at.text)}</div>` : ''}
+      <table class="kv">
       ${f.expected ? row('Expected', esc(f.expected)) + row('Found', esc(f.found)) : row('Error', `<code>${esc(errorLine(f))}</code>`)}
       ${row('Changed by', changedBy)}
       ${row('Nearby', esc((f.nearMisses || []).join(', ')))}
       ${row('Did you mean', f.suggestion ? `<code>${esc(f.suggestion)}</code>` : '')}
       ${row('Code', (f.codePath || []).length ? `<code>${esc(f.codePath.slice().reverse().map(site).join(' ← '))}</code>` : '')}
-    </table>${f.message ? `<details class="message"><summary>The whole message</summary><pre>${esc(f.message)}</pre></details>` : ''}</div>`;
+    </table>${f.message ? `<details class="message"><summary>The whole message</summary><pre>${esc(f.message)}</pre></details>` : ''}</section>`;
+  }
+
+  /**
+   * The steps list: every User Step under its User Tasks, each with its number, its words and how it ended, the step
+   * a To-do or the failure is about marked with why under it. Test details picks a step in it, as a list box.
+   */
+  function stepsPart(sc, o) {
+    const all = stepRows(sc);
+    if (!all.length) return '<p class="muted">The test recorded no User Step.</p>';
+    const mark = o.mark, last = all[all.length - 1];
+    let h = `<ol class="steps${o.pick ? ' pick' : ''}" ${o.pick ? 'id="steps" role="listbox"' : ''} aria-label="User Steps">`;
+    for (const r of rows(sc)) {
+      const pad = r.depth ? ` style="margin-inline-start:${r.depth * 0.9}rem"` : '';
+      if (r.row === 'task') {
+        h += `<li class="stask ${r.e.status === 'failed' ? 'ko' : ''}" role="presentation"${pad}><vaadin-icon icon="vaadin:folder-open-o" aria-hidden="true"></vaadin-icon>${esc(r.e.name)}</li>`;
+      } else if (r.row === 'gap') {
+        h += `<li class="sgap small muted" role="presentation"${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}</li>`;
+      } else {
+        const e = r.e, failed = e.status === 'failed', sel = o.sel != null && e.index === o.sel, m = mark && e.index === mark.index;
+        const cls = [m ? mark.cls : failed ? 'fails' : '', sel ? 'sel' : '', r.backend ? 'backend' : ''].filter(Boolean).join(' ');
+        const ended = failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`;
+        h += `<li class="sstep ${cls}" data-i="${esc(e.index)}"${o.pick ? ` role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}"` : ''}${pad}>
+          <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(e.index)}">${esc(e.number ?? e.index)}</span>
+          <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span>${ended}
+          ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
+      }
+    }
+    return h + '</ol>';
+  }
+
+  /** The failure's files, relative to the test's evidence directory: as its user-steps.json names them, and as summary.json lists them. */
+  function failureFiles(sc) {
+    const own = (sc.us.failure || {}).evidence || [];
+    const listed = (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length));
+    return [...new Set(own.concat(listed))];
+  }
+
+  /**
+   * The parts of the test at step r, the same in the coach and on Test details, in this order: the page at step N,
+   * what the test could find at step N, what step N changed, the video. Each has an id, a title, a hint and a body;
+   * words are the names the Findable View marks.
+   */
+  function stepParts(sc, r, words) {
+    const e = r ? r.e : {}, n = r ? r.e.number ?? r.e.index : null;
+    // the failing step's evidence is the failure's, else the step's own
+    const failed = r ? e.status === 'failed' && failedRow(sc) === r : sc.status === 'failed';
+    const files = failed ? failureFiles(sc) : [];
+    const at = r ? `at step ${n}` : 'when it failed';
+    const png = failed ? files.find((x) => x.endsWith('.png')) : e.snapshot && e.snapshot.endsWith('.png') ? e.snapshot : null;
+    const tree = failed ? files.find((x) => x.endsWith('.tree.txt')) : e.snapshot && e.snapshot.endsWith('.tree.txt') ? e.snapshot : null;
+    const viewFile = failed ? files.find((x) => x.endsWith('.view.txt')) : e.view;
+    const box = failed ? (sc.us.failure || {}).highlight : e.highlight;
+    const recorded = videoOf(sc);
+    const out = [];
+    if (png) {
+      out.push({ id: 'page', title: `The page ${at}: screenshot`, hint: (failed ? 'when it failed; ' : '') + (box && box.width != null ? 'the Step Target outlined' : box && box.missing ? `the Step Target: ${box.missing}` : 'no Step Target'),
+        body: () => shot(sc.evidenceDir + png, box, `The page ${at} of ${sc.displayName}`) });
+    } else if (tree) {
+      out.push({ id: 'page', title: `The page ${at}: component tree`, hint: 'the Step Target marked', body: () => treeView(sc, tree) });
+    } else if (!(recorded && r && e.video && !e.window)) { // a video shows the page
+      out.push({ id: 'page', title: `The page ${at}: screenshot`, hint: 'not kept',
+        body: () => `<p class="muted">The run kept no picture of the page here. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, record a video, or Replay it: a Replay keeps one after every step.</p>` });
+    }
+    if (viewFile) {
+      out.push({ id: 'view', title: `What the test could find ${at}`, hint: 'the Findable View' + (words.length ? ', the names the failure is about marked' : ': each component and its lookup'),
+        body: () => findablePart(sc, viewFile, words) });
+    }
+    if (r) {
+      const lines = viewChangeLines(e), mark = assertionMark(e);
+      const k = e.viewChanges ? e.viewChanges.length + (e.viewChangesLeftOut || 0) : 0;
+      out.push({ id: 'changes', title: `What step ${n} changed`,
+        hint: lines ? (k ? plural(k, 'change', 'changes') : 'nothing') + (mark ? ' · ' + mark : '') : e.statedChange ? 'only what it typed' : r.backend ? 'a Backend Step: no View Diff' : /^see( no)? /.test(r.text) ? 'a check: it changes nothing' : 'no View Diff for this step',
+        body: () => changes(e, r) });
+    }
+    out.push({ id: 'video', title: 'Video', hint: !recorded ? 'not recorded' : e.window ? `step ${n} ran in ${e.window}, which the video doesn’t record` : r && e.video && e.video.startMs != null ? `the Video Walkthrough, at step ${n}` : 'the Video Walkthrough',
+      body: () => recorded ? '<div class="player-slot"></div>' : recordVideo(sc) });
+    return out;
+  }
+
+  /** What the test could find: the Findable View, the lines with the names the failure is about marked. */
+  function findablePart(sc, file, words) {
+    const t = text(sc, file);
+    if (t == null) return textBlock(sc, file, 'findable');
+    const lines = t.replace(/\n+$/, '').split('\n').map((l) => words.some((w) => l.includes(w)) ? `<span class="hit">${esc(l)}</span>` : esc(l));
+    return `<pre class="text findable">${lines.join('\n')}</pre><p class="small"><a href="${href(sc.evidenceDir + file)}">${esc(file)}</a></p>`;
+  }
+
+  /** Replay before step N: served, it starts a Replay held there, live under it; from disk, it copies its line. */
+  function replayPart(sc, r) {
+    const line = replayLine(sc, r);
+    if (!line) return '';
+    const n = r.e.number ?? r.e.index;
+    return `<div class="small muted g-replay"><p>Still not sure? Replay it, held before step ${esc(n)}: the test runs again up to it and waits, so you can try things on the real page.</p>
+      ${act({ action: 'replay', scenarios: [sc.evidenceDir], step: r.e.index, label: `Replay before step ${n}`, line })}</div>${livePanel(sc, r)}`;
+  }
+
+  /** The To-dos a test is in, each with Continue this to-do: its coach, on this test. */
+  function inTodos(sc) {
+    const own = todosOf(sc);
+    if (!own.length) return '<p class="small muted g-in-todos">This test is in no To-do.</p>';
+    return `<section class="g-in-todos" aria-label="Its To-dos"><p class="small">This test is in ${own.length > 1 ? `${own.length} To-dos` : 'a To-do'}:</p>
+      <ul>${own.map((p) => {
+        const i = TODOS.indexOf(p);
+        return `<li>${todoTag(p)}<a class="g-btn pri" href="${esc(todoHash({ todo: i, test: sc.evidenceDir }))}" data-continue="${i}" aria-label="Continue this to-do: ${i + 1}. ${esc(todoName(p))}">Continue this to-do →</a></li>`;
+      }).join('')}</ul></section>`;
   }
 
   /** A passing scenario's lines to look at, and under Changed in this PR why it is there and its steps' diff. */
@@ -1659,39 +1735,16 @@
   const text = (sc, name) => (TEXTS[sc.evidenceDir] || {})[name];
   const textsLoaded = (sc) => !!TEXTS[sc.evidenceDir];
 
-  /** The evidence of one step, one section per kind, each with a line that says what it holds. */
+  /**
+   * The evidence of one step, one section per kind, each with a line that says what it holds: the parts the coach
+   * shows too, in its order, then what only Test details has: the step's Findings, logs, other Testing Tools, network.
+   */
   function evidence(sc, r) {
-    const e = r.e, failed = e.status === 'failed' && failedRow(sc) === r, out = [];
-    const f = sc.us.failure || {};
-    // summary.json's evidence: the failure's files that are there, relative to the evidence directory
-    const failureFiles = failed ? (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length)) : [];
-    const png = failed ? failureFiles.find((x) => x.endsWith('.png')) : e.snapshot && e.snapshot.endsWith('.png') ? e.snapshot : null;
-    const tree = failed ? failureFiles.find((x) => x.endsWith('.tree.txt')) : e.snapshot && e.snapshot.endsWith('.tree.txt') ? e.snapshot : null;
-    const box = failed ? f.highlight : e.highlight;
-    if (png) {
-      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: box && box.width != null ? 'screenshot, the step’s target outlined' : box && box.missing ? `screenshot; the target: ${box.missing}` : 'screenshot',
-        body: () => shot(sc.evidenceDir + png, box, failed ? `The page when ${sc.displayName} failed` : `The page after step ${e.number}`) });
-    } else if (tree) {
-      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: 'component tree, the step’s target marked',
-        body: () => treeView(sc, tree) });
-    } else if (!(sc.us.video && sc.us.video.file && e.video && !e.window)) { // a video shows the page
-      out.push({ id: 'page', title: 'The page after this step', hint: 'not kept', body: () => `<p class="muted">No snapshot of this step was kept. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, or Replay it: a Replay keeps one after every step.</p>` });
-    }
-    const lines = viewChangeLines(e);
-    const mark = assertionMark(e);
-    const n = e.viewChanges ? e.viewChanges.length + (e.viewChangesLeftOut || 0) : 0;
-    out.push({ id: 'changes', title: 'What it changed',
-      hint: lines ? (n ? plural(n, 'change', 'changes') : 'nothing') + (mark ? ' · ' + mark : '') : e.statedChange ? 'only what it typed' : r.backend ? 'a Backend Step: no View Diff' : /^see( no)? /.test(r.text) ? 'a check: it changes nothing' : 'no View Diff for this step',
-      body: () => changes(e, r) });
+    const e = r.e, out = stepParts(sc, r, markWords(sc, null, r));
     const layout = e.layout && e.layout.findings || [];
     if (layout.length || (e.unnamed || []).length) {
       out.push({ id: 'findings', title: 'Findings', hint: [layout.length ? plural(layout.length, 'Layout Finding', 'Layout Findings') : '', (e.unnamed || []).length ? plural(e.unnamed.length, 'Unnamed Control', 'Unnamed Controls') : ''].filter(Boolean).join(' · '),
         body: () => findings(sc, e) });
-    }
-    const viewFile = failed ? failureFiles.find((x) => x.endsWith('.view.txt')) : e.view;
-    if (viewFile) {
-      out.push({ id: 'view', title: 'What the test could find', hint: 'the Findable View: each component, the lookup that singles it out',
-        body: () => textBlock(sc, viewFile, 'findable') });
     }
     const logs = e.logs || [];
     if (logs.length) {
@@ -1702,12 +1755,6 @@
       out.push({ id: 'other-' + d.tool, title: `On ${toolName(d.tool)}`, hint: `${d.status}${d.partsAt ? `, parts at step ${d.partsAt.step}` : ''}`, body: () => otherTool(sc, d) });
     }
     if (sc.network) out.push({ id: 'network', title: 'Network requests', hint: 'the whole Replay', body: () => textBlock(sc, 'network.txt', 'network') });
-    if (sc.us.video && sc.us.video.file) {
-      out.unshift({ id: 'video', title: 'Video', hint: e.window ? `this step ran in ${e.window}, which the video doesn’t record` : e.video && e.video.startMs != null ? 'the Video Walkthrough, at this step' : 'the Video Walkthrough',
-        body: () => '<div class="player-slot"></div>' });
-    } else if (sc.us.video && sc.us.video.missing) {
-      out.push({ id: 'video', title: 'Video', hint: 'not recorded', body: () => `<p class="muted">${esc(sc.us.video.missing)}</p>` });
-    }
     return out;
   }
 
@@ -1736,17 +1783,15 @@
     }
     const e = r.e, failed = e.status === 'failed';
     const ev = evidence(sc, r);
-    const replay = replayLine(sc, r);
     pane.innerHTML = `<div class="stephead">
         <span class="num ${failed ? 'ko' : 'sel'}">${esc(e.number ?? e.index)}</span>
         <h2>${failed ? 'Failed at' : 'After'} step ${esc(e.number ?? e.index)} of ${all.length}: <code>${esc(r.text)}</code></h2>
         <vaadin-button theme="tertiary small" id="open-all">Open all</vaadin-button>
         <vaadin-button theme="tertiary small" id="close-all">Close all</vaadin-button>
-        ${replay ? `<vaadin-button theme="tertiary small" id="replay" title="Copies a command that runs the test again and holds before this step"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Replay before this step</vaadin-button>` : ''}
       </div>
       <div class="small muted stepmeta">${[r.task ? `in “${esc(r.task)}”` : '', e.window ? esc(e.window) : '', duration(e.durationMs), esc(site(e.callSite))].filter(Boolean).join(' · ')}</div>
-      <div id="replay-line" hidden></div>
       ${failed && e.error ? `<p class="error">${esc(e.error)}</p>` : ''}
+      ${replayPart(sc, r)}
       <div class="sections">${ev.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
           <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
           <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
@@ -1765,7 +1810,12 @@
     pane.querySelectorAll('vaadin-details').forEach(started);
     pane.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
     pane.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
-    if (replay) pane.querySelector('#replay').onclick = () => copyInto(pane.querySelector('#replay-line'), replay, 'Run it in the project to hold the test before this step:');
+    // from disk, Replay before step N and Record a video copy their lines; served, main's listener runs them
+    pane.onclick = (event) => {
+      const b = event.target.closest('button[data-line]');
+      if (b) showLine(b);
+    };
+    pane.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
     const target = pane.querySelector('.tree .target');
     if (target) target.scrollIntoView({ block: 'center' });
   }
@@ -1773,30 +1823,44 @@
   /** Where the step's evidence goes: the main area, or in the shell the test page's right column. */
   const stepPane = () => (GUIDED && main.querySelector('#step')) || main;
 
-  /** A section opened: the Video section takes the scenario's player, which keeps playing from step to step. */
+  /** A section opened: the Video section takes the test's player, which keeps playing from step to step. */
   function started(el) {
     const slot = el.querySelector('.player-slot');
-    if (slot) slot.append(player(S.scenario).el);
+    if (slot) slot.append(player(S.scenario).wrap);
   }
 
   // ---------------------------------------------------------------------------------------------- the video
 
   /**
-   * The Video Walkthrough (ADR 0036) of the scenario open: its video.webm, played from disk, with the step's target
-   * outlined where it was just before the step acted and the step as a caption. The steps in the side panel are its
-   * chapters: picking one pauses the video where that step starts, and the video, played, picks the step it reaches. It
-   * holds on each step a while. Its own full-screen button puts the whole player in full screen, outline and caption
-   * with it: the video's native one would show the bare video, so it is hidden.
+   * The video player, the same in the coach and on Test details (#1073, #1083): the test's Video Walkthrough (ADR 0036),
+   * played from disk, with the step's target outlined where it was just before the step acted, the step as a caption,
+   * a timeline with a tick where each step starts, and the steps as chapters beside it, the failing one red. Picking a
+   * chapter, or a step of Test details, pauses the video where that step starts; the video, played, picks the step it
+   * reaches. It holds on each step a while. Its own full-screen button puts the whole player in full screen, outline,
+   * caption and chapters with it: the video's native one would show the bare video, so it is hidden. One player a
+   * test, drawn once: it keeps playing as the page around it is drawn again.
    */
   const HOLDS = [0, 800, 1500, 3000];
   let PLAYER = null;
-  function player(sc) {
-    if (PLAYER && PLAYER.sc === sc) return PLAYER;
+  function player(test) {
+    if (PLAYER && PLAYER.sc === test) return PLAYER;
     if (PLAYER) PLAYER.stop();
-    const steps = stepRows(sc).map((r) => r.e).filter((e) => e.video && e.video.startMs != null);
+    // the run's own video, else one recorded in this session
+    const sc = videoOf(test);
+    const rowsOf = stepRows(sc).filter((x) => x.e.video && x.e.video.startMs != null);
+    const steps = rowsOf.map((x) => x.e);
+    const bad = (steps.find((e) => e.status === 'failed') || {}).index;
+    const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const wrap = document.createElement('div');
+    wrap.className = 'g-player';
+    wrap.innerHTML = `<div class="g-film"></div><div class="g-chapters-box"><div class="small muted" id="chapters-label">Jump to a step</div>
+      <ol class="g-chapters" aria-labelledby="chapters-label">${rowsOf.map((x) => `<li><button type="button" data-ch="${esc(x.e.index)}" aria-pressed="false" class="${x.e.index === bad ? 'bad' : ''}">
+      <span class="num ${x.e.index === bad ? 'ko' : ''}">${esc(x.e.number ?? x.e.index)}</span><span>${esc(x.text)}${x.e.index === bad ? '<br><span class="small">✘ failed here</span>' : ''}</span><span class="t">${time(x.e.video.startMs)}</span></button></li>`).join('')}</ol></div>`;
     const el = document.createElement('div');
     el.className = 'player';
+    wrap.querySelector('.g-film').append(el);
     el.innerHTML = `<div class="stage"><video controls controlslist="nofullscreen" disablepictureinpicture muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
+      <div class="g-timeline" aria-hidden="true"><b></b></div>
       <div class="caption"></div>
       <div class="pcontrols small">
         <vaadin-button theme="primary small" class="play">Play</vaadin-button>
@@ -1808,7 +1872,7 @@
       </div>`;
     const video = el.querySelector('video'), box = el.querySelector('.target'), hold = el.querySelector('.hold');
     const caption = el.querySelector('.caption'), play = el.querySelector('.play');
-    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true, pin: null };
+    const p = { sc: test, el, wrap, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true, pin: null };
     const order = (index) => steps.findIndex((x) => x.index === index);
     const stepAt = (ms) => { let at = null; for (const e of steps) if (e.video.startMs <= ms) at = e; return at; };
     const startOf = (index) => { const e = steps.find((x) => x.index === index); return e ? e.video.startMs / 1000 + 0.001 : null; };
@@ -1822,9 +1886,15 @@
       caption.innerHTML = e ? `<span class="num ${e.status === 'failed' ? 'ko' : ''}">${esc(e.number ?? e.index)}</span> ${esc(e.text)}${e.window ? ` <span class="muted">· ran in ${esc(e.window)}, not recorded</span>` : ''}${e.status === 'failed' && failure ? `<div class="ko">✘ ${esc(errorLine(failure))}</div>` : ''}`
         : '<span class="muted">Before the first User Step</span>';
       play.textContent = p.playing ? 'Pause' : 'Play';
-      el.querySelectorAll('.hold-ms').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.ms) === p.holdMs));
-      el.querySelectorAll('.rate').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.rate) === p.rate));
+      el.querySelectorAll('.hold-ms').forEach((b2) => { const on = Number(b2.dataset.ms) === p.holdMs; b2.classList.toggle('on', on); b2.setAttribute('aria-pressed', on); });
+      el.querySelectorAll('.rate').forEach((b2) => { const on = Number(b2.dataset.rate) === p.rate; b2.classList.toggle('on', on); b2.setAttribute('aria-pressed', on); });
     };
+    /** The chapter of the step the video is on, marked. */
+    const chapter = (index) => wrap.querySelectorAll('[data-ch]').forEach((b2) => {
+      const on = b2.dataset.ch === index;
+      b2.classList.toggle('on', on);
+      b2.setAttribute('aria-pressed', on);
+    });
     const tick = () => {
       if (!p.live) return;
       // a seek in flight says nothing yet; and a step picked stays picked until the video has gone past it, so a seek
@@ -1845,8 +1915,8 @@
           p.timer = setTimeout(() => { p.holding = false; if (p.playing) video.play(); draw(); }, p.holdMs / p.rate);
         }
         draw();
-        if (p.onStep) p.onStep(index);
-        if (index && index !== S.step && S.scenario === sc) selectStep(index, true);
+        chapter(index);
+        if (index && index !== S.step && S.scenario === test) selectStep(index, true);
       }
       requestAnimationFrame(tick);
     };
@@ -1878,14 +1948,13 @@
       if (video.readyState >= 1) video.currentTime = t;
       else video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
       draw();
-      if (p.onStep) p.onStep(index);
+      chapter(index);
     };
     /** Full screen: the coach's whole player, its chapters with it, else this one; Esc leaves. */
     p.fullscreen = () => {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       else {
-        const t = el.closest('.g-player') || el;
-        if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
+        if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
       }
     };
     const fs = el.querySelector('.fullscreen');
@@ -1921,8 +1990,27 @@
     video.addEventListener('play', () => { if (!p.holding) p.playing = true; draw(); });
     video.addEventListener('pause', () => { if (!p.holding) p.playing = false; draw(); });
     video.addEventListener('ended', () => { p.playing = false; draw(); });
+    // the timeline: how far the video is, a tick where each step starts, the failing one red
+    const line = el.querySelector('.g-timeline');
+    const marks = () => {
+      const d = video.duration;
+      if (!isFinite(d) || d <= 0) return;
+      line.querySelectorAll('i').forEach((i) => i.remove());
+      for (const x of rowsOf) line.insertAdjacentHTML('beforeend', `<i class="${x.e.index === bad ? 'bad' : ''}" style="left:${Math.min(100, x.e.video.startMs / 10 / d)}%" title="${esc(x.text)}"></i>`);
+    };
+    video.addEventListener('loadedmetadata', marks);
+    video.addEventListener('durationchange', marks);
+    video.addEventListener('timeupdate', () => {
+      const d = video.duration;
+      if (isFinite(d) && d > 0) line.querySelector('b').style.width = Math.min(100, video.currentTime / d * 100) + '%';
+    });
+    // a chapter picked: the video pauses where its step starts, and Test details shows that step
+    wrap.querySelectorAll('[data-ch]').forEach((b2) => (b2.onclick = () => {
+      p.seek(b2.dataset.ch);
+      if (S.scenario === test && b2.dataset.ch !== S.step) selectStep(b2.dataset.ch, true);
+    }));
     PLAYER = p;
-    if (S.scenario === sc && S.step) p.seek(S.step);
+    if (S.scenario === test && S.step) p.seek(S.step);
     draw();
     requestAnimationFrame(tick);
     return p;
@@ -2322,7 +2410,7 @@
         return row ? fetchJson('/' + jobFile(j, row.evidenceDir + 'user-steps.json')).then((us) => {
           if (!us.video || !us.video.file) return;
           LIVE.videos[dir] = { job: j.id, sc: Object.assign(Object.create(base), { evidenceDir: j.dir + '/' + row.evidenceDir, us, steps: us.steps || [], _rows: null, _search: null }) };
-          if (fresh && S.todo != null && todoScenarios(TODOS[S.todo])[0] === base) S.tab = 'video';
+          if (fresh && S.todo != null && coachTest(TODOS[S.todo]) === base) S.tab = 'video';
         }) : null;
       }).catch(() => {}).then(() => { delete LIVE.loading[j.id]; });
     }));

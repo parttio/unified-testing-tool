@@ -607,6 +607,28 @@ class ReviewPageTest {
     }
 
     @Test
+    void replayBeforeThisStepOnTestDetailsStartsAReplayAsTheCoachDoes() {
+        // served, Test details' Replay is the coach's (#1083): it starts the Replay, held live under it
+        openServed("#scenario=CheckoutTest/pays/");
+        Locator replay = page.locator("#step .g-replay [data-act=replay]");
+        assertEquals("Replay before step 2", replay.textContent());
+        assertEquals(0, page.locator("#step .g-replay button[data-line]").count(), "served, it doesn't only copy a line");
+        replay.click();
+
+        Locator live = page.locator("#step .g-live");
+        Locator head = live.locator(".g-live-head");
+        head.waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        assertTrue(head.textContent().contains("Live: the test is held before User Step 2: click button “Pay”"), head.textContent());
+        assertEquals("Run step 2", live.locator("[data-replay=step]").textContent());
+        shot("served-test-details-replay");
+
+        live.locator("[data-replay=end]").click();
+        page.locator("#step .g-live").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED).setTimeout(20_000));
+        assertTrue(page.locator("#step .g-replay .g-result").textContent().contains("The Replay ended"));
+        assertEquals(List.of("end"), heard);
+    }
+
+    @Test
     void openTheFullConsoleShowsTheHeldReplaysOwnPageWithThePanelsCommandsInItsConversation() {
         realReplay = true;
         openServed("");
