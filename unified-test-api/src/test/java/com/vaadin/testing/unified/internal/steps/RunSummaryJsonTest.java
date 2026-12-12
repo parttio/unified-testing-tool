@@ -43,6 +43,20 @@ class RunSummaryJsonTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theRunsToDosAreItsTodosNotProblems() {
+        // To-do replaces problem (#1080, ADR 0041): the run's To-dos, in the order to do them, under todos
+        Map<String, Object> run = read(new RunSummary("Playwright", run(), 0, null), Map.of());
+
+        assertFalse(run.containsKey("problems"), run.keySet().toString());
+        List<Map<String, Object>> todos = (List<Map<String, Object>>) run.get("todos");
+        assertFalse(todos.isEmpty(), run.toString());
+        assertEquals("fails", todos.get(0).get("kind"));
+        assertTrue(((List<?>) todos.get(0).get("scenarios")).stream().allMatch(d -> String.valueOf(d).endsWith("/")),
+                todos.toString());
+    }
+
+    @Test
     void theRunAndEachScenarioNameTheirBrowserAndInvocation() {
         List<ScenarioResult> scenarios = List.of(
                 scenario(withBrowser(RunSummaryTest.ORDER_FAILED, "chromium", 2), "OrderTest/totals[2]"),

@@ -49,9 +49,9 @@ import java.util.stream.Stream;
  * the Testing Tools are compared at their widest Viewport.
  * <p>
  * The comparison is written into {@code --out <dir>} as a Unified Report (ADR 0039, #1035): {@code report.html}
- * opens on the runs' problems (#1057), the scenarios that differ and what the Viewports lose, by view, with every
+ * opens on the runs' To-dos (#1057), the scenarios that differ and what the Viewports lose, by view, with every
  * scenario of every run and a Compare view per comparison behind them, each scenario's evidence read from its run's
- * directory, where it stays. Its {@code summary.json} holds the runs and their problems.
+ * directory, where it stays. Its {@code summary.json} holds the runs and their To-dos.
  * <p>
  * It prints Markdown, and appends it to the GitHub job summary when {@code GITHUB_STEP_SUMMARY} is set. It reports:
  * the exit code is 0 whatever the runs say, and 2 when there is nothing to compare: neither two Testing Tools nor
@@ -206,7 +206,7 @@ public final class CompareRuns {
         long failed = all.stream().filter(ScenarioResult::failed).count();
         String summary = RunsComparedJson.json(summaries, reference, RunProblems.headline(failed, problems),
                 problems.stream().map(p -> p.asJson(dirs)).toList());
-        // the comparison's own summary.json: its problems, for an AI Agent as for the page (ADR 0039)
+        // the comparison's own summary.json: its To-dos, for an AI Agent as for the page (ADR 0039)
         Files.writeString(outDir.resolve(RunSummaryJson.FILE), summary, StandardCharsets.UTF_8);
         UnifiedReport.write(outDir, summary, all, dirs,
                 ",\nviewportComparisons: [" + String.join(",\n", viewportComparisons.stream().map(String::strip)
@@ -215,9 +215,9 @@ public final class CompareRuns {
     }
 
     /**
-     * The problems the runs compared open on (#1057): each Testing Tool's differences with the reference, then what
+     * The To-dos the runs compared open on (#1057): each Testing Tool's differences with the reference, then what
      * each Viewport Comparison finds, then the failures no difference explains, those of every run together, so a
-     * test that fails alike on every run is one problem.
+     * test that fails alike on every run is one To-do.
      */
     private static List<RunProblems.Problem> problems(List<ScenarioResult> all,
             Map<String, List<RunComparison>> comparisons, List<ViewportComparison> byViewport,

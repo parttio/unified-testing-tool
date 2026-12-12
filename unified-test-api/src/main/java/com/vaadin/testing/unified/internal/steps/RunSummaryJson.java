@@ -102,11 +102,11 @@ public record RunSummaryJson(RunSummary summary, Function<ScenarioResult, List<S
         json.field("failed", summary.failed());
         json.field("skipped", summary.skipped());
         if (replay == null) {
-            // the guided report's problems (#1049): the run's scenarios by cause, in words, most important first
+            // the guided report's To-dos (#1049, #1080): the run's scenarios by cause, in words, most important first
             List<RunProblems.Problem> problems = RunProblems.of(scenarios, summary.tool(), summary.comparisons());
             json.field("headline", RunProblems.headline(summary.failed(), problems));
             if (!problems.isEmpty()) {
-                json.key("problems").any(problems.stream().map(p -> p.json(dirs)).toList());
+                json.key("todos").any(problems.stream().map(p -> p.json(dirs)).toList());
             }
         }
         ChangedFiles changes = summary.changes();

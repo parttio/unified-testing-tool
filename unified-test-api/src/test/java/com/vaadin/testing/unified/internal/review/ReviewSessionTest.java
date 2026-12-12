@@ -37,8 +37,8 @@ class ReviewSessionTest {
     final Deque<WorkingTree> trees = new ArrayDeque<>();
     /** Each job's results, in order: what its build writes into its summary.json. */
     final Deque<Map<String, String>> results = new ArrayDeque<>();
-    /** Each job's problems, in order, as its summary.json's {@code problems} array; empty: none is written. */
-    final Deque<String> problems = new ArrayDeque<>();
+    /** Each job's To-dos, in order, as its summary.json's {@code todos} array; empty: none is written. */
+    final Deque<String> todos = new ArrayDeque<>();
 
     @BeforeEach
     void start() throws Exception {
@@ -59,10 +59,10 @@ class ReviewSessionTest {
                     StringBuilder json = new StringBuilder("{\"schemaVersion\": 1, \"scenarios\": [");
                     results.removeFirst().forEach((d, st) -> json.append("{\"evidenceDir\": \"").append(d)
                             .append("\", \"status\": \"").append(st).append("\"},"));
-                    String withProblems = problems.isEmpty() ? "" : problems.removeFirst();
+                    String withTodos = todos.isEmpty() ? "" : todos.removeFirst();
                     Files.writeString(Path.of(evidenceDir).resolve("summary.json"), json.toString().replaceAll(",$", "") + "]"
-                            + (withProblems.isEmpty() ? "" : ", \"headline\": \"…\"" + (withProblems.equals("[]") ? ""
-                                    : ", \"problems\": " + withProblems)) + "}");
+                            + (withTodos.isEmpty() ? "" : ", \"headline\": \"…\"" + (withTodos.equals("[]") ? ""
+                                    : ", \"todos\": " + withTodos)) + "}");
                     return 0;
                 }, dir -> Optional.ofNullable(trees.pollFirst()));
     }
@@ -203,16 +203,16 @@ class ReviewSessionTest {
         }
     }
 
-    // ---------------------------------------------------------------- the base's problems (#1068)
+    // ---------------------------------------------------------------- the base's To-dos (#1068)
 
     static final String DOUBT = "A step changes nothing: click “Save”";
     static final String UNNAMED = "2 controls have no name, on Profile";
 
-    /** The base with problems: SignUpTest fails; ProfileTest passes with a doubt, Unnamed Controls and a comparison. */
-    private void withProblems() throws Exception {
+    /** The base with To-dos: SignUpTest fails; ProfileTest passes with a doubt, Unnamed Controls and a comparison. */
+    private void withTodos() throws Exception {
         String summary = Files.readString(evidence.resolve("summary.json")).strip();
         Files.writeString(evidence.resolve("summary.json"), summary.substring(0, summary.length() - 1) + """
-                , "headline": "1 test fails", "problems": [
+                , "headline": "1 test fails", "todos": [
                   {"kind": "fails", "title": "Step 2 fails", "views": ["Sign Up"], "scenarios": ["%1$s"]},
                   {"kind": "proves-nothing", "title": "%3$s", "views": ["Profile"], "scenarios": ["%2$s"]},
                   {"kind": "finding", "title": "%4$s", "views": ["Profile"], "scenarios": ["%2$s"]},
@@ -222,10 +222,10 @@ class ReviewSessionTest {
         jobs = jobs();
     }
 
-    /** What the session tells of each base problem, by its place: its state. */
+    /** What the session tells of each base To-do, by its place: its state. */
     private Map<Integer, String> states() {
         Map<Integer, String> out = new java.util.TreeMap<>();
-        for (Map<String, Object> p : jobs.session().problems(jobs.jobs())) {
+        for (Map<String, Object> p : jobs.session().todos(jobs.jobs())) {
             if (p.get("state") != null) {
                 out.put((Integer) p.get("index"), (String) p.get("state"));
             }
@@ -233,20 +233,20 @@ class ReviewSessionTest {
         return out;
     }
 
-    /** A recheck of ProfileTest that passes, its evidence with these problems. */
-    private void recheckProfile(WorkingTree tree, String problemsJson) throws Exception {
-        problems.add(problemsJson);
+    /** A recheck of ProfileTest that passes, its evidence with these To-dos. */
+    private void recheckProfile(WorkingTree tree, String todosJson) throws Exception {
+        todos.add(todosJson);
         run("recheck", PROFILE, tree, Map.of(PROFILE, "passed"));
     }
 
-    private static String problem(String kind, String title, String views) {
+    private static String todo(String kind, String title, String views) {
         return "{\"kind\": \"" + kind + "\", \"title\": \"" + title + "\", \"views\": " + views
                 + ", \"scenarios\": [\"" + PROFILE + "\"]}";
     }
 
     @Test
     void aDoubtAndUnnamedControlsGoneFromTheRechecksOwnEvidenceAfterAChangeAreFixed() throws Exception {
-        withProblems();
+        withTodos();
         assertEquals(Map.of(), states(), "nothing rechecked yet");
 
         recheckProfile(FIXED, "[]");
@@ -257,10 +257,10 @@ class ReviewSessionTest {
 
     @Test
     void aRecheckWithNothingChangedMovesNeitherAndOneWhoseEvidenceStillHasItSaysSo() throws Exception {
-        withProblems();
+        withTodos();
 
-        recheckProfile(AS_TESTED, "[" + problem("proves-nothing", DOUBT, "[\"Profile\"]") + ", "
-                + problem("finding", UNNAMED, "[\"Profile\"]") + "]");
+        recheckProfile(AS_TESTED, "[" + todo("proves-nothing", DOUBT, "[\"Profile\"]") + ", "
+                + todo("finding", UNNAMED, "[\"Profile\"]") + "]");
         assertEquals(Map.of(1, "still", 2, "still"), states());
 
         // gone, on the same code: not fixed
@@ -275,11 +275,11 @@ class ReviewSessionTest {
     }
 
     @Test
-    void unnamedControlsOnAnotherViewOrAnotherDoubtLeaveTheProblemFixed() throws Exception {
-        withProblems();
+    void unnamedControlsOnAnotherViewOrAnotherDoubtLeaveTheTodoFixed() throws Exception {
+        withTodos();
 
-        recheckProfile(FIXED, "[" + problem("proves-nothing", "A step changes nothing: click “Cancel”", "[\"Profile\"]")
-                + ", " + problem("finding", "1 control has no name, on Settings", "[\"Settings\"]") + "]");
+        recheckProfile(FIXED, "[" + todo("proves-nothing", "A step changes nothing: click “Cancel”", "[\"Profile\"]")
+                + ", " + todo("finding", "1 control has no name, on Settings", "[\"Settings\"]") + "]");
         assertEquals(Map.of(1, "fixed", 2, "fixed"), states());
 
         recheckProfile(FIXED, "[{\"kind\": \"finding\", \"title\": \"1 control has no name, in every view\", \"views\": [],"
@@ -288,25 +288,25 @@ class ReviewSessionTest {
     }
 
     @Test
-    void aTestThatFailsNowOrEvidenceThatDoesntSayItsProblemsTellsNothing() throws Exception {
-        withProblems();
+    void aTestThatFailsNowOrEvidenceThatDoesntSayItsTodosTellsNothing() throws Exception {
+        withTodos();
 
-        problems.add("[]");
+        todos.add("[]");
         run("recheck", PROFILE, FIXED, Map.of(PROFILE, "failed"));
         assertEquals(Map.of(), states());
-        assertEquals(List.of(), jobs.session().problems(jobs.jobs()));
+        assertEquals(List.of(), jobs.session().todos(jobs.jobs()));
 
-        // a summary.json without a headline: written before a run had problems
+        // a summary.json without a headline: written before a run had To-dos
         run("recheck", PROFILE, FIXED, Map.of(PROFILE, "passed"));
         assertEquals(Map.of(), states());
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void eachTestOfAProblemIsToldOnItsOwnAndTheProblemOnceEveryTestTells() throws Exception {
+    void eachTestOfATodoIsToldOnItsOwnAndTheTodoOnceEveryTestTells() throws Exception {
         String summary = Files.readString(evidence.resolve("summary.json")).strip();
         Files.writeString(evidence.resolve("summary.json"), summary.substring(0, summary.length() - 1) + """
-                , "headline": "1 test fails", "problems": [
+                , "headline": "1 test fails", "todos": [
                   {"kind": "finding", "title": "%3$s", "views": ["Profile"], "scenarios": ["%1$s", "%2$s"]}]}"""
                 .formatted(SIGN_UP, PROFILE, UNNAMED));
         jobs.shutdown();
@@ -314,7 +314,7 @@ class ReviewSessionTest {
 
         recheckProfile(FIXED, "[]");
 
-        Map<String, Object> told = jobs.session().problems(jobs.jobs()).get(0);
+        Map<String, Object> told = jobs.session().todos(jobs.jobs()).get(0);
         assertEquals(null, told.get("state"), "SignUpTest isn't rechecked");
         Map<String, Object> each = (Map<String, Object>) told.get("scenarios");
         assertEquals("fixed", each.get(PROFILE));
@@ -323,7 +323,7 @@ class ReviewSessionTest {
 
     @Test
     void aFailureIsFixedAfterAChangeAndFlakyWithNothingChanged() throws Exception {
-        withProblems();
+        withTodos();
 
         run("recheck", SIGN_UP, AS_TESTED, Map.of(SIGN_UP, "passed"));
         assertEquals(Map.of(0, "flaky"), states());
@@ -333,16 +333,16 @@ class ReviewSessionTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void sessionJsonKeepsEachJobsProblemsAndWhatTheyTellAndARestartedReviewReadsThemBack() throws Exception {
-        withProblems();
-        recheckProfile(FIXED, "[" + problem("finding", UNNAMED, "[\"Profile\"]") + "]");
+    void sessionJsonKeepsEachJobsTodosAndWhatTheyTellAndARestartedReviewReadsThemBack() throws Exception {
+        withTodos();
+        recheckProfile(FIXED, "[" + todo("finding", UNNAMED, "[\"Profile\"]") + "]");
 
         Map<String, Object> session = (Map<String, Object>) JsonReader.parse(
                 Files.readString(project.resolve("session").resolve(ReviewSession.FILE)));
         Map<String, Object> job = ((List<Map<String, Object>>) session.get("jobs")).get(0);
         assertEquals(Map.of(PROFILE, List.of(Map.of("kind", "finding", "title", UNNAMED, "views", List.of("Profile")))),
-                job.get("problems"));
-        List<Map<String, Object>> told = (List<Map<String, Object>>) session.get("problems");
+                job.get("todos"));
+        List<Map<String, Object>> told = (List<Map<String, Object>>) session.get("todos");
         assertEquals(List.of("1 proves-nothing " + DOUBT + ": fixed", "2 finding " + UNNAMED + ": still"),
                 told.stream().map(p -> ((Number) p.get("index")).intValue() + " " + p.get("kind") + " " + p.get("title")
                         + ": " + p.get("state")).toList());
