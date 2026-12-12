@@ -126,14 +126,17 @@ class ComparedRunsPageTest {
         assertEquals(0, compare(vaadin8, browserless));
         openReport("");
 
-        Locator side = page.locator("#side");
-        assertTrue(side.locator(".runhead").innerText().contains("Runs compared"), side.innerText());
-        assertTrue(side.locator(".runs").innerText().contains("Vaadin 8 (reference)"), side.innerText());
-        assertTrue(side.locator(".runs").innerText().contains("Browserless"), side.innerText());
+        // the top bar names both runs, and the main menu lists each with its counts (#1081)
+        assertTrue(page.locator("#run-words").innerText().startsWith("Runs compared on Vaadin 8 and Browserless · "),
+                page.locator("#run-words").innerText());
+        Locator rail = page.locator("#rail");
+        assertTrue(rail.locator(".runhead").innerText().contains("Runs compared"), rail.innerText());
+        assertTrue(rail.locator(".runs").innerText().contains("Vaadin 8 (reference)"), rail.innerText());
+        assertTrue(rail.locator(".runs").innerText().contains("Browserless"), rail.innerText());
         assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its To-dos");
         // the Parity Check is its To-dos (#1057), and its verdict a line over them: no Compare list (#1056)
-        assertEquals(0, side.locator("#compare-group").count(), side.innerText());
-        assertEquals("[home, all]", side.locator("vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
+        assertEquals("[home, all]", rail.locator(".menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
+        Locator side = page.locator("#side");
         Locator verdict = page.locator("main .g-compared");
         assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 scenario pass on both apps"),
                 verdict.innerText());
@@ -191,6 +194,10 @@ class ComparedRunsPageTest {
         openReport("#view=viewports-playwright");
 
         assertEquals("Viewports on Playwright", page.locator("main h2.view-title").innerText());
+        // runs compared at Viewports have something to compare: Compare in the main menu, and in the breadcrumb (#1081)
+        assertEquals("2 Viewports", page.locator("#rail a[data-item=compare] .count").innerText());
+        assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));
+        assertEquals(List.of("Compare", "Viewports on Playwright"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
         Locator cell = page.locator(".vp-cell[data-size='phone 375 × 667']");
         assertEquals("✘ fails1 ⚠1 lost⑂ parts at step 2", cell.innerText().replace("\n", ""));
         assertEquals("✔", page.locator(".vp-cell[data-size='desktop 1280 × 720']").innerText());
