@@ -53,7 +53,9 @@ class ComparedRunsPageTest {
     @BeforeEach
     void open(@TempDir Path dir) {
         this.dir = dir;
-        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900));
+        // screenshots for a person (-Dshots=<dir>) at twice the pixels
+        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900)
+                .setDeviceScaleFactor(System.getProperty("shots") != null ? 2 : 1));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add("console: " + m.text());
@@ -85,12 +87,24 @@ class ComparedRunsPageTest {
     }
 
     private static String scenario(String tool, String status, String viewport, String failure, String steps) {
+        return scenario("EditPersonTest", "edits", "Editing a person", tool, status, viewport, failure, steps);
+    }
+
+    private static String scenario(String testClass, String method, String name, String tool, String status,
+            String viewport, String failure, String steps) {
         return """
-                {"schemaVersion": 1, "testClass": "demo.EditPersonTest", "testMethod": "edits",
-                 "displayName": "Editing a person", "tool": "%s", "status": "%s", "parityCheck": true,%s%s
+                {"schemaVersion": 1, "testClass": "demo.%s", "testMethod": "%s",
+                 "displayName": "%s", "tool": "%s", "status": "%s", "parityCheck": true,%s%s
                  "startedAt": "2026-11-16T10:00:05Z", "durationMs": 1,
                  "steps": [%s]}
-                """.formatted(tool, status, viewport, failure, steps);
+                """.formatted(testClass, method, name, tool, status, viewport, failure, steps);
+    }
+
+    /** Another test of a run, in its own directory of the run's evidence. */
+    private static void test(Path run, String dir, String json) throws Exception {
+        Path test = run.resolve("unified-evidence").resolve(dir);
+        Files.createDirectories(test.resolve("layout"));
+        Files.writeString(test.resolve("user-steps.json"), json);
     }
 
     private void openReport(String hash) {
@@ -134,8 +148,9 @@ class ComparedRunsPageTest {
         assertTrue(rail.locator(".runs").innerText().contains("Vaadin 8 (reference)"), rail.innerText());
         assertTrue(rail.locator(".runs").innerText().contains("Browserless"), rail.innerText());
         assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its To-dos");
-        // the Parity Check is its To-dos (#1057), and its verdict a line over them: no Compare list (#1056)
-        assertEquals("[home, all]", rail.locator(".menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
+        // the Parity Check is its To-dos (#1057), its verdict a line over them, and Compare in the main menu (#1094)
+        assertEquals("[home, all, compare]", rail.locator(".menu a").evaluateAll("items => items.map(i => i.dataset.item)").toString());
+        assertEquals("1 difference", page.locator("#rail a[data-item=compare] .count").innerText());
         Locator side = page.locator("#side");
         Locator verdict = page.locator("main .g-compared");
         assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 test pass on both apps"),
@@ -146,8 +161,21 @@ class ComparedRunsPageTest {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parity.png")));
         }
 
+        // the Compare page: the old app first, Only differences on, the verdict above the table (#1094)
+        page.locator("#rail a[data-item=compare]").click();
+        assertEquals("Compare the old app and the migrated one", page.locator("main h2.view-title").innerText());
+        assertTrue(page.locator("main .cmp-verdict").innerText().startsWith("Parity: 0 of 1 test pass on both apps"),
+                page.locator("main .cmp-verdict").innerText());
+        assertEquals("1 test ran on both. It differs.", page.locator("main .cmp-sentence").innerText());
+        assertEquals(List.of("Test", "Vaadin 8\nreference · the old app", "Browserless\nthe migrated app · no browser", "Both runs"),
+                page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());
+        Locator row = page.locator("table.mx tbody tr.diff");
+        assertEquals(1, page.locator("table.mx tbody tr").count());
+        assertEquals(List.of("✓ passed", "✘ failed at step 2"), row.locator("td.c").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("See both →", row.locator("td.see a").innerText());
+        page.locator("#rail a[data-item=all]").click();
+
         // every test of both runs, each with its Testing Tool and its To-do
-        page.locator("main a[data-view-link=all]").click();
         Locator grid = page.locator("#grid");
         grid.locator("vaadin-grid-cell-content", new Locator.LocatorOptions().setHasText("Passes on Vaadin 8, fails on Browserless")).first().waitFor();
         assertTrue(grid.innerText().contains("Vaadin 8"), grid.innerText());
@@ -166,7 +194,7 @@ class ComparedRunsPageTest {
     }
 
     @Test
-    void aViewportComparisonIsAMatrixWhoseCellShowsBothScreenshotsWhatIsLostAndWhereTheStepsPart() throws Exception {
+    void viewportsAreTheComparePageWhoseCellsSayInWordsWhatEachSizeDidAndOpenThatRun() throws Exception {
         String desktopSteps = """
                 {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed",
                  "layout": {"point": 1, "screenshot": "layout/001.png", "findings": [],
@@ -180,57 +208,76 @@ class ComparedRunsPageTest {
                   "components": [{"line": "button “Save”", "reach": "visible"},
                                  {"line": "button “Menu”", "reach": "hidden", "by": "the AppLayout drawer"}]}},
                 {"type": "step", "index": "2", "number": 2, "text": "open the drawer", "verb": "open", "status": "failed"}""";
-        Path desktop = run("desktop", "playwright", scenario("playwright", "passed",
-                "\"viewport\": {\"name\": \"desktop\", \"width\": 1280, \"height\": 720, \"fixed\": false},", "",
-                desktopSteps));
-        Path phone = run("phone", "playwright", scenario("playwright", "failed",
-                "\"viewport\": {\"name\": \"phone\", \"width\": 375, \"height\": 667, \"fixed\": false},", "",
-                phoneSteps));
+        String desktop1280 = "\"viewport\": {\"name\": \"desktop\", \"width\": 1280, \"height\": 720, \"fixed\": false},";
+        String phone375 = "\"viewport\": {\"name\": \"phone\", \"width\": 375, \"height\": 667, \"fixed\": false},";
+        Path desktop = run("desktop", "playwright", scenario("playwright", "passed", desktop1280, "", desktopSteps));
+        Path phone = run("phone", "playwright", scenario("playwright", "failed", phone375, "", phoneSteps));
+        // a test that runs the same at both sizes
+        test(desktop, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "playwright", "passed", desktop1280, "", OPEN));
+        test(phone, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "playwright", "passed", phone375, "", OPEN));
         png(desktop.resolve("unified-evidence/EditPersonTest/edits/layout/001.png"), 640, 360);
         png(phone.resolve("unified-evidence/EditPersonTest/edits/layout/001.png"), 375, 667);
 
         assertEquals(0, compare(desktop, phone));
         assertFalse(Files.exists(dir.resolve("compared/viewport-comparison.html")));
+        // the Viewports table of before is the Compare page now (#1094): its old link opens it
         openReport("#view=viewports-playwright");
 
-        assertEquals("Viewports on Playwright", page.locator("main h2.view-title").innerText());
+        assertEquals("Compare 2 Viewports on Playwright", page.locator("main h2.view-title").innerText());
         // its line of what it is for and what to do next, its words underlined (#1084)
-        assertTrue(page.locator("main #intro").innerText().contains("compared with the widest. Next: pick a cell"),
+        assertTrue(page.locator("main #intro").innerText().contains("Next: pick a cell to open that test on that run"),
                 page.locator("main #intro").innerText());
         assertEquals("[Test, Viewport, Layout Finding]",
                 page.locator("main #intro .term").evaluateAll("ts => ts.map(t => t.dataset.term)").toString());
-        // runs compared at Viewports have something to compare: Compare in the main menu, and in the breadcrumb (#1081)
-        assertEquals("2 Viewports", page.locator("#rail a[data-item=compare] .count").innerText());
+        // runs compared at Viewports have something to compare: Compare in the main menu, with its count in words (#1081)
+        assertEquals("1 difference", page.locator("#rail a[data-item=compare] .count").innerText());
         assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));
-        assertEquals(List.of("Compare", "Viewports on Playwright"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
-        Locator cell = page.locator(".vp-cell[data-size='phone 375 × 667']");
-        assertEquals("✘ fails1 ⚠1 lost⑂ parts at step 2", cell.innerText().replace("\n", ""));
-        assertEquals("✔", page.locator(".vp-cell[data-size='desktop 1280 × 720']").innerText());
+        assertEquals(List.of("Compare"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("2 tests ran at both sizes. 1 runs the same; 1 differs.", page.locator("main .cmp-sentence").innerText());
+        assertEquals(List.of("Test", "desktop 1280 × 720\nreference · the widest", "phone 375 × 667\non Playwright", "Both runs"),
+                page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());
 
-        cell.click();
-        page.waitForFunction("() => location.hash.includes('size=')");
-        Locator detail = page.locator("#vp-detail");
-        assertEquals(2, detail.locator(".vp-shots img").count());
-        detail.locator(".vp-shots img").last().evaluate("img => img.decode()");
-        assertTrue((Boolean) detail.locator(".vp-shots img").last().evaluate("img => img.naturalWidth === 375"),
-                "the phone's screenshot, read from its run's directory");
-        assertTrue(detail.innerText().contains("⚠ the page scrolls sideways by 40 px"), detail.innerText());
-        assertEquals("− button “Export” missing, needs review", detail.locator(".lost:not(.explained)").innerText());
-        assertTrue(detail.locator(".lost.explained").innerText().startsWith("◌ button “Menu” hidden in the AppLayout drawer"));
-        assertTrue(detail.innerText().contains("takes other User Steps from step 2"), detail.innerText());
-        detail.locator(".vp-steps summary").click();
-        assertTrue(detail.locator(".vp-fork").innerText().contains("open the drawer"));
-        assertTrue(detail.locator(".vp-fork").innerText().contains("click side nav item “Plan”"));
-        if (System.getProperty("shots") != null) {
-            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "viewports.png")).setFullPage(true));
-        }
+        // only the test that differs, highlighted, its cells in words, with its Layout Finding beside
+        Locator rows = page.locator("table.mx tbody tr");
+        assertEquals(1, rows.count());
+        assertEquals("diff", rows.first().getAttribute("class"));
+        assertEquals("✓ passed", rows.first().locator("td.c").nth(0).innerText());
+        assertEquals("✘ failed at step 2 · lost a component · 1 Layout Finding · other steps from step 2",
+                rows.first().locator("td.c").nth(1).innerText());
+        assertEquals("See both →", rows.first().locator("td.see a").innerText());
+        shot("compare-viewports.png");
 
-        // the cell's link opens the run at that Viewport, Back returns to the cell
-        detail.locator("a[data-open]").first().click();
+        // All: every test
+        page.locator("#all-tests").click();
+        page.waitForFunction("() => location.hash.includes('all=1')");
+        assertEquals(2, rows.count());
+        assertEquals("same", rows.nth(1).getAttribute("class"));
+        assertEquals(List.of("✓ passed", "✓ passed"), rows.nth(1).locator("td.c").allInnerTexts().stream().map(String::strip).toList());
+
+        // a cell opens that test at that Viewport, Back returns to the Compare page as it was
+        rows.first().locator("td.c a").nth(1).click();
         page.waitForFunction("() => location.hash.includes('scenario=')");
         assertTrue(page.url().contains("unified-evidence-phone"), page.url());
-        page.goBack();
-        page.locator("#vp-detail .vp-shots").waitFor();
+        assertEquals(List.of("Compare", "Test details"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
+        page.locator("#crumb-back").click();
+        page.locator("table.mx").waitFor();
+        assertEquals(2, rows.count());
+
+        // See both: the lost button's To-do, on both sizes, from where it comes back to Compare
+        rows.first().locator("td.see a").click();
+        Locator shots = page.locator(".g-card .g-shots figure");
+        shots.first().waitFor();
+        assertEquals(2, shots.count());
+        assertEquals("Both sizes", page.locator(".g-tabs [aria-selected=true]").innerText().strip());
+        assertEquals("← Back to Compare", page.locator("#crumb-back").innerText());
+        page.locator(".g-tabs [data-tab=both]").click();
+        Locator sides = page.locator(".g-card .g-side");
+        assertEquals(2, sides.count());
+        assertTrue(sides.nth(0).locator("h3").innerText().contains("desktop 1280 × 720"), sides.nth(0).innerText());
+        assertTrue(sides.nth(1).locator("li.part").innerText().contains("open the drawer"), sides.nth(1).innerText());
+        assertTrue(sides.nth(0).locator("li.part").innerText().contains("click side nav item “Plan”"), sides.nth(0).innerText());
+        page.locator("#crumb-back").click();
+        page.locator("table.mx").waitFor();
     }
 
     private static void png(Path file, int width, int height) throws Exception {
@@ -286,13 +333,18 @@ class ComparedRunsPageTest {
         assertEquals(2, sides.count());
         assertTrue(sides.nth(0).locator("h3").innerText().contains("Vaadin 8"), sides.nth(0).innerText());
         assertTrue(sides.nth(1).locator("h3").innerText().contains("Playwright"), sides.nth(1).innerText());
-        // Playwright fails at step 2 and stops, so they part at step 3, where Vaadin 8 runs on
+        // each in the shared steps list (#1094): Playwright fails at step 2 and stops, so they part at step 3, where
+        // Vaadin 8 runs on
+        assertTrue(sides.nth(0).locator("h3").innerText().contains("reference · passed"), sides.nth(0).innerText());
+        assertTrue(sides.nth(1).locator("h3").innerText().contains("failed at step 2"), sides.nth(1).innerText());
         assertTrue(sides.nth(1).locator("li.fails").innerText().contains("click button “Save”"));
-        assertTrue(sides.nth(1).locator("li.fails").innerText().contains("failed here"));
+        assertTrue(sides.nth(1).locator("li.fails").innerText().contains("✘ failed"));
         assertTrue(sides.nth(1).locator("li.part").innerText().contains("no more steps"));
+        assertTrue(sides.nth(1).locator("li.part").innerText().contains("⑂ the runs part here"));
         assertTrue(sides.nth(0).locator("li.part").innerText().contains("see notification “Saved”"));
-        assertTrue(sides.nth(0).locator("li.part").innerText().contains("the runs part here"));
+        assertTrue(sides.nth(0).locator("li.part").innerText().contains("⑂ the runs part here"));
         assertEquals(3, sides.nth(0).locator("li").count());
+        assertEquals("Step 3 didn’t run.", sides.nth(1).locator(".steps + p").innerText());
         assertTrue(card.locator(".g-hint").innerText().contains("keep the Vaadin 8 app's visible texts"), card.innerText());
         shot("compared-both-runs.png");
         // each side opens its own run
@@ -312,6 +364,111 @@ class ComparedRunsPageTest {
         assertTrue(line.innerText().endsWith("-Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/vaadin8"),
                 line.innerText());
         assertTrue(card.innerText().contains("target/unified-recheck/playwright/report.html"), card.innerText());
+    }
+
+    @Test
+    void twoTestingToolsAreOneTableOfTestsAndRunsWhoseDifferenceOpensBothRunsPartingAtTheSameStep() throws Exception {
+        String save = """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed"},
+                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "passed"}""";
+        Path browserless = run("browserless", "browserless", scenario("browserless", "passed", "", "", OPEN + save));
+        Path playwright = run("playwright", "playwright", scenario("playwright", "failed", "", """
+                 "failure": {"type": "com.vaadin.testing.unified.UnifiedAssertionError", "stepIndex": "3",
+                             "expected": "notification “Saved”", "found": "none"},""", OPEN + """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save all”", "verb": "click", "status": "passed"},
+                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "failed"}"""));
+        // a test that runs the same on both, and one that ran on Browserless only
+        test(browserless, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "browserless", "passed", "", "", OPEN));
+        test(playwright, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "playwright", "passed", "", "", OPEN));
+        test(browserless, "PeopleTest/sorts", scenario("PeopleTest", "sorts", "Sorting people", "browserless", "passed", "", "", OPEN));
+
+        assertEquals(0, compare(browserless, playwright));
+        openReport("");
+
+        // Compare in the main menu, its count in words, and a link to it under the To-dos
+        assertEquals("1 difference", page.locator("#rail a[data-item=compare] .count").innerText());
+        assertTrue(page.locator("#compare-link").innerText().contains("1 difference"), page.locator("#compare-link").innerText());
+        page.locator("#rail a[data-item=compare]").click();
+        assertEquals("Compare two Testing Tools", page.locator("main h2.view-title").innerText());
+        assertTrue(page.locator("main #intro").innerText().contains("Every test on each of two Testing Tools, one row each, the reference first."),
+                page.locator("main #intro").innerText());
+        assertEquals(List.of("Compare"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("2 tests ran on both. 1 runs the same; 1 differs. 1 test ran on Browserless only, so it can’t be compared.",
+                page.locator("main .cmp-sentence").innerText());
+        assertEquals(List.of("Test", "Browserless\nreference · no browser", "Playwright", "Both runs"),
+                page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());
+
+        // Only differences: the one test that differs, highlighted, with what its To-do says
+        assertEquals("true", page.locator("#only-differences").getAttribute("aria-pressed"));
+        assertEquals("Only differences 1", page.locator("#only-differences").innerText());
+        assertEquals("All 3", page.locator("#all-tests").innerText());
+        Locator rows = page.locator("table.mx tbody tr");
+        assertEquals(1, rows.count());
+        Locator diff = rows.first();
+        assertEquals("diff", diff.getAttribute("class"));
+        assertTrue(diff.locator("th").innerText().startsWith("Editing a person\nEditPersonTest › edits\nPasses on Browserless, fails on Playwright at step 3"),
+                diff.locator("th").innerText());
+        assertEquals(List.of("✓ passed", "✘ failed at step 3"), diff.locator("td.c").allInnerTexts().stream().map(String::strip).toList());
+        shot("compare-tools.png");
+
+        // All: every test, the one that ran on Browserless only not run on Playwright
+        page.locator("#all-tests").click();
+        assertEquals(3, rows.count());
+        assertEquals(List.of("✓ passed", "✓ passed"), rows.nth(1).locator("td.c").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals(List.of("✓ passed", "not run"), rows.nth(2).locator("td.c").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("same", rows.nth(2).getAttribute("class"));
+        shot("compare-tools-all.png");
+
+        // a cell opens Test details for that test on that run, whose Back returns to Compare
+        diff.locator("td.c a").nth(1).click();
+        page.waitForFunction("() => location.hash.includes('scenario=')");
+        assertTrue(page.url().contains("unified-evidence-playwright"), page.url());
+        assertTrue(page.locator("#side").innerText().contains("On Playwright"), page.locator("#side").innerText());
+        assertEquals(List.of("Compare", "Test details"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("← Back to Compare", page.locator("#crumb-back").innerText());
+        page.locator("#crumb-back").click();
+        page.locator("table.mx").waitFor();
+        assertEquals(3, rows.count(), "All, as it was left");
+        page.locator("#only-differences").click();
+        assertEquals(1, rows.count());
+
+        // See both: the To-do's Both runs, each run a panel of its steps, parting at step 2 in both
+        diff.locator("td.see a").click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().contains("tab=both"), page.url());
+        assertEquals("Both runs", page.locator(".g-tabs [aria-selected=true]").innerText().strip());
+        assertEquals(List.of("Compare", "1. Make a test end the same on Browserless"),
+                page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
+        assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));
+        Locator sides = page.locator(".g-card .g-side");
+        assertEquals(2, sides.count());
+        assertTrue(sides.nth(0).locator("h3").innerText().contains("Browserless"), sides.nth(0).innerText());
+        assertTrue(sides.nth(1).locator("h3").innerText().contains("Playwright"), sides.nth(1).innerText());
+        assertEquals("The runs take the same steps up to step 1, then part at step 2.", page.locator("#tab-panel > p").first().innerText());
+        for (int k = 0; k < 2; k++) {
+            Locator part = sides.nth(k).locator("li.part");
+            assertEquals(1, part.count());
+            assertEquals("2", part.locator(".num").innerText());
+            assertTrue(part.innerText().contains("⑂ the runs part here"), part.innerText());
+        }
+        assertTrue(sides.nth(0).locator("li.part").innerText().contains("click button “Save”"));
+        assertTrue(sides.nth(1).locator("li.part").innerText().contains("click button “Save all”"));
+        assertTrue(sides.nth(1).locator("li.fails").innerText().contains("Expected notification “Saved”, found none."),
+                sides.nth(1).locator("li.fails").innerText());
+        assertEquals(List.of("This test on Browserless →", "This test on Playwright →"),
+                sides.locator("a[data-scenario]").allInnerTexts().stream().map(String::strip).toList());
+        shot("compare-both-runs.png");
+        // each panel opens that test on that run; Back returns to the To-do, and the To-do's Back to Compare
+        sides.nth(0).locator("a[data-scenario]").click();
+        page.waitForFunction("() => location.hash.includes('scenario=')");
+        assertTrue(page.url().contains("unified-evidence-browserless"), page.url());
+        page.locator("#crumb-back").click();
+        sides.first().waitFor();
+        assertEquals("← Back to Compare", page.locator("#crumb-back").innerText());
+        page.locator("#crumb-back").click();
+        page.locator("table.mx").waitFor();
     }
 
     @Test
@@ -351,9 +508,9 @@ class ComparedRunsPageTest {
         assertTrue(page.locator(".g-card .lost").innerText().contains("button “Pay”"));
         shot("viewport-both-sizes.png");
 
-        // the cell of the Viewport Comparison, every point at every size
-        page.locator(".g-card a[href*='view=viewports-playwright']").click();
-        page.locator("#vp-detail .vp-shots").waitFor();
+        // every test at every Viewport, on the Compare page
+        page.locator(".g-card a[data-view-link=compare]").click();
+        page.locator("table.mx").waitFor();
 
         openReport("#todo=1&stage=3");
         page.locator(".g-card button[data-line]").click();
