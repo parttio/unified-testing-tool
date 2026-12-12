@@ -280,6 +280,88 @@ class ComparedRunsPageTest {
         page.locator("table.mx").waitFor();
     }
 
+    @Test
+    void aViewportCellAndAViewportToDoShowEveryPointAtEachSizeWithWhatIsLostExplainedAndWhereTheStepsPart() throws Exception {
+        String desktopSteps = """
+                {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed",
+                 "layout": {"point": 1, "screenshot": "layout/001.png", "findings": [],
+                  "components": [{"line": "button “Save”", "reach": "visible"}, {"line": "button “Menu”", "reach": "visible"},
+                                 {"line": "button “Export”", "reach": "visible"}]}},
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Edit”", "verb": "click", "status": "passed",
+                 "layout": {"point": 2, "screenshot": "layout/002.png", "findings": [],
+                  "components": [{"line": "button “Pay”", "reach": "visible"}]}},
+                {"type": "step", "index": "3", "number": 3, "text": "click side nav item “Plan”", "verb": "click", "status": "passed",
+                 "layout": {"point": 3, "findings": [], "components": []}}""";
+        String phoneSteps = """
+                {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed",
+                 "layout": {"point": 1, "screenshot": "layout/001.png",
+                  "findings": [{"kind": "scroll", "text": "the page scrolls sideways by 40 px", "box": [0, 0, 375, 667]}],
+                  "components": [{"line": "button “Save”", "reach": "visible"},
+                                 {"line": "button “Menu”", "reach": "hidden", "by": "the AppLayout drawer"}]}},
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Edit”", "verb": "click", "status": "passed",
+                 "layout": {"point": 2, "screenshot": "layout/002.png", "findings": [],
+                  "components": [{"line": "button “Pay”", "reach": "clipped", "by": "div.footer"}]}},
+                {"type": "step", "index": "3", "number": 3, "text": "open the drawer", "verb": "open", "status": "passed",
+                 "layout": {"point": 3, "findings": [], "components": []}}""";
+        Path desktop = run("desktop", "playwright", scenario("playwright", "passed",
+                "\"viewport\": {\"name\": \"desktop\", \"width\": 1280, \"height\": 720, \"fixed\": false},", "", desktopSteps));
+        Path phone = run("phone", "playwright", scenario("playwright", "passed",
+                "\"viewport\": {\"name\": \"phone\", \"width\": 375, \"height\": 667, \"fixed\": false},", "", phoneSteps));
+        for (String n : List.of("001", "002")) {
+            png(desktop.resolve("unified-evidence/EditPersonTest/edits/layout/" + n + ".png"), 640, 360);
+            png(phone.resolve("unified-evidence/EditPersonTest/edits/layout/" + n + ".png"), 375, 667);
+        }
+        assertEquals(0, compare(desktop, phone));
+
+        // a Compare cell at a Viewport: Test details at that size, At each Viewport in its side panel (#1097)
+        openReport("#view=compare");
+        page.locator("table.mx tbody tr").first().locator("td.c a").nth(1).click();
+        page.waitForFunction("() => location.hash.includes('unified-evidence-phone')");
+        Locator part = page.locator("#side .vp-part");
+        assertEquals("At each Viewport", part.locator("h3").innerText().strip());
+        assertEquals("[Viewport, Layout Finding, Step]",
+                part.locator(".term").evaluateAll("ts => ts.map(t => t.dataset.term)").toString());
+        Locator points = part.locator(".vp-point");
+        assertEquals(3, points.count());
+        // every measuring point, with its step
+        assertTrue(points.nth(0).locator("summary").innerText().startsWith("Point 1 · step 1: open People"), points.nth(0).innerText());
+        assertTrue(points.nth(1).locator("summary").innerText().startsWith("Point 2 · step 2: click button “Edit”"), points.nth(1).innerText());
+        assertTrue(points.nth(2).locator("summary").innerText().startsWith("Point 3 · step 3: click side nav item “Plan”"), points.nth(2).innerText());
+        // point 1: its Layout Finding, the lost button and the one the AppLayout drawer hides, explained, not lost
+        assertEquals("⚠ the page scrolls sideways by 40 px at phone 375 × 667", points.nth(0).locator(".finding").innerText());
+        assertEquals("− button “Export” missing at phone 375 × 667, needs review", points.nth(0).locator(".lost").innerText());
+        assertTrue(points.nth(0).locator(".explained").innerText().startsWith(
+                "◌ button “Menu” hidden in the AppLayout drawer at phone 375 × 667: explained"), points.nth(0).locator(".explained").innerText());
+        assertEquals(2, points.nth(0).locator(".vp-shots figure").count());
+        assertTrue(points.nth(0).locator("figure").nth(0).innerText().contains("desktop 1280 × 720 (widest)"));
+        assertTrue((Boolean) points.nth(0).locator("figure img").nth(1).evaluate("img => img.decode().then(() => img.naturalWidth === 375)"));
+        assertEquals("− button “Pay” clipped by div.footer at phone 375 × 667, needs review", points.nth(1).locator(".lost").innerText());
+        // the step where the sizes' steps part, and the point after it, not compared
+        assertEquals("⑂ At phone 375 × 667 the steps part from the widest’s at step 3: open the drawer where the widest has "
+                + "click side nav item “Plan”. The points after it aren’t compared at phone 375 × 667.", part.locator(".vp-fork").innerText());
+        assertTrue(points.nth(2).innerText().contains("not compared"), points.nth(2).innerText());
+        // a point's step picks it
+        points.nth(1).locator("button.vp-step").click();
+        assertEquals("2", page.locator("#side .sstep.sel").getAttribute("data-i"));
+        shot("viewport-test-details.png");
+
+        // See both: the Viewport's To-do, Both sizes: the same part, the point it is about open, the others folded
+        page.locator("#crumb-back").click();
+        page.locator("table.mx tbody tr").first().locator("td.see a").click();
+        Locator sizes = page.locator(".g-card .vp-part");
+        sizes.waitFor();
+        assertEquals("Both sizes", page.locator(".g-tabs [aria-selected=true]").innerText().strip());
+        assertEquals("At each Viewport", sizes.locator("h3").innerText().strip());
+        assertEquals(3, sizes.locator(".vp-point").count());
+        assertEquals(1, sizes.locator(".vp-point[open]").count());
+        Locator about = sizes.locator(".vp-point[open]");
+        assertTrue(about.locator(".lost").first().innerText().contains("at phone 375 × 667, needs review"), about.innerText());
+        assertTrue(sizes.locator(".vp-point").nth(0).locator(".explained").innerText().contains("button “Menu”"));
+        assertTrue(sizes.locator(".vp-fork").innerText().contains("at step 3: open the drawer"));
+        assertTrue(sizes.locator(".vp-point").nth(2).innerText().contains("not compared"));
+        shot("viewport-todo-both-sizes.png");
+    }
+
     private static void png(Path file, int width, int height) throws Exception {
         ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", file.toFile());
     }

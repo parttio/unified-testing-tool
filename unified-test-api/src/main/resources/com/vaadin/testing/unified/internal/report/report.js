@@ -1792,18 +1792,53 @@
     return stepsPart(sc, { part: at && at.e, more, quiet: true, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } }) + skipped;
   }
 
-  /** The widest's screenshot and that size's side by side, at the point where the size loses something. */
+  /** A Viewport's To-do, Both sizes: the widest and that size at each point, the point the To-do is about open (#1097). */
   function bothSizes(p, sc) {
-    const v = p.viewport;
-    const figure = (x) => {
-      const label = x.size + (x.size === v.reference ? ' (widest)' : '');
-      return `<figure>${x.screenshot ? `<a href="${href(x.screenshot)}"><img src="${href(x.screenshot)}" alt="${esc(label)}, point ${v.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}
-        <figcaption>${esc(label)}${inReport(x.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDir), 'its run') : ''}</figcaption></figure>`;
-    };
-    return `<p class="small muted">Point ${esc(v.point)}, after <code>${esc(v.step)}</code>${v.shots.length > 1 ? ': the widest, then ' + esc(v.size) : ''}.</p>
-      <div class="vp-shots g-shots">${v.shots.map(figure).join('')}</div>
-      ${v.line ? `<div class="lost">− ${esc(v.line)} <small>${esc(v.why)} at ${esc(v.size)}, needs review</small></div>` : `<div class="finding">⚠ ${esc(v.finding)}</div>`}
+    const v = p.viewport, row = vcRow(sc);
+    return `${row ? atEachViewport(row, sc, [v.reference, v.size].filter((s, k, a) => a.indexOf(s) === k), { focus: v.point }) : `<p class="muted">The Viewport Comparison of this test isn’t in this report.</p>`}
       ${view('compare') ? '<p class="small"><a href="#view=compare" data-view-link="compare">Every test at every Viewport, in Compare</a></p>' : ''}`;
+  }
+
+  /**
+   * At each Viewport (#1097): every point where the run measured the layout, each with the screenshot at each size,
+   * its Layout Findings, the components the widest reaches and that size doesn't (lost), and those a size hides on
+   * purpose (explained, as Vaadin's AppLayout drawer and MenuBar overflow do), then where a size's steps part from the
+   * widest's. One part, on Test details and in a Viewport To-do's Both sizes. o.focus opens that point and folds the
+   * others; o.pick makes each point's step pick it on Test details.
+   */
+  function atEachViewport(row, sc, sizes, o) {
+    const { vc, x } = row, ref = vc.reference;
+    const measured = rows(sc).filter((r) => r.e.layout);
+    const name = (size) => size + (size === ref ? ' (widest)' : '');
+    const parts = sizes.filter((size) => x.partings[size]).map((size) => {
+      const at = x.partings[size];
+      return `<p class="vp-fork">⑂ <b>At ${esc(size)} the ${term('Step', 'steps')} part from the widest’s at step ${esc(at.position)}</b>: ${at.here ? `<code>${esc(at.here)}</code>` : 'no more steps'} where the widest has ${at.reference ? `<code>${esc(at.reference)}</code>` : 'no more steps'}. The points after it aren’t compared at ${esc(size)}.</p>`;
+    }).join('');
+    const point = (pt) => {
+      const r = measured[pt.point - 1], n = r ? r.e.number ?? r.e.index : null;
+      const step = n == null ? '' : o.pick ? `<button type="button" class="vp-step" data-pick="${esc(r.e.index)}">step ${esc(n)}</button>` : `step ${esc(n)}`;
+      const shot = (size) => {
+        const at = pt.atSize[size];
+        return `<figure>${at && at.screenshot ? `<a href="${href(at.screenshot)}"><img src="${href(at.screenshot)}" alt="${esc(name(size))}, point ${pt.point}" loading="lazy"></a>` : `<div class="muted small vp-none">${at ? 'no screenshot' : 'not compared'}</div>`}
+          <figcaption>${esc(name(size))}${inReport((x.evidenceDirs || {})[size]) && !(o.pick && x.evidenceDirs[size] === sc.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDirs[size]), 'its run') : ''}</figcaption></figure>`;
+      };
+      let found = 0, lost = 0, explained = 0, apart = 0;
+      const lines = sizes.map((size) => {
+        const at = pt.atSize[size];
+        if (!at) { apart++; return `<li class="muted">At ${esc(size)}: not compared, its steps part from the widest’s before this point.</li>`; }
+        found += at.findings.length;
+        const mine = at.findings.map((f) => `<li class="finding">⚠ ${esc(f)} <small>at ${esc(size)}</small></li>`)
+          .concat(at.lost.map((l) => l.review ? (lost++, `<li class="lost">− ${esc(l.line)} <small>${esc(l.why)} at ${esc(size)}, needs review</small></li>`)
+            : (explained++, `<li class="explained">◌ ${esc(l.line)} <small>${esc(l.why)} at ${esc(size)}: explained, Vaadin tucks it away there on purpose and a user opens it to reach it</small></li>`)));
+        return mine.join('');
+      }).join('') || '<li class="muted small">Nothing found, nothing lost.</li>';
+      const words = [found ? plural(found, 'Layout Finding', 'Layout Findings') : '', lost ? `${lost} lost` : '', explained ? `${explained} explained` : '', apart ? 'not compared' : ''].filter(Boolean);
+      const open = o.focus != null ? pt.point === o.focus : words.length > 0;
+      return `<details class="vp-point" data-point="${pt.point}"${open ? ' open' : ''}><summary><b>Point ${pt.point}</b>${step ? ' · ' + step : ''}: <code>${esc(pt.step)}</code> <span class="small muted">${esc(words.join(' · ') || 'nothing found, nothing lost')}</span></summary>
+        <div class="vp-shots g-shots">${sizes.map(shot).join('')}</div><ul class="vp-lines">${lines}</ul></details>`;
+    };
+    return `<section class="vp-part" aria-labelledby="vp-part-title"><h3 id="vp-part-title">At each ${term('Viewport')}</h3><p class="small">${plural(x.points.length, 'point', 'points')} where the run measured the layout, ${sizes.length > 1 ? `at ${andList(sizes.map((s) => esc(name(s))))}` : `at ${esc(name(sizes[0]))}`}: each ${term('Layout Finding')}, the components the widest reaches and a size doesn’t (lost), and those a size hides on purpose (explained).</p>
+      ${parts}${x.points.length ? x.points.map(point).join('') : '<p class="muted">The run measured no layout: turn on <code>-Dvaadin.testing.layout-checks=on</code>.</p>'}</section>`;
   }
   /** The Viewport Comparison's row of this run, and the comparison; null when it has none. */
   function vcRow(sc) {
@@ -2036,7 +2071,7 @@
     if (HAS_TODOS) d += inTodos(sc);
     if (sc.status === 'failed') d += failurePart(sc);
     if (sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing)) d += `<h3>Worth knowing</h3>${worthKnowing(sc)}`;
-    d += sideFiles(sc);
+    d += sideFiles(sc) + sizesOf(sc);
     const bad = failedRow(sc);
     d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}
       ${stepsPart(sc, { pick: true, sel: st && st.e.index, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } })}`;
@@ -2054,6 +2089,8 @@
       const i = Number(a.dataset.continue);
       go(S.from && S.from.todo === i ? S.from : { todo: i, test: sc.evidenceDir });
     }));
+    drawer.querySelectorAll('a[data-scenario]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); open(byDir.get(a.dataset.scenario), null, S.from); }));
+    drawer.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); selectStep(b.dataset.pick); }));
     drawer.querySelector('#prev-sc').onclick = () => prev && open(prev);
     drawer.querySelector('#next-sc').onclick = () => next && open(next);
     drawer.querySelectorAll('.sstep').forEach((el) => (el.onclick = () => selectStep(el.dataset.i)));
@@ -2259,6 +2296,15 @@
     }
     if (sc.us.video && sc.us.video.missing) h += `<p class="small muted">${esc(sc.us.video.missing)}</p>`;
     return h;
+  }
+
+  /** A run of a Viewport Comparison, on Test details: At each Viewport, this size against the widest, or every size at the widest (#1097). */
+  function sizesOf(sc) {
+    const row = vcRow(sc);
+    if (!row) return '';
+    const size = Object.keys(row.x.evidenceDirs).find((k) => row.x.evidenceDirs[k] === sc.evidenceDir);
+    const sizes = size === row.vc.reference ? row.vc.sizes.filter((k) => row.x.evidenceDirs[k]) : [row.vc.reference, size];
+    return atEachViewport(row, sc, sizes, { pick: true });
   }
 
   /** The scenario's files, for whoever wants them as they are. */
