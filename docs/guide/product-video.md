@@ -48,6 +48,31 @@ The video is the test's `video.webm`, in its evidence directory: `target/surefir
 
 The same run also gives a Video Walkthrough of the test in the Unified Report, with the narration and callouts in the picture.
 
+## Add a voice
+
+*(unreleased, [#1107](https://github.com/parttio/unified-testing-tool/issues/1107))* The captions file can become a spoken track after the run, with a speech engine on your machine or in CI. Nothing comes into your build: `scripts/voice_product_video.py` speaks each line at its time and joins the voice to the video with ffmpeg, as `<video>.voiced.webm`.
+
+```bash
+scripts/voice_product_video.py target/product-videos/profile.webm                     # eSpeak NG
+scripts/voice_product_video.py target/product-videos/profile.webm \
+    --engine piper --voice en_US-amy-medium.onnx --output docs/videos/profile.webm   # Piper
+```
+
+On GitHub Actions, the composite action installs ffmpeg and the engine, then voices every captioned video it finds:
+
+```yaml
+- run: mvn test -Dtest='ProfileProductVideoTest' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on
+- uses: parttio/unified-testing-tool/.github/actions/voice-product-video@main
+  with:
+    videos: '**/target/product-videos/*.webm'
+    engine: piper
+    voice: https://example.com/voices/en_US-amy-medium.onnx   # its .onnx.json is fetched beside it
+```
+
+- **eSpeak NG** (the default, GPL, from apt) needs nothing else and works anywhere, but sounds robotic.
+- **Piper** (MIT, from PyPI) sounds natural and needs a voice model. Each model has its own licence, so check it allows a published video.
+- A line whose speech is longer than its caption is sped up to fit, at most 1.3× (`--max-speed`). Past that it runs on and the script names it: hold that line longer in the test, `narrate(text, Duration.ofSeconds(4))`.
+
 ## Without a recording
 
 Without `-Dvaadin.testing.video=on`, or on Browserless or Selenium, nothing is drawn and nothing waits. A Product Video test can therefore stay in your suite and run there as a fast, ordinary test.
@@ -59,4 +84,3 @@ Without `-Dvaadin.testing.video=on`, or on Browserless or Selenium, nothing is d
 - Every `ProductVideo.of(page)` in a test is the same one, so its lines, its settings and its `saveAs` are shared.
 - Only the test's first window is recorded. Narration in a window opened with `openWindow()` or `openAsUser(..)` isn't in the video.
 
-Still to come: a spoken voice made from the captions in CI ([#1107](https://github.com/parttio/unified-testing-tool/issues/1107)).
