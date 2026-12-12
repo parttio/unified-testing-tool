@@ -252,12 +252,12 @@ class RunProblemsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void summaryJsonCarriesTheHeadlineAndTheProblems() {
+    void summaryJsonCarriesTheHeadlineAndTheTodos() {
         String json = new RunSummaryJson(new RunSummary("Browserless", run(), 0, null), s -> List.of()).json();
         Map<String, Object> summary = (Map<String, Object>) JsonReader.parse(json);
 
         assertEquals("3 tests fail. 5 things to fix, most important first.", summary.get("headline"));
-        List<Map<String, Object>> problems = (List<Map<String, Object>>) summary.get("problems");
+        List<Map<String, Object>> problems = (List<Map<String, Object>>) summary.get("todos");
         assertEquals(6, problems.size());
         Map<String, Object> first = problems.get(0);
         assertEquals("fails", first.get("kind"));

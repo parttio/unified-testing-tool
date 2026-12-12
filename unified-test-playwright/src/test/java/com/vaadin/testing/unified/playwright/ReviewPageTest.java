@@ -154,7 +154,7 @@ class ReviewPageTest {
     ReviewServer server;
     HttpServer endpoint;
     Page page;
-    final List<String> problems = new ArrayList<>();
+    final List<String> errors = new ArrayList<>();
     /** The commands the stand-in Replay heard; it ends on {@code end}. */
     final List<String> heard = new CopyOnWriteArrayList<>();
     final CountDownLatch replayEnded = new CountDownLatch(1);
@@ -202,14 +202,14 @@ class ReviewPageTest {
         page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 1000));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
-                problems.add("console: " + m.text());
+                errors.add("console: " + m.text());
             }
         });
-        page.onPageError(e -> problems.add("page error: " + e));
+        page.onPageError(e -> errors.add("page error: " + e));
         page.onRequest(r -> {
             if (!r.url().startsWith("http://127.0.0.1:" + server.port() + "/") && !r.url().startsWith("file:")
                     && !r.url().startsWith("data:")) {
-                problems.add("request: " + r.url());
+                errors.add("request: " + r.url());
             }
         });
     }
@@ -220,7 +220,7 @@ class ReviewPageTest {
         page.close();
         server.close();
         endpoint.stop(0);
-        assertEquals(List.of(), problems);
+        assertEquals(List.of(), errors);
     }
 
     private String git(String... args) throws IOException, InterruptedException {
@@ -428,15 +428,15 @@ class ReviewPageTest {
         page.locator("[data-act]").first().waitFor();
     }
 
-    /** The problem whose title has {@code text}, by its number on the home page. */
-    private int problem(String text) {
-        Locator all = page.locator(".g-views .g-problem, .g-every .g-problem");
+    /** The To-do whose title has {@code text}, by its number on the home page. */
+    private int todo(String text) {
+        Locator all = page.locator(".g-views .g-todo, .g-every .g-todo");
         for (int i = 0; i < all.count(); i++) {
             if (all.nth(i).textContent().contains(text)) {
                 return Integer.parseInt(all.nth(i).locator(".g-pin").textContent());
             }
         }
-        throw new AssertionError("no problem with " + text + ": " + all.allTextContents());
+        throw new AssertionError("no To-do with " + text + ": " + all.allTextContents());
     }
 
     private Locator result(Locator box) {
@@ -461,10 +461,10 @@ class ReviewPageTest {
         page.locator(".g-everything button[data-line]").click();
         assertTrue(page.locator(".g-everything .g-line code").textContent().startsWith("mvn test -Dvaadin.testing.tool=playwright"),
                 page.locator(".g-everything .g-line code").textContent());
-        int n = problem("click button “Pay”");
+        int n = todo("click button “Pay”");
 
         for (int stage = 0; stage < 4; stage++) {
-            page.navigate(evidence.resolve("report.html").toUri() + "#problem=" + n + "&stage=" + stage + (stage == 1 ? "&tab=video" : ""));
+            page.navigate(evidence.resolve("report.html").toUri() + "#todo=" + n + "&stage=" + stage + (stage == 1 ? "&tab=video" : ""));
             page.locator(".g-card").waitFor();
             assertEquals(0, page.locator("[data-act]").count(), "no button runs anything from disk");
             assertTrue(page.locator("#serve").isVisible());
@@ -483,7 +483,7 @@ class ReviewPageTest {
                 page.locator(".g-card .g-line:not([hidden]) code").nth(i).waitFor();
             }
         }
-        page.navigate(evidence.resolve("report.html").toUri() + "#problem=" + n + "&stage=1&tab=video");
+        page.navigate(evidence.resolve("report.html").toUri() + "#todo=" + n + "&stage=1&tab=video");
         page.locator(".g-tab button[data-line]").click();
         assertTrue(page.locator(".g-tab .g-line code").textContent().contains("-Dvaadin.testing.video=on"),
                 page.locator(".g-tab .g-line code").textContent());
@@ -494,9 +494,9 @@ class ReviewPageTest {
     void aRecheckThatPassesWithNothingChangedIsFlakyAndOneAfterAChangeIsFixed() throws Exception {
         openServed("");
         assertEquals(0, page.locator("#serve").count(), "served: no line to start a server");
-        int menu = problem("see text “Orders”"), checkout = problem("click button “Pay”");
+        int menu = todo("see text “Orders”"), checkout = todo("click button “Pay”");
 
-        page.navigate(base() + "#problem=" + menu + "&stage=3");
+        page.navigate(base() + "#todo=" + menu + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
         Locator box = page.locator(".g-card [data-job=recheck]");
         Locator flaky = result(box);
@@ -505,7 +505,7 @@ class ReviewPageTest {
         assertTrue(page.locator(".g-history").textContent().contains("passes now, with nothing changed"),
                 page.locator(".g-history").textContent());
 
-        page.navigate(base() + "#problem=" + checkout + "&stage=3");
+        page.navigate(base() + "#todo=" + checkout + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
         Locator still = result(box);
         assertTrue(still.textContent().contains("Still fails"), still.textContent());
@@ -526,7 +526,7 @@ class ReviewPageTest {
         page.locator("#home").click();
         Locator fixed = page.locator("#fixed");
         fixed.waitFor();
-        assertTrue(fixed.textContent().contains("1 problem fixed in this session"), fixed.textContent());
+        assertTrue(fixed.textContent().contains("1 To-do fixed in this session"), fixed.textContent());
         assertTrue(fixed.textContent().contains("click button “Pay”"), fixed.textContent());
         assertFalse(page.locator(".g-views").textContent().contains("click button “Pay”"), "it left the views");
         assertTrue(page.locator(".g-views").textContent().contains("flaky, not fixed"), "a flaky pass stays");
@@ -541,8 +541,8 @@ class ReviewPageTest {
     @Test
     void aVideoRecordedFromThePagePlaysInSeeItWithItsStepsAsChapters() {
         openServed("");
-        int checkout = problem("click button “Pay”");
-        page.navigate(base() + "#problem=" + checkout + "&stage=1&tab=video");
+        int checkout = todo("click button “Pay”");
+        page.navigate(base() + "#todo=" + checkout + "&stage=1&tab=video");
         Locator record = page.locator(".g-tab [data-act=video]");
         assertEquals("Record a video", record.textContent());
         record.click();
@@ -562,8 +562,8 @@ class ReviewPageTest {
     @Test
     void aReplayIsHeldLiveInSeeItAndARecheckWaitsForIt() {
         openServed("");
-        int checkout = problem("click button “Pay”");
-        page.navigate(base() + "#problem=" + checkout + "&stage=1");
+        int checkout = todo("click button “Pay”");
+        page.navigate(base() + "#todo=" + checkout + "&stage=1");
         page.locator(".g-replay [data-act=replay]").click();
 
         Locator live = page.locator(".g-live");
@@ -603,8 +603,8 @@ class ReviewPageTest {
     void openTheFullConsoleShowsTheHeldReplaysOwnPageWithThePanelsCommandsInItsConversation() {
         realReplay = true;
         openServed("");
-        int checkout = problem("click button “Pay”");
-        page.navigate(base() + "#problem=" + checkout + "&stage=1");
+        int checkout = todo("click button “Pay”");
+        page.navigate(base() + "#todo=" + checkout + "&stage=1");
         page.locator(".g-replay [data-act=replay]").click();
         Locator live = page.locator(".g-live");
         live.locator(".g-live-head").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
@@ -623,7 +623,7 @@ class ReviewPageTest {
         assertTrue(open.getAttribute("rel").contains("noopener"));
         shot("served-replay-open-console");
         Page console = page.context().waitForPage(open::click);
-        console.onPageError(e -> problems.add("console page error: " + e));
+        console.onPageError(e -> errors.add("console page error: " + e));
         console.locator("#top").waitFor();
         // the Replay's own page, at its own endpoint: not embedded, not through the server
         assertFalse(console.url().startsWith("http://127.0.0.1:" + server.port() + "/"), console.url());
@@ -657,19 +657,19 @@ class ReviewPageTest {
     void aDoubtAndUnnamedControlsMoveUnderFixedAfterAChangeAndARecheckButNotAfterARecheckWithNothingChanged()
             throws Exception {
         openServed("");
-        int doubt = problem("A step changes nothing: click button “Save”"), unnamed = problem("2 controls have no name");
+        int doubt = todo("A step changes nothing: click button “Save”"), unnamed = todo("2 controls have no name");
 
-        // rechecks with nothing changed: they pass, as before, and their evidence still has the problem
-        page.navigate(base() + "#problem=" + doubt + "&stage=3");
+        // rechecks with nothing changed: they pass, as before, and their evidence still has the To-do
+        page.navigate(base() + "#todo=" + doubt + "&stage=3");
         assertTrue(page.locator(".g-card").textContent().contains("A recheck with nothing changed doesn’t move it"),
                 page.locator(".g-card").textContent());
         page.locator(".g-card [data-act=recheck]").click();
         Locator box = page.locator(".g-card [data-job=recheck]");
-        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the problem"), result(box).textContent());
+        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the To-do"), result(box).textContent());
         assertTrue(page.locator(".g-top").textContent().contains("its evidence still has it"), page.locator(".g-top").textContent());
-        page.navigate(base() + "#problem=" + unnamed + "&stage=3");
+        page.navigate(base() + "#todo=" + unnamed + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
-        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the problem"), result(box).textContent());
+        assertTrue(result(box).textContent().contains("Passes, but its evidence still has the To-do"), result(box).textContent());
         page.locator("#home").click();
         page.locator("#headline").waitFor();
         assertEquals(0, page.locator("#fixed").count(), "neither moved");
@@ -679,15 +679,15 @@ class ReviewPageTest {
         // the person's own changes: an assertion on what Save changed, names for the icon buttons
         Files.writeString(project.resolve("src/test/java/demo/ProfileTest.java"),
                 "class ProfileTest { /* assert the notification */ }\n");
-        page.navigate(base() + "#problem=" + doubt + "&stage=3");
+        page.navigate(base() + "#todo=" + doubt + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
         page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
-        assertTrue(result(box).textContent().contains("Passes, and the problem is gone from its evidence"), result(box).textContent());
+        assertTrue(result(box).textContent().contains("Passes, and the To-do is gone from its evidence"), result(box).textContent());
         assertTrue(page.locator(".g-top .g-chip.ok").textContent().contains("Fixed, rechecked"));
 
         Files.writeString(project.resolve("src/main/java/demo/OrdersView.java"),
                 "class OrdersView { /* trash.setAriaLabel(\"Delete\"); edit.setAriaLabel(\"Edit\"); */ }\n");
-        page.navigate(base() + "#problem=" + unnamed + "&stage=3");
+        page.navigate(base() + "#todo=" + unnamed + "&stage=3");
         page.locator(".g-card [data-act=recheck]").click();
         page.locator("#fixed-note").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
         shot("served-recheck-unnamed-fixed");
@@ -695,7 +695,7 @@ class ReviewPageTest {
         page.locator("#home").click();
         Locator fixed = page.locator("#fixed");
         fixed.waitFor();
-        assertTrue(fixed.textContent().contains("2 problems fixed in this session"), fixed.textContent());
+        assertTrue(fixed.textContent().contains("2 To-dos fixed in this session"), fixed.textContent());
         assertTrue(fixed.textContent().contains("click button “Save”") && fixed.textContent().contains("2 controls have no name"),
                 fixed.textContent());
         assertFalse(page.locator(".g-views").textContent().contains("click button “Save”"), "it left the views");
@@ -706,8 +706,8 @@ class ReviewPageTest {
     @Test
     void theSuggestedChangeIsAppliedOnlyOnAClick() {
         openServed("");
-        int signUp = problem("“E-mail”");
-        page.navigate(base() + "#problem=" + signUp + "&stage=2");
+        int signUp = todo("“E-mail”");
+        page.navigate(base() + "#todo=" + signUp + "&stage=2");
         assertEquals(0, page.locator("[data-act=apply]").count(), "nothing to apply before an option is picked");
         page.locator(".g-option").first().click();
         Locator apply = page.locator("[data-act=apply]");
@@ -742,11 +742,11 @@ class ReviewPageTest {
         return project.resolve("target/unified-review/diagnoses/CheckoutTest.pays.json");
     }
 
-    /** Opens Fix of the checkout's problem, which the run offers no decision for, and asks the AI Agent. */
+    /** Opens Fix of the checkout's To-do, which the run offers no decision for, and asks the AI Agent. */
     private void askInFix() {
         openServed("");
-        int checkout = problem("click button “Pay”");
-        page.navigate(base() + "#problem=" + checkout + "&stage=2");
+        int checkout = todo("click button “Pay”");
+        page.navigate(base() + "#todo=" + checkout + "&stage=2");
         Locator ask = page.locator(".g-diagnosis [data-ask]");
         assertEquals("Ask your AI Agent", ask.textContent());
         ask.click();

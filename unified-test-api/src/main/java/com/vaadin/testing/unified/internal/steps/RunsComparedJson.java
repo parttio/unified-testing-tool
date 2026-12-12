@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * The summary a comparison of runs opens in the Unified Report with (#1035): each Testing Tool's {@code summary.json}
  * made into one. Its {@code runs} say what each Testing Tool ran; each scenario carries its {@code tool}, each
- * comparison the Testing Tool it is {@code of}; the counts are all of them together; its {@code problems} are the
+ * comparison the Testing Tool it is {@code of}; the counts are all of them together; its {@code todos} are the
  * runs' differences and the failures they share (#1057). {@code CompareRuns} writes it as the comparison's
  * {@code summary.json}, and into its {@code data.js}.
  */
@@ -25,13 +25,13 @@ public final class RunsComparedJson {
     }
 
     /**
-     * With the runs' problems (#1057), as a run's {@code summary.json} has its own: what the report opens on.
+     * With the runs' To-dos (#1057), as a run's {@code summary.json} has its own: what the report opens on.
      *
-     * @param headline the runs in one sentence; null without problems
-     * @param problems each as {@code summary.json} has it, the scenarios by their directory from the report
+     * @param headline the runs in one sentence; null without To-dos
+     * @param todos each as {@code summary.json} has it, the scenarios by their directory from the report
      */
     public static String json(Map<String, String> byTool, String reference, String headline,
-            List<Map<String, Object>> problems) {
+            List<Map<String, Object>> todos) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<Object> runs = new ArrayList<>();
         List<Object> compared = new ArrayList<>();
@@ -76,8 +76,8 @@ public final class RunsComparedJson {
         out.put("skipped", skipped);
         if (headline != null) {
             out.put("headline", headline);
-            if (!problems.isEmpty()) {
-                out.put("problems", problems);
+            if (!todos.isEmpty()) {
+                out.put("todos", todos);
             }
         }
         if (!compared.isEmpty()) {

@@ -13,22 +13,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A run's problems (#1049), for the guided report: its scenarios grouped by cause, most important first, each with
+ * A run's To-dos (#1049), for the guided report: its scenarios grouped by cause, most important first, each with
  * the views it happens in and its text in words, read from the run's own {@code user-steps.json} and written into
  * {@code summary.json} (ADR 0039: what the page shows is in the files). No AI Agent writes any of it.
  *
  * <ol>
- * <li>{@code fails}: lookups that failed with the same Did you mean are one problem, with the decision the run can
- * offer (change the tests, or change the application back); any other failure is one problem per failed step, the
+ * <li>{@code fails}: lookups that failed with the same Did you mean are one To-do, with the decision the run can
+ * offer (change the tests, or change the application back); any other failure is one To-do per failed step, the
  * scenarios that failed at the same step the same way together.</li>
  * <li>{@code proves-nothing}: a passing scenario whose action changed nothing, or whose assertion reads what its step
  * didn't change.</li>
- * <li>{@code finding}: Unnamed Controls, one problem per view, and one for those seen on every view the run
+ * <li>{@code finding}: Unnamed Controls, one To-do per view, and one for those seen on every view the run
  * reached.</li>
- * <li>{@code later}: the scenarios that end without a check, as one problem.</li>
+ * <li>{@code later}: the scenarios that end without a check, as one To-do.</li>
  * </ol>
- * A run compared with another Testing Tool has its {@code compared} problems after its failures, and runs compared
- * by {@code CompareRuns} have {@code compared} and {@code viewport} problems ({@link ComparedProblems}, #1057).
+ * A run compared with another Testing Tool has its {@code compared} To-dos after its failures, and runs compared
+ * by {@code CompareRuns} have {@code compared} and {@code viewport} To-dos ({@link ComparedProblems}, #1057).
  */
 public final class RunProblems {
 
@@ -61,7 +61,7 @@ public final class RunProblems {
             this(kind, title, detail, views, everyView, scenarios, step, decision, Map.of());
         }
 
-        /** {@code summary.json}'s problem, as {@link #json(java.util.function.Function)} has it. */
+        /** {@code summary.json}'s To-do, as {@link #json(java.util.function.Function)} has it. */
         public Map<String, Object> asJson(java.util.function.Function<ScenarioResult, String> dirs) {
             return json(dirs);
         }
@@ -96,14 +96,14 @@ public final class RunProblems {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------- the problems
+    // ------------------------------------------------------------------------------------------------- the To-dos
 
     public static List<Problem> of(List<ScenarioResult> scenarios) {
         return of(scenarios, null, List.of());
     }
 
     /**
-     * The run's problems, with those of its comparisons with other Testing Tools after its failures (#1057): a run
+     * The run's To-dos, with those of its comparisons with other Testing Tools after its failures (#1057): a run
      * compared with another through {@code vaadin.testing.user-steps.compare-dir}.
      *
      * @param tool the run's Testing Tool, as stored or shown; null without comparisons
@@ -145,7 +145,7 @@ public final class RunProblems {
     private record Group(String key, List<ScenarioResult> scenarios) {
     }
 
-    /** The failures as problems, most tests first: those of runs compared too, every run's together. */
+    /** The failures as To-dos, most tests first: those of runs compared too, every run's together. */
     public static List<Problem> failures(List<ScenarioResult> scenarios, Views views) {
         Map<String, List<ScenarioResult>> groups = new LinkedHashMap<>();
         for (ScenarioResult s : scenarios) {
