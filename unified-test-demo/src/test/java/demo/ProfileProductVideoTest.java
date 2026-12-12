@@ -8,6 +8,7 @@ import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.productvideo.ProductVideo;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,8 @@ class ProfileProductVideoTest {
     @DisplayName("The user fills in their profile and saves it")
     void savesTheProfile(UnifiedPage page) {
         // the notification opens at the bottom: the caption goes to the top
-        ProductVideo video = ProductVideo.of(page).captionsAt(ProductVideo.CaptionPlace.TOP);
+        ProductVideo video = ProductVideo.of(page).captionsAt(ProductVideo.CaptionPlace.TOP)
+                .saveAs(Path.of("target/product-videos/profile.webm")); // besides the evidence directory's video.webm
         video.title("Your profile", "Name and email in one place");
         page.navigate(ProfileView.class);
         video.narrate("Your profile holds your name and your email");

@@ -42,4 +42,5 @@ A Product Video has a different job from a Video Walkthrough. A Video Walkthroug
   - Playwright's `slowMo`, rejected again for ADR 0036's reasons: it's per browser and slows Auto-Wait's polling;
   - typing from the module through the Escape Hatch, rejected because the step would no longer be a User Step;
   - a pause in the core, after each User Step, rejected because it would change the Unified API for one Testing Tool's videos.
-- Still to come, as issues of their own: text-to-speech, and keeping the file under a chosen name.
+- _Amended 2026-12-12 in [#1103](https://github.com/parttio/unified-testing-tool/issues/1103):_ `saveAs(Path)` also keeps the video under a name the test chooses. The video is complete only once its page has closed, after the test, so the module registers a page-close handler and Playwright saves the finished video from there, through the Escape Hatch again. The adapter keeps its own `video.webm` as before. Any path is accepted, since the test author chooses where their own video goes. A failing test's video is kept too: the page doesn't know the test's result.
+- Still to come, as an issue of its own: text-to-speech.
