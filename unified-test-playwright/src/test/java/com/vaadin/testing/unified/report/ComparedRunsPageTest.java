@@ -140,8 +140,8 @@ class ComparedRunsPageTest {
         Locator verdict = page.locator("main .g-compared");
         assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 scenario pass on both apps"),
                 verdict.innerText());
-        assertTrue(page.locator("main .g-todo").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
-                page.locator("main .g-todo").innerText());
+        assertTrue(page.locator("#todos > li").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
+                page.locator("#todos > li").innerText());
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parity.png")));
         }
@@ -254,15 +254,23 @@ class ComparedRunsPageTest {
         assertEquals(0, compare(vaadin8, playwright));
         openReport("");
 
-        assertEquals("1 test fails. 1 thing to fix.", page.locator("#headline").innerText());
+        assertEquals("1 test differs on another Testing Tool. 1 thing to do.", page.locator("#headline").innerText());
         assertTrue(page.locator(".g-sub").innerText().contains("on Vaadin 8 and Playwright"), page.locator(".g-sub").innerText());
-        Locator tile = page.locator("main .g-view[aria-label='People']");
-        Locator todo = tile.locator(".g-todo");
-        assertTrue(todo.innerText().contains("Passes on Vaadin 8, fails on Playwright at step 2"), todo.innerText());
-        assertTrue(todo.locator(".g-pin.compared").isVisible());
+        // the same To do list as a run's: what to do, its kind in words, its test on its Testing Tool, why
+        Locator todo = page.locator("#todos > li");
+        assertEquals(1, todo.count());
+        assertEquals("1. Make a test end the same on Vaadin 8", todo.locator(".g-name").textContent());
+        assertEquals("Differs on another Testing Tool", todo.locator(".g-kind").innerText());
+        assertTrue(todo.locator(".g-where").innerText().contains("on Playwright"), todo.locator(".g-where").innerText());
+        assertTrue(todo.locator(".g-reason").innerText().contains("Passes on Vaadin 8, fails on Playwright at step 2"), todo.innerText());
+        assertEquals("Start →", todo.locator(".g-go").innerText());
         shot("compared-home.png");
+        // its view, on the map
+        page.locator("#map-link").click();
+        assertTrue(page.locator("main .g-view[aria-label='People'] .g-todo").innerText().contains("Passes on Vaadin 8"));
+        page.locator("#crumb-back").click();
 
-        todo.click();
+        todo.locator(".g-go").click();
         page.locator(".g-coach").waitFor();
         Locator card = page.locator(".g-card");
         assertTrue(card.innerText().contains("It ran on Vaadin 8 and on Playwright, in a Parity Check, and passed on Vaadin 8,"
@@ -318,12 +326,13 @@ class ComparedRunsPageTest {
         assertEquals(0, compare(desktop, phone));
         openReport("");
 
-        Locator todo = page.locator("main .g-view[aria-label='People'] .g-todo");
-        assertTrue(todo.innerText().contains("button “Pay” clipped by div.footer at phone 375 × 667"), todo.innerText());
-        assertTrue(todo.locator(".g-pin.viewport").isVisible());
+        Locator todo = page.locator("#todos > li");
+        assertTrue(todo.locator(".g-reason").innerText().contains("button “Pay” clipped by div.footer at phone 375 × 667"), todo.innerText());
+        assertEquals("1. Keep a component within reach at phone 375 × 667", todo.locator(".g-name").textContent());
+        assertEquals("Lost at a Viewport", todo.locator(".g-kind").innerText());
         shot("viewport-home.png");
 
-        todo.click();
+        todo.locator(".g-go").click();
         page.locator(".g-coach").waitFor();
         page.locator("button.pri[data-stage='1']").click();
         Locator shots = page.locator(".g-card .g-shots figure");

@@ -262,7 +262,7 @@ class CompareRunsTest {
         assertEquals(0, run(null, selenium, playwright, browserless));
 
         Map<String, Object> summary = summaryJson(dir.resolve("compared"));
-        assertEquals("1 test fails. 2 things to fix, most important first.", summary.get("headline"));
+        assertEquals("1 test differs on another Testing Tool. 2 things to do, in this order.", summary.get("headline"));
         List<?> problems = list(summary.get("todos"));
         assertEquals(2, problems.size(), problems.toString());
         String playwrightDir = "../unified-evidence-playwright/app/target/surefire-reports/unified-evidence/EditPersonTest/edits/";
@@ -298,7 +298,7 @@ class CompareRunsTest {
         assertEquals(Map.of("step", 2L, "here", "see notification “Saved Alan”", "there", "see notification “Saved”"),
                 map(steps.get("compared")).get("partsAt"));
         // the report opens on them
-        assertTrue(Files.readString(dir.resolve("compared/data.js")).contains("\"headline\": \"1 test fails."));
+        assertTrue(Files.readString(dir.resolve("compared/data.js")).contains("\"headline\": \"1 test differs on another Testing Tool."));
     }
 
     @Test
@@ -337,7 +337,7 @@ class CompareRunsTest {
                 new PrintStream(this.out, true, StandardCharsets.UTF_8), new PrintStream(log, true, StandardCharsets.UTF_8)));
 
         Map<String, Object> summary = summaryJson(out);
-        assertEquals("No test fails. 2 things are worth a look, most important first.", summary.get("headline"));
+        assertEquals("No test fails, but 1 test loses something at a Viewport. 2 things to do, in this order.", summary.get("headline"));
         List<?> problems = list(summary.get("todos"));
         Map<String, Object> lost = map(problems.get(0));
         assertEquals("viewport", lost.get("kind"));

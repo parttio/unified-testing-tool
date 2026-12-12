@@ -359,7 +359,7 @@ class RunSummaryWriterTest {
         assertTrue(data.contains("\"comparedWith\": ["), data);
         assertTrue(data.contains("\"differsOn\": ["), data);
         // the difference is one of the run's problems (#1057): both sides' steps, the other run's not in this report
-        assertTrue(data.contains("\"headline\": \"No test fails. 1 thing is worth a look.\""), data);
+        assertTrue(data.contains("\"headline\": \"No test fails, but 1 test differs on another Testing Tool. 1 thing to do.\""), data);
         assertTrue(data.contains("\"kind\": \"compared\",\n      \"title\": \"Passes on both, but Playwright takes other User"
                 + " Steps from step 1\""), data);
         assertTrue(data.contains("\"tool\": \"browserless\",\n            \"status\": \"passed\",\n            \"steps\": [\n"

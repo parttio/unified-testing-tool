@@ -199,7 +199,8 @@ class ReviewPageTest {
         server = ReviewServer.start(evidence, project.resolve("target/unified-review"),
                 ReviewCommands.read(evidence, project, project, "1.2.3"), project, this::build, 0, Map.of("version", "1.2.3"));
 
-        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 1000));
+        page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 1000)
+                .setDeviceScaleFactor(System.getProperty("review.screenshots") != null ? 2 : 1));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
                 errors.add("console: " + m.text());
@@ -430,10 +431,11 @@ class ReviewPageTest {
 
     /** The To-do whose title has {@code text}, by its number on the home page. */
     private int todo(String text) {
-        Locator all = page.locator(".g-views .g-todo, .g-every .g-todo");
+        Locator all = page.locator("#todos > li");
+        all.first().waitFor();
         for (int i = 0; i < all.count(); i++) {
             if (all.nth(i).textContent().contains(text)) {
-                return Integer.parseInt(all.nth(i).locator(".g-pin").textContent());
+                return Integer.parseInt(all.nth(i).locator("> .g-num").textContent());
             }
         }
         throw new AssertionError("no To-do with " + text + ": " + all.allTextContents());
@@ -456,6 +458,7 @@ class ReviewPageTest {
     void fromDiskEachButtonShowsItsLineAndThePageSaysHowToStartTheServer() {
         page.navigate(evidence.resolve("report.html").toUri().toString());
         page.locator("#app:not([hidden])").waitFor();
+        shot("disk-home");
         assertTrue(page.locator("#serve").textContent().contains("mvn unified:review"), page.locator("#serve").textContent());
         assertTrue(page.locator("#serve").textContent().contains("./gradlew unifiedReview"));
         page.locator(".g-everything button[data-line]").click();
@@ -493,6 +496,7 @@ class ReviewPageTest {
     @Test
     void aRecheckThatPassesWithNothingChangedIsFlakyAndOneAfterAChangeIsFixed() throws Exception {
         openServed("");
+        shot("served-home");
         assertEquals(0, page.locator("#serve").count(), "served: no line to start a server");
         int menu = todo("see text “Orders”"), checkout = todo("click button “Pay”");
 
@@ -525,12 +529,15 @@ class ReviewPageTest {
 
         page.locator("#crumb-back").click();
         Locator fixed = page.locator("#fixed");
-        fixed.waitFor();
-        assertTrue(fixed.textContent().contains("1 To-do fixed in this session"), fixed.textContent());
+        fixed.locator("li").first().waitFor();
+        assertEquals(1, fixed.locator(".g-done-list > li").count());
+        assertTrue(fixed.locator("h3").textContent().contains("Done in this session"), fixed.textContent());
         assertTrue(fixed.textContent().contains("click button “Pay”"), fixed.textContent());
-        assertFalse(page.locator(".g-views").textContent().contains("click button “Pay”"), "it left the views");
-        assertTrue(page.locator(".g-views").textContent().contains("flaky, not fixed"), "a flaky pass stays");
-        assertTrue(page.locator("#session").textContent().contains("1 fixed, 4 left"), page.locator("#session").textContent());
+        assertFalse(page.locator("#todos").textContent().contains("click button “Pay”"), "it left the To-dos");
+        assertTrue(page.locator("#todos").textContent().contains("flaky, not fixed"), "a flaky pass stays");
+        assertEquals("1 of 5 done in this session", page.locator("#progress").innerText().strip());
+        assertEquals(1, page.locator("#todos .g-go.pri").count(), "Start on the next not done");
+        assertTrue(page.locator("#todos > li.next .g-go").innerText().startsWith("Start"), "the first not done is next");
 
         page.locator(".g-everything [data-act=recheck-all]").click();
         Locator all = result(page.locator(".g-everything [data-job]"));
@@ -672,9 +679,10 @@ class ReviewPageTest {
         assertTrue(result(box).textContent().contains("Passes, but its evidence still has the To-do"), result(box).textContent());
         page.locator("#crumb-back").click();
         page.locator("#headline").waitFor();
-        assertEquals(0, page.locator("#fixed").count(), "neither moved");
-        assertTrue(page.locator(".g-views").textContent().contains("click button “Save”"));
-        assertTrue(page.locator(".g-views").textContent().contains("2 controls have no name"));
+        assertEquals(0, page.locator("#fixed li").count(), "neither moved");
+        assertTrue(page.locator("#fixed").textContent().contains("Nothing yet"), page.locator("#fixed").textContent());
+        assertTrue(page.locator("#todos").textContent().contains("click button “Save”"));
+        assertTrue(page.locator("#todos").textContent().contains("2 controls have no name"));
 
         // the person's own changes: an assertion on what Save changed, names for the icon buttons
         Files.writeString(project.resolve("src/test/java/demo/ProfileTest.java"),
@@ -694,12 +702,12 @@ class ReviewPageTest {
 
         page.locator("#crumb-back").click();
         Locator fixed = page.locator("#fixed");
-        fixed.waitFor();
-        assertTrue(fixed.textContent().contains("2 To-dos fixed in this session"), fixed.textContent());
+        fixed.locator("li").first().waitFor();
+        assertEquals(2, fixed.locator(".g-done-list > li").count());
         assertTrue(fixed.textContent().contains("click button “Save”") && fixed.textContent().contains("2 controls have no name"),
                 fixed.textContent());
-        assertFalse(page.locator(".g-views").textContent().contains("click button “Save”"), "it left the views");
-        assertFalse(page.locator(".g-views").textContent().contains("2 controls have no name"), "it left the views");
+        assertFalse(page.locator("#todos").textContent().contains("click button “Save”"), "it left the To-dos");
+        assertFalse(page.locator("#todos").textContent().contains("2 controls have no name"), "it left the To-dos");
         shot("served-home-doubt-and-unnamed-fixed");
     }
 

@@ -3,8 +3,9 @@
  *
  * It reads window.unifiedReport, which data.js sets: the run's summary.json and each scenario's user-steps.json as
  * they are. Views, in the URL's hash so that a link or the Back button can return to them:
- *  - a run's own report opens on its To-dos (#1050): the headline, then each To-do by the application's views it
- *    shows in; a To-do opens a coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
+ *  - a run's own report opens on its To do list (#1050, #1082): the headline, how many are done in this session, then
+ *    the To-dos in order, Start on the next; the map of its views is a page of its own (#view=map); a To-do opens a
+ *    coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
  *    only ways to browse (#1056): All tests, Video Walkthroughs, Changed in this PR, each a searchable grid that names
  *    each scenario's To-do;
  *  - a report without To-dos, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
@@ -198,6 +199,8 @@
     changedView();
     // the tests that end without a check, which the To-dos list under Later, open from there
     if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '', hidden: true });
+    // the map of views, a page of its own from the To do list (#1082)
+    VIEWS.push({ id: 'map', label: 'Where they are in the app', list: [], cls: '', hidden: true });
   } else {
     VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
     changedView();
@@ -357,7 +360,7 @@
   function menuItem() {
     if (S.scenario && S.from) return 'home';
     if (!S.scenario && S.todo != null) return 'home';
-    if (S.view === 'unchecked') return 'home';
+    if (S.view === 'unchecked' || S.view === 'map') return 'home';
     return compareViews().some((v) => v.id === S.view) ? 'compare' : S.view;
   }
 
@@ -428,6 +431,7 @@
     const v = view(id);
     if (id === 'home' || !v) return [home];
     if (id === 'unchecked') return [home, { label: 'Later: tests without a check', href: viewHash(id), go: () => go({ view: id }) }];
+    if (id === 'map') return [home, { label: 'Where they are in the app', href: viewHash(id), go: () => go({ view: id }) }];
     const label = { all: 'All tests', video: 'Videos' }[id] || v.label;
     const cell = S.cell;
     const here = { label, href: viewHash(id), go: () => go({ view: id, cell }) };
@@ -442,7 +446,7 @@
       const f = S.from;
       if (f) {
         const p = TODOS[f.todo];
-        list = [viewCrumbs('home')[0], { label: `${f.todo + 1}. ${p.title}`, href: todoHash(f), go: () => go(f) }];
+        list = [viewCrumbs('home')[0], { label: `${f.todo + 1}. ${todoName(p)}`, href: todoHash(f), go: () => go(f) }];
         back = { label: '← Back to the to-do', href: todoHash(f), go: () => go(f) };
       } else {
         list = viewCrumbs(S.view);
@@ -451,11 +455,14 @@
       }
       list = list.concat([{ label: 'Test details' }]);
     } else if (S.todo != null) {
-      list = [viewCrumbs('home')[0], { label: `${S.todo + 1}. ${TODOS[S.todo].title}` }];
-      back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+      // a To-do opened from the map of views goes back there (#1082)
+      const map = S.view === 'map';
+      list = (map ? viewCrumbs('map') : [viewCrumbs('home')[0]]).concat([{ label: `${S.todo + 1}. ${todoName(TODOS[S.todo])}` }]);
+      back = map ? { label: '← Back to where they are in the app', href: viewHash('map'), go: () => go({ view: 'map' }) }
+        : { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
     } else {
       list = viewCrumbs(S.view);
-      if (S.view === 'unchecked') back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+      if (S.view === 'unchecked' || S.view === 'map') back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
     }
     CRUMBS = { list, back };
     const last = list.length - 1;
@@ -572,6 +579,10 @@
     drawShell();
     if (v.id === 'home') {
       homeView();
+      return;
+    }
+    if (v.id === 'map') {
+      mapView();
       return;
     }
     if (v.viewports) {
@@ -730,76 +741,120 @@
     return words ? `<span class="g-chip ${kind(p).cls}">${esc(words)}</span>` : '';
   }
 
+  /**
+   * A To-do as what to do, in a few words (ADR 0041): “Fix a failing test”, “Make a test check something”, “Name 2
+   * controls”. Its title, what the run found, is the line of why under it.
+   */
+  function todoName(p) {
+    const n = (p.scenarios || []).length;
+    const tests = (one, many) => n > 1 ? many.replace('#', n) : one;
+    if (p.kind === 'fails') return tests('Fix a failing test', 'Fix # failing tests');
+    if (p.kind === 'proves-nothing') return tests('Make a test check something', 'Make # tests check something');
+    if (p.kind === 'finding') {
+      const m = /^(\d+) controls/.exec(p.title || '');
+      return m ? `Name ${m[1]} controls` : 'Name a control';
+    }
+    if (p.kind === 'compared') {
+      const other = ((p.compared || {}).sides || []).find((x) => !x.here);
+      return tests('Make a test end the same', 'Make # tests end the same') + (other ? ` on ${toolName(other.tool)}` : ' on both Testing Tools');
+    }
+    if (p.kind === 'viewport') {
+      const v = p.viewport || {};
+      return v.line ? `Keep a component within reach at ${v.size}` : `Fix a Layout Finding at ${v.size}`;
+    }
+    return p.title;
+  }
+  /** Where a To-do is, in words: its first test, how many more, and the views it shows in. */
+  function todoWhere(p) {
+    const list = todoScenarios(p), sc = list[0];
+    const test = sc ? `${shortClass(sc)} › ${sc.testMethod}${COMPARED && sc.tool ? ` on ${toolName(sc.tool)}` : ''}` : '';
+    const more = list.length > 1 ? ` and ${plural(list.length - 1, 'other test', 'other tests')}` : '';
+    const views = p.everyView ? 'in every view' : (p.views || []).length ? `on the ${andList(p.views)} ${p.views.length > 1 ? 'views' : 'view'}` : '';
+    return [test + more, views].filter(Boolean).map(esc).join('<span class="sep" aria-hidden="true"> · </span>');
+  }
+  /** A To-do's kind as a word, in its colour: never the colour alone. */
+  const kindChip = (p) => `<span class="g-chip ${kind(p).cls} g-kind">${esc(kind(p).word)}</span>`;
+
+  /** A To-do in one line, for the map of views: its number in grey, what to do, its kind as a word. */
   function todoLine(p) {
-    const n = TODOS.indexOf(p) + 1, sc = todoScenarios(p)[0];
-    const count = (p.scenarios || []).length;
-    return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-pin ${kind(p).cls}">${n}</span>
-      <span class="g-what"><span class="g-kind small muted">${esc(kind(p).word)}</span><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}${sessionChip(p) ? `<span class="g-step">${sessionChip(p)}</span>` : ''}</span></a>`;
+    const n = TODOS.indexOf(p) + 1;
+    return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-num">${n}.</span>
+      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b>${kindChip(p)}</span><span class="small">${esc(p.title)}</span>${sessionChip(p) ? `<span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
   /** The To-dos to fix a scenario is in, in their order. */
   const todosOf = (sc) => TO_FIX.filter((p) => (p.scenarios || []).includes(sc.evidenceDir));
-  /** A To-do in one line, its number and title: a link to its coach, or plain where its row opens the scenario. */
+  /** A To-do in one line, its number and what to do: a link to its coach, or plain where its row opens the scenario. */
   function todoTag(p, link) {
     const n = TODOS.indexOf(p) + 1;
-    const inner = `<span class="g-pin ${kind(p).cls}" title="${esc(kind(p).word)}">${n}</span><span>${esc(p.title)}</span>`;
+    const inner = `<span class="g-num">${n}.</span><span>${esc(todoName(p))}</span><span class="small muted">${esc(p.title)}</span>`;
     return link ? `<a class="g-tag" href="#todo=${n}" data-todo="${n - 1}">${inner}</a>` : `<span class="g-tag">${inner}</span>`;
   }
 
-  /** The home page: the headline, the To-dos seen in every view, a tile per view with its To-dos in order. */
+  /** Changed in this PR is a filter, not a To-do (#1057): whether a To-do is in a test the PR changed. */
+  const changedTests = new Set(SCENARIOS.filter((s) => s.change).map((s) => s.evidenceDir));
+  const inChanged = (p) => (p.scenarios || []).some((d) => changedTests.has(d));
+
+  /**
+   * One To-do as a row of the To do list: its number in grey, what to do, its kind as a word, its test and views,
+   * one line of why; Start on the next, Open on the others.
+   */
+  function todoItem(p, next) {
+    const n = TODOS.indexOf(p) + 1, name = todoName(p);
+    const pr = changedRun && inChanged(p) ? '<span class="g-chip g-pr">In a test this PR changed</span>' : '';
+    return `<li class="g-item ${kind(p).cls}${next ? ' next' : ''}" data-item-todo="${n - 1}"><span class="g-num" aria-hidden="true">${n}</span>
+      <div class="g-what">
+        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span>' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3>${kindChip(p)}${pr}${sessionChip(p)}</div>
+        <div class="g-where small muted">${todoWhere(p)}</div>
+        <div class="g-reason small">${esc(p.title)}</div></div>
+      <a class="g-btn${next ? ' pri' : ''} g-go" href="#todo=${n}" data-todo="${n - 1}" aria-label="${next ? 'Start' : 'Open'} to-do ${n}: ${esc(name)}">${next ? 'Start →' : 'Open'}</a></li>`;
+  }
+
+  /**
+   * The home page, the To do list (ADR 0041): a sentence of what the run found, how many are done in this session,
+   * then the To-dos in order, each a row with Start on the next; below them those done in this session, Later folded,
+   * and links to the map of views and to every test.
+   */
   function homeView() {
-    const reached = reachedViews();
-    // a To-do rechecked and fixed in this session leaves the views, for the list of those fixed (#1047)
+    // a To-do rechecked and fixed in this session leaves the list, for those done in this session (#1047)
     const fixedNow = TO_FIX.filter((p) => rechecked(p) === 'fixed');
-    // Changed in this PR is a filter, not a To-do (#1057): the To-dos in tests the PR changed
-    const changedTests = new Set(SCENARIOS.filter((s) => s.change).map((s) => s.evidenceDir));
-    const inChanged = (p) => (p.scenarios || []).some((d) => changedTests.has(d));
     const changedCount = TO_FIX.filter(inChanged).length;
     const onlyChanged = changedRun && S.changed && changedCount > 0;
-    const left = TO_FIX.filter((p) => !fixedNow.includes(p) && (!onlyChanged || inChanged(p)));
-    const shared = left.filter((p) => p.everyView);
-    const byView = new Map();
-    const nowhere = [];
-    for (const p of left) {
-      if (p.everyView) continue;
-      if (!(p.views || []).length) { nowhere.push(p); continue; }
-      for (const v of p.views) {
-        if (!byView.has(v)) byView.set(v, []);
-        byView.get(v).push(p);
-      }
-    }
-    // a view is passing when no To-do shows in it, filtered out or not
-    const withTodos = new Set(TO_FIX.filter((p) => !fixedNow.includes(p)).flatMap((p) => p.views || []));
-    const passing = reached.filter((v) => !byView.has(v) && !withTodos.has(v));
-    const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)}</h3>${list.map(todoLine).join('')}</section>`;
-    const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
-    if (nowhere.length) tiles.push(tile('Other places', nowhere));
-    if (passing.length) {
-      tiles.push(`<section class="g-view ok" aria-label="Views whose tests pass"><h3>${plural(passing.length, 'other view', 'other views')}</h3>
-        <p class="small ok">✓ Their tests pass</p><p class="small muted">${passing.map(esc).join(', ')}</p></section>`);
-    }
-    const total = SUM.passed + SUM.failed + SUM.skipped;
-    const later = LATER.map((p) => `<p class="small muted g-later">Later: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))}. ${esc(p.detail)}
-      ${view('unchecked') ? '<a href="#view=unchecked" data-view-link="unchecked">List them</a>' : ''}</p>`).join('');
-    const fixedList = fixedNow.length ? `<details class="g-fixed" id="fixed" open><summary>✓ ${plural(fixedNow.length, 'To-do', 'To-dos')} fixed in this session</summary>
-      ${fixedNow.map((p) => todoLine(p) + sessionLines(p)).join('')}</details>` : '';
-    const session = served() && fixedNow.length ? `<p class="g-session" id="session">In this session: ${fixedNow.length} fixed, ${left.length} left${left.length ? '' : '. Recheck everything, then commit'}.</p>` : '';
-    const everything = COMPARED ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !left.length });
+    const open = TO_FIX.filter((p) => !fixedNow.includes(p));
+    const left = open.filter((p) => !onlyChanged || inChanged(p));
+    const total = testCount();
     const ranOn = COMPARED ? ranOnWords() : 'on ' + toolName(SUM.tool);
-    const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
+    const progress = !TO_FIX.length ? '' : served()
+      ? `<p class="g-progress" id="progress"><span class="g-bar" aria-hidden="true"><b style="width:${Math.round(100 * fixedNow.length / TO_FIX.length)}%"></b></span><span><b>${fixedNow.length} of ${TO_FIX.length} done</b> in this session${open.length ? '' : '. Recheck everything, then commit'}</span></p>`
+      : `<p class="g-progress" id="progress"><span><b>0 of ${TO_FIX.length} done.</b> <span class="muted">Opened from a file, this page can’t tell what you fixed: the Review Server keeps track.</span></span></p>`;
+    const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><span class="small muted">Changed in this PR:</span> <button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
         ${changedCount ? `${changedCount === 1 ? '1 of these To-dos is' : `${changedCount} of these To-dos are`} in tests this PR changed` : 'None of these To-dos is in a test this PR changed'}</button>
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-todos">Show all ${plural(TO_FIX.length, 'To-do', 'To-dos')}</a></span>` : ''}</p>` : '';
+    const list = left.length ? `<ol class="g-list" id="todos" role="list" aria-label="To-dos, in the order to do them">${left.map((p, k) => todoItem(p, k === 0)).join('')}</ol>` : '';
+    const clear = !TO_FIX.length ? `<section class="g-clear" id="nothing-to-do" aria-label="Nothing to do"><p><b>✓ Nothing to do.</b> ${SUM.failed ? '' : SUM.skipped
+      ? `${SUM.passed} of ${plural(total, 'test', 'tests')} passed, and ${SUM.skipped} ${SUM.skipped === 1 ? 'was' : 'were'} skipped`
+      : total === 1 ? 'The test passed' : `All ${total} tests passed`} ${esc(ranOn)}${LATER.length ? '. Nothing needs you now: see Later, below' : ', with nothing to look at'}.</p></section>`
+      : !left.length && !onlyChanged ? `<section class="g-clear" id="nothing-to-do" aria-label="Nothing left to do"><p><b>✓ All ${plural(TO_FIX.length, 'To-do', 'To-dos')} done in this session.</b> Recheck everything, then commit.</p></section>` : '';
+    const done = served() ? `<section class="g-done" id="fixed" aria-labelledby="done-title"><h3 id="done-title">Done in this session</h3>
+      ${fixedNow.length ? `<ol class="g-done-list" role="list">${fixedNow.map((p) => `<li>${todoLine(p)}${sessionLines(p)}</li>`).join('')}</ol>`
+        : '<p class="small muted g-empty">Nothing yet. When you recheck a To-do and it passes after a change, it moves here.</p>'}</section>` : '';
+    const later = LATER.map((p) => {
+      const tests = todoScenarios(p);
+      return `<details class="g-later" id="later"><summary><b>Later</b>: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))} <span class="muted">· not urgent</span></summary>
+        <p class="small">${esc(p.detail)}</p><ul class="small">${tests.slice(0, 10).map((sc) => `<li>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</li>`).join('')}</ul>
+        ${view('unchecked') ? `<p class="small"><a href="#view=unchecked" data-view-link="unchecked">Open the list of ${plural(tests.length, 'test', 'tests')} without a check</a></p>` : ''}</details>`;
+    }).join('');
+    const everything = COMPARED || !TO_FIX.length ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !open.length });
+    const links = [TO_FIX.length && view('map') ? '<a href="#view=map" data-view-link="map" id="map-link">See where they are in the app →</a>' : '',
+      `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join('');
     main.innerHTML = replayHeader() + `<div class="g-home">
-      <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
-      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}${comparedLines()}
-      ${left.length ? '<p class="muted">Where in the application each To-do shows. Numbers are the order to do them in.</p>' : ''}
-      ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(todoLine).join('')}</section>` : ''}
-      ${tiles.length && left.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
-      ${fixedList}
-      ${later}
+      <h2 class="view-title">To do</h2>
+      <p class="g-summary" id="headline">${esc(SUM.headline)}</p>
+      ${TO_FIX.length ? `<p class="muted small g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>` : ''}
+      ${progress}${filter}${comparedLines()}${clear}${list}${done}${later}
       ${everything ? `<section class="g-everything" aria-label="Recheck everything"><p class="small muted">Once the To-dos are done, run every test of the module again: a fix can break another test, and this is the run to commit with.</p>${everything}</section>` : ''}
-      ${serverLine()}
-      <p class="small"><a href="#view=all" data-view-link="all">Browse all ${plural(total, 'test', 'tests')}</a></p></div>`;
+      <p class="g-links">${links}</p>
+      ${serverLine()}</div>`;
     main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       openTodo(Number(a.dataset.todo));
@@ -815,13 +870,53 @@
     const all = main.querySelector('#all-todos');
     if (all) all.onclick = toggle(false);
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
+    viewLinks();
+  }
+  /** Links to another view of the run, as a new entry in the history. */
+  function viewLinks() {
     main.querySelectorAll('[data-view-link]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
-      S.view = a.dataset.viewLink;
-      writeHash(true);
-      render();
+      go({ view: a.dataset.viewLink });
     }));
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
+  }
+
+  /**
+   * Where the To-dos are in the app (ADR 0041): a tile per view of the application with its To-dos in order, those
+   * seen in every view first, and the views whose tests pass folded into one tile. A page of its own, from the To do
+   * list.
+   */
+  function mapView() {
+    const reached = reachedViews();
+    const left = TO_FIX.filter((p) => rechecked(p) !== 'fixed');
+    const shared = left.filter((p) => p.everyView);
+    const byView = new Map();
+    const nowhere = [];
+    for (const p of left) {
+      if (p.everyView) continue;
+      if (!(p.views || []).length) { nowhere.push(p); continue; }
+      for (const v of p.views) {
+        if (!byView.has(v)) byView.set(v, []);
+        byView.get(v).push(p);
+      }
+    }
+    const passing = reached.filter((v) => !byView.has(v));
+    const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)} <span class="small muted">${plural(list.length, 'To-do', 'To-dos')}</span></h3>
+      <ul class="g-view-list" role="list">${list.map((p) => `<li>${todoLine(p)}</li>`).join('')}</ul></section>`;
+    const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
+    if (nowhere.length) tiles.push(tile('Other places', nowhere));
+    if (passing.length) {
+      tiles.push(`<section class="g-view ok" aria-label="Views whose tests pass"><h3>${plural(passing.length, 'other view', 'other views')}</h3>
+        <p class="small ok">✓ Their tests pass</p><p class="small muted">${passing.map(esc).join(', ')}</p></section>`);
+    }
+    main.innerHTML = `<div class="g-home g-map">
+      <h2 class="view-title">Where they are in the app</h2>
+      <p class="lead">Each view of the application the run reached, with the To-dos that show in it. The numbers are the To do list’s: the order to do them in.</p>
+      ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view <span class="small muted">${plural(shared.length, 'To-do', 'To-dos')}</span></h3><ul class="g-view-list" role="list">${shared.map((p) => `<li>${todoLine(p)}</li>`).join('')}</ul></section>` : ''}
+      ${tiles.length ? `<div class="g-views">${tiles.join('')}</div>` : '<p class="muted">No To-do is left.</p>'}</div>`;
+    main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openTodo(Number(a.dataset.todo));
+    }));
   }
 
   /** Each comparison with another Testing Tool as a whole, its differences being To-dos (#1057): counts, and whether it is the same code. */
@@ -861,7 +956,7 @@
     const p = TODOS[S.todo], sc = todoScenarios(p)[0];
     if (!sc) { S.todo = null; runView(); return; }
     drawShell();
-    document.title = `${p.title} · Unified UI Tests`;
+    document.title = `${todoName(p)} · Unified UI Tests`;
     const g = S.stage, r = todoRow(p, sc);
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
@@ -872,7 +967,7 @@
       <div class="g-card">${body}
         <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
           ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`
-            : next ? `<button type="button" class="g-btn pri" data-next="${TODOS.indexOf(next)}">Next To-do: ${esc(next.title)} →</button>`
+            : next ? `<button type="button" class="g-btn pri" data-next="${TODOS.indexOf(next)}">Next To-do: ${esc(todoName(next))} →</button>`
             : '<button type="button" class="g-btn pri" id="done">Back to all To-dos</button>'}</div></div>${serverLine()}</div>`;
     main.scrollTop = 0;
     const done = main.querySelector('#done');
@@ -909,7 +1004,7 @@
 
   function goHome() {
     S.todo = null;
-    S.view = 'home';
+    S.view = S.view === 'map' ? 'map' : 'home';
     writeHash(true);
     render();
   }

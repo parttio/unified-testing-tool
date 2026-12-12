@@ -243,11 +243,12 @@ class RunProblemsTest {
     }
 
     @Test
-    void theHeadlineSaysWhatFailsAndHowManyThingsToFix() {
-        assertEquals("3 tests fail. 5 things to fix, most important first.", RunProblems.headline(3, problems()));
-        assertEquals("No test fails. 2 things are worth a look, most important first.",
-                RunProblems.headline(0, RunProblems.of(List.of(givesStars()))));
-        assertEquals("No test fails, and nothing needs a look.", RunProblems.headline(0, List.of()));
+    void theHeadlineSaysWhatTheRunFoundInWordsAndHowManyThingsToDo() {
+        assertEquals("3 tests fail, 1 test may not check what it should and 3 tests show controls without a name. "
+                + "5 things to do, in this order.", RunProblems.headline(3, problems()));
+        assertEquals("No test fails, but 1 test may not check what it should and 1 test shows controls without a "
+                + "name. 2 things to do, in this order.", RunProblems.headline(0, RunProblems.of(List.of(givesStars()))));
+        assertEquals("No test fails, and there is nothing to do.", RunProblems.headline(0, List.of()));
     }
 
     @Test
@@ -256,7 +257,8 @@ class RunProblemsTest {
         String json = new RunSummaryJson(new RunSummary("Browserless", run(), 0, null), s -> List.of()).json();
         Map<String, Object> summary = (Map<String, Object>) JsonReader.parse(json);
 
-        assertEquals("3 tests fail. 5 things to fix, most important first.", summary.get("headline"));
+        assertEquals("3 tests fail, 1 test may not check what it should and 3 tests show controls without a name. "
+                + "5 things to do, in this order.", summary.get("headline"));
         List<Map<String, Object>> problems = (List<Map<String, Object>>) summary.get("todos");
         assertEquals(6, problems.size());
         Map<String, Object> first = problems.get(0);
