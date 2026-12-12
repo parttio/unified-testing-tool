@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The Review Server's jobs (ADR 0040): one at a time, since two builds in one module write the same {@code target/};
@@ -333,9 +334,18 @@ public final class ReviewJobs {
         return jobs().stream().anyMatch(j -> !j.done());
     }
 
-    /** Stops taking jobs; a running one is left to end. */
+    /**
+     * Stops taking jobs, interrupts a running one and waits up to 5 seconds for it to record how it ended: a job
+     * reads as done before its last save, so returning at once could leave that save writing into a directory the
+     * caller is about to delete.
+     */
     public void shutdown() {
         executor.shutdownNow();
+        try {
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void run(Job job) {
