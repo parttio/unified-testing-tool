@@ -163,6 +163,24 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .vp-shots figure { margin: 0; max-width: min(100%, 32rem); }
 .vp-shots img { max-width: 100%; max-height: 24rem; border: 1px solid var(--vaadin-border-color, #e3e3e0); }
 .vp-shots figcaption { font-size: 0.8rem; color: var(--vaadin-text-color-secondary, #5f6368); }
+/* At each Viewport (#1097): every point at each size, on Test details and in a Viewport To-do's Both sizes */
+.vp-part { display: flex; flex-direction: column; gap: var(--vaadin-gap-xs); }
+.vp-part > h3 { margin: var(--vaadin-gap-m) 0 0; font-size: var(--aura-font-size-m); }
+.vp-part p { margin: 0; }
+.vp-point { border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-m); padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); }
+.vp-point > summary { cursor: pointer; }
+.vp-point[open] > summary { margin-bottom: var(--vaadin-gap-xs); }
+.vp-point .vp-shots { gap: var(--vaadin-gap-s); }
+.side .vp-shots figure { max-width: calc(50% - var(--vaadin-gap-s)); }
+.side .vp-shots img { max-height: 14rem; }
+.vp-none { padding: var(--vaadin-padding-s); border: 1px dashed var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-s); }
+.vp-lines { list-style: none; margin: var(--vaadin-gap-xs) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.vp-part .finding { color: #9a6700; }
+.vp-part .lost { color: #8250df; }
+.vp-part .explained { color: var(--vaadin-text-color-secondary, #5f6368); }
+.vp-fork { color: #6639ba; }
+.vp-step { all: unset; cursor: pointer; color: var(--aura-accent-text-color, var(--aura-accent-color)); text-decoration: underline; }
+.vp-step:focus-visible { outline: 2px solid var(--aura-accent-color); border-radius: 2px; }
 
 /* the Compare page (#1094): a table of tests × runs, the reference first, the rows that differ highlighted */
 .g-compare { max-width: 72rem; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
