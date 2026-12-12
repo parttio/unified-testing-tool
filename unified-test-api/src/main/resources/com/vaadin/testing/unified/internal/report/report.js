@@ -5,15 +5,16 @@
  * they are. Views, in the URL's hash so that a link or the Back button can return to them:
  *  - a run's own report opens on its To do list (#1050, #1082): the headline, how many are done in this session, then
  *    the To-dos in order, Start on the next; the map of its views is a page of its own (#view=map); a To-do opens a
- *    coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
- *    only ways to browse (#1056): All tests, Videos, Changed in this PR, each a searchable grid that names
- *    each scenario's To-do;
- *  - a report without To-dos, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
- *  - a scenario: the side panel becomes it (why it failed, its To-dos, then its User Steps), the main area the
- *    selected step's evidence, in sections that stay open from step to step.
- * A run's own report draws its views in a shell (#1081): a top bar naming the run in words, a main menu on the left
- * (To do, All tests, Videos, Compare, Help) that folds into a drawer, and a breadcrumb whose Back returns to where the
- * page was opened from; a scenario is then a page of two columns, the side panel's and its step's evidence.
+ *    coach for one test (#1051): Understand, See it, Fix, Recheck. Its main menu keeps only ways to browse (#1056):
+ *    All tests, Videos, Changed in this PR, each a searchable grid that names each scenario's To-do;
+ *  - a report written before To-dos (ADR 0041) opens on All tests;
+ *  - a Replay's report, and a recheck job's, is a page of the To-do it was run for (#1085): a verdict, the steps,
+ *    what was tried on the page or what changed since the run, the page and the video;
+ *  - a scenario, Test details: a page of two columns, the test and its User Steps, then the selected step's evidence,
+ *    in sections that stay open from step to step.
+ * Every page is in one shell (#1081): a top bar naming the run in words, a main menu on the left (To do, All tests,
+ * Videos, Compare, Help) that folds into a drawer, and a breadcrumb whose Back returns to where the page was opened
+ * from. A Replay's and a recheck's shell are the run's they were run on: its words, its menu, its To-do.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool.
  * Its To-dos (#1057) are a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach
  * shows both sides; the Viewports views keep each Viewport Comparison as a table.
@@ -32,9 +33,9 @@
   /** Runs compared by CompareRuns, rather than one run. */
   const COMPARED = Array.isArray(SUM.runs);
   const app = document.getElementById('app');
-  /** The side panel: the app layout's drawer; in the guided report, the test page's own left column (#1081). */
-  let drawer = document.getElementById('side');
-  /** Where a view draws: the app layout's main area; in the guided report, the page under the shell's breadcrumb. */
+  /** The test page's own left column (#1081), once a test is open. */
+  let drawer = null;
+  /** Where a view draws: the page under the shell's breadcrumb. */
   let main = document.getElementById('main');
 
   // ---------------------------------------------------------------------------------------------- words and marks
@@ -113,11 +114,6 @@
     if (ms < 1000) return `${ms} ms`;
     if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
     return `${Math.floor(ms / 60000)} min ${Math.floor((ms % 60000) / 1000)} s`;
-  }
-
-  function when(iso) {
-    const d = new Date(iso);
-    return isNaN(d) || d.getTime() <= 0 ? '' : d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
   }
 
   function statusMark(status) {
@@ -216,80 +212,67 @@
     return sc._search;
   }
 
-  /** What a reviewer should look at in a scenario: a line per kind, never one per step. */
-  function attention(sc) {
-    const out = [];
-    const kinds = {};
-    for (const f of sc.findings || []) kinds[f.kind] = (kinds[f.kind] || 0) + 1;
-    const words = {
-      'not-asserted': ['action not asserted', 'actions not asserted'], 'partly-asserted': ['action partly asserted', 'actions partly asserted'],
-      'changed-nothing': ['action changed nothing', 'actions changed nothing'], 'misplaced-assertion': ['misplaced assertion', 'misplaced assertions'],
-    };
-    for (const [k, n] of Object.entries(kinds)) out.push({ level: 'warning', text: plural(n, ...(words[k] || [k, k])) });
-    const layout = layoutFindingCount(sc);
-    if (layout) out.push({ level: 'warning', text: plural(layout, 'Layout Finding', 'Layout Findings') });
-    if ((sc.unnamed || []).length) out.push({ level: 'warning', text: plural(sc.unnamed.length, 'Unnamed Control', 'Unnamed Controls') });
-    if (sc.unchecked) out.push(uncheckedBadge(sc));
-    for (const d of sc.differsOn || []) {
-      out.push({ level: 'info', text: d.status !== sc.status ? `${d.status} on ${toolName(d.tool)}` : `different steps on ${toolName(d.tool)}` });
-    }
-    return out;
-  }
   const uncheckedBadge = (sc) => ({ level: 'warning', text: sc.escapeHatch ? 'Escape Hatch, no check seen' : sc.unchecked === 'all' ? 'no check' : 'ends without a check' });
-  function layoutFindingCount(sc) {
-    if (sc._layout == null) {
-      sc._layout = 0;
-      for (const r of stepRows(sc)) sc._layout += (r.e.layout && r.e.layout.findings || []).length;
-    }
-    return sc._layout;
-  }
   const badges = (list) => list.map((a) => `<span class="badge ${a.level}">${esc(a.text)}</span>`).join(' ');
 
   // ---------------------------------------------------------------------------------------------- the views' state
 
   const changedRun = SUM.changedSince != null;
   const VIEWS = [];
-  /** A run's own report, which summary.json gives its To-dos (#1049): it opens on them; a Replay's keeps the lists. */
-  const GUIDED = !SUM.replay && typeof SUM.headline === 'string';
-  const TODOS = GUIDED ? (SUM.todos || []) : [];
+  /** A Replay's report (ADR 0026): its summary.json says what it replayed, and how it ended. */
+  const REPLAY = SUM.replay || null;
+  /**
+   * A job's report in the Review Session (#1085): where the page is, from the session's directory, as the job's
+   * directory names it; null for any other page. A recheck's is its job's report.html, a Replay's its job's
+   * replay/<Class>.<method>/report.html.
+   */
+  const JOB_PAGE = (() => {
+    const m = /\/session\/(\d+)-(recheck|replay)-[^/]*\/(replay\/[^/]+\/)?report\.html$/.exec(decodeURIComponent(location.pathname));
+    if (!m || (m[2] === 'replay') !== !!m[3] || (m[2] === 'replay') !== !!REPLAY) return null;
+    return { id: Number(m[1]), action: m[2], up: m[3] ? '../../../' : '../' };
+  })();
+  /** A recheck's report: a page of the To-do it rechecked, not a run's report with its own To do list. */
+  const RECHECK = !!JOB_PAGE && JOB_PAGE.action === 'recheck';
+  /** A page of a To-do of another run (#1085): a Replay's report, or a recheck's. */
+  const AWAY = !!REPLAY || RECHECK;
+  /** A job's report served by the Review Server: the base's report is at its root. */
+  const SERVED_SESSION = /^https?:$/.test(location.protocol) && /^\/session\//.test(location.pathname);
+  /** The run a Replay's or a recheck's page is of, once read (#1085); null when it isn't on this machine. */
+  let ORIGIN = null;
+  /** The Review Session, from session.js, on a job's page; null elsewhere. */
+  let SESSION = null;
+  /** A run's own report, which summary.json gives its To-dos (#1049): it opens on them; one written before, on All tests. */
+  const HAS_TODOS = !AWAY && typeof SUM.headline === 'string';
+  const TODOS = HAS_TODOS ? (SUM.todos || []) : [];
   const unchecked = SCENARIOS.filter((s) => s.unchecked);
-  const changedView = () => changedRun && VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change), cls: '' });
-  if (GUIDED) {
+  // a Replay's or a recheck's page first (#1085), else the To do list, else All tests
+  if (AWAY) VIEWS.push({ id: REPLAY ? 'replay' : 'recheck', label: REPLAY ? 'Replay' : 'Recheck', list: SCENARIOS });
+  if (HAS_TODOS) {
     const dirs = new Set(TODOS.flatMap((p) => p.scenarios || []));
-    VIEWS.push({ id: 'home', label: 'To do', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)), count: TODOS.filter((p) => p.kind !== 'later').length,
-      cls: SUM.failed ? 'error' : 'warning' });
-    changedView();
+    VIEWS.push({ id: 'home', label: 'To do', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)) });
+  }
+  if (changedRun) VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change) });
+  if (HAS_TODOS) {
     // the tests that end without a check, which the To-dos list under Later, open from there
-    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '', hidden: true });
+    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked });
     // the map of views, a page of its own from the To do list (#1082)
-    VIEWS.push({ id: 'map', label: 'Where they are in the app', list: [], cls: '', hidden: true });
-  } else {
-    VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
-    changedView();
-    VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter((s) => s.status === 'failed' || attention(s).length > 0), cls: 'warning' });
-    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
+    VIEWS.push({ id: 'map', label: 'Where they are in the app', list: [] });
   }
   // the Viewport Comparisons of runs compared: each a table of scenarios against Viewports, which no To-do replaces
-  (R.viewportComparisons || []).forEach((vc, i) => {
+  (R.viewportComparisons || []).forEach((vc) => {
     const runs = new Set(vc.scenarios.flatMap((x) => Object.values(x.evidenceDirs || {})));
-    const fails = vc.scenarios.filter((x) => Object.values(x.status).some((st) => st !== 'passed')).length;
-    VIEWS.push({ id: 'viewports-' + vc.tool, label: `Viewports on ${toolName(vc.tool)}`, list: SCENARIOS.filter((s) => runs.has(s.evidenceDir)),
-      viewports: vc, index: i, count: vc.scenarios.length, cls: fails ? 'error' : '', compare: true });
+    VIEWS.push({ id: 'viewports-' + vc.tool, label: `Viewports on ${toolName(vc.tool)}`, list: SCENARIOS.filter((s) => runs.has(s.evidenceDir)), viewports: vc });
   });
   const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
-  if (recorded.length) VIEWS.push({ id: 'video', label: 'Videos', list: recorded, cls: '' });
-  if (!GUIDED) VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
-  VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS, cls: '' });
+  if (recorded.length) VIEWS.push({ id: 'video', label: 'Videos', list: recorded });
+  VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS });
   const view = (id) => VIEWS.find((v) => v.id === id);
-  const firstView = view('home') || (changedRun && view('changed').list.length ? view('changed') : null)
-    || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
+  const firstView = AWAY || HAS_TODOS ? VIEWS[0] : view('all');
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
-  const S = { view: firstView.id, query: '', open: { video: true, page: true, view: true, changes: true, failure: true } };
-  if (GUIDED) {
-    initShell();
-    initTerms();
-  }
+  const S = { view: firstView.id, query: '', open: { video: true, page: true, view: true, changes: true, failure: true, tried: true, ended: true, since: true } };
+  initShell();
+  initTerms();
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
@@ -302,7 +285,7 @@
     // a To-do's coach: #todo=2&stage=1&tab=video, its number counted from 1 as the home page shows it; an old
     // #problem=2 (before #1080) still opens its To-do
     const n = Number(p.get('todo') ?? p.get('problem'));
-    const todo = GUIDED && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
+    const todo = HAS_TODOS && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
     S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
     S.tab = p.get('tab');
     S.todo = S.scenario ? null : todo;
@@ -346,11 +329,13 @@
   /** The test of a To-do's coach, in its hash only when it isn't the To-do's first. */
   const testParam = (todo, test) => !!test && ((TODOS[todo] || {}).scenarios || []).indexOf(test) > 0;
   function render() {
-    if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.todo == null)) { PLAYER.stop(); PLAYER = null; }
+    if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.todo == null && !awayPage())) { PLAYER.stop(); PLAYER = null; }
     if (S.scenario) scenarioView();
     else if (S.todo != null) coachView();
     else runView();
   }
+  /** A Replay's or a recheck's own page, not its Test details. */
+  const awayPage = () => AWAY && !S.scenario && S.view === firstView.id;
   addEventListener('popstate', () => { readHash(); render(); });
 
   // ---------------------------------------------------------------------------------------------- the shell (#1081)
@@ -358,7 +343,7 @@
   /*
    * The guided report's shell, on every one of its pages (ADR 0041): a top bar naming the run in words, a main menu
    * as a rail on the left (a drawer below about 50rem), and under the top bar the Experimental notice and a
-   * breadcrumb that says where you are and the way back. A Replay's report keeps its own side panel (#1085).
+   * breadcrumb that says where you are and the way back.
    */
   function initShell() {
     app.classList.add('guided');
@@ -371,10 +356,9 @@
     top.insertAdjacentHTML('beforeend', '<p class="run-words" id="run-words"></p>');
     app.append(top);
     app.querySelector('vaadin-drawer-toggle').setAttribute('aria-label', 'Show or hide the main menu');
-    const rail = drawer;
+    const rail = document.getElementById('side');
     rail.id = 'rail';
     rail.className = 'rail';
-    drawer = null;
     const shellMain = main;
     shellMain.removeAttribute('id');
     shellMain.className = 'shell';
@@ -393,23 +377,30 @@
     shellMain.querySelector('#crumbs').addEventListener('click', (e) => {
       const a = e.target.closest('a[data-crumb]');
       if (!a) return;
-      e.preventDefault();
       const k = a.dataset.crumb;
       const c = k === 'back' ? CRUMBS.back : CRUMBS.list[Number(k)];
-      if (c && c.go) c.go();
+      // a crumb of the run a Replay or a recheck is a page of is a link to its report
+      if (!c || !c.go) return;
+      e.preventDefault();
+      c.go();
     });
   }
 
-  /** The run in words, as the top bar names it: its Testing Tool, when, its commit, and its counts. */
+  /**
+   * The run in words, as the top bar names it: its Testing Tool, when, its commit, and its counts. A Replay's and a
+   * recheck's top bar names the run they were run on, once it is read; a Replay of a run not on this machine names
+   * itself.
+   */
   function runWords() {
+    const sum = AWAY && ORIGIN ? ORIGIN.sum : SUM, compared = Array.isArray(sum.runs);
     const parts = [];
-    if (COMPARED) parts.push(`<b>Runs compared</b> on ${esc(andList([...new Set(SUM.runs.map((r) => toolName(r.tool)))]))}`);
-    else parts.push(`<b>${esc(toolName(SUM.tool))} run</b>`);
-    const at = shortWhen(SUM.startedAt);
+    if (compared) parts.push(`<b>Runs compared</b> on ${esc(andList([...new Set(sum.runs.map((r) => toolName(r.tool)))]))}`);
+    else parts.push(`<b>${esc(toolName(sum.tool))} ${REPLAY && !ORIGIN ? 'Replay' : 'run'}</b>`);
+    const at = shortWhen(REPLAY && !ORIGIN ? (SCENARIOS[0] || {}).startedAt : sum.startedAt);
     if (at) parts.push(esc(at));
-    if (!COMPARED && SUM.commit) parts.push(`commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}`);
-    const total = SUM.passed + SUM.failed + SUM.skipped;
-    parts.push(`<span class="ok">${SUM.passed} of ${plural(total, 'test', 'tests')} passed</span>${SUM.failed ? `, <span class="ko">${SUM.failed} failed</span>` : ''}${SUM.skipped ? `, ${SUM.skipped} skipped` : ''}`);
+    if (!compared && sum.commit) parts.push(`commit <code>${esc(sum.commit.slice(0, 7))}</code>${sum.uncommittedChanges ? ' with uncommitted changes' : ''}`);
+    const total = sum.passed + sum.failed + sum.skipped;
+    if (!(REPLAY && !ORIGIN)) parts.push(`<span class="ok">${sum.passed} of ${plural(total, 'test', 'tests')} passed</span>${sum.failed ? `, <span class="ko">${sum.failed} failed</span>` : ''}${sum.skipped ? `, ${sum.skipped} skipped` : ''}`);
     return parts.join('<span class="sep" aria-hidden="true"> · </span>');
   }
   const andList = (xs) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
@@ -429,6 +420,7 @@
   const todosLeft = () => TO_FIX.filter((p) => rechecked(p) !== 'fixed').length;
   /** The main menu's item the page is under. */
   function menuItem() {
+    if (AWAY) return ORIGIN && ORIGIN.todo != null ? 'home' : ORIGIN ? 'all' : 'here';
     if (S.scenario && S.from) return 'home';
     if (!S.scenario && S.todo != null) return 'home';
     if (S.view === 'unchecked' || S.view === 'map') return 'home';
@@ -436,10 +428,11 @@
   }
 
   function railHtml() {
+    if (AWAY) return awayRail();
     const current = menuItem();
     const item = (id, label, count, view = id) => `<li><a href="#${view === firstView.id ? '' : 'view=' + encodeURIComponent(view)}" data-view="${esc(view)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
       <span class="label">${esc(label)}</span><span class="count">${esc(count)}</span></a></li>`;
-    let items = item('home', 'To do', `${todosLeft()} left`)
+    let items = (HAS_TODOS ? item('home', 'To do', `${todosLeft()} left`) : '')
       + item('all', 'All tests', plural(testCount(), 'test', 'tests'));
     const video = view('video');
     if (video) items += item('video', 'Videos', plural(video.list.length, 'video', 'videos'));
@@ -455,8 +448,30 @@
     const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
       + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
     return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${COMPARED ? 'These runs' : 'This run'}</p><ul>${items}</ul></nav>
-      <div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span aria-hidden="true">?</span> Help</button>
+      ${railFoot(files)}`;
+  }
+  const railFoot = (files) => `<div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span aria-hidden="true">?</span> Help</button>
       ${COMPARED ? comparedHead() : ''}<p class="small muted files">The same results as text: ${files}</p></div>`;
+
+  /**
+   * The main menu of a Replay's or a recheck's page (#1085): the run's it was run on, each item a link to that run's
+   * report, To do current when it is a page of a To-do; this page's own files below. Without the run, this page.
+   */
+  function awayRail() {
+    const files = '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
+    const current = menuItem(), o = ORIGIN;
+    const item = (id, label, count, to) => `<li><a href="${esc(to)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
+      <span class="label">${esc(label)}</span><span class="count">${esc(count)}</span></a></li>`;
+    let items;
+    if (o) {
+      items = (o.todos.length || o.sum.headline != null ? item('home', 'To do', `${o.left()} left`, o.href + '#') : '')
+        + item('all', 'All tests', plural(o.sum.passed + o.sum.failed + o.sum.skipped, 'test', 'tests'), o.href + '#view=all')
+        + (o.videos ? item('video', 'Videos', plural(o.videos, 'video', 'videos'), o.href + '#view=video') : '');
+    } else {
+      items = item('here', REPLAY ? 'This Replay' : 'This recheck', plural(SCENARIOS.length, 'test', 'tests'), '#');
+    }
+    return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${o ? (REPLAY ? 'The run it replayed' : 'The run it rechecked') : 'This run'}</p><ul>${items}</ul></nav>
+      ${railFoot(files)}`;
   }
 
   /** The guide's page on reports, which Help links. */
@@ -532,7 +547,18 @@
   /** Where the page is, and the way back: to where the person came from, never home by default. */
   function crumbs() {
     let list, back = null;
-    if (S.scenario) {
+    if (AWAY) {
+      list = awayCrumbs();
+      if (S.scenario) {
+        const here = list[list.length - 1];
+        here.href = '#';
+        here.go = () => go({ view: firstView.id });
+        list = list.concat([{ label: 'Test details' }]);
+        back = { label: `← Back to the ${REPLAY ? 'Replay' : 'recheck'}`, href: '#', go: here.go };
+      } else {
+        back = ORIGIN && ORIGIN.back;
+      }
+    } else if (S.scenario) {
       const f = S.from;
       if (f) {
         const p = TODOS[f.todo];
@@ -563,7 +589,6 @@
 
   /** Draws the shell around the page: the run's words, the main menu, the notice and the breadcrumb. */
   function drawShell() {
-    if (!GUIDED) return;
     document.getElementById('run-words').innerHTML = runWords();
     document.getElementById('rail').innerHTML = railHtml();
     document.getElementById('notice').innerHTML = experimentalBanner();
@@ -583,16 +608,6 @@
     return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
   }
 
-  function runHead() {
-    if (COMPARED) return comparedHead();
-    const tool = toolName(SUM.tool) + (SUM.browser ? ` (${SUM.browser})` : '');
-    const started = SUM.startedAt ? `started ${when(SUM.startedAt)}, ${duration(SUM.durationMs)}` : '';
-    const commit = SUM.commit ? `commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
-    return `<div class="runhead"><div class="tool">${SUM.replay ? 'Replay on ' : 'Run on '}${esc(tool)}</div>
-      <div class="counts"><span class="ok">${SUM.passed} passed</span><span class="ko">${SUM.failed} failed</span><span class="muted">${SUM.skipped} skipped</span></div>
-      <div class="muted small">${[started, commit].filter(Boolean).join(' · ')}</div></div>`;
-  }
-
   /** Runs compared: each run, the reference first, with its counts and what it tested. */
   function comparedHead() {
     const runs = SUM.runs.map((r) => {
@@ -601,17 +616,6 @@
         <div class="small"><span class="ok">${r.passed} passed</span> · <span class="ko">${r.failed} failed</span> · <span class="muted">${r.skipped} skipped</span>${commit}</div></li>`;
     }).join('');
     return `<div class="runhead"><div class="tool">Runs compared</div><ul class="runs">${runs}</ul></div>`;
-  }
-
-  function replayHeader() {
-    const r = SUM.replay;
-    if (!r || !r.header) return '';
-    const lines = r.header.map((line) => {
-      const shown = esc(line);
-      return r.reportPage && line.startsWith('  Original run: ' + r.reportPage)
-        ? shown.replace(esc(r.reportPage), `<a href="${href(r.reportPage)}">${esc(r.reportPage)}</a>`) : shown;
-    });
-    return `<pre class="replay-header">${lines.join('\n')}</pre>`;
   }
 
   /** What the view is about, above its grid. */
@@ -629,30 +633,26 @@
       const vc = v.viewports;
       return `<p class="lead">The same tests on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
     }
-    if (v.id === 'video' && !GUIDED) return '<p class="lead">The tests recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
-    if (v.id === 'all' && GUIDED && testCount() > SCENARIOS.length) {
+    if (v.id === 'all' && testCount() > SCENARIOS.length) {
       // the top bar counts every test of the run: those skipped without starting left no evidence to list (#1081)
       const gone = testCount() - SCENARIOS.length;
       return `<p class="lead" id="not-started">${testCount()} tests: the ${plural(SCENARIOS.length, 'one', 'ones')} below, and ${plural(gone, 'test', 'tests')} skipped without starting, which left no evidence. The build's own test report names ${gone === 1 ? 'it' : 'them'}.</p>`;
     }
-    if (v.id === 'look') return '<p class="lead">Failed tests, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
     return '';
   }
 
-  /** The grid's third column: what to look at in the row, for its view. */
+  /**
+   * The grid's third column: each scenario's To-dos, as the To do list numbers them; in a report written before
+   * To-dos, where a failed one failed.
+   */
   function lookCell(sc, v) {
     const parts = [];
     if (v.id === 'changed' || (changedRun && sc.change)) {
       parts.push(`<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)}</span>`);
       if (sc.stepsDiff) parts.push(sc.stepsDiff.added || sc.stepsDiff.removed ? `<span class="small"><span class="ok">+${sc.stepsDiff.added}</span> <span class="ko">−${sc.stepsDiff.removed}</span> against the base run</span>` : '<span class="small muted">same User Steps as the base run</span>');
     }
-    if (GUIDED) {
-      // a run's own report names each scenario's To-do, as the To-dos page numbers it, rather than what to look at
-      parts.push(todosOf(sc).map((p) => todoTag(p)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
-      return parts.join(' ');
-    }
-    if (sc.status === 'failed') parts.push(`at <code>${esc(sc.failedStep || 'no User Step')}</code>`);
-    parts.push(badges(attention(sc)));
+    if (!HAS_TODOS && sc.status === 'failed') parts.push(`<span class="small">Failed at <code>${esc(sc.failedStep || 'no User Step')}</code></span>`);
+    parts.push(todosOf(sc).map((p) => todoTag(p)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
     return parts.join(' ');
   }
   /** `code` in a hint, as summary.json phrases it, shown as code. */
@@ -665,8 +665,15 @@
     S.from = null;
     document.title = COMPARED ? 'Unified UI Tests · Runs compared' : `Unified UI Tests · ${toolName(SUM.tool)}`;
     const v = view(S.view);
-    sideNav();
     drawShell();
+    if (v.id === 'replay') {
+      replayView();
+      return;
+    }
+    if (v.id === 'recheck') {
+      recheckView();
+      return;
+    }
     if (v.id === 'home') {
       homeView();
       return;
@@ -682,43 +689,11 @@
     runGrid(v);
   }
 
-  /** The side panel of the run: its counts, then its views. */
-  function sideNav() {
-    if (GUIDED) return; // the shell's main menu instead (#1081)
-    const item = (x, slot) => `<vaadin-side-nav-item data-view="${esc(x.id)}"${slot ? ' slot="children"' : ''}>${esc(x.label)}<span class="badge ${(x.count ?? x.list.length) ? x.cls : ''}" slot="suffix">${x.count ?? x.list.length}</span></vaadin-side-nav-item>`;
-    // the Compare views under one item, opened: where the runs are side by side
-    const compares = VIEWS.filter((x) => x.compare);
-    let items = '', grouped = false;
-    for (const x of VIEWS) {
-      if (x.hidden) continue;
-      if (!x.compare) items += item(x);
-      else if (!grouped) {
-        grouped = true;
-        items += `<vaadin-side-nav-item id="compare-group" expanded>Compare${compares.map((c) => item(c, true)).join('')}</vaadin-side-nav-item>`;
-      }
-    }
-    const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
-      + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
-    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Tests">${items}</vaadin-side-nav><p class="small muted files">Also: ${files}</p>`;
-    const nav = drawer.querySelector('#nav');
-    nav.querySelectorAll('vaadin-side-nav-item').forEach((item) => setCurrent(item, item.dataset.view === S.view));
-    nav.addEventListener('click', (e) => {
-      const item = e.target.closest('vaadin-side-nav-item[data-view]');
-      if (item) {
-        S.view = item.dataset.view;
-        S.cell = null;
-        S.todo = null;
-        writeHash(true);
-        render();
-      }
-    });
-  }
-
   /** A list's line of what it is for and what to do next, on a run's own report (#1084). */
   function gridIntro(v) {
-    if (!GUIDED) return '';
     const line = {
-      all: `Every ${term('Test', 'test')} of this run, passing or not. <b>Next:</b> pick one to open its details; the To-do column says which ${term('To-do')} it is in.`,
+      all: HAS_TODOS ? `Every ${term('Test', 'test')} of this run, passing or not. <b>Next:</b> pick one to open its details; the To-do column says which ${term('To-do')} it is in.`
+        : `Every ${term('Test', 'test')} of this run, passing or not. This report was written before reports had a To do list. <b>Next:</b> pick a test to open its details.`,
       video: `The ${term('Test', 'tests')} recorded on ${term('Video', 'video')}. <b>Next:</b> pick one to play it, its ${term('Step', 'steps')} as chapters.`,
       changed: `The ${term('Test', 'tests')} that call code this PR changed. <b>Next:</b> pick one to open its details; the To-do column says what to do about it.`,
       unchecked: `${term('Later')}: passing ${term('Test', 'tests')} whose last ${term('Step', 'steps')} nothing checks. Nothing breaks now. <b>Next:</b> when you next change one, end it with a check.`,
@@ -727,13 +702,13 @@
   }
 
   function runGrid(v) {
-    main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${gridIntro(v)}${lead(v)}
+    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${gridIntro(v)}${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search tests, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search tests, test classes and steps">
         <vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field><span class="muted" id="count" role="status"></span></div>
       <vaadin-grid id="grid" theme="row-stripes wrap-cell-content" aria-label="${esc(v.label)}">
         <vaadin-grid-column id="c-st" width="3rem" flex-grow="0" header=""></vaadin-grid-column>
         <vaadin-grid-column id="c-name" header="Test" flex-grow="3"></vaadin-grid-column>
-        <vaadin-grid-column id="c-look" header="${GUIDED ? 'To-do' : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
+        <vaadin-grid-column id="c-look" header="${HAS_TODOS ? 'To-do' : 'Result'}" flex-grow="2"></vaadin-grid-column>
         <vaadin-grid-column id="c-time" header="Time" width="5.5rem" flex-grow="0" text-align="end"></vaadin-grid-column>
       </vaadin-grid>
       <p class="muted" id="empty" hidden></p>`;
@@ -759,7 +734,7 @@
       const empty = main.querySelector('#empty');
       empty.hidden = items.length > 0;
       grid.hidden = items.length === 0;
-      empty.textContent = v.list.length ? 'No test matches.' : { failed: 'No test failed.', look: 'Nothing to look at.', changed: '' }[v.id] ?? 'None.';
+      empty.textContent = v.list.length ? 'No test matches.' : { changed: '' }[v.id] ?? 'None.';
     };
     search.value = S.query;
     search.addEventListener('value-changed', (e) => {
@@ -772,7 +747,6 @@
     grid.addEventListener('active-item-changed', (e) => {
       if (e.detail.value) open(e.detail.value);
     });
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
     if (!S.query) requestAnimationFrame(() => search.focus());
   }
 
@@ -933,7 +907,7 @@
     const everything = COMPARED || !TO_FIX.length ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !open.length });
     const links = [TO_FIX.length && view('map') ? '<a href="#view=map" data-view-link="map" id="map-link">See where they are in the app →</a>' : '',
       `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join('');
-    main.innerHTML = replayHeader() + `<div class="g-home">
+    main.innerHTML = `<div class="g-home">
       <h2 class="view-title">To do</h2>
       ${intro(TO_FIX.length ? `What this run asks of you, in the order to do it. <b>Next:</b> press <b>Start</b> on the first ${term('To-do')}; it walks you through it.`
         : `What this run asks of you: nothing now. Browse the ${term('Test', 'tests')} in <b>All tests</b>${view('video') ? `, or watch a ${term('Video', 'video')} in <b>Videos</b>` : ''}.`)}
@@ -1300,6 +1274,445 @@
     if (box) copyInto(box, button.dataset.line, button.textContent.includes('AI Agent') ? 'Paste it to your AI Agent, in the project:' : 'Run it in the project:', 'replay-line g-cmd');
   }
 
+  // ---------------------------------------------------------------------------------------------- a Replay's and a recheck's page (#1085)
+
+  /*
+   * A Replay's report and a recheck job's report are pages of the To-do they were run for (ADR 0041): in the shell of
+   * the run they were run on, its words in the top bar, its menu, and a breadcrumb back to the To-do. That run is
+   * read from its own data.js beside its report.html: a Replay's summary.json names it (replay.reportPage), a job of
+   * the Review Session finds it from the session (session.js, beside session.json). Opened alone, with neither on
+   * this machine, the page is the Replay's or the recheck's own.
+   */
+
+  /** Reads a classic script; done(true) once it ran, done(false) when it isn't there. */
+  function loadScript(src, done) {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => done(true);
+    script.onerror = () => done(false);
+    document.head.append(script);
+  }
+
+  /**
+   * Reads another run's data.js, which sets window.unifiedReport: this page's own stays, a scenario's report-texts.js
+   * still finds it there, and the other run's is handed to done; null when it isn't there.
+   */
+  function loadRun(src, done) {
+    let got = null;
+    Object.defineProperty(window, 'unifiedReport', { configurable: true, get: () => R, set: (v) => { got = v; } });
+    loadScript(src, () => done(got && got.summary ? got : null));
+  }
+
+  /** Reads the run this page is of, then draws. */
+  function loadOrigin(then) {
+    if (!AWAY) { then(); return; }
+    const withRun = (page) => {
+      if (!page) { then(); return; }
+      loadRun(page.replace(/[^/]*$/, '') + 'data.js', (run) => {
+        if (run) ORIGIN = origin(run, page);
+        then();
+      });
+    };
+    if (JOB_PAGE) {
+      loadScript(JOB_PAGE.up + 'session.js', () => {
+        SESSION = window.unifiedSession || null;
+        const page = SESSION && SESSION.baseReport;
+        withRun(SERVED_SESSION ? '/report.html' : !page ? null : /^[a-z]+:/.test(page) ? page : JOB_PAGE.up + page);
+      });
+      return;
+    }
+    const page = REPLAY.reportPage;
+    withRun(page && /(^|\/)report\.html$/.test(page) && !(REPLAY.origin || {}).ci ? page : null);
+  }
+
+  /** This page's job in the Review Session; null for a Replay run on its own, or without the session. */
+  const awayJob = () => JOB_PAGE && SESSION ? (SESSION.jobs || []).find((j) => j.id === JOB_PAGE.id) || null : null;
+
+  /**
+   * The run this page is of: its summary, its report's address, its To-dos, the test this page is about in it, and
+   * the To-do it was run for: the one the page asked from, else the first To-do of the test.
+   */
+  function origin(run, page) {
+    const sum = run.summary;
+    const todos = typeof sum.headline === 'string' && !sum.replay ? sum.todos || [] : [];
+    const job = awayJob(), mine = SCENARIOS[0] || {};
+    const dir = job && job.scenarios[0] ? job.scenarios[0] : mine.evidenceDir;
+    const row = (sum.scenarios || []).find((s) => s.evidenceDir === dir) || (sum.scenarios || []).find((s) => s.testClass === mine.testClass
+      && s.testMethod === mine.testMethod && String(s.invocation || '') === String(mine.invocation || ''));
+    const us = row ? (run.userSteps || {})[row.evidenceDir] || {} : null;
+    const test = row ? Object.assign({}, row, { us, steps: us.steps || [] }) : null;
+    const inTodo = (i) => !!todos[i] && todos[i].kind !== 'later' && !!test && (todos[i].scenarios || []).includes(test.evidenceDir);
+    let todo = job && job.todo && inTodo(job.todo - 1) ? job.todo - 1 : null;
+    if (todo == null && test) {
+      const i = todos.findIndex((p, k) => inTodo(k));
+      todo = i >= 0 ? i : null;
+    }
+    const o = { sum, href: page, todos, todo, test, videos: Object.values(run.userSteps || {}).filter((x) => x.video && x.video.file).length };
+    o.left = () => todos.filter((p, i) => p.kind !== 'later' && todoState(i) !== 'fixed').length;
+    const p = todo != null ? todos[todo] : null;
+    // back to the To-do's coach on this test, at See it for a Replay, at Recheck for a recheck
+    const coach = p ? `#todo=${todo + 1}&stage=${REPLAY ? 1 : 3}${(p.scenarios || []).indexOf(test.evidenceDir) > 0 ? '&test=' + encodeURIComponent(test.evidenceDir) : ''}` : null;
+    o.todoHref = coach && page + coach;
+    o.back = p ? { label: '← Back to the to-do', href: o.todoHref }
+      : test ? { label: '← Back to the test', href: page + '#scenario=' + encodeURIComponent(test.evidenceDir) }
+      : { label: '← Back to the run', href: page };
+    return o;
+  }
+
+  /** What the Review Session says of a To-do of the run: fixed, flaky or still; null when no recheck told. */
+  function todoState(i) {
+    const told = served() ? LIVE.review.todos : SESSION && SESSION.todos;
+    const x = (told || []).find((t) => t.index === i);
+    return x ? x.state || null : null;
+  }
+
+  /** 17:40: when the Replay or the recheck ran, in the reader's time. */
+  function hhmm(iso) {
+    const d = new Date(iso || '');
+    return isNaN(d) || d.getTime() <= 0 ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  /** When this page's Replay or recheck started: its job's start, else its test's. */
+  const awayAt = () => { const j = awayJob(); return (j && (j.startedAt || j.queuedAt)) || (SCENARIOS[0] || {}).startedAt; };
+
+  /** The Replays and rechecks of this page's To-do in the session, in the order they ran; [] without the session. */
+  function triedJobs() {
+    if (!SESSION || !ORIGIN) return [];
+    const o = ORIGIN, p = o.todo != null ? o.todos[o.todo] : null;
+    const dirs = p ? p.scenarios || [] : o.test ? [o.test.evidenceDir] : [];
+    return (SESSION.jobs || []).filter((j) => (j.action === 'replay' || j.action === 'recheck')
+      && (j.todo && p ? j.todo === o.todo + 1 : j.scenarios.some((d) => dirs.includes(d))));
+  }
+  /** A step of the run by its index, as it numbers it. */
+  const stepNumber = (index) => {
+    const r = ORIGIN && ORIGIN.test ? stepRows(ORIGIN.test).find((x) => x.e.index === String(index)) : null;
+    return r ? r.e.number ?? r.e.index : index;
+  };
+
+  /** Where the page is, as the breadcrumb's last crumb says it: “Replay before step 7, 17:40”, “Recheck 2, 18:03”. */
+  function awayLabel() {
+    const at = hhmm(awayAt());
+    if (REPLAY) return `Replay before step ${stepNumber(REPLAY.heldBefore)}${at ? ', ' + at : ''}`;
+    const job = awayJob(), k = job ? triedJobs().filter((j) => j.action === 'recheck' && j.id <= job.id).length : 0;
+    return `Recheck${k ? ' ' + k : ''}${at ? ', ' + at : ''}`;
+  }
+
+  /** The breadcrumb of a Replay's or a recheck's page: To do › the To-do › this page, each a link to the run's report. */
+  function awayCrumbs() {
+    const here = { label: awayLabel() }, o = ORIGIN;
+    if (!o) return [here];
+    if (o.todo != null) {
+      const p = o.todos[o.todo];
+      return [{ label: 'To do', href: o.href + '#' }, { label: `${o.todo + 1}. ${todoName(p)}`, href: o.todoHref }, here];
+    }
+    const all = { label: 'All tests', href: o.href + '#view=all' };
+    return o.test ? [all, { label: `${shortClass(o.test)} › ${o.test.testMethod}`, href: o.back.href }, here] : [all, here];
+  }
+
+  /** The code a Replay or a recheck ran on: the job's working tree, else the commit its summary names. */
+  function codeWords() {
+    const t = (awayJob() || {}).workingTree;
+    if (t && t.commit) {
+      const files = Object.keys(t.files || {});
+      const names = files.map((f) => f.replace(/^.*\//, ''));
+      return `on commit <code>${esc(t.commit.slice(0, 7))}</code>${files.length ? ` + ${plural(files.length, 'changed file', 'changed files')}: ${esc(names.length > 3 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', '))}` : ''}`;
+    }
+    return SUM.commit ? `on commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
+  }
+
+  /** Where a Replay ran, in words: “Playwright (chromium)”. */
+  const ranOn = (tool, browser) => toolName(tool) + (browser ? ` (${browser})` : '');
+
+  /** A page's verdict: what happened in a few words, what it ran on, and its one button. */
+  function verdictBox(cls, big, meta, more, acts) {
+    return `<section class="verdict ${cls}" id="verdict" aria-label="Verdict"><div class="grow"><p class="big" id="verdict-words">${big}</p>
+      <p class="small muted">${meta.filter(Boolean).join('<span class="sep" aria-hidden="true"> · </span>')}</p>${more}</div>${acts ? `<div class="verdict-acts">${acts}</div>` : ''}</section>`;
+  }
+
+  /** The step list's “ran”, “held before”, “not run” and “was ✘”, on a Replay's and a recheck's page. */
+  const ranMark = (words, cls = 'muted') => `<span class="st ${cls}">${words}</span>`;
+
+  /** A Replay's page, its To-do's: where it held and how it ended, its steps, what was tried on the page, the page, the video. */
+  function replayView() {
+    const sc = SCENARIOS[0], r = REPLAY;
+    if (!sc) { main.innerHTML = '<p class="muted">The Replay recorded no test.</p>'; return; }
+    document.title = `Replay of ${sc.displayName} · Unified UI Tests`;
+    const end = replayEnd(sc, r), job = awayJob();
+    const start = new Date(sc.startedAt || ''), span = isNaN(start) ? '' : `${hhmm(sc.startedAt)} – ${hhmm(new Date(start.getTime() + (sc.durationMs || 0)).toISOString())}`;
+    const verdict = (r.header || []).find((l) => /^\s*Verdict: /.test(l));
+    const words = verdict ? verdict.replace(/^\s*Verdict: (?:[a-z-]+|none) — /, '') : '';
+    const base = job ? job.scenarios[0] : ORIGIN && ORIGIN.test ? ORIGIN.test.evidenceDir : sc.evidenceDir;
+    const again = served() ? act({ action: 'replay', scenarios: [base], step: r.heldBefore, label: 'Replay again' })
+      : againLine(sc) ? `<button type="button" class="g-btn" data-line="${esc(againLine(sc))}">Replay again</button><div class="g-line" hidden></div>` : '';
+    const parts = replayParts(sc);
+    main.innerHTML = `<div class="a-page">
+      <h2 class="view-title">${term('Replay')} of ${esc(shortClass(sc))} › ${esc(sc.displayName)}</h2>
+      ${intro(`What happened in a ${term('Replay')} you ran: where it held, what you tried on the page, and how it ended. <b>Next:</b> ${ORIGIN && ORIGIN.todo != null ? 'back to the to-do, to fix the code' : 'back to the test'}.`)}
+      ${verdictBox(end.cls, esc(end.words), [esc(ranOn(r.tool, r.browser)), span, codeWords()], words ? `<p class="small" id="verdict-line">Verdict: ${esc(words)}</p>` : '', again)}
+      ${served() ? livePanel({ evidenceDir: base }) : ''}
+      <div class="a-layout"><section class="a-panel" aria-labelledby="a-steps"><h3 id="a-steps">Steps</h3>${replaySteps(sc, r)}
+        <p class="small"><a id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a></p></section>
+        <div class="a-parts">${sectionsHtml(parts)}</div></div></div>`;
+    awayWire(sc, parts);
+  }
+
+  /** Where a Replay held and how it ended, in words: “Held before step 7, then ended by you”. */
+  function replayEnd(sc, r) {
+    const n = stepNumber(r.heldBefore);
+    const start = r.heldBefore == null ? 'Held nowhere' : String((r.header || [])[0] || '').includes('which it never reached')
+      ? `Never reached step ${n}` : `Held before step ${n}`;
+    const f = sc.us.failure || sc.failure || {};
+    const ended = /Replay\$Ended$/.test(f.type || '') ? String(f.message || '').replace(/^Replay ended: /, '') : null;
+    const said = (((sc.us.replayEvidence || {}).conversation) || []).filter((c) => c.kind === 'command' && /^end( all)?$/.test(c.text || '')).pop();
+    let then, cls = '';
+    if (r.takenOverAt) then = `taken over by you before step ${stepNumber(r.takenOverAt)}`;
+    else if (ended != null) then = /by the end (all )?command/.test(ended) ? `ended by ${said && said.from === 'agent' ? 'the AI Agent' : 'you'}` : `ended: ${ended}`;
+    else if (sc.status === 'passed') {
+      then = r.verdict === 'passed-with-changes' ? 'passed, only with the changes made while held' : 'passed';
+      cls = r.verdict === 'passed-with-changes' ? 'warn' : 'ok';
+    } else if (sc.status === 'failed') {
+      const at = failedRow(sc);
+      then = at ? `failed at step ${at.e.number ?? at.e.index}` : 'failed';
+      cls = 'ko';
+    } else then = `ended ${sc.status || 'without a result'}`;
+    return { words: `${start}, then ${then}`, cls };
+  }
+
+  /** The Replay's line, held before the same step: Replay again from a file copies it. */
+  function againLine(sc) {
+    const t = ORIGIN && ORIGIN.test;
+    const line = sc.us.replay || (sc.us.failure && sc.us.failure.replay) || (t && (t.us.replay || (t.us.failure && t.us.failure.replay)));
+    if (!line || REPLAY.heldBefore == null) return null;
+    const step = ' -Dvaadin.testing.replay.step=' + shell(REPLAY.heldBefore);
+    return / -Dvaadin\.testing\.replay\.step=\S+/.test(line) ? line.replace(/ -Dvaadin\.testing\.replay\.step=\S+/, step) : line + step;
+  }
+
+  /**
+   * The Replay's steps: those it ran, the step it held before, and the run's steps after it, which it didn't run. A
+   * step it never ran is the run's, when the run is here.
+   */
+  function replaySteps(sc, r) {
+    const ran = stepRows(sc), held = r.heldBefore, base = ORIGIN && ORIGIN.test ? stepRows(ORIGIN.test) : [];
+    const heldRan = ran.some((x) => x.e.index === held);
+    const more = [];
+    if (held != null && !heldRan) {
+      const b = base.find((x) => x.e.index === held);
+      more.push({ num: b ? b.e.number ?? b.e.index : held, text: b ? b.text : `step ${held}`, cls: 'held', st: ranMark('held before', 'held') });
+    }
+    const last = heldRan || held == null ? (ran[ran.length - 1] || {}).e : { index: held };
+    const k = last ? base.findIndex((x) => x.e.index === last.index) : -1;
+    if (k >= 0) base.slice(k + 1).forEach((b) => more.push({ num: b.e.number ?? b.e.index, text: b.text, cls: 'notrun', st: ranMark('not run') }));
+    return stepsPart(sc, {
+      st: (x) => x.e.status === 'failed' ? null : x.e.index === held ? ranMark('held before, then ran', 'held') : ranMark('ran'),
+      mark: failedRow(sc) && { index: failedRow(sc).e.index, cls: 'fails', why: failureLine(sc) }, more,
+    });
+  }
+
+  /** The parts of a Replay's page: what was tried on the page, the page when it ended, the video. */
+  function replayParts(sc) {
+    const out = [];
+    const saved = R.conversation && Array.isArray(R.conversation.entries) ? R.conversation.entries : null;
+    const said = (saved || ((sc.us.replayEvidence || {}).conversation) || []).filter((c) => c.kind === 'command' || c.kind === 'hands' || c.kind === 'note');
+    if (said.length) {
+      const n = said.filter((c) => c.kind === 'command').length;
+      out.push({ id: 'tried', title: 'What you tried on the page', hint: plural(n, 'command', 'commands'), body: () => triedHtml(said, !!saved) });
+    }
+    const shotAt = endedShot(sc);
+    out.push({ id: 'ended', title: `The page when the Replay ended: ${shotAt && shotAt.tree ? 'component tree' : 'screenshot'}`, hint: shotAt ? shotAt.hint : 'not kept',
+      body: () => !shotAt ? '<p class="muted">The Replay kept no picture of the page when it ended.</p>'
+        : shotAt.tree ? treeView(sc, shotAt.tree) : shot(shotAt.file, shotAt.box, `The page when the Replay of ${sc.displayName} ended`) });
+    out.push(awayVideo(sc, 'This Replay'));
+    return out;
+  }
+
+  /** The commands of a Replay, in order, each with its answer when its conversation.json kept it. */
+  function triedHtml(said, answers) {
+    const who = (c) => c.from === 'agent' ? 'AI Agent' : 'You';
+    const line = (c) => c.kind === 'note' ? `<span class="muted">note:</span> ${esc(c.text || '')}`
+      : c.kind === 'hands' ? `<span class="muted">used the page by hand before step ${esc(stepNumber(c.text || ''))}</span>`
+      : `<code>${esc(c.text || '')}</code>${c.via === 'report' ? ' <span class="small muted">from the report</span>' : ''}`;
+    const answer = (c) => {
+      if (c.kind !== 'command' || c.answer == null) return '';
+      const a = typeof c.answer === 'string' ? (() => { try { return JSON.parse(c.answer); } catch (e) { return { answer: c.answer }; } })() : c.answer;
+      // “ok: true” says nothing; an answer of one line reads as that line
+      const rest = a && typeof a === 'object' && !Array.isArray(a) ? Object.fromEntries(Object.entries(a).filter(([k, v]) => !(k === 'ok' && v === true))) : a;
+      const one = rest && typeof rest === 'object' ? Object.values(rest) : [];
+      const body = rest && typeof rest === 'object' ? (one.length === 1 && typeof one[0] === 'string' && !rest.error ? esc(one[0]) : answerHtml(rest)) : esc(String(rest));
+      return `<div class="a"><span aria-hidden="true">→</span><div>${body}</div></div>`;
+    };
+    return `<ol class="cmdlog" id="tried">${said.map((c) => `<li><span class="at small muted">${esc(c.at ? hhmm(c.at) : '')}</span> <b>${who(c)}</b> ${line(c)}${answer(c)}</li>`).join('')}</ol>
+      <p class="small muted">Kept: the commands that act on the test, those sent from this report, and the AI Agent’s. A lookup tried on the console page itself isn’t.${answers ? '' : ' Their answers weren’t kept with this report.'}</p>`;
+  }
+
+  /**
+   * The page when the Replay ended: the last moment of a Replay taken over, else its failure's screenshot, else the
+   * snapshot after the last step it ran; null when it kept none.
+   */
+  function endedShot(sc) {
+    const taken = ((sc.us.replayEvidence || {}).takenOver || {}).moments || [];
+    const moment = taken.filter((m) => m.screenshot).pop();
+    if (moment) return { file: sc.evidenceDir + moment.screenshot, hint: 'the last moment you explored by hand' };
+    const png = (sc.us.failure ? failureFiles(sc) : []).find((x) => x.endsWith('.png'));
+    if (png) return { file: sc.evidenceDir + png, box: sc.us.failure.highlight, hint: 'as it failed' };
+    const last = stepRows(sc).filter((x) => x.e.snapshot).pop();
+    if (!last) return null;
+    const n = last.e.number ?? last.e.index;
+    return last.e.snapshot.endsWith('.png') ? { file: sc.evidenceDir + last.e.snapshot, box: last.e.highlight, hint: `after step ${n}, the last it ran` }
+      : { tree: last.e.snapshot, hint: `after step ${n}, the last it ran` };
+  }
+
+  /** The video of a Replay's or a recheck's page: its own Video Walkthrough, else that it recorded none. */
+  const awayVideo = (sc, what) => ({ id: 'video', title: 'Video', hint: videoOf(sc) ? 'the Video Walkthrough' : 'not recorded',
+    body: () => videoOf(sc) ? '<div class="player-slot"></div>' : `<p class="muted">${what} recorded no video. A To-do’s See it records one.</p>` });
+
+  /** A recheck's page, its To-do's: passes or still fails, what it was tried with, the steps, what changed since the run. */
+  function recheckView() {
+    const job = awayJob(), o = ORIGIN;
+    const sc = (job && byDir.get(job.scenarios[0])) || SCENARIOS[0];
+    if (!sc) { main.innerHTML = '<p class="muted">The recheck recorded no test.</p>'; return; }
+    document.title = `Recheck of ${sc.displayName} · Unified UI Tests`;
+    const n = o && o.todo != null ? o.todo + 1 : null, base = o && o.test;
+    const rechecks = triedJobs().filter((j) => j.action === 'recheck' && j.scenarios.includes(sc.evidenceDir));
+    const latest = !job || !rechecks.length || rechecks[rechecks.length - 1].id === job.id;
+    const state = latest && n ? todoState(n - 1) : null;
+    let cls, big, next = '';
+    if (sc.status === 'passed') {
+      [cls, big] = state === 'fixed' ? ['ok', `✓ Passes. To-do ${n} is done.`] : state === 'flaky' ? ['warn', 'Passes now, with nothing changed: flaky, not fixed.']
+        : state === 'still' ? ['warn', 'Passes, but its evidence still has the To-do.'] : ['ok', '✓ Passes.'];
+      if (state === 'fixed') {
+        const after = o.todos.findIndex((p, i) => i > o.todo && p.kind !== 'later' && todoState(i) !== 'fixed');
+        next = after >= 0 ? `<a class="g-btn pri" id="next-todo" href="${esc(o.href + '#todo=' + (after + 1))}">Next to-do →</a>`
+          : `<a class="g-btn pri" id="next-todo" href="${esc(o.href + '#')}">Back to the To do list</a>`;
+      }
+    } else if (sc.status === 'failed') {
+      const at = failedRow(sc);
+      cls = 'ko';
+      big = `✘ ${base && base.status === 'failed' ? 'Still fails' : 'Fails'}${at ? ` at step ${at.e.number ?? at.e.index}` : ''}`;
+    } else {
+      cls = '';
+      big = `The test didn’t end: ${sc.status || 'no result'}`;
+    }
+    const all = stepRows(sc);
+    const r = failedRow(sc) || (base && failedRow(base) && all.find((x) => x.e.index === failedRow(base).e.index)) || all[all.length - 1] || null;
+    const parts = recheckParts(sc, base, r);
+    const nextLine = sc.status === 'passed' ? (state === 'fixed' ? 'it passes, so this To-do is done: go to the next one' : 'look at what changed since the run')
+      : 'back to the to-do, to change the code again';
+    main.innerHTML = `<div class="a-page">
+      <h2 class="view-title">${term('Recheck')}${n ? ` of to-do ${n}` : ''}: ${esc(shortClass(sc))} › ${esc(sc.displayName)}</h2>
+      ${intro(`The result of running the ${term('Test', 'test')} again, a ${term('Recheck', 'recheck')}, on your code as it was then. <b>Next:</b> ${nextLine}.`)}
+      ${verdictBox(cls, esc(big), [esc(toolName(SUM.tool)), esc(hhmm(awayAt())), plural(all.length, 'step', 'steps'), codeWords()], '', next)}
+      ${triedChips(job)}
+      <div class="a-layout"><section class="a-panel" aria-labelledby="a-steps"><h3 id="a-steps">Steps</h3>${recheckSteps(sc, base)}
+        <p class="small"><a id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a></p></section>
+        <div class="a-parts">${sectionsHtml(parts)}</div></div></div>`;
+    awayWire(sc, parts);
+  }
+
+  /** Every Replay and recheck of the To-do, in the order they ran, each a link to its page; this one marked. */
+  function triedChips(job) {
+    const list = triedJobs();
+    if (!list.length) return '';
+    let k = 0;
+    const chip = (j) => {
+      const at = hhmm(j.startedAt || j.queuedAt), dir = j.scenarios[0], result = (j.results || {})[dir];
+      let words, cls;
+      if (j.action === 'replay') {
+        words = `Replay before step ${stepNumber(j.step)}`;
+        cls = 'rp';
+      } else {
+        k++;
+        words = `Recheck ${k}: ${result === 'passed' ? 'passes' : result === 'failed' ? 'still fails' : j.state === 'queued' || j.state === 'running' ? 'running' : 'no result'}`;
+        cls = result === 'passed' ? 'ok' : result === 'failed' ? 'ko' : '';
+      }
+      const text = `${at ? at + ' ' : ''}${words}`, here = job && j.id === job.id;
+      return j.report && !here ? `<a class="chip ${cls}" href="${esc(href(JOB_PAGE.up + j.dir + '/' + j.report))}">${esc(text)}</a>`
+        : `<span class="chip ${cls}"${here ? ' aria-current="page"' : ''}>${esc(text)}</span>`;
+    };
+    return `<nav class="tried" id="tried-chips" aria-label="Tried on this to-do"><span class="small">Tried on this to-do:</span> ${list.map(chip).join(' ')}</nav>`;
+  }
+
+  /** A recheck's steps: each as it ended, a step that ended otherwise in the run marked with how it was. */
+  function recheckSteps(sc, base) {
+    const was = new Map(base ? stepRows(base).map((x) => [x.e.index, x]) : []);
+    const bad = failedRow(sc);
+    return stepsPart(sc, {
+      st: (x) => {
+        const b = was.get(x.e.index);
+        if (!b || b.e.status === x.e.status || x.e.status === 'failed') return null;
+        return b.e.status === 'failed' ? ranMark('✓ passed, was ✘', 'ok') : null;
+      },
+      mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) },
+    });
+  }
+
+  /** The parts of a recheck's page: what changed since the run, the page at its step, the video. */
+  function recheckParts(sc, base, r) {
+    const since = sinceRun(sc, base);
+    const out = [{ id: 'since', title: 'What changed since the run', hint: since.hint, body: () => since.body }];
+    const page = r ? stepParts(sc, r, []).find((x) => x.id === 'page') : null;
+    if (page) out.push(page);
+    out.push(awayVideo(sc, 'This recheck'));
+    return out;
+  }
+
+  /** The recheck's steps against the run's: what reads otherwise, what ends otherwise, what is the same. */
+  function sinceRun(sc, base) {
+    const s = sessionWord(sc);
+    const history = s ? `<p class="small g-history" id="history">${inlineCode(s.line)}</p>` : '';
+    if (!base) return { hint: 'the run isn’t on this machine', body: history + '<p class="muted">The run’s steps aren’t here, so this page can’t compare them.</p>' };
+    const now = stepRows(sc), then = stepRows(base), lines = [], same = [];
+    let first = null;
+    const num = (x) => x.e.number ?? x.e.index;
+    for (let k = 0; k < Math.max(now.length, then.length); k++) {
+      const a = then[k], b = now[k];
+      if (!a) { lines.push(`Step ${num(b)} is new: “${esc(b.text)}”.`); continue; }
+      if (!b) {
+        lines.push(sc.status === 'failed' ? `Steps ${num(a)}–${num(then[then.length - 1])} didn’t run: the test stopped before them.` : `Steps ${num(a)}–${num(then[then.length - 1])} are gone.`);
+        break;
+      }
+      const ended = a.e.status !== b.e.status ? (b.e.status === 'passed' ? `passes now (it ${a.e.status} in the run)` : b.e.status === 'failed' ? `fails now (it ${a.e.status} in the run)` : `${b.e.status} now`) : '';
+      if (a.text !== b.text) lines.push(`Step ${num(b)} now reads “${esc(b.text)}” (was “${esc(a.text)}”)${ended ? ', and ' + ended : ''}.`);
+      else if (ended) lines.push(`Step ${num(b)} ${ended}.`);
+      else { same.push(num(b)); continue; }
+      first = first || `step ${num(b)} ${ended ? ended.replace(/ \(.*\)$/, '') : 'reads otherwise'}`;
+    }
+    if (same.length && lines.length) lines.push(same.length === 1 ? `Step ${same[0]} is the same.` : `Steps ${ranges(same)} are the same.`);
+    const body = lines.length ? `<ul class="small" id="since">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
+      : `<p class="small" id="since">The same ${plural(now.length, 'step', 'steps')} as in the run, ending the same.</p>`;
+    return { hint: first || 'the same steps', body: history + body };
+  }
+
+  /** Step numbers as ranges: “1–6”, “1–3 and 5”. */
+  function ranges(nums) {
+    const out = [];
+    for (const n of nums) {
+      const last = out[out.length - 1], k = Number(n);
+      if (last && Number.isInteger(k) && k === last[1] + 1) last[1] = k;
+      else out.push([k, k, n]);
+    }
+    return andList(out.map(([a, b, n]) => Number.isInteger(a) ? (a === b ? String(a) : `${a}–${b}`) : String(n)));
+  }
+
+  /** The Review Session's word on the recheck's test: its history since the run; null without the session. */
+  function sessionWord(sc) {
+    const dir = (awayJob() || { scenarios: [sc.evidenceDir] }).scenarios[0];
+    const list = served() ? LIVE.review.scenarios : SESSION && SESSION.scenarios;
+    const s = (list || []).find((x) => x.evidenceDir === dir);
+    return s && (s.history || []).length > 1 ? s : null;
+  }
+
+  /** A Replay's or a recheck's page, once drawn: its sections, its links, and Replay again from a file. */
+  function awayWire(sc, parts) {
+    wireSections(main, parts, sc);
+    main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
+    main.querySelectorAll('a[data-scenario]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      open(byDir.get(a.dataset.scenario));
+    }));
+    main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
+    // a component tree waits for the test's texts
+    if (!textsLoaded(sc) && main.querySelector('.a-parts').textContent.includes('Loading…')) loadTexts(sc, () => !S.scenario && S.todo == null && render());
+  }
+
   // ---------------------------------------------------------------------------------------------- runs compared (#1057)
 
   /** “passed on Browserless, failed on Playwright”, or “passed on both”: a comparison's sides in its order. */
@@ -1427,7 +1840,7 @@
       return `<td><button class="vp-cell${on ? ' on' : ''}" data-row="${r}" data-size="${esc(size)}" aria-pressed="${on}" aria-label="${esc(x.displayName)} at ${esc(size)}">${vpPills(x, size, ref)}</button></td>`;
     }).join('')}</tr>`).join('');
     const fixed = (vc.fixed || []).length ? `<p class="small muted">Declare their Viewport (<code>@Viewport</code>), so they run at that size every time and aren’t compared: ${vc.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : '';
-    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${GUIDED ? intro(`The same ${term('Test', 'tests')} at each ${term('Viewport')}, compared with the widest. <b>Next:</b> pick a cell to see both screenshots; ⚠ marks a ${term('Layout Finding')}.`) : ''}${lead(v)}
+    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${intro(`The same ${term('Test', 'tests')} at each ${term('Viewport')}, compared with the widest. <b>Next:</b> pick a cell to see both screenshots; ⚠ marks a ${term('Layout Finding')}.`)}${lead(v)}
       <div class="vp-wrap"><table class="vp-matrix"><thead><tr><th scope="col">Test</th>${sizes.map((size) => `<th scope="col">${esc(size)}${size === ref ? ' <span class="small muted">(widest)</span>' : ''}</th>`).join('')}</tr></thead>
       <tbody>${rowsHtml}</tbody></table></div>${fixed}<section id="vp-detail">${S.cell && vc.scenarios[S.cell.row] ? vpDetail(vc, vc.scenarios[S.cell.row], S.cell.size) : ''}</section>`;
     main.querySelectorAll('.vp-cell').forEach((b) => b.addEventListener('click', () => {
@@ -1440,7 +1853,6 @@
       const sc = byDir.get(a.dataset.open);
       if (sc) { e.preventDefault(); open(sc); }
     }));
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
   }
 
   /** A cell: each measurement point at the widest and at its Viewport side by side, then both runs' User Steps. */
@@ -1476,11 +1888,6 @@
     return h;
   }
 
-  function setCurrent(item, current) {
-    if (typeof item._setCurrent === 'function') item._setCurrent(current);
-    else item.toggleAttribute('current', current);
-  }
-
   function open(sc, step, from) {
     S.scenario = sc;
     S.step = step || null;
@@ -1498,14 +1905,13 @@
     S.step = st ? st.e.index : null;
     document.title = `${sc.displayName} · Unified UI Tests`;
     const list = visible(), i = list.findIndex((x) => x.evidenceDir === sc.evidenceDir), prev = list[i - 1], next = list[i + 1];
-    if (GUIDED) {
-      // in the shell, the test's page is two columns of the page: the test and its steps, then the step's evidence
-      main.innerHTML = '<div class="t-page"><aside class="side" id="side" aria-label="The test"></aside><section class="t-step" id="step" aria-label="The step’s evidence"></section></div>';
-      drawer = main.querySelector('#side');
-      drawShell();
-    }
-    let d = `${GUIDED ? intro(`Everything the run kept for this ${term('Test', 'test')}. <b>Next:</b> pick a ${term('Step', 'step')} to see its evidence, or ${term('Replay')} the test up to it${todosOf(sc).length ? '; to fix it, continue its To-do' : ''}.`) : ''}<div class="nav-row">
-        ${GUIDED ? '' : `<vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>`}
+    // the test's page is two columns of the page: the test and its steps, then the step's evidence
+    main.innerHTML = '<div class="t-page"><aside class="side" id="side" aria-label="The test"></aside><section class="t-step" id="step" aria-label="The step’s evidence"></section></div>';
+    drawer = main.querySelector('#side');
+    drawShell();
+    const kept = REPLAY ? `Everything the ${term('Replay')} kept for this ${term('Test', 'test')}` : RECHECK ? `Everything the ${term('Recheck', 'recheck')} kept for this ${term('Test', 'test')}`
+      : `Everything the run kept for this ${term('Test', 'test')}`;
+    let d = `${intro(`${kept}. <b>Next:</b> pick a ${term('Step', 'step')} to see its evidence, or ${term('Replay')} the test up to it${todosOf(sc).length ? '; to fix it, continue its To-do' : ''}.`)}<div class="nav-row">
         <span class="spacer"></span>
         ${i >= 0 ? `<span class="small muted">${i + 1} of ${list.length}</span>` : ''}
         <vaadin-button theme="tertiary small icon" id="prev-sc" ${prev ? '' : 'disabled'} aria-label="Previous test" title="Previous test"><vaadin-icon icon="vaadin:angle-up"></vaadin-icon></vaadin-button>
@@ -1514,9 +1920,9 @@
       <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
       <div class="small muted">${COMPARED ? `On ${esc(toolName(sc.tool))} · ` : ''}${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this test ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
     // a run's own report: the To-dos the test is in, each continued in its coach on this test (#1083)
-    if (GUIDED) d += inTodos(sc);
+    if (HAS_TODOS) d += inTodos(sc);
     if (sc.status === 'failed') d += failurePart(sc);
-    if (GUIDED ? sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing) : attention(sc).length || sc.change) d += `<h3>${GUIDED ? 'Worth knowing' : 'To look at'}</h3>${toLook(sc)}`;
+    if (sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing)) d += `<h3>Worth knowing</h3>${worthKnowing(sc)}`;
     d += sideFiles(sc);
     const bad = failedRow(sc);
     d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}
@@ -1529,7 +1935,6 @@
       select.onchange = () => { hint.textContent = sc.runAgain[select.selectedIndex].hint || ''; shown.hidden = true; };
       again.querySelector('vaadin-button').onclick = () => copyInto(shown, sc.runAgain[select.selectedIndex].line, 'Run it in the project:');
     }
-    if (!GUIDED) drawer.querySelector('#back').onclick = back;
     // Continue this to-do: its coach, on this test, where it was left if the page came from it
     drawer.querySelectorAll('[data-continue]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
@@ -1547,13 +1952,9 @@
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Esc on Test details: the breadcrumb's Back, to where the page was opened from. */
   function back() {
-    if (S.from) { go(S.from); return; }
-    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
-    S.scenario = null;
-    S.step = null;
-    writeHash(true);
-    runView();
+    if (CRUMBS.back && CRUMBS.back.go) CRUMBS.back.go();
   }
 
   function selectStep(index, fromVideo) {
@@ -1611,11 +2012,13 @@
 
   /**
    * The steps list: every User Step under its User Tasks, each with its number, its words and how it ended, the step
-   * a To-do or the failure is about marked with why under it. Test details picks a step in it, as a list box.
+   * a To-do or the failure is about marked with why under it. Test details picks a step in it, as a list box. A
+   * Replay's and a recheck's page say how each step ran (o.st, null for the usual), and add the steps it didn't run
+   * (o.more).
    */
   function stepsPart(sc, o) {
     const all = stepRows(sc);
-    if (!all.length) return '<p class="muted">The test recorded no User Step.</p>';
+    if (!all.length && !(o.more || []).length) return '<p class="muted">The test recorded no User Step.</p>';
     const mark = o.mark, last = all[all.length - 1];
     let h = `<ol class="steps${o.pick ? ' pick' : ''}" ${o.pick ? 'id="steps" role="listbox"' : ''} aria-label="User Steps">`;
     for (const r of rows(sc)) {
@@ -1627,12 +2030,15 @@
       } else {
         const e = r.e, failed = e.status === 'failed', sel = o.sel != null && e.index === o.sel, m = mark && e.index === mark.index;
         const cls = [m ? mark.cls : failed ? 'fails' : '', sel ? 'sel' : '', r.backend ? 'backend' : ''].filter(Boolean).join(' ');
-        const ended = failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`;
+        const ended = (o.st && o.st(r)) || (failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`);
         h += `<li class="sstep ${cls}" data-i="${esc(e.index)}"${o.pick ? ` role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}"` : ''}${pad}>
           <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(e.index)}">${esc(e.number ?? e.index)}</span>
           <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span>${ended}
-          ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
+          ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
       }
+    }
+    for (const x of o.more || []) {
+      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span>${x.st}</li>`;
     }
     return h + '</ol>';
   }
@@ -1714,18 +2120,16 @@
       }).join('')}</ul></section>`;
   }
 
-  /** A passing scenario's lines to look at, and under Changed in this PR why it is there and its steps' diff. */
-  function toLook(sc) {
-    // a run's own report leaves out what its To-dos say: the Unnamed Controls, how it went on another Testing Tool
-    const look = !GUIDED ? attention(sc) : sc.unchecked ? [uncheckedBadge(sc)] : [];
+  /**
+   * What no To-do says of a test: why it is in Changed in this PR with its steps' diff, and the steps nothing checks.
+   * The Unnamed Controls and how it went on another Testing Tool are its To-dos'.
+   */
+  function worthKnowing(sc) {
+    const look = sc.unchecked ? [uncheckedBadge(sc)] : [];
     let h = `<div class="badges">${sc.change ? `<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)} in this PR</span> ` : ''}${badges(look)}</div>`;
     if (sc.unchecked && sc.unchecked !== 'all' && (sc.uncheckedSteps || []).length) {
       const steps = sc.uncheckedSteps;
       h += `<p class="small">No check after: ${steps.slice(0, 3).map((s) => `“${esc(s)}”`).join(', ')}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}</p>`;
-    }
-    if (!GUIDED && (sc.unnamed || []).length) h += `<p class="small">Unnamed: ${sc.unnamed.map((u) => `<code>${esc(u)}</code>`).join(', ')}</p>`;
-    for (const d of GUIDED ? [] : sc.differsOn || []) {
-      h += `<p class="small">On ${esc(toolName(d.tool))}: ${esc(d.status)}${d.partsAt ? `; parts at step ${esc(d.partsAt.step)}: ${d.partsAt.here ? `<code>${esc(d.partsAt.here)}</code>` : 'no more steps'} here, ${d.partsAt.there ? `<code>${esc(d.partsAt.there)}</code>` : 'no more steps'} there` : ''}${d.failure ? `; <code>${esc(errorLine(d.failure))}</code>` : ''}</p>`;
     }
     if (sc.calledFromChangedFiles) {
       h += `<p class="small">Called from changed files: ${sc.calledFromChangedFiles.map((w) => `<code>${esc(w.file)}</code>${w.methods && w.methods.length ? ' (' + esc(w.methods.join(', ')) + ')' : ''}`).join(', ')}</p>`;
@@ -1892,22 +2296,12 @@
       <div class="small muted stepmeta">${[r.task ? `in “${esc(r.task)}”` : '', e.window ? esc(e.window) : '', duration(e.durationMs), esc(site(e.callSite))].filter(Boolean).join(' · ')}</div>
       ${failed && e.error ? `<p class="error">${esc(e.error)}</p>` : ''}
       ${replayPart(sc, r)}
-      <div class="sections">${ev.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
-          <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
-          <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
+      ${sectionsHtml(ev)}`;
     if (S.shown !== sc.evidenceDir + '#' + e.index) {
       pane.scrollTop = 0;
       S.shown = sc.evidenceDir + '#' + e.index;
     }
-    pane.querySelectorAll('vaadin-details').forEach((el) => el.addEventListener('opened-changed', (event) => {
-      const id = el.dataset.id, was = !!S.open[id];
-      S.open[id] = event.detail.value;
-      if (event.detail.value && !was) {
-        el.querySelector('.sec-body').innerHTML = ev.find((x) => x.id === id).body();
-        started(el);
-      }
-    }));
-    pane.querySelectorAll('vaadin-details').forEach(started);
+    wireSections(pane, ev, sc);
     pane.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
     pane.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
     // from disk, Replay before step N and Record a video copy their lines; served, main's listener runs them
@@ -1921,12 +2315,29 @@
   }
 
   /** Where the step's evidence goes: the main area, or in the shell the test page's right column. */
-  const stepPane = () => (GUIDED && main.querySelector('#step')) || main;
+  const stepPane = () => main.querySelector('#step') || main;
+
+  /** The parts of a page as sections, each with what it holds; open as they were left. */
+  const sectionsHtml = (list) => `<div class="sections">${list.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
+      <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
+      <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
+  /** A section opened draws its part, and is kept open from page to page. */
+  function wireSections(pane, list, sc) {
+    pane.querySelectorAll('vaadin-details[data-id]').forEach((el) => el.addEventListener('opened-changed', (event) => {
+      const id = el.dataset.id, was = !!S.open[id];
+      S.open[id] = event.detail.value;
+      if (event.detail.value && !was) {
+        el.querySelector('.sec-body').innerHTML = list.find((x) => x.id === id).body();
+        started(el, sc);
+      }
+    }));
+    pane.querySelectorAll('vaadin-details[data-id]').forEach((el) => started(el, sc));
+  }
 
   /** A section opened: the Video section takes the test's player, which keeps playing from step to step. */
-  function started(el) {
+  function started(el, sc) {
     const slot = el.querySelector('.player-slot');
-    if (slot) slot.append(player(S.scenario).wrap);
+    if (slot) slot.append(player(sc).wrap);
   }
 
   // ---------------------------------------------------------------------------------------------- the video
@@ -2296,8 +2707,8 @@
    */
   const LIVE = { review: null, probing: /^https?:$/.test(location.protocol), outputs: {}, errors: {}, videos: {}, loading: {},
     replay: null, answers: [], sending: false, timer: null, asking: false, diagnosisTimer: null };
-  /** A job's own report, opened from the session: its buttons are the base report's, not its own. */
-  const SESSION_PAGE = /^\/session\//.test(location.pathname);
+  /** A job's own report, served from the session: the server's files are at its root, not beside the page. */
+  const ROOT = SERVED_SESSION ? '/' : '';
   const served = () => !!LIVE.review;
   const jobDone = (j) => j.state !== 'queued' && j.state !== 'running';
   const GRADLE = SCENARIOS.some((sc) => /^\.\/gradlew /.test(sc.us.replay || (sc.us.failure && sc.us.failure.replay) || ''));
@@ -2311,7 +2722,7 @@
   /** Opened from disk: the goal's line that serves this page, so its buttons run their lines. */
   function serverLine() {
     // runs compared have no build of their own: a comparison's recheck is a line to run (#1057)
-    if (served() || LIVE.probing || SESSION_PAGE || COMPARED) return '';
+    if (served() || LIVE.probing || AWAY || COMPARED) return '';
     const from = SUM.runUrl ? ` -Dunified.from=${shell(SUM.runUrl)}` : '';
     const maven = `mvn unified:review${from}`, gradle = `./gradlew unifiedReview${from}`;
     return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the ${term('Review Server')} in the project:
@@ -2376,7 +2787,9 @@
 
   function jobBoxes(action, scenarios) {
     const error = LIVE.errors[jobKey(action, scenarios)];
-    return (error ? `<p class="small ko" role="alert">${esc(error)}</p>` : '') + jobsOf(action, scenarios).map(jobBox).join('');
+    // on a Replay's or a recheck's page, only the jobs started after it: not the page's own
+    const later = (j) => !JOB_PAGE || j.id > Number(JOB_PAGE.id);
+    return (error ? `<p class="small ko" role="alert">${esc(error)}</p>` : '') + jobsOf(action, scenarios).filter(later).map(jobBox).join('');
   }
 
   const RUNNING = {
@@ -2384,7 +2797,7 @@
     replay: 'Starting the Replay: running the test up to the step, to hold it there…', apply: 'Applying the suggested change…',
     'recheck-all': 'Rechecking everything: running every test of the module…', 'apply-patch': 'Applying the change: git apply --check, then git apply…',
   };
-  const jobFile = (j, name) => href(j.dir + '/' + name);
+  const jobFile = (j, name) => ROOT + href(j.dir + '/' + name);
 
   function jobBox(j) {
     const tail = (LIVE.outputs[j.id] || []).slice(-12);
@@ -2409,7 +2822,8 @@
         const result = (j.results || {})[dir];
         const s = sessionOf(dir);
         const latest = jobsOf('recheck', [dir])[0] === j;
-        const report = `<a href="${jobFile(j, 'report.html')}#scenario=${encodeURIComponent(dir)}">its evidence</a>`;
+        // the recheck's report, a page of its To-do (#1085)
+        const report = `<a href="${jobFile(j, j.report || 'report.html')}">its report</a>`;
         // a doubt or Unnamed Controls: told by the recheck's own evidence, not by its passing (#1068)
         const coached = S.todo != null ? TODOS[S.todo] : null;
         if (result === 'passed' && latest && coached && byEvidence(coached) && (coached.scenarios || []).includes(dir)) {
@@ -2433,7 +2847,8 @@
         return `<p class="ko"><b>No video was recorded</b>${why}. ${log}</p>`;
       }
       case 'replay':
-        return `<p class="small muted">The Replay ended${j.state === 'error' ? why : ''}. ${log}</p>`;
+        // once it ends, the Replay's own report, a page of its To-do (#1085)
+        return `<p class="small muted">The Replay ended${j.state === 'error' ? why : ''}. ${j.report ? `<a href="${jobFile(j, j.report)}">Its report</a> · ` : ''}${log}</p>`;
       case 'apply':
       case 'apply-patch':
         return j.state === 'passed' ? '<p class="ok"><b>✓ Applied</b> to the working tree, not committed. Review it with <code>git diff</code>, then Recheck.</p>'
@@ -2455,9 +2870,12 @@
   function submit(action, scenarios, step) {
     const key = jobKey(action, scenarios);
     delete LIVE.errors[key];
-    const bodies = action === 'recheck' || action === 'video' ? scenarios.map((d) => ({ action, scenario: d }))
+    // the To-do it is run for, numbered from 1: the job's report is a page of it (#1085)
+    const todo = AWAY ? (ORIGIN && ORIGIN.todo != null ? ORIGIN.todo + 1 : undefined)
+      : S.todo != null ? S.todo + 1 : S.from ? S.from.todo + 1 : undefined;
+    const bodies = (action === 'recheck' || action === 'video' ? scenarios.map((d) => ({ action, scenario: d }))
       : action === 'replay' ? [{ action, scenario: scenarios[0], step }]
-      : action === 'recheck-all' ? [{ action }] : [{ action, scenarios }];
+      : action === 'recheck-all' ? [{ action }] : [{ action, scenarios }]).map((b) => Object.assign(b, { todo }));
     let chain = Promise.resolve();
     for (const body of bodies) {
       chain = chain.then(() => postJson('/api/jobs', body)).then((job) => { LIVE.review.jobs = (LIVE.review.jobs || []).concat([job]); });
@@ -2504,10 +2922,10 @@
       const dir = j.scenarios[0], base = byDir.get(dir);
       if (!base) return null;
       LIVE.loading[j.id] = true;
-      return fetchJson('/' + jobFile(j, 'summary.json')).then((sum) => {
+      return fetchJson('/' + href(j.dir + '/summary.json')).then((sum) => {
         const row = (sum.scenarios || []).find((x) => x.evidenceDir === dir)
           || (sum.scenarios || []).find((x) => x.testClass === base.testClass && x.testMethod === base.testMethod && String(x.invocation || '') === String(base.invocation || ''));
-        return row ? fetchJson('/' + jobFile(j, row.evidenceDir + 'user-steps.json')).then((us) => {
+        return row ? fetchJson('/' + href(j.dir + '/' + row.evidenceDir + 'user-steps.json')).then((us) => {
           if (!us.video || !us.video.file) return;
           LIVE.videos[dir] = { job: j.id, sc: Object.assign(Object.create(base), { evidenceDir: j.dir + '/' + row.evidenceDir, us, steps: us.steps || [], _rows: null, _search: null }) };
           if (fresh && S.todo != null && coachTest(TODOS[S.todo]) === base) S.tab = 'video';
@@ -2724,7 +3142,6 @@
   /** Served by the Review Server: its review, read once, turns the buttons on. */
   function connect() {
     if (!LIVE.probing) return;
-    if (SESSION_PAGE) { LIVE.probing = false; return; }
     fetchJson('/api/review').then((review) => {
       if (review && Array.isArray(review.actions)) LIVE.review = review;
     }, () => {}).then(() => {
@@ -2775,7 +3192,7 @@
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape' && document.fullscreenElement) return; // Esc leaves the full screen, and only that
     // the player's keys, on the scenario page and in the coach, in full screen too: Space even on its own buttons
-    const live = PLAYER && PLAYER.el.isConnected && (S.scenario ? PLAYER.sc === S.scenario : S.todo != null) ? PLAYER : null;
+    const live = PLAYER && PLAYER.el.isConnected && (S.scenario ? PLAYER.sc === S.scenario : S.todo != null || awayPage()) ? PLAYER : null;
     if (live && !e.target.closest('vaadin-text-field, video, input:not([type=checkbox]), textarea, select')) {
       const own = e.target.closest('.player, .g-player');
       if (e.key === ' ' && (own || !e.target.closest('vaadin-button, button, a, input'))) { e.preventDefault(); live.toggle(); return; }
@@ -2795,7 +3212,9 @@
   });
 
   readHash();
-  render();
-  app.hidden = false;
-  connect();
+  loadOrigin(() => {
+    render();
+    app.hidden = false;
+    connect();
+  });
 })();

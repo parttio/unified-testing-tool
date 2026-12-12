@@ -122,12 +122,34 @@ public final class ReviewSession {
         m.put("scenarios", scenarios);
         m.put("todos", todos(jobs));
         Files.createDirectories(dir);
-        Path tmp = dir.resolve(FILE + ".tmp");
-        Files.writeString(tmp, ReviewServer.json(m) + "\n", StandardCharsets.UTF_8);
+        write(FILE, ReviewServer.json(m) + "\n");
+        // a job's report reads the session from a file as a script: a page opened from a file can fetch no JSON; it
+        // finds the base's report from here
+        Map<String, Object> script = new LinkedHashMap<>(m);
+        script.put("baseReport", baseReport());
+        write(SCRIPT, "// The Review Session's session.json, for a job's report.html (#1085).\nwindow.unifiedSession = "
+                + ReviewServer.json(script) + ";\n");
+    }
+
+    /** The base's {@code report.html} from the session's directory: a relative path, else its {@code file:} URL. */
+    private String baseReport() {
+        Path page = base.toAbsolutePath().normalize().resolve(com.vaadin.testing.unified.internal.report.UnifiedReport.FILE);
         try {
-            Files.move(tmp, dir.resolve(FILE), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return dir.toAbsolutePath().normalize().relativize(page).toString().replace('\\', '/');
+        } catch (IllegalArgumentException e) {
+            // another drive
+            return page.toUri().toString();
+        }
+    }
+
+    /** Writes a file of the session: to a temporary file, then moved, so a reader never reads half of it. */
+    private void write(String name, String text) throws IOException {
+        Path tmp = dir.resolve(name + ".tmp");
+        Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        try {
+            Files.move(tmp, dir.resolve(name), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp, dir.resolve(FILE), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp, dir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -188,6 +210,33 @@ public final class ReviewSession {
         if (job.todos != null) {
             m.put("todos", job.todos);
         }
+        page(job, m);
+        return m;
+    }
+
+    private static final java.util.regex.Pattern REPLAY_STEP = java.util.regex.Pattern
+            .compile("-Dvaadin\\.testing\\.replay\\.step=([0-9]+(?:\\.[0-9]+)*)");
+
+    /**
+     * What a job's report needs to be a page of its To-do (#1085), into {@code m}: the step a Replay held before
+     * ({@code step}), the To-do the page asked from ({@code todo}, from 1), its own {@code report.html} in the job's
+     * directory once written ({@code report}: a recheck's, or the Replay's {@code replay/<Class>.<method>/report.html}),
+     * and the working tree it ran on ({@code workingTree}).
+     */
+    static void page(ReviewJobs.Job job, Map<String, Object> m) {
+        if (job.command.action().equals("replay")) {
+            java.util.regex.Matcher step = REPLAY_STEP.matcher(job.command.line());
+            if (step.find()) {
+                m.put("step", step.group(1));
+            }
+        }
+        if (job.todo != null) {
+            m.put("todo", job.todo);
+        }
+        String report = report(job);
+        if (report != null) {
+            m.put("report", report);
+        }
         if (job.tree != null) {
             Map<String, Object> tree = new LinkedHashMap<>();
             tree.put("commit", job.tree.commit());
@@ -197,8 +246,28 @@ public final class ReviewSession {
             tree.put("files", job.tree.files());
             m.put("workingTree", tree);
         }
-        return m;
     }
+
+    /** The job's own {@code report.html}, relative to its directory; null before it is written, or for none. */
+    static String report(ReviewJobs.Job job) {
+        String page = com.vaadin.testing.unified.internal.report.UnifiedReport.FILE;
+        if (job.command.action().equals("replay")) {
+            Path replays = job.dir.resolve(com.vaadin.testing.unified.internal.TestLifecycle.REPLAY_DIR);
+            if (!Files.isDirectory(replays)) {
+                return null;
+            }
+            try (java.util.stream.Stream<Path> dirs = Files.list(replays)) {
+                return dirs.filter(d -> Files.isRegularFile(d.resolve(page))).sorted().findFirst()
+                        .map(d -> job.dir.relativize(d.resolve(page)).toString().replace('\\', '/')).orElse(null);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+        return job.command.test() && Files.isRegularFile(job.dir.resolve(page)) ? page : null;
+    }
+
+    /** The session's record as a script, {@value #SCRIPT}, for a job's report opened from a file (#1085). */
+    public static final String SCRIPT = "session.js";
 
     /** Each scenario's latest result and history: the base's, then each job that ran it, in order. */
     public List<Scenario> scenarios(List<ReviewJobs.Job> jobs) {
