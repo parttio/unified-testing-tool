@@ -42,7 +42,7 @@ Record it on Playwright, with the video on, picking the test with the usual filt
 mvn test -Dtest='ProfileProductVideoTest' -Dvaadin.testing.tool=playwright -Dvaadin.testing.video=on
 ```
 
-The video is the test's `video.webm`, in its evidence directory: `target/surefire-reports/unified-evidence/<TestClass>/<method>/video.webm`. It's recorded at the test's [Viewport](configuration.md#viewports), 1280×720 unless you set another. Chrome, Firefox and Safari play WebM. Convert it with a tool of your choice if you need another format.
+The video is the test's `video.webm`, in its evidence directory: `target/surefire-reports/unified-evidence/<TestClass>/<method>/video.webm`. To also keep it under a name of your own, say for your docs to pick up on every run, chain **`saveAs(Path)`** when you make the `ProductVideo`, as the example does *(unreleased, [#1103](https://github.com/parttio/unified-testing-tool/issues/1103))*. The copy is written once the test ends. A relative path resolves against the module's directory, folders are created and an older file is replaced. A failing test's video is kept too, ending on its failure, so publish it only from a passing run. It's recorded at the test's [Viewport](configuration.md#viewports), 1280×720 unless you set another. Chrome, Firefox and Safari play WebM. Convert it with a tool of your choice if you need another format.
 
 The same run also gives a Video Walkthrough of the test in the Unified Report, with the narration and callouts in the picture.
 
@@ -56,4 +56,4 @@ Without `-Dvaadin.testing.video=on`, or on Browserless or Selenium, nothing is d
 - A full page load (`page.reload()`, or a `navigate` that leaves the application) clears the caption and the callouts. A route change inside a Vaadin application doesn't. Narrate again after a reload.
 - Only the test's first window is recorded. Narration in a window opened with `openWindow()` or `openAsUser(..)` isn't in the video.
 
-Still to come: a spoken voice ([#1102](https://github.com/parttio/unified-testing-tool/issues/1102)) and saving the file under a name you choose ([#1103](https://github.com/parttio/unified-testing-tool/issues/1103)).
+Still to come: a spoken voice ([#1102](https://github.com/parttio/unified-testing-tool/issues/1102)).

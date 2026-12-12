@@ -293,6 +293,37 @@ class ProductVideoTest {
     }
 
     @Test
+    void aSavedVideoIsKeptAsItsFileWhenThePageCloses(@TempDir Path dir) throws Exception {
+        BrowserContext recorded = browser.newContext(new Browser.NewContextOptions().setViewportSize(640, 360)
+                .setRecordVideoDir(dir.resolve("raw")).setRecordVideoSize(640, 360));
+        Page p = recorded.newPage();
+        Path file = dir.resolve("docs/videos/edit-profile.webm");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "an older recording");
+        ProductVideo video = ProductVideo.of(p).saveAs(file);
+        p.setContent("<button>Save</button>");
+        video.narrate("Recorded", Duration.ofMillis(300));
+        assertTrue(Files.readString(file).equals("an older recording"), "kept only once the page closes");
+
+        recorded.close();
+        Path evidence = dir.resolve("video.webm");
+        p.video().saveAs(evidence); // as the Playwright adapter keeps the test's own, after
+        byte[] head = java.util.Arrays.copyOf(Files.readAllBytes(file), 4);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[] { 0x1A, 0x45, (byte) 0xDF, (byte) 0xA3 }, head,
+                "a WebM file, in place of the older one");
+        assertEquals(Files.size(evidence), Files.size(file), "the same video as the test's own");
+    }
+
+    @Test
+    void withoutARecordingNothingIsSaved(@TempDir Path dir) {
+        Path file = dir.resolve("never.webm");
+        ProductVideo.of(page).saveAs(file);
+        context.close();
+        context = browser.newContext();
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
     void aRecordedPageIsDrawnIntoAndItsVideoCarriesTheOverlay(@TempDir Path dir) {
         BrowserContext recorded = browser.newContext(new Browser.NewContextOptions().setViewportSize(640, 360)
                 .setRecordVideoDir(dir).setRecordVideoSize(640, 360));

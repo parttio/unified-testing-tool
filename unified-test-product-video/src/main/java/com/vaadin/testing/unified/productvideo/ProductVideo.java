@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
@@ -20,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * or a release-notes video. It is re-recorded on every run, so it never goes stale when the UI changes.
  *
  * <pre>{@code
- * ProductVideo video = ProductVideo.of(page);
+ * ProductVideo video = ProductVideo.of(page).saveAs(Path.of("target/videos/edit-profile.webm"));
  * video.title("Editing a profile", "What's new in 25.4");
  * page.navigate(PeopleView.class);
  * video.narrate("Open a person to edit their profile");
@@ -324,6 +326,35 @@ public final class ProductVideo {
             steps.run();
         } finally {
             this.pace.set(before, perKey);
+        }
+    }
+
+    /**
+     * Also keeps the video as {@code file} when the test ends, besides the test's {@code video.webm} in its evidence
+     * directory: for docs or release notes that pick up the new recording on every run. A relative path is resolved
+     * against the working directory, the module's directory under Maven and Gradle. Its folders are created; a file
+     * already there is replaced. The video is kept whether the test passes or fails, since a failing test's video
+     * ends on its failure: check the test passed before publishing it. Nothing without a recording.
+     */
+    public ProductVideo saveAs(Path file) {
+        Objects.requireNonNull(file, "file");
+        if (!isRecording()) {
+            return this;
+        }
+        Path target = file.toAbsolutePath().normalize();
+        // the video is complete only once its page has closed, after the test; Playwright saves it from there
+        page.onClose(closed -> save(closed, target));
+        return this;
+    }
+
+    private static void save(Page closed, Path target) {
+        try {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            closed.video().saveAs(target);
+        } catch (IOException | RuntimeException e) {
+            System.err.println("The Product Video could not be kept as " + target + ": " + e);
         }
     }
 
