@@ -61,12 +61,12 @@ public final class ReviewJobs {
         volatile Map<String, String> results = Map.of();
         final Deque<String> tail = new ArrayDeque<>();
         /**
-         * The problems each scenario is in, in the job's own evidence (#1068): by evidence directory, each problem's
+         * The To-dos each scenario is in, in the job's own evidence (#1068): by evidence directory, each To-do's
          * {@code kind}, {@code title}, {@code views} and {@code everyView}, as its {@code summary.json} has them; a
          * scenario in none has an empty list. Null when its {@code summary.json} doesn't say (none, or one written
-         * before a run had problems).
+         * before a run had To-dos).
          */
-        volatile Map<String, List<Map<String, Object>>> problems;
+        volatile Map<String, List<Map<String, Object>>> todos;
         /** The working tree when it started; null before, or without git. */
         volatile WorkingTree tree;
 
@@ -188,8 +188,8 @@ public final class ReviewJobs {
             r.forEach((k, v) -> results.put(String.valueOf(k), String.valueOf(v)));
             job.results = results;
         }
-        if (m.get("problems") instanceof Map<?, ?> p) {
-            job.problems = problemsOf(p);
+        if (m.get("todos") instanceof Map<?, ?> p) {
+            job.todos = todosOf(p);
         }
         if (m.get("workingTree") instanceof Map<?, ?> t && t.get("commit") instanceof String commit) {
             Map<String, String> files = new LinkedHashMap<>();
@@ -344,7 +344,7 @@ public final class ReviewJobs {
             int exit = launcher.run(job.command.words(), workingDir, output);
             job.exitCode = exit;
             job.results = results(job);
-            job.problems = problems(job);
+            job.todos = todos(job);
             job.state = exit == 0 ? "passed" : "failed";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -392,11 +392,11 @@ public final class ReviewJobs {
     }
 
     /**
-     * The problems each scenario the job ran is in, from the {@code summary.json} its tests wrote (#1068): every
+     * The To-dos each scenario the job ran is in, from the {@code summary.json} its tests wrote (#1068): every
      * scenario with a result has a list, empty when it is in none. Null when the job ran no test, or its summary
-     * doesn't say: a run writes {@code headline} with its problems, and leaves {@code problems} out when there are none.
+     * doesn't say: a run writes {@code headline} with its To-dos, and leaves {@code todos} out when there are none.
      */
-    static Map<String, List<Map<String, Object>>> problems(Job job) {
+    static Map<String, List<Map<String, Object>>> todos(Job job) {
         Path summary = job.dir.resolve("summary.json");
         if (!job.command.test() || !Files.isRegularFile(summary)) {
             return null;
@@ -412,10 +412,10 @@ public final class ReviewJobs {
                         }
                     }
                 }
-                if (m.get("problems") instanceof List<?> list) {
+                if (m.get("todos") instanceof List<?> list) {
                     for (Object o : list) {
-                        if (o instanceof Map<?, ?> problem && problem.get("scenarios") instanceof List<?> dirs) {
-                            Map<String, Object> kept = problem(problem);
+                        if (o instanceof Map<?, ?> todo && todo.get("scenarios") instanceof List<?> dirs) {
+                            Map<String, Object> kept = todo(todo);
                             for (Object d : dirs) {
                                 out.computeIfAbsent(String.valueOf(d), k -> new ArrayList<>()).add(kept);
                             }
@@ -425,36 +425,36 @@ public final class ReviewJobs {
                 return out;
             }
         } catch (IOException | RuntimeException e) {
-            // a summary.json cut short: its problems not known
+            // a summary.json cut short: its To-dos not known
         }
         return null;
     }
 
-    /** What the session keeps of a problem, to tell it again in a later run: its kind, title and views. */
-    static Map<String, Object> problem(Map<?, ?> problem) {
+    /** What the session keeps of a To-do, to tell it again in a later run: its kind, title and views. */
+    static Map<String, Object> todo(Map<?, ?> todo) {
         Map<String, Object> kept = new LinkedHashMap<>();
-        kept.put("kind", String.valueOf(problem.get("kind")));
-        kept.put("title", String.valueOf(problem.get("title")));
-        kept.put("views", problem.get("views") instanceof List<?> v ? v.stream().map(String::valueOf).toList() : List.of());
-        if (Boolean.TRUE.equals(problem.get("everyView"))) {
+        kept.put("kind", String.valueOf(todo.get("kind")));
+        kept.put("title", String.valueOf(todo.get("title")));
+        kept.put("views", todo.get("views") instanceof List<?> v ? v.stream().map(String::valueOf).toList() : List.of());
+        if (Boolean.TRUE.equals(todo.get("everyView"))) {
             kept.put("everyView", true);
         }
         return kept;
     }
 
-    /** A job's problems as {@code session.json} keeps them. */
-    private static Map<String, List<Map<String, Object>>> problemsOf(Map<?, ?> saved) {
+    /** A job's To-dos as {@code session.json} keeps them. */
+    private static Map<String, List<Map<String, Object>>> todosOf(Map<?, ?> saved) {
         Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
         saved.forEach((dir, list) -> {
-            List<Map<String, Object>> problems = new ArrayList<>();
+            List<Map<String, Object>> todos = new ArrayList<>();
             if (list instanceof List<?> l) {
                 for (Object o : l) {
-                    if (o instanceof Map<?, ?> problem) {
-                        problems.add(problem(problem));
+                    if (o instanceof Map<?, ?> todo) {
+                        todos.add(todo(todo));
                     }
                 }
             }
-            out.put(String.valueOf(dir), problems);
+            out.put(String.valueOf(dir), todos);
         });
         return out;
     }

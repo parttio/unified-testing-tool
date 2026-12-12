@@ -113,9 +113,16 @@ ul.logs .error-line { color: var(--aura-red-text); } ul.logs .warn-line { color:
 .suggest vaadin-icon { width: 1em; height: 1em; }
 pre.text { background: var(--vaadin-background-container); padding: var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m); max-height: 70vh; overflow: auto; }
 /* the Video Walkthrough */
-.player { max-width: 52rem; }
-.player .stage { position: relative; line-height: 0; overflow: hidden; border-radius: var(--vaadin-radius-m); }
-.player video { width: 100%; display: block; background: #000; }
+.player { max-width: 72rem; }
+/* the stage is the video's own shape (--ar, set from the video), so the outline, in % of it, sits on the component */
+.player .stage { position: relative; line-height: 0; overflow: hidden; border-radius: var(--vaadin-radius-m); aspect-ratio: var(--ar, auto); }
+.player video { width: 100%; height: auto; display: block; background: #000; }
+.player .fullscreen { font: inherit; }
+/* full screen: the player, or the coach's with its chapters, the video as big as fits above its caption and controls */
+.player:fullscreen, .g-player:fullscreen { background: var(--aura-background-color, Canvas); padding: var(--vaadin-gap-m); overflow: auto; }
+.player.fs { max-width: none; }
+.player.fs .stage { width: min(100%, calc((100vh - 11rem) * var(--ar, 1.7778))); margin-inline: auto; }
+.player.fs .caption, .player.fs .pcontrols, .player.fs .g-timeline { max-width: min(100%, calc((100vh - 11rem) * var(--ar, 1.7778))); margin-inline: auto; }
 .player .target { box-shadow: none; outline-width: 3px; }
 .player .hold { position: absolute; top: var(--vaadin-gap-s); right: var(--vaadin-gap-s); line-height: normal; padding: 0 var(--vaadin-gap-s); border-radius: var(--vaadin-radius-s); background: color-mix(in srgb, #000 60%, transparent); color: #fff; }
 .player .caption { margin-block: var(--vaadin-gap-s); }
@@ -162,7 +169,7 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .vp-point .lost.explained { color: var(--vaadin-text-color-secondary, #5f6368); }
 .vp-fork { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
-/* the guided report (#1050, #1051): the problems by view, and a coach for one test */
+/* the guided report (#1050, #1051): the To-dos by view, and a coach for one test */
 .g-home, .g-coach { max-width: 62rem; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
 .g-sub { margin: 0; }
 .g-headline { margin: 0 0 var(--vaadin-gap-s); font-size: var(--aura-font-size-xl, 1.75rem); line-height: 1.2; text-wrap: balance; }
@@ -173,8 +180,8 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-views { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--vaadin-gap-m); }
 .g-view.ok { opacity: 0.8; }
 .g-view p { margin: var(--vaadin-gap-xs) 0; }
-.g-problem { display: flex; gap: var(--vaadin-gap-s); align-items: flex-start; padding: var(--vaadin-padding-xs) 0; color: inherit; text-decoration: none; border-radius: var(--vaadin-radius-m); }
-.g-problem:hover b { color: var(--aura-accent-text-color, var(--aura-accent-color)); }
+.g-todo { display: flex; gap: var(--vaadin-gap-s); align-items: flex-start; padding: var(--vaadin-padding-xs) 0; color: inherit; text-decoration: none; border-radius: var(--vaadin-radius-m); }
+.g-todo:hover b { color: var(--aura-accent-text-color, var(--aura-accent-color)); }
 .g-what { display: flex; flex-direction: column; gap: 0.2em; min-width: 0; overflow-wrap: anywhere; }
 .g-pin { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: var(--aura-font-size-xs); font-weight: 700;
   color: #fff; background: var(--aura-red); }
@@ -184,7 +191,7 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-chip.doubt { background: color-mix(in srgb, var(--aura-orange, #c77700) 16%, transparent); color: var(--aura-orange-text, #7a4f00); }
 .g-chip.finding { background: var(--aura-accent-surface); color: var(--aura-accent-text-color, var(--aura-accent-color)); }
 .g-later { margin: var(--vaadin-gap-s) 0 0; }
-/* a scenario's problem in one line (#1056): in the grid behind Browse all tests, and on its page, where it opens the coach */
+/* a test's To-do in one line (#1056): in the grid behind Browse all tests, and on its page, where it opens the coach */
 .g-tags { display: flex; flex-direction: column; gap: var(--vaadin-gap-xs); }
 .g-tag { display: inline-flex; gap: var(--vaadin-gap-xs); align-items: flex-start; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .g-tag .g-pin { width: 1.25rem; height: 1.25rem; }
@@ -192,12 +199,26 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
 .g-compared { margin: 0; }
 .g-top { display: flex; gap: var(--vaadin-gap-m); align-items: center; flex-wrap: wrap; }
 .g-top .spacer { flex: 1; }
-.g-stages { list-style: none; padding: 0; margin: var(--vaadin-gap-s) 0; display: flex; gap: var(--vaadin-gap-xs); flex-wrap: wrap; }
-.g-stages li { flex: 1 1 8rem; }
-.g-stages button { width: 100%; text-align: start; font: inherit; font-weight: var(--aura-font-weight-semibold); padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); border: 0;
-  border-radius: var(--vaadin-radius-m); background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary); cursor: pointer; }
+.g-stages { list-style: none; padding: 0; margin: var(--vaadin-gap-s) 0; display: flex; }
+.g-stages li { flex: 1 1 0; min-width: 0; }
+/* the stages as arrows, one after the other: a wizard's steps, not tabs */
+.g-stages button { --notch: 0.875rem; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: start; font: inherit; border: 0; cursor: pointer;
+  padding: var(--vaadin-padding-s) calc(var(--notch) + var(--vaadin-padding-xs)) var(--vaadin-padding-s) calc(var(--notch) + var(--vaadin-padding-m));
+  margin-inline-end: calc(-1 * var(--notch) + 4px); background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary);
+  clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%, var(--notch) 50%); }
+.g-stages li:first-child button { padding-inline-start: var(--vaadin-padding-m); border-radius: var(--vaadin-radius-m) 0 0 var(--vaadin-radius-m);
+  clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%); }
+.g-stages li:last-child button { margin-inline-end: 0; padding-inline-end: var(--vaadin-padding-m); border-radius: 0 var(--vaadin-radius-m) var(--vaadin-radius-m) 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--notch) 50%); }
+.g-stage-name { font-weight: var(--aura-font-weight-semibold); }
+.g-stage-hint { font-size: var(--aura-font-size-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-stages button:hover { color: var(--vaadin-text-color); }
+.g-stages button.seen { background: color-mix(in srgb, var(--aura-accent-color) 12%, var(--vaadin-background-container)); color: var(--vaadin-text-color); }
 .g-stages button.on { background: var(--aura-accent-color); color: var(--aura-accent-contrast-color, #fff); }
-.g-stages button.done { background: color-mix(in srgb, var(--aura-green) 18%, transparent); color: var(--aura-green-text); }
+@media (max-width: 40rem) { .g-stage-hint { display: none; } }
+.g-experimental { margin: 0 0 var(--vaadin-gap-s); padding: var(--vaadin-padding-xs) var(--vaadin-padding-m); border-radius: var(--vaadin-radius-m);
+  background: color-mix(in srgb, var(--aura-orange, #c77700) 12%, transparent); border: 1px solid color-mix(in srgb, var(--aura-orange, #c77700) 40%, transparent);
+  font-size: var(--aura-font-size-s); }
 .g-card { background: var(--vaadin-background-color, #fff); border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-m) var(--vaadin-padding-l); }
 .g-card h2 { margin: 0 0 var(--vaadin-gap-s); }
 .g-big { font-size: var(--aura-font-size-l); }
@@ -220,8 +241,11 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
   background: color-mix(in srgb, var(--aura-red) 10%, transparent); }
 .g-why.doubt { background: color-mix(in srgb, var(--aura-orange, #c77700) 12%, transparent); } .g-why.finding { background: var(--aura-accent-surface); }
 .g-findable .hit { display: inline-block; width: 100%; background: color-mix(in srgb, var(--aura-red) 14%, transparent); color: var(--aura-red-text); font-weight: 700; }
-.g-player { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--vaadin-gap-m); }
-@media (max-width: 60rem) { .g-player { grid-template-columns: 1fr; } }
+/* the video takes the width, its chapters under it; in full screen they are a column beside it */
+.g-player { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vaadin-gap-m); }
+.g-player .g-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0 var(--vaadin-gap-s); align-content: start; }
+.g-player:fullscreen { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+.g-player:fullscreen .g-chapters { grid-template-columns: 1fr; max-height: calc(100vh - 2 * var(--vaadin-gap-m)); overflow: auto; }
 .g-timeline { position: relative; height: 6px; margin: 6px 0 10px; background: var(--vaadin-background-container-strong); border-radius: 3px; }
 .g-timeline b { position: absolute; inset: 0 auto 0 0; background: var(--aura-accent-color); border-radius: 3px; }
 .g-timeline i { position: absolute; top: -4px; width: 3px; height: 14px; background: var(--vaadin-text-color-secondary); border-radius: 2px; }
@@ -285,7 +309,7 @@ a.g-btn.g-console { display: inline-flex; align-items: center; text-decoration: 
 .g-diff, .g-answer-text { white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 20rem; }
 .g-changed { border: 1px solid color-mix(in srgb, var(--aura-orange, #d97706) 50%, transparent); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
   background: color-mix(in srgb, var(--aura-orange, #d97706) 6%, transparent); }
-/* runs compared as problems (#1057): a comparison's two runs side by side, a Viewport's two sizes; the PR filter */
+/* runs compared as To-dos (#1057): a comparison's two runs side by side, a Viewport's two sizes; the PR filter */
 .g-pin.compared { background: #8250df; } .g-pin.viewport { background: #9a6700; }
 .g-chip.compared { background: color-mix(in srgb, #8250df 14%, transparent); color: #6639ba; }
 .g-chip.viewport { background: color-mix(in srgb, #9a6700 14%, transparent); color: #7d4e00; }

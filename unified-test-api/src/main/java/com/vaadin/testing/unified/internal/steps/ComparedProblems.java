@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Runs compared, as the guided report's problems (#1057), next to a run's own ({@link RunProblems}):
+ * Runs compared, as the guided report's To-dos (#1057), next to a run's own ({@link RunProblems}):
  * <ul>
  * <li>{@code compared}: a scenario that ends differently on another Testing Tool, or takes other User Steps there,
  * the scenarios that differ the same way together, as failures are; in a Parity Check (ADR 0035), only the
@@ -37,7 +37,7 @@ public final class ComparedProblems {
     // ------------------------------------------------------------------------------------- another Testing Tool
 
     /**
-     * The problems of a run's comparisons with other Testing Tools: those that end differently first, then those that
+     * The To-dos of a run's comparisons with other Testing Tools: those that end differently first, then those that
      * take other User Steps, each in the run's order.
      *
      * @param tool the run's Testing Tool, as stored or shown
@@ -84,7 +84,7 @@ public final class ComparedProblems {
         String hereName = shown(hereTool);
         String thereName = shown(thereTool);
         Optional<RunComparison.Parting> parting = d.parting();
-        // the step the problem is about, in this run: where it failed, else where its steps part from the other's
+        // the step the To-do is about, in this run: where it failed, else where its steps part from the other's
         String index = here.failed() && here.failure() != null ? ScenarioResult.string(here.failure(), "stepIndex")
                 : parting.map(p -> indexAt(here, p.position())).orElse(null);
         Map<String, Object> step = RunProblems.step(here, index);
@@ -216,7 +216,7 @@ public final class ComparedProblems {
     // ------------------------------------------------------------------------------------- a Viewport Comparison
 
     /**
-     * The problems of a Viewport Comparison: each component a Viewport loses that needs review, then each Layout
+     * The To-dos of a Viewport Comparison: each component a Viewport loses that needs review, then each Layout
      * Finding, at one size in one view, the scenarios that show it together.
      *
      * @param runs each run's scenario, by its evidence directory as {@link ViewportComparison} keeps it

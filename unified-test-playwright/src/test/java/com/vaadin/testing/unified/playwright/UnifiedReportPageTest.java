@@ -94,7 +94,7 @@ class UnifiedReportPageTest {
     private static final String RECORDED = """
             {
               "schemaVersion": 1, "testClass": "demo.VideoTest", "testMethod": "plays",
-              "displayName": "A recorded scenario", "tool": "playwright", "status": "passed",
+              "displayName": "A video plays", "tool": "playwright", "status": "passed",
               "startedAt": "2026-11-20T10:00:06Z", "durationMs": 2000, "stepCount": 3,
               "video": {"file": "video.webm"},
               "steps": [
@@ -133,7 +133,8 @@ class UnifiedReportPageTest {
                 {"type": "step", "index": "1", "number": 1, "text": "open Sign Up", "verb": "open",
                  "status": "passed", "durationMs": 10, "video": {"startMs": 0}},
                 {"type": "step", "index": "2", "number": 2, "text": "fill text field “E-mail” with “ann@example.com”",
-                 "verb": "fill", "status": "failed", "durationMs": 1800, "video": {"startMs": 600}}
+                 "verb": "fill", "status": "failed", "durationMs": 1800,
+                 "video": {"startMs": 600, "box": {"x": 0.25, "y": 0.5, "width": 0.5, "height": 0.25}}}
               ]
             }
             """;
@@ -155,7 +156,7 @@ class UnifiedReportPageTest {
     private Path report;
     private Path evidence;
     private List<ScenarioResult> scenarios;
-    private final List<String> problems = new ArrayList<>();
+    private final List<String> errors = new ArrayList<>();
 
     @BeforeAll
     static void launch() {
@@ -214,20 +215,20 @@ class UnifiedReportPageTest {
         page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
-                problems.add("console: " + m.text());
+                errors.add("console: " + m.text());
             }
         });
-        page.onPageError(e -> problems.add("page error: " + e));
+        page.onPageError(e -> errors.add("page error: " + e));
         page.onRequest(r -> {
             if (!r.url().startsWith("file:") && !r.url().startsWith("data:")) {
-                problems.add("request: " + r.url());
+                errors.add("request: " + r.url());
             }
         });
     }
 
     @AfterEach
     void noErrorsAndNothingFromTheNetwork() {
-        assertEquals(List.of(), problems);
+        assertEquals(List.of(), errors);
     }
 
     private static ScenarioResult scenario(Path evidence, String dir, String json) throws Exception {
@@ -247,15 +248,17 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void theRunOpensOnItsProblemsByTheViewsTheyShowIn() {
+    void theRunOpensOnItsToDosByTheViewsTheyShowIn() {
         open("");
         assertEquals("2 tests fail. 2 things to fix, most important first.", page.locator("#headline").textContent());
+        assertTrue(page.locator("main .g-experimental").textContent().startsWith("Experimental."),
+                "the guided report says it is experimental");
         Locator views = page.locator("main .g-view");
         assertEquals(List.of("Checkout", "Sign Up"), views.locator("h3").allTextContents().subList(0, 2));
-        Locator checkout = views.nth(0).locator(".g-problem");
+        Locator checkout = views.nth(0).locator(".g-todo");
         assertEquals("1", checkout.locator(".g-pin").textContent());
         assertTrue(checkout.textContent().contains("Step 2 fails: click button “Pay”"), checkout.textContent());
-        Locator signUp = views.nth(1).locator(".g-problem");
+        Locator signUp = views.nth(1).locator(".g-todo");
         assertEquals("2", signUp.locator(".g-pin").textContent());
         assertTrue(signUp.textContent().contains("The test looks for “E-mail”; the page has “Email”"), signUp.textContent());
         assertTrue(signUp.locator(".g-chip").textContent().contains("Failed at step 2 of 2: fill text field “E-mail”"),
@@ -268,7 +271,7 @@ class UnifiedReportPageTest {
 
         signUp.click();
         page.locator(".g-coach").waitFor();
-        assertTrue(page.url().endsWith("#problem=2"), page.url());
+        assertTrue(page.url().endsWith("#todo=2"), page.url());
         assertTrue(page.locator(".g-top .g-chip").textContent().contains("fill text field “E-mail”"));
 
         page.locator("#home").click();
@@ -279,15 +282,23 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void aProblemsCoachWalksItsTestThroughUnderstandSeeItFixAndRecheckFromDisk() {
-        open("#problem=1");
+    void aToDosCoachWalksItsTestThroughUnderstandSeeItFixAndRecheckFromDisk() {
+        open("#todo=1");
         Locator card = page.locator(".g-card");
         assertTrue(card.textContent().contains("CheckoutTest › pays checks that A guest pays"), card.textContent());
         assertTrue(card.locator(".g-step-card").textContent().contains("Failed at step 2 of 2"));
         assertTrue(card.locator(".g-step-card .s").textContent().contains("click button “Pay”"));
 
+        assertTrue(page.locator(".g-coach .g-experimental").isVisible(), "the coach says it is experimental too");
+        // the stages are a wizard's: each with what it is for, the current one marked, those before it seen, not done
+        Locator stages = page.locator(".g-stages button");
+        assertEquals(List.of("1. Understand", "2. See it", "3. Fix", "4. Recheck"), stages.locator(".g-stage-name").allTextContents());
+        assertEquals("What went wrong", stages.first().locator(".g-stage-hint").textContent());
+        assertEquals("step", stages.first().getAttribute("aria-current"));
+
         page.locator("button.pri[data-stage='1']").click();
-        assertTrue(page.url().endsWith("#problem=1&stage=1"), page.url());
+        assertTrue(page.url().endsWith("#todo=1&stage=1"), page.url());
+        assertEquals(List.of("seen", "on", "", ""), stages.evaluateAll("bs => bs.map(b => b.className)"));
         Locator marked = card.locator(".g-steps li.fails");
         assertEquals(1, marked.count());
         assertTrue(marked.textContent().contains("click button “Pay”"), marked.textContent());
@@ -310,15 +321,56 @@ class UnifiedReportPageTest {
         recheck.waitFor();
         assertEquals("mvn test -Dtest='CheckoutTest#pays'", recheck.textContent());
         card.locator("[data-next]").click();
-        assertTrue(page.url().endsWith("#problem=2"), page.url());
+        assertTrue(page.url().endsWith("#todo=2"), page.url());
 
         page.keyboard().press("Escape");
         page.locator("#headline").waitFor();
     }
 
     @Test
-    void aDidYouMeanOffersItsDecisionAndTheVideoMarksTheFailingStep() {
+    void anOldProblemLinkStillOpensItsToDo() {
+        // #problem=N, before To-do replaced problem (#1080), still opens the To-do with that number
         open("#problem=2&stage=1&tab=page");
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.locator(".g-top .g-chip").textContent().contains("fill text field “E-mail”"),
+                page.locator(".g-top .g-chip").textContent());
+        assertEquals("on", page.locator(".g-stages button").nth(1).getAttribute("class"));
+
+        page.locator("button.pri[data-stage='2']").click();
+        assertTrue(page.url().endsWith("#todo=2&stage=2"), page.url());
+    }
+
+    @Test
+    void theGuidedPagesSayToDoAndTestNeverProblemOrScenario() {
+        // ADR 0041: a person reads To-do and test; problem and scenario are words of the code
+        List<String> pages = new ArrayList<>();
+        open("");
+        page.locator("#headline").waitFor();
+        pages.add("home: " + page.locator("body").innerText());
+        Locator kinds = page.locator("main .g-todo .g-kind");
+        assertEquals(List.of("Failing test", "Failing test"), kinds.allInnerTexts(), "a To-do's kind is a word");
+        for (int stage = 0; stage < 4; stage++) {
+            open("#todo=2&stage=" + stage);
+            page.locator(".g-card").waitFor();
+            pages.add("To-do 2, stage " + stage + ": " + page.locator("body").innerText());
+        }
+        open("#view=all");
+        page.locator("vaadin-grid-cell-content .g-pin").first().waitFor();
+        pages.add("all tests: " + page.locator("body").innerText());
+        open("#scenario=CheckoutTest/pays/");
+        page.locator("#steps").waitFor();
+        pages.add("a test: " + page.locator("body").innerText());
+
+        for (String text : pages) {
+            String lower = text.toLowerCase(java.util.Locale.ROOT);
+            assertFalse(lower.contains("problem"), text);
+            assertFalse(lower.contains("scenario"), text);
+        }
+    }
+
+    @Test
+    void aDidYouMeanOffersItsDecisionAndTheVideoMarksTheFailingStep() {
+        open("#todo=2&stage=1&tab=page");
         Locator hit = page.locator(".g-findable .hit");
         hit.first().waitFor();
         assertEquals(1, hit.count());
@@ -349,17 +401,17 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void theSidePanelOnlyBrowsesAndEachTestNamesItsProblemAndTheSearchFindsAStep() {
-        // the problems are the one way to what needs fixing (#1056): no Failed, Needs a look or Passed list
+    void theSidePanelOnlyBrowsesAndEachTestNamesItsToDoAndTheSearchFindsAStep() {
+        // the To-dos are the one way to what needs fixing (#1056): no Failed, Needs a look or Passed list
         open("#view=all");
         assertTrue(page.locator("#side").textContent().contains("2 failed"));
         assertEquals("[home, video, all]",
                 page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
-        assertEquals("Problem", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
+        assertEquals("To-do", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
         Locator cells = page.locator("vaadin-grid-cell-content");
         Locator pays = cells.filter(new Locator.FilterOptions().setHasText("Step 2 fails: click button “Pay”"));
         pays.first().waitFor();
-        assertEquals("1", pays.first().locator(".g-pin").textContent(), "the problem's number, as the problems page has it");
+        assertEquals("1", pays.first().locator(".g-pin").textContent(), "the To-do's number, as the To do list has it");
         assertEquals(0, cells.filter(new Locator.FilterOptions().setHasText("partly asserted")).count(),
                 "no What to look at badges");
 
@@ -384,16 +436,16 @@ class UnifiedReportPageTest {
         assertTrue(shot.locator("img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         assertBoxAt(shot, 0.1, 0.25, 0.3, 0.05);
 
-        // its problem instead of To look at: the coach's Understand says what the badges said
+        // its To-do instead of To look at: the coach's Understand says what the badges said
         Locator toFix = page.locator("#side a.g-tag");
         assertEquals(1, toFix.count());
         assertTrue(toFix.textContent().contains("Step 2 fails: click button “Pay”"), toFix.textContent());
         assertFalse(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
         toFix.click();
         page.locator(".g-coach").waitFor();
-        assertTrue(page.url().endsWith("#problem=1"), page.url());
+        assertTrue(page.url().endsWith("#todo=1"), page.url());
 
-        // back where the run opens: its problems
+        // back where the run opens: its To-dos
         open("#scenario=CheckoutTest/pays/");
         page.keyboard().press("Escape");
         page.locator("#headline").waitFor();
@@ -401,7 +453,7 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void aReplaysReportHasNoProblemsAndKeepsItsListsWithWhatToLookAt() throws Exception {
+    void aReplaysReportHasNoToDosAndKeepsItsListsWithWhatToLookAt() throws Exception {
         ScenarioResult people = scenarios.get(1);
         ReplayReport replay = ReplayReport.of(people, ReplayReport.Origin.unknown(), "2", "headless", null);
         String json = new RunSummaryJson(new RunSummary("Browserless", List.of(people), 0, null), s -> List.of(),
@@ -412,6 +464,7 @@ class UnifiedReportPageTest {
         assertTrue(page.locator(".replay-header").textContent().startsWith("Replay of PeopleTest › <b>People</b> are edited"),
                 page.locator(".replay-header").textContent());
         assertEquals("Needs a look", page.locator("h2.view-title").textContent());
+        assertEquals(0, page.locator(".g-experimental").count(), "a Replay's report isn't the guided report");
         assertEquals("[failed, look, unchecked, passed, all]",
                 page.locator("#side vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
         assertEquals("What to look at", page.locator("vaadin-grid-column#c-look").getAttribute("header"));
@@ -536,6 +589,135 @@ class UnifiedReportPageTest {
         assertEquals(0, page.locator("a[href*='walkthrough.html']").count());
     }
 
+    @Test
+    void pickingAStepWhileTheVideoPlaysPausesItThereAndKeepsThatStep() {
+        open("#view=video&scenario=VideoTest/plays/");
+        Locator player = page.locator("main vaadin-details[data-id=video] .player");
+        player.waitFor();
+        Locator video = player.locator("video");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        player.locator("button.hold-ms[data-ms='0']").click();
+
+        // each step, picked while the video plays: it pauses where that step starts, not on the step before, and stays
+        for (String[] step : new String[][] {{"1", "0", "open Video"}, {"2", "0.6", "click button “Go”"}, {"3", "1.2", "see text “Gone”"}}) {
+            page.locator("#steps .sstep[data-i='1']").click();
+            player.locator("vaadin-button.play").click();
+            page.waitForFunction("v => !v.paused && v.currentTime > 0.1", video.elementHandle());
+            page.locator("#steps .sstep[data-i='" + step[0] + "']").click();
+            page.waitForFunction("v => v.paused && !v.seeking", video.elementHandle());
+            page.waitForTimeout(400);
+            assertEquals(Double.parseDouble(step[1]), (Double) video.evaluate("v => v.currentTime"), 0.05, "step " + step[0]);
+            assertEquals(step[0], page.locator("#steps .sstep.sel").getAttribute("data-i"), "the step picked stays picked");
+            assertTrue(player.locator(".caption").textContent().contains(step[2]), player.locator(".caption").textContent());
+            assertEquals("Play", player.locator("vaadin-button.play").textContent());
+        }
+
+        // a seek that lands a frame before the step picked keeps it picked: the video is still on it
+        page.locator("#steps .sstep[data-i='2']").click();
+        video.evaluate("v => { v.currentTime = 0.57; }");
+        page.waitForFunction("v => !v.seeking", video.elementHandle());
+        page.waitForTimeout(300);
+        assertEquals("2", page.locator("#steps .sstep.sel").getAttribute("data-i"));
+        assertTrue(player.locator(".target").isVisible(), "its Step Target with it");
+
+        // Play goes on from the step picked
+        player.locator("vaadin-button.play").click();
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'");
+    }
+
+    @Test
+    void aChapterPickedWhileTheVideoPlaysOrHoldsPausesItThere() {
+        open("#todo=2&stage=1&tab=video");
+        Locator chapters = page.locator(".g-chapters button");
+        chapters.first().waitFor();
+        Locator video = page.locator(".g-player video");
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        Locator play = page.locator(".g-player vaadin-button.play");
+        for (int n = 0; n < chapters.count(); n++) {
+            chapters.nth(0).click();
+            play.click();
+            // the second step is reached and held on: a pick in the hold pauses too, and Play stays Play
+            if (n == 1) page.locator(".g-player .hold").waitFor();
+            else page.waitForFunction("v => !v.paused && v.currentTime > 0.1", video.elementHandle());
+            chapters.nth(n).click();
+            page.waitForTimeout(400);
+            assertTrue((Boolean) video.evaluate("v => v.paused"), "chapter " + (n + 1));
+            assertEquals(n == 0 ? 0 : 0.6, (Double) video.evaluate("v => v.currentTime"), 0.05);
+            assertTrue(chapters.nth(n).getAttribute("class").contains("on"), "the chapter picked stays picked");
+            assertEquals(1, page.locator(".g-chapters button.on").count());
+            assertEquals("Play", play.textContent());
+            assertFalse(page.locator(".g-player .hold").isVisible());
+        }
+    }
+
+    @Test
+    void theFullScreenIsThePlayersWithItsStepTargetCaptionAndChapters() {
+        open("#todo=2&stage=1&tab=video");
+        Locator video = page.locator(".g-player video");
+        video.waitFor();
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", video.elementHandle());
+        assertEquals("nofullscreen", video.getAttribute("controlslist"), "the video's own full screen is hidden");
+        assertTrue((Boolean) video.evaluate("v => v.disablePictureInPicture"));
+        BoundingBox small = video.boundingBox();
+
+        page.locator(".g-player button.fullscreen").click();
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.g-player')");
+        assertTrue(page.locator(".g-player .player").getAttribute("class").contains("fs"));
+        assertEquals("true", page.locator(".g-player button.fullscreen").getAttribute("aria-pressed"));
+        page.locator(".g-chapters button").nth(1).click();
+        page.waitForFunction("v => !v.seeking && Math.abs(v.currentTime - 0.6) < 0.05", video.elementHandle());
+        BoundingBox big = video.boundingBox();
+        assertTrue(big.width > small.width, big.width + " > " + small.width);
+        Locator target = page.locator(".g-player .target");
+        assertTrue(target.isVisible(), "the Step Target is in the full screen");
+        BoundingBox box = target.boundingBox();
+        assertEquals(big.x + 0.25 * big.width, box.x, 1.5);
+        assertEquals(big.y + 0.5 * big.height, box.y, 1.5);
+        assertEquals(0.5 * big.width, box.width, 1.5);
+        assertEquals(0.25 * big.height, box.height, 1.5);
+        assertEquals(big.width / big.height, 16.0 / 9, 0.02, "the stage is the video's shape: no letterbox");
+        Locator caption = page.locator(".g-player .caption");
+        assertTrue(caption.isVisible());
+        assertTrue(caption.textContent().contains("fill text field “E-mail”"), caption.textContent());
+
+        // Space plays and pauses in it, and a chapter picked pauses there
+        page.keyboard().press(" ");
+        page.waitForFunction("() => document.querySelector('.g-player vaadin-button.play').textContent === 'Pause'");
+        page.locator(".g-chapters button").nth(0).click();
+        page.waitForFunction("v => v.paused && v.currentTime < 0.05", video.elementHandle());
+        assertTrue(page.locator(".g-chapters button").nth(0).getAttribute("class").contains("on"));
+        page.waitForFunction("() => !!document.fullscreenElement");
+
+        // a double-click on the video leaves this full screen, as it enters it
+        video.dblclick();
+        page.waitForFunction("() => !document.fullscreenElement");
+        assertFalse(page.locator(".g-player .player").getAttribute("class").contains("fs"));
+        video.dblclick();
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.g-player')");
+    }
+
+    @Test
+    void theScenarioPagesPlayerStaysInFullScreenAsItGoesFromStepToStep() {
+        open("#view=video&scenario=VideoTest/plays/");
+        Locator player = page.locator("main vaadin-details[data-id=video] .player");
+        player.waitFor();
+        page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", player.locator("video").elementHandle());
+        player.locator("button.hold-ms[data-ms='0']").click();
+        page.keyboard().press("f");
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.player')");
+        page.keyboard().press(" ");
+        page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'");
+        assertTrue((Boolean) page.evaluate("() => !!document.fullscreenElement"), "a step reached keeps the full screen");
+        assertTrue(page.locator(".player .caption").textContent().contains("see text “Gone”"));
+        page.keyboard().press("ArrowUp");
+        page.waitForFunction("() => document.querySelector('.player .caption').textContent.includes('click button “Go”')");
+        assertTrue(page.locator(".player .target").isVisible());
+        assertTrue((Boolean) page.evaluate("() => !!document.fullscreenElement"));
+        // leaving it, the step's evidence catches up with the step the video is on
+        page.evaluate("() => document.exitFullscreen()");
+        page.waitForFunction("() => document.querySelector('main .stephead h2').textContent.includes('step 2 of 3')");
+    }
+
     /** The box sits at these fractions of its screenshot, give or take a pixel. */
     private static void assertBoxAt(Locator shot, double x, double y, double width, double height) {
         shot.locator("img").waitFor();
@@ -551,8 +733,8 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void changedInThisPrIsAFilterOfTheProblemsShownFirst() throws Exception {
-        // the PR changed CheckoutTest: its failure is one of the two problems
+    void changedInThisPrIsAFilterOfTheToDosShownFirst() throws Exception {
+        // the PR changed CheckoutTest: its failure is one of the two To-dos
         String json = new RunSummaryJson(new RunSummary("Playwright", scenarios, 0,
                 com.vaadin.testing.unified.internal.steps.ChangedFiles.of("origin/main",
                         List.of("src/test/java/demo/CheckoutTest.java"), List.of(),
@@ -562,23 +744,23 @@ class UnifiedReportPageTest {
         open("");
 
         Locator filter = page.locator("#only-changed");
-        assertEquals("1 of these problems is in tests this PR changed", filter.innerText().strip());
+        assertEquals("1 of these To-dos is in tests this PR changed", filter.innerText().strip());
         Locator first = page.locator(".g-home > *:not(.g-sub):not(.g-headline)").first();
-        assertEquals("changed-filter", first.getAttribute("id"), "the filter comes first, before the problems");
-        assertEquals(2, page.locator("main .g-problem").count());
+        assertEquals("changed-filter", first.getAttribute("id"), "the filter comes first, before the To-dos");
+        assertEquals(2, page.locator("main .g-todo").count());
 
         filter.click();
         page.waitForFunction("() => location.hash.includes('changed=1')");
-        Locator shown = page.locator("main .g-problem");
+        Locator shown = page.locator("main .g-todo");
         assertEquals(1, shown.count());
         assertTrue(shown.innerText().contains("Step 2 fails: click button “Pay”"), shown.innerText());
-        assertEquals("1", shown.locator(".g-pin").innerText(), "a problem keeps its number");
+        assertEquals("1", shown.locator(".g-pin").innerText(), "a To-do keeps its number");
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "changed-filter.png")).setFullPage(true));
         }
 
-        page.locator("#all-problems").click();
+        page.locator("#all-todos").click();
         page.waitForFunction("() => !location.hash.includes('changed=1')");
-        assertEquals(2, page.locator("main .g-problem").count());
+        assertEquals(2, page.locator("main .g-todo").count());
     }
 }

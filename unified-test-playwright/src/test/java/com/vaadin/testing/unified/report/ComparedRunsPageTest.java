@@ -36,7 +36,7 @@ class ComparedRunsPageTest {
     private static Browser browser;
     private Page page;
     private Path dir;
-    private final List<String> problems = new ArrayList<>();
+    private final List<String> errors = new ArrayList<>();
     private final ByteArrayOutputStream log = new ByteArrayOutputStream();
 
     @BeforeAll
@@ -56,20 +56,20 @@ class ComparedRunsPageTest {
         page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1400, 900));
         page.onConsoleMessage(m -> {
             if ("error".equals(m.type())) {
-                problems.add("console: " + m.text());
+                errors.add("console: " + m.text());
             }
         });
-        page.onPageError(e -> problems.add("page error: " + e));
+        page.onPageError(e -> errors.add("page error: " + e));
         page.onRequest(r -> {
             if (!r.url().startsWith("file:") && !r.url().startsWith("data:")) {
-                problems.add("request: " + r.url());
+                errors.add("request: " + r.url());
             }
         });
     }
 
     @AfterEach
     void noErrorsAndNothingFromTheNetwork() {
-        assertEquals(List.of(), problems);
+        assertEquals(List.of(), errors);
     }
 
     /** One Testing Tool's evidence artifact, as its CI job uploaded it, with the run's summary.json. */
@@ -106,7 +106,7 @@ class ComparedRunsPageTest {
     }
 
     @Test
-    void aParityCheckIsItsProblemsAndEachTestOpensFromItsOwnRunWithItsTexts() throws Exception {
+    void aParityCheckIsItsToDosAndEachTestOpensFromItsOwnRunWithItsTexts() throws Exception {
         Path vaadin8 = run("vaadin8", "vaadin8", scenario("vaadin8", "passed", "", "", """
                 {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed"},
                 {"type": "step", "index": "2", "number": 2, "text": "see notification “Saved”", "verb": "see", "status": "passed"}"""));
@@ -130,20 +130,20 @@ class ComparedRunsPageTest {
         assertTrue(side.locator(".runhead").innerText().contains("Runs compared"), side.innerText());
         assertTrue(side.locator(".runs").innerText().contains("Vaadin 8 (reference)"), side.innerText());
         assertTrue(side.locator(".runs").innerText().contains("Browserless"), side.innerText());
-        assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its problems");
-        // the Parity Check is its problems (#1057), and its verdict a line over them: no Compare list (#1056)
+        assertTrue(page.locator("a[href='summary.json']").isVisible(), "the comparison's summary.json, with its To-dos");
+        // the Parity Check is its To-dos (#1057), and its verdict a line over them: no Compare list (#1056)
         assertEquals(0, side.locator("#compare-group").count(), side.innerText());
         assertEquals("[home, all]", side.locator("vaadin-side-nav-item").evaluateAll("items => items.map(i => i.dataset.view)").toString());
         Locator verdict = page.locator("main .g-compared");
         assertTrue(verdict.innerText().startsWith("Browserless compared with Vaadin 8: Parity: 0 of 1 scenario pass on both apps"),
                 verdict.innerText());
-        assertTrue(page.locator("main .g-problem").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
-                page.locator("main .g-problem").innerText());
+        assertTrue(page.locator("main .g-todo").innerText().contains("Passes on Vaadin 8, fails on Browserless"),
+                page.locator("main .g-todo").innerText());
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parity.png")));
         }
 
-        // every test of both runs, each with its Testing Tool and its problem
+        // every test of both runs, each with its Testing Tool and its To-do
         page.locator("main a[data-view-link=all]").click();
         Locator grid = page.locator("#grid");
         grid.locator("vaadin-grid-cell-content", new Locator.LocatorOptions().setHasText("Passes on Vaadin 8, fails on Browserless")).first().waitFor();
@@ -225,13 +225,13 @@ class ComparedRunsPageTest {
         ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", file.toFile());
     }
 
-    // ------------------------------------------------------------------ runs compared as problems (#1057)
+    // ------------------------------------------------------------------ runs compared as To-dos (#1057)
 
     private static final String OPEN = """
             {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed"}""";
 
     @Test
-    void runsComparedOpenOnTheirProblemsAndADifferenceShowsBothRunsPartingWithTheParityChecksHint() throws Exception {
+    void runsComparedOpenOnTheirToDosAndADifferenceShowsBothRunsPartingWithTheParityChecksHint() throws Exception {
         Path vaadin8 = run("vaadin8", "vaadin8", scenario("vaadin8", "passed", "", "", OPEN + """
                 ,
                 {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed"},
@@ -250,12 +250,12 @@ class ComparedRunsPageTest {
         assertEquals("1 test fails. 1 thing to fix.", page.locator("#headline").innerText());
         assertTrue(page.locator(".g-sub").innerText().contains("on Vaadin 8 and Playwright"), page.locator(".g-sub").innerText());
         Locator tile = page.locator("main .g-view[aria-label='People']");
-        Locator problem = tile.locator(".g-problem");
-        assertTrue(problem.innerText().contains("Passes on Vaadin 8, fails on Playwright at step 2"), problem.innerText());
-        assertTrue(problem.locator(".g-pin.compared").isVisible());
+        Locator todo = tile.locator(".g-todo");
+        assertTrue(todo.innerText().contains("Passes on Vaadin 8, fails on Playwright at step 2"), todo.innerText());
+        assertTrue(todo.locator(".g-pin.compared").isVisible());
         shot("compared-home.png");
 
-        problem.click();
+        todo.click();
         page.locator(".g-coach").waitFor();
         Locator card = page.locator(".g-card");
         assertTrue(card.innerText().contains("It ran on Vaadin 8 and on Playwright, in a Parity Check, and passed on Vaadin 8,"
@@ -295,7 +295,7 @@ class ComparedRunsPageTest {
     }
 
     @Test
-    void whatAViewportLosesIsAProblemOnItsViewWhoseCoachShowsTheWidestAndThatSize() throws Exception {
+    void whatAViewportLosesIsAToDoOnItsViewWhoseCoachShowsTheWidestAndThatSize() throws Exception {
         String measured = """
                 {"type": "step", "index": "1", "number": 1, "text": "open People", "verb": "open", "status": "passed",
                  "layout": {"point": 1, "screenshot": "layout/001.png", "findings": [%s], "components": [%s]}}""";
@@ -311,12 +311,12 @@ class ComparedRunsPageTest {
         assertEquals(0, compare(desktop, phone));
         openReport("");
 
-        Locator problem = page.locator("main .g-view[aria-label='People'] .g-problem");
-        assertTrue(problem.innerText().contains("button “Pay” clipped by div.footer at phone 375 × 667"), problem.innerText());
-        assertTrue(problem.locator(".g-pin.viewport").isVisible());
+        Locator todo = page.locator("main .g-view[aria-label='People'] .g-todo");
+        assertTrue(todo.innerText().contains("button “Pay” clipped by div.footer at phone 375 × 667"), todo.innerText());
+        assertTrue(todo.locator(".g-pin.viewport").isVisible());
         shot("viewport-home.png");
 
-        problem.click();
+        todo.click();
         page.locator(".g-coach").waitFor();
         page.locator("button.pri[data-stage='1']").click();
         Locator shots = page.locator(".g-card .g-shots figure");
@@ -334,7 +334,7 @@ class ComparedRunsPageTest {
         page.locator(".g-card a[href*='view=viewports-playwright']").click();
         page.locator("#vp-detail .vp-shots").waitFor();
 
-        openReport("#problem=1&stage=3");
+        openReport("#todo=1&stage=3");
         page.locator(".g-card button[data-line]").click();
         Locator line = page.locator(".g-card .g-line code");
         line.waitFor();

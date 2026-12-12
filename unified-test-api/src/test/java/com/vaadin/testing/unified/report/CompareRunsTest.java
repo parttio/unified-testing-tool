@@ -263,7 +263,7 @@ class CompareRunsTest {
 
         Map<String, Object> summary = summaryJson(dir.resolve("compared"));
         assertEquals("1 test fails. 2 things to fix, most important first.", summary.get("headline"));
-        List<?> problems = list(summary.get("problems"));
+        List<?> problems = list(summary.get("todos"));
         assertEquals(2, problems.size(), problems.toString());
         String playwrightDir = "../unified-evidence-playwright/app/target/surefire-reports/unified-evidence/EditPersonTest/edits/";
         String browserlessDir = "../unified-evidence-browserless/app/target/surefire-reports/unified-evidence/EditPersonTest/edits/";
@@ -312,7 +312,7 @@ class CompareRunsTest {
 
         assertEquals(0, run(null, vaadin8, playwright));
 
-        Map<String, Object> p = map(list(summaryJson(dir.resolve("compared")).get("problems")).get(0));
+        Map<String, Object> p = map(list(summaryJson(dir.resolve("compared")).get("todos")).get(0));
         assertEquals("Passes on Vaadin 8, fails on Playwright at step 2", p.get("title"));
         Map<String, Object> compared = map(p.get("compared"));
         assertEquals(true, compared.get("parityCheck"));
@@ -338,7 +338,7 @@ class CompareRunsTest {
 
         Map<String, Object> summary = summaryJson(out);
         assertEquals("No test fails. 2 things are worth a look, most important first.", summary.get("headline"));
-        List<?> problems = list(summary.get("problems"));
+        List<?> problems = list(summary.get("todos"));
         Map<String, Object> lost = map(problems.get(0));
         assertEquals("viewport", lost.get("kind"));
         assertEquals("button “Export” clipped by div.toolbar at phone 375 × 667", lost.get("title"));

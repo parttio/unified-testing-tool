@@ -177,8 +177,12 @@ A recording of one Unified UI Test's run in a browser, played back for a person 
 _Avoid_: Video receipt, screencast, demo video, test recording
 
 **Unified Report**:
-The one page that shows a run's evidence to a person: its scenarios, and for each one its User Steps with what each step left behind, from the screenshot and the View Changes to the Findable View and the video; opened from disk, and in a Replay with the Unified Console's controls.
+The one app that shows a run's evidence to a person: its To-dos in order, and for each test its User Steps with what each step left behind, from the screenshot and the View Changes to the Findable View and the video; opened from disk, served by the Review Server, and in a Replay with the Unified Console's controls.
 _Avoid_: HTML report, dashboard, test report viewer
+
+**To-do**:
+Something a run asks a person to do after it, in the order to do it: fix a failing test, make a test check what it changes, name its Unnamed Controls, make it end the same on another Testing Tool, keep a component within reach at a Viewport.
+_Avoid_: Problem, task, issue, finding
 
 **Review Server**:
 The local server, started by a build goal in the project, that serves the Unified Report and runs, on a person's click, the build commands the run itself wrote: a recheck, a video, a Replay, a suggested fix (ADR 0040).

@@ -396,7 +396,7 @@ public final class ReviewServer implements AutoCloseable {
             scenarios.add(ReviewSession.json(s));
         }
         m.put("scenarios", scenarios);
-        m.put("problems", jobs.session().problems(jobs.jobs()));
+        m.put("todos", jobs.session().todos(jobs.jobs()));
         m.put("diagnoses", diagnoses.list());
         return m;
     }

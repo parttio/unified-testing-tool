@@ -1,16 +1,28 @@
 name: Tests
 
+# A pull request runs Browserless, and the browser jobs only where its change can break them (scripts/browser-jobs.sh):
+# a change to unified-test-playwright runs Playwright, and so on. The label "full-ci" runs them all. A push to main,
+# the nightly run, a manual run and a merge queue run them all. Playwright and Selenium each run the demo's tests in
+# three shards at once (scripts/demo-test-shard.sh); "Compare Testing Tools" merges each one's evidence back into
+# one artifact, unified-evidence-playwright and unified-evidence-selenium.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    # labeled: adding "full-ci" runs the browser jobs; any other label runs nothing (see the jobs' `if`)
+    types: [opened, synchronize, reopened, labeled]
+  merge_group:
+  schedule:
+    # nightly on main, everything: what changed outside this repository (the runner's browsers, the dependencies)
+    - cron: '37 1 * * *'
   workflow_dispatch:
 
 # a pull request's newer push replaces its older run; every push to main gets a run of its own and finishes, so each
-# merge is tested and leaves its evidence for the next pull requests' base run
+# merge is tested and leaves its evidence for the next pull requests' base run. A label other than "full-ci" gets a
+# group of its own, so it doesn't cancel the pull request's run (its jobs all skip).
 concurrency:
-  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: tests-${{ github.event_name != 'pull_request' && github.sha || (github.event.action == 'labeled' && github.event.label.name != 'full-ci' && github.run_id || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -19,14 +31,20 @@ permissions:
   actions: read
 
 jobs:
-  # Is there more than documentation in this change? Documentation only: Browserless still runs (its unit tests read
-  # docs/guide), Playwright, Selenium and the comparison are skipped, which a required check counts as passed.
+  # Is there more than documentation in this change, and which browser jobs does it need? Documentation only:
+  # Browserless still runs (its unit tests read docs/guide), Playwright, Selenium and the comparison are skipped,
+  # which a required check counts as passed.
   changes:
     name: Changes
+    # a label other than "full-ci": nothing to run
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      playwright: ${{ steps.jobs.outputs.playwright }}
+      selenium: ${{ steps.jobs.outputs.selenium }}
+      parity: ${{ steps.jobs.outputs.parity }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,11 +55,27 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: scripts/changes-beyond-docs.sh "$EVENT" "$BASE" >> "$GITHUB_OUTPUT"
+      - name: Choose the browser jobs
+        id: jobs
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CODE: ${{ steps.diff.outputs.code }}
+          FULL_CI: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          jobs=$(scripts/browser-jobs.sh "$EVENT" "$BASE" "$CODE" "$FULL_CI")
+          echo "$jobs" | tee -a "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ] && [ "$CODE" = true ] && grep -q '=false' <<<"$jobs"; then
+            echo "Some browser jobs skipped: this change doesn't touch their Testing Tool. Label the pull request \"full-ci\" to run them all." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   browserless:
     name: Browserless
+    # a label other than "full-ci": nothing to run
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
-    # a healthy run takes about 5 minutes: a hang fails the job instead of holding a runner for half an hour
+    # a healthy run takes about 4 minutes: a hang fails the job instead of holding a runner for half an hour
     timeout-minutes: 15
     steps:
       # full history, so the run summary can diff against the pull request's base ("Changed in this PR")
@@ -69,8 +103,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maven-${{ github.job }}-
             ${{ runner.os }}-maven-
-      - name: Build, unit tests and demo tests on Browserless
-        run: mvn -B -ntp install -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+      # every module installed first, so the run below finds the two it leaves out in the local repository
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests
+      # the Migration Recipes and the Playwright adapter's own tests run at the same time, in module-tests
+      - name: Unit tests and demo tests on Browserless
+        run: >-
+          mvn -B -ntp install -pl '!unified-test-rewrite,!unified-test-playwright'
+          -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -86,12 +126,64 @@ jobs:
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
 
-  playwright:
-    name: Playwright (Dramafinder)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+  # The two modules whose tests take longest besides the demo's, apart from Browserless so they run at the same time:
+  # the Migration Recipes (about 3 minutes, in 3 JVMs at once) and the Playwright adapter's own tests (about 2
+  # minutes, a headless Chromium). Neither writes Unified evidence.
+  module-tests:
+    name: ${{ matrix.name }}
+    # a label other than "full-ci": nothing to run
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Migration Recipes
+            module: unified-test-rewrite
+            forks: 3
+          - name: Playwright adapter
+            module: unified-test-playwright
+            forks: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # each job its own Maven repository: with one shared key, whichever job ends first saves it
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ github.job }}-${{ matrix.module }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ github.job }}-${{ matrix.module }}-
+            ${{ runner.os }}-maven-
+      # the Migration Recipes' tests resolve the unified-test-* artifacts from the local repository
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests
+      - name: Tests of ${{ matrix.module }}
+        run: mvn -B -ntp test -pl ${{ matrix.module }} -DforkCount=${{ matrix.forks }}
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-${{ matrix.module }}
+          path: ${{ matrix.module }}/target/surefire-reports/
+
+  playwright:
+    name: Playwright (Dramafinder, ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.playwright == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # the demo's tests in three shards at once, each its own runner and demo application; its evidence is merged back
+    # into unified-evidence-playwright by "Compare Testing Tools"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       # full history, so the run summary can diff against the pull request's base ("Changed in this PR")
       - uses: actions/checkout@v7
@@ -129,20 +221,22 @@ jobs:
           -Dexec.args="install-deps chromium"
       # no trace here: on-failure records it for every test and costs about a fifth of the run (#601); the failed
       # tests are re-run with it below
-      - name: Demo tests on Playwright
-        run: mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+      - name: Demo tests on Playwright, shard ${{ matrix.shard }} of 3
+        run: |
+          scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
+          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: surefire-reports-playwright
+          name: surefire-reports-playwright-${{ matrix.shard }}
           path: '**/target/surefire-reports/'
       # summary.md and every test's User Steps and failure evidence, passed or failed
       - name: Upload Unified evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: unified-evidence-playwright
+          name: unified-evidence-playwright-${{ matrix.shard }}
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
       # after the uploads above, so they keep the first run's reports and evidence; its own evidence goes elsewhere.
@@ -165,23 +259,29 @@ jobs:
             echo "The failed tests passed when re-run with the trace ($classes): flaky? No trace was kept." \
               | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "Playwright traces of the tests that failed again ($classes): artifact playwright-traces." \
+            echo "Playwright traces of the tests that failed again ($classes): artifact playwright-traces-${{ matrix.shard }}." \
               | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload Playwright traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: unified-test-demo/target/retraced/unified-evidence/
           if-no-files-found: ignore
 
   selenium:
-    name: Selenium (TestBench)
+    name: Selenium (TestBench, ${{ matrix.shard }}/3)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.selenium == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    # the demo's tests in three shards at once, each its own runner and demo application; its evidence is merged back
+    # into unified-evidence-selenium by "Compare Testing Tools"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       # TestBench checks its license when it loads (Vaadin Commercial License)
       VAADIN_OFFLINE_KEY: ${{ secrets.VAADIN_OFFLINE_KEY }}
@@ -213,20 +313,22 @@ jobs:
             ${{ runner.os }}-maven-
       - name: Build without tests
         run: mvn -B -ntp install -DskipTests
-      - name: Demo tests on Selenium (installed Chrome, driver from Selenium Manager)
-        run: mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+      - name: Demo tests on Selenium, shard ${{ matrix.shard }} of 3 (installed Chrome, driver from Selenium Manager)
+        run: |
+          scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
+          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: surefire-reports-selenium
+          name: surefire-reports-selenium-${{ matrix.shard }}
           path: '**/target/surefire-reports/'
       # summary.md and every test's User Steps and failure evidence, passed or failed
       - name: Upload Unified evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: unified-evidence-selenium
+          name: unified-evidence-selenium-${{ matrix.shard }}
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
 
@@ -235,7 +337,7 @@ jobs:
   selenium-firefox:
     name: Selenium on Firefox (Viewport and layout)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.selenium == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -276,7 +378,7 @@ jobs:
   parity-vaadin8:
     name: Parity Check (Vaadin 8)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.parity == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -389,7 +491,7 @@ jobs:
   parity-petclinic:
     name: Parity Check (PetClinic)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.parity == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -539,11 +641,35 @@ jobs:
   compare:
     name: Compare Testing Tools
     needs: [changes, browserless, playwright, selenium]
-    # also when a job failed: that is when the comparison says most; not for documentation only, with one Testing Tool
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+    # also when a job failed: that is when the comparison says most; not for documentation only, nor when no browser
+    # job ran, with one Testing Tool
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.code == 'true'
+      && (needs.changes.outputs.playwright == 'true' || needs.changes.outputs.selenium == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # each Testing Tool's shards back into one artifact, unified-evidence-playwright and unified-evidence-selenium,
+      # one directory per shard: what the base run download, the Review Server (-Dunified.artifact) and this job read.
+      # A shard that got no further than its build uploaded none; with none at all, nothing to merge.
+      - name: Merge Playwright's shards of Unified evidence
+        if: needs.changes.outputs.playwright == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v7
+        with:
+          name: unified-evidence-playwright
+          pattern: unified-evidence-playwright-*
+          separate-directories: true
+          delete-merged: true
+      - name: Merge Selenium's shards of Unified evidence
+        if: needs.changes.outputs.selenium == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v7
+        with:
+          name: unified-evidence-selenium
+          pattern: unified-evidence-selenium-*
+          separate-directories: true
+          delete-merged: true
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
@@ -558,11 +684,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maven-${{ github.job }}-
             ${{ runner.os }}-maven-
-      - name: Download the three jobs' Unified evidence
+      - name: Download the three Testing Tools' Unified evidence
         env:
           GH_TOKEN: ${{ github.token }}
-        # a job that got no further than its build uploaded none: the comparison leaves it out
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'unified-evidence-*' --dir "$RUNNER_TEMP/evidence" || true
+        # by name, one at a time: a job that was skipped, or got no further than its build, uploaded none, and the
+        # comparison leaves it out
+        run: |
+          for tool in browserless playwright selenium; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "unified-evidence-$tool" \
+              --dir "$RUNNER_TEMP/evidence/unified-evidence-$tool" || echo "No unified-evidence-$tool in this run"
+          done
       - name: Build the Unified API
         run: mvn -B -ntp -q compile -pl unified-test-api -am
       - name: Compare the runs
