@@ -169,10 +169,39 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .vp-point .lost.explained { color: var(--vaadin-text-color-secondary, #5f6368); }
 .vp-fork { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
-/* the guided report (#1050, #1051): the To-dos by view, and a coach for one test */
+/* the guided report (#1050, #1051, #1082): the To do list, the map of views, and a coach for one To-do */
 .g-home, .g-coach { max-width: 62rem; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
 .g-sub { margin: 0; }
-.g-headline { margin: 0 0 var(--vaadin-gap-s); font-size: var(--aura-font-size-xl, 1.75rem); line-height: 1.2; text-wrap: balance; }
+.g-summary { margin: var(--vaadin-gap-xs) 0 0; font-size: var(--aura-font-size-l); font-weight: var(--aura-font-weight-semibold); line-height: 1.35; text-wrap: balance; }
+.g-progress { margin: 0; display: flex; align-items: center; gap: var(--vaadin-gap-s); flex-wrap: wrap; font-size: var(--aura-font-size-s); }
+.g-bar { flex: 0 0 12rem; height: 6px; border-radius: 3px; background: var(--vaadin-background-container-strong, #e6e8ec); overflow: hidden; }
+.g-bar b { display: block; height: 100%; background: var(--aura-green); }
+/* the To-dos in order, each a full-width row: its number in grey, what to do, its kind as a word, where, why */
+.g-list, .g-done-list, .g-view-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--vaadin-gap-s); }
+.g-view-list { gap: 0; }
+.g-item { display: grid; grid-template-columns: 2rem 1fr auto; gap: var(--vaadin-gap-m); align-items: center; padding: var(--vaadin-padding-m);
+  background: var(--vaadin-background-color, #fff); border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px); }
+.g-item.next { border-color: var(--aura-accent-color); box-shadow: 0 0 0 1px var(--aura-accent-color); }
+.g-item > .g-num { font-size: var(--aura-font-size-l); font-weight: 700; text-align: center; }
+.g-num { color: var(--vaadin-text-color-secondary); font-variant-numeric: tabular-nums; flex: none; }
+.g-line1 { display: flex; align-items: center; gap: var(--vaadin-gap-s); flex-wrap: wrap; }
+.g-name { margin: 0; font-size: var(--aura-font-size-m); font-weight: var(--aura-font-weight-semibold); }
+.g-next { font-size: var(--aura-font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--aura-accent-text-color, var(--aura-accent-color)); }
+.g-where .sep { opacity: .6; }
+.g-reason { overflow-wrap: anywhere; }
+a.g-btn.g-go { display: inline-flex; align-items: center; justify-content: center; min-width: 4.5rem; box-sizing: border-box; text-decoration: none; white-space: nowrap; }
+.g-chip.g-pr { background: var(--vaadin-background-container-strong, #e6e8ec); color: var(--vaadin-text-color-secondary); }
+.g-clear { background: color-mix(in srgb, var(--aura-green) 8%, transparent); border: 1px solid color-mix(in srgb, var(--aura-green) 40%, transparent); border-radius: var(--vaadin-radius-l, 12px);
+  padding: var(--vaadin-padding-m); }
+.g-clear p { margin: 0; } .g-clear b { color: var(--aura-green-text); }
+.g-done h3 { margin: var(--vaadin-gap-s) 0 var(--vaadin-gap-xs); font-size: var(--aura-font-size-m); }
+.g-empty { margin: 0; border: 1px dashed var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m); }
+.g-later { border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
+  background: var(--vaadin-background-color, #fff); }
+.g-later summary { cursor: pointer; }
+.g-later p, .g-later ul { margin: var(--vaadin-gap-xs) 0; }
+.g-links { display: flex; gap: var(--vaadin-gap-l); flex-wrap: wrap; margin: var(--vaadin-gap-s) 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .g-every, .g-view { background: var(--vaadin-background-color, #fff); border: 1px solid var(--vaadin-border-color-secondary, #dfe2e8); border-radius: var(--vaadin-radius-l, 12px);
   padding: var(--vaadin-padding-s) var(--vaadin-padding-m); }
 .g-every { border-color: var(--aura-accent-color); }
@@ -183,19 +212,14 @@ pre.text { background: var(--vaadin-background-container); padding: var(--vaadin
 .g-todo { display: flex; gap: var(--vaadin-gap-s); align-items: flex-start; padding: var(--vaadin-padding-xs) 0; color: inherit; text-decoration: none; border-radius: var(--vaadin-radius-m); }
 .g-todo:hover b { color: var(--aura-accent-text-color, var(--aura-accent-color)); }
 .g-what { display: flex; flex-direction: column; gap: 0.2em; min-width: 0; overflow-wrap: anywhere; }
-.g-pin { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: var(--aura-font-size-xs); font-weight: 700;
-  color: #fff; background: var(--aura-red); }
-.g-pin.doubt { background: var(--aura-orange, #c77700); } .g-pin.finding { background: var(--aura-accent-color); }
 .g-chip { display: inline-block; font-size: var(--aura-font-size-xs); font-weight: var(--aura-font-weight-semibold); padding: 0.1em 0.6em; border-radius: 1em; overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--aura-red) 12%, transparent); color: var(--aura-red-text); }
 .g-chip.doubt { background: color-mix(in srgb, var(--aura-orange, #c77700) 16%, transparent); color: var(--aura-orange-text, #7a4f00); }
 .g-chip.finding { background: var(--aura-accent-surface); color: var(--aura-accent-text-color, var(--aura-accent-color)); }
-.g-later { margin: var(--vaadin-gap-s) 0 0; }
 /* a test's To-do in one line (#1056): in the grid behind Browse all tests, and on its page, where it opens the coach */
 .g-tags { display: flex; flex-direction: column; gap: var(--vaadin-gap-xs); }
-.g-tag { display: inline-flex; gap: var(--vaadin-gap-xs); align-items: flex-start; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.g-tag .g-pin { width: 1.25rem; height: 1.25rem; }
-a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-accent-color)); text-decoration: underline; }
+.g-tag { display: inline-flex; flex-wrap: wrap; gap: var(--vaadin-gap-xs); align-items: baseline; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+a.g-tag:hover span:nth-child(2) { color: var(--aura-accent-text-color, var(--aura-accent-color)); text-decoration: underline; }
 .g-compared { margin: 0; }
 .g-top { display: flex; gap: var(--vaadin-gap-m); align-items: center; flex-wrap: wrap; }
 .g-top .spacer { flex: 1; }
@@ -270,10 +294,6 @@ a.g-tag:hover span:last-child { color: var(--aura-accent-text-color, var(--aura-
 /* served by the Review Server (#1047): each action's progress and result, the session, the live Replay */
 .g-chip.ok { background: color-mix(in srgb, var(--aura-green) 18%, transparent); color: var(--aura-green-text); }
 .g-serve { border-top: 1px dashed var(--vaadin-border-color-secondary, #dfe2e8); padding-top: var(--vaadin-padding-s); }
-.g-session { margin: 0; font-weight: var(--aura-font-weight-semibold); color: var(--aura-green-text); }
-.g-fixed { background: color-mix(in srgb, var(--aura-green) 8%, transparent); border: 1px solid color-mix(in srgb, var(--aura-green) 40%, transparent); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m); }
-.g-fixed summary { cursor: pointer; font-weight: var(--aura-font-weight-semibold); color: var(--aura-green-text); }
-.g-fixed .g-pin { background: var(--aura-green); }
 .g-everything { display: flex; flex-direction: column; align-items: flex-start; gap: var(--vaadin-gap-xs); }
 .g-everything p { margin: 0; }
 .g-job { margin: var(--vaadin-gap-xs) 0; }
@@ -310,7 +330,6 @@ a.g-btn.g-console { display: inline-flex; align-items: center; text-decoration: 
 .g-changed { border: 1px solid color-mix(in srgb, var(--aura-orange, #d97706) 50%, transparent); border-radius: var(--vaadin-radius-l, 12px); padding: var(--vaadin-padding-s) var(--vaadin-padding-m);
   background: color-mix(in srgb, var(--aura-orange, #d97706) 6%, transparent); }
 /* runs compared as To-dos (#1057): a comparison's two runs side by side, a Viewport's two sizes; the PR filter */
-.g-pin.compared { background: #8250df; } .g-pin.viewport { background: #9a6700; }
 .g-chip.compared { background: color-mix(in srgb, #8250df 14%, transparent); color: #6639ba; }
 .g-chip.viewport { background: color-mix(in srgb, #9a6700 14%, transparent); color: #7d4e00; }
 .g-big .compared { color: #6639ba; } .g-big .viewport { color: #7d4e00; }

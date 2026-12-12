@@ -250,28 +250,45 @@ class UnifiedReportPageTest {
     }
 
     @Test
-    void theRunOpensOnItsToDosByTheViewsTheyShowIn() {
+    void theRunOpensOnItsToDoListInOrderWithStartOnTheNext() {
         open("");
-        assertEquals("2 tests fail. 2 things to fix, most important first.", page.locator("#headline").textContent());
+        // a sentence of what the run found, then how many are done: from disk, the page can't tell
+        assertEquals("2 tests fail. 2 things to do, in this order.", page.locator("#headline").innerText());
+        assertTrue(page.locator("#progress").innerText().startsWith("0 of 2 done."), page.locator("#progress").innerText());
         assertTrue(page.locator("main .g-experimental").textContent().startsWith("Experimental."),
                 "the guided report says it is experimental");
-        Locator views = page.locator("main .g-view");
-        assertEquals(List.of("Checkout", "Sign Up"), views.locator("h3").allTextContents().subList(0, 2));
-        Locator checkout = views.nth(0).locator(".g-todo");
-        assertEquals("1", checkout.locator(".g-pin").textContent());
-        assertTrue(checkout.textContent().contains("Step 2 fails: click button “Pay”"), checkout.textContent());
-        Locator signUp = views.nth(1).locator(".g-todo");
-        assertEquals("2", signUp.locator(".g-pin").textContent());
-        assertTrue(signUp.textContent().contains("The test looks for “E-mail”; the page has “Email”"), signUp.textContent());
-        assertTrue(signUp.locator(".g-chip").textContent().contains("Failed at step 2 of 2: fill text field “E-mail”"),
-                signUp.textContent());
-        // the views whose tests pass, folded into one tile
-        Locator passing = views.last();
-        assertTrue(passing.textContent().contains("other views"), passing.textContent());
-        assertTrue(passing.textContent().contains("People"), passing.textContent());
-        assertTrue(page.locator("main .g-later").textContent().startsWith("Later:"), page.locator("main .g-later").textContent());
 
-        signUp.click();
+        // the To-dos in order, each a row in words: what to do, its kind, its test and view, why
+        Locator rows = page.locator("ol#todos > li");
+        assertEquals("list", page.locator("ol#todos").getAttribute("role"));
+        assertEquals(2, rows.count());
+        assertEquals(List.of("1", "2"), rows.locator("> .g-num").allInnerTexts());
+        assertEquals(List.of("1. Fix a failing test", "2. Fix a failing test"), rows.locator(".g-name").allTextContents());
+        assertEquals(List.of("Failing test", "Failing test"), rows.locator(".g-kind").allInnerTexts(),
+                "a To-do's kind is a word");
+        assertEquals("CheckoutTest › pays · on the Checkout view", rows.nth(0).locator(".g-where").innerText());
+        assertEquals("Step 2 fails: click button “Pay”", rows.nth(0).locator(".g-reason").innerText());
+        assertEquals("SignUpTest › typesEmail · on the Sign Up view", rows.nth(1).locator(".g-where").innerText());
+        assertEquals("The test looks for “E-mail”; the page has “Email”", rows.nth(1).locator(".g-reason").innerText());
+        // Start on the next only, Open on the others, each named for its To-do
+        assertEquals(List.of("Start →", "Open"), rows.locator(".g-go").allInnerTexts());
+        assertEquals(1, page.locator("main .g-go.pri").count());
+        assertEquals("Start to-do 1: Fix a failing test", rows.nth(0).locator(".g-go").getAttribute("aria-label"));
+        assertEquals("Next", rows.nth(0).locator(".g-next").textContent());
+        assertEquals(0, rows.nth(1).locator(".g-next").count());
+        // no badge says a number or a colour alone
+        assertEquals(0, page.locator("main .g-pin").count());
+
+        // Later, folded: the tests that end without a check
+        Locator later = page.locator("details#later");
+        assertFalse(later.evaluate("d => d.open").equals(true), "Later is folded");
+        assertTrue(later.locator("summary").innerText().startsWith("Later: "), later.locator("summary").innerText());
+        later.locator("summary").click();
+        assertTrue(later.innerText().contains("PeopleTest › edits"), later.innerText());
+        // from disk, nothing is done in this session
+        assertEquals(0, page.locator("#fixed").count());
+
+        rows.nth(1).locator(".g-go").click();
         page.locator(".g-coach").waitFor();
         assertTrue(page.url().endsWith("#todo=2"), page.url());
         assertTrue(page.locator(".g-top .g-chip").textContent().contains("fill text field “E-mail”"));
@@ -281,6 +298,59 @@ class UnifiedReportPageTest {
         page.locator("main a[data-view-link=all]").click();
         page.locator("h2.view-title").waitFor();
         assertEquals("All tests", page.locator("h2.view-title").textContent());
+    }
+
+    @Test
+    void theMapOfViewsIsAPageOfItsOwnFromTheToDoList() {
+        open("");
+        page.locator("#map-link").click();
+        page.locator(".g-map").waitFor();
+        assertTrue(page.url().endsWith("#view=map"), page.url());
+        assertEquals("Where they are in the app", page.locator("h2.view-title").innerText());
+        assertEquals(List.of("To do", "Where they are in the app"), crumbs());
+        assertEquals("← Back to the To do list", page.locator("#crumb-back").innerText());
+        assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"));
+        Locator views = page.locator("main .g-view");
+        assertEquals(List.of("Checkout 1 To-do", "Sign Up 1 To-do"), views.locator("h3").allInnerTexts().subList(0, 2));
+        Locator checkout = views.nth(0).locator(".g-todo");
+        assertEquals("1.", checkout.locator(".g-num").innerText());
+        assertTrue(checkout.innerText().contains("Fix a failing test"), checkout.innerText());
+        assertTrue(checkout.innerText().contains("Step 2 fails: click button “Pay”"), checkout.innerText());
+        // the views whose tests pass, folded into one tile
+        Locator passing = views.last();
+        assertTrue(passing.textContent().contains("other views"), passing.textContent());
+        assertTrue(passing.textContent().contains("People"), passing.textContent());
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "home-map.png")).setFullPage(true));
+        }
+
+        // a To-do opened from the map goes back to the map
+        views.nth(1).locator(".g-todo").click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().endsWith("#todo=2&view=map"), page.url());
+        assertEquals(List.of("To do", "Where they are in the app", "2. Fix a failing test"), crumbs());
+        page.locator("#crumb-back").click();
+        page.locator(".g-map").waitFor();
+        page.locator("#crumb-back").click();
+        page.locator("#headline").waitFor();
+    }
+
+    @Test
+    void aRunWithNothingToDoSaysSoClearly() throws Exception {
+        List<ScenarioResult> passing = List.of(scenarios.get(3));
+        String json = new RunSummaryJson(new RunSummary("Playwright", passing, 0, null), s -> List.of()).json();
+        UnifiedReport.write(evidence, json, passing);
+        open("");
+        assertEquals("No test fails, and there is nothing to do.", page.locator("#headline").innerText());
+        assertEquals("✓ Nothing to do. The test passed on Playwright, with nothing to look at.",
+                page.locator("#nothing-to-do").innerText().strip());
+        assertEquals(0, page.locator("#todos").count());
+        assertEquals(0, page.locator("#progress").count(), "no progress without To-dos");
+        assertEquals(0, page.locator("#map-link").count(), "no map without To-dos");
+        assertEquals("0 left", menuCount("home"));
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "home-all-passing.png")).setFullPage(true));
+        }
     }
 
     @Test
@@ -349,7 +419,7 @@ class UnifiedReportPageTest {
         open("");
         page.locator("#headline").waitFor();
         pages.add("home: " + page.locator("body").innerText());
-        Locator kinds = page.locator("main .g-todo .g-kind");
+        Locator kinds = page.locator("main #todos .g-kind");
         assertEquals(List.of("Failing test", "Failing test"), kinds.allInnerTexts(), "a To-do's kind is a word");
         for (int stage = 0; stage < 4; stage++) {
             open("#todo=2&stage=" + stage);
@@ -357,7 +427,7 @@ class UnifiedReportPageTest {
             pages.add("To-do 2, stage " + stage + ": " + page.locator("body").innerText());
         }
         open("#view=all");
-        page.locator("vaadin-grid-cell-content .g-pin").first().waitFor();
+        page.locator("vaadin-grid-cell-content .g-num").first().waitFor();
         pages.add("all tests: " + page.locator("body").innerText());
         open("#scenario=CheckoutTest/pays/");
         page.locator("#steps").waitFor();
@@ -413,7 +483,7 @@ class UnifiedReportPageTest {
         Locator cells = page.locator("vaadin-grid-cell-content");
         Locator pays = cells.filter(new Locator.FilterOptions().setHasText("Step 2 fails: click button “Pay”"));
         pays.first().waitFor();
-        assertEquals("1", pays.first().locator(".g-pin").textContent(), "the To-do's number, as the To do list has it");
+        assertEquals("1.", pays.first().locator(".g-num").textContent(), "the To-do's number, as the To do list has it");
         assertEquals(0, cells.filter(new Locator.FilterOptions().setHasText("partly asserted")).count(),
                 "no What to look at badges");
 
@@ -747,23 +817,24 @@ class UnifiedReportPageTest {
 
         Locator filter = page.locator("#only-changed");
         assertEquals("1 of these To-dos is in tests this PR changed", filter.innerText().strip());
-        Locator first = page.locator(".g-home > *:not(.g-sub):not(.g-headline)").first();
-        assertEquals("changed-filter", first.getAttribute("id"), "the filter comes first, before the To-dos");
-        assertEquals(2, page.locator("main .g-todo").count());
+        assertEquals(true, page.evaluate("() => !!(document.getElementById('changed-filter').compareDocumentPosition("
+                + "document.getElementById('todos')) & Node.DOCUMENT_POSITION_FOLLOWING)"), "the filter comes before the To-dos");
+        assertEquals(2, page.locator("#todos > li").count());
+        assertEquals("In a test this PR changed", page.locator("#todos > li").first().locator(".g-pr").innerText());
 
         filter.click();
         page.waitForFunction("() => location.hash.includes('changed=1')");
-        Locator shown = page.locator("main .g-todo");
+        Locator shown = page.locator("#todos > li");
         assertEquals(1, shown.count());
         assertTrue(shown.innerText().contains("Step 2 fails: click button “Pay”"), shown.innerText());
-        assertEquals("1", shown.locator(".g-pin").innerText(), "a To-do keeps its number");
+        assertEquals("1", shown.locator("> .g-num").innerText(), "a To-do keeps its number");
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "changed-filter.png")).setFullPage(true));
         }
 
         page.locator("#all-todos").click();
         page.waitForFunction("() => !location.hash.includes('changed=1')");
-        assertEquals(2, page.locator("main .g-todo").count());
+        assertEquals(2, page.locator("#todos > li").count());
     }
 
     // ------------------------------------------------------------------ the shell (#1081)
@@ -862,7 +933,7 @@ class UnifiedReportPageTest {
     void aToDosPageAndATestsDetailsSayWhereTheyAreAndBackReturnsToTheCoachItCameFrom() {
         open("#todo=2&stage=1&tab=steps");
         page.locator(".g-card").waitFor();
-        assertEquals(List.of("To do", "2. The test looks for “E-mail”; the page has “Email”"), crumbs());
+        assertEquals(List.of("To do", "2. Fix a failing test"), crumbs());
         assertEquals("← Back to the To do list", page.locator("#crumb-back").innerText());
         assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"),
                 "a To-do's page is under To do");
@@ -874,7 +945,7 @@ class UnifiedReportPageTest {
         page.locator("#steps").waitFor();
         assertTrue(page.url().contains("scenario=SignUpTest%2FtypesEmail%2F"), page.url());
         assertTrue(page.url().contains("todo=2&stage=1&tab=steps"), "the coach it came from, in its link: " + page.url());
-        assertEquals(List.of("To do", "2. The test looks for “E-mail”; the page has “Email”", "Test details"), crumbs());
+        assertEquals(List.of("To do", "2. Fix a failing test", "Test details"), crumbs());
         assertEquals("page", page.locator("#crumbs li").last().locator("span").getAttribute("aria-current"));
         assertEquals("← Back to the to-do", page.locator("#crumb-back").innerText());
         assertEquals("page", page.locator("#rail a[data-item=home]").getAttribute("aria-current"));

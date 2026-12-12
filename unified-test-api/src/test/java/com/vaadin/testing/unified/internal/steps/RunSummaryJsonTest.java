@@ -123,7 +123,7 @@ class RunSummaryJsonTest {
                   "passed": 1,
                   "failed": 0,
                   "skipped": 0,
-                  "headline": "No test fails, and nothing needs a look.",
+                  "headline": "No test fails, and there is nothing to do.",
                   "scenarios": [
                     {
                       "testClass": "demo.EditPersonTest",
