@@ -33,6 +33,8 @@ import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.Phrases;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
+import com.vaadin.testing.unified.internal.steps.ViewDiff;
+import com.vaadin.testing.unified.UnifiedAssertionError;
 import java.util.Objects;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -100,17 +102,50 @@ public final class UnifiedAssertions {
     /** Every retrying assertion ends here, and records one User Step: "see …" or "see no …". */
     static void check(TestRun run, Supplier<Phrase> step, Supplier<String> subject, String expectation,
             Object expected, Supplier<?> actual, Predicate<Object> ok) {
+        check(run, step, subject, expectation, expected, actual, ok, false);
+    }
+
+    /**
+     * @param closesByItself whether the target may close on its own while the check waits, as a notification does
+     *     in a browser once its duration is up: the check then takes one view of the page while the target is there
+     *     and not yet as expected, which {@code Changed by} compares with if the target is gone by the failure
+     *     (#1072). Any other check reads no view of its own (#832).
+     */
+    static void check(TestRun run, Supplier<Phrase> step, Supplier<String> subject, String expectation,
+            Object expected, Supplier<?> actual, Predicate<Object> ok, boolean closesByItself) {
         run.steps().check(step, run.window(), () -> {
             // the distinct values seen while waiting, in order: "Found “Saving…”, then “Saved Alan Turing”"
             Set<String> seen = new LinkedHashSet<>();
-            return run.pollFor(() -> {
-                Object value = actual.get();
-                String shown = shown(value);
-                seen.remove(shown); // the latest last
-                seen.add(shown);
-                return ok.test(value) ? Boolean.TRUE : null;
-            }, () -> FailureParts.of(subject.get() + " " + expectation + (expected == null ? "" : " " + shown(expected)),
-                    seen.isEmpty() ? null : FailureMessage.sequence(List.copyOf(seen))));
+            // Once a read found the target, a later read that finds it gone is one "not yet" of this wait, not a wait
+            // of its own: a notification that closes while the check waits fails on the text it showed, not on a
+            // lookup that waited out a second timeout (#1072). The first read still waits for the target, so a
+            // target that never shows fails on its lookup, with its Near Misses.
+            boolean[] read = {false};
+            // the page while a target that closes by itself was there and not yet as expected: Changed by, if the
+            // target is gone by the failure's own view (#1072)
+            ViewDiff.View[] whileShown = {null};
+            try {
+                return run.pollFor(() -> {
+                    Object value = read[0] ? TestRun.asOneAttempt(actual) : actual.get();
+                    read[0] = true;
+                    String shown = shown(value);
+                    seen.remove(shown); // the latest last
+                    seen.add(shown);
+                    if (ok.test(value)) {
+                        return Boolean.TRUE;
+                    }
+                    if (closesByItself && whileShown[0] == null) {
+                        whileShown[0] = run.steps().viewWhileChecking(run.window());
+                    }
+                    return null;
+                }, () -> FailureParts.of(subject.get() + " " + expectation + (expected == null ? "" : " " + shown(expected)),
+                        seen.isEmpty() ? null : FailureMessage.sequence(List.copyOf(seen))));
+            } catch (UnifiedAssertionError e) {
+                if (e.getCause() instanceof TestRun.NotYetException && whileShown[0] != null) {
+                    e.parts().viewWhileShown(whileShown[0]);
+                }
+                throw e;
+            }
         });
     }
 
@@ -131,13 +166,19 @@ public final class UnifiedAssertions {
     /** {@link #check} with the step worded from the expectation: "see text field “Name” with value “Alan”". */
     static void checkTarget(TestRun run, Supplier<StepTarget> target, String subject, String expectation,
             Object expected, Supplier<?> actual, Predicate<Object> ok) {
+        checkTarget(run, target, subject, expectation, expected, actual, ok, false);
+    }
+
+    /** {@link #checkTarget}; {@code closesByItself} as for {@link #check}. */
+    static void checkTarget(TestRun run, Supplier<StepTarget> target, String subject, String expectation,
+            Object expected, Supplier<?> actual, Predicate<Object> ok, boolean closesByItself) {
         check(run, () -> Phrases.forCheck(target.get(), expectation, expected), () -> {
             try {
                 return target.get().renderWithScope();
             } catch (RuntimeException e) {
                 return subject;
             }
-        }, expectation, expected, actual, ok);
+        }, expectation, expected, actual, ok, closesByItself);
     }
 
     /**
@@ -384,8 +425,9 @@ public final class UnifiedAssertions {
         SELF check(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
             // asked for by a Replay held before this step, while the assertion the test called is on the stack
             element.aim(() -> com.vaadin.testing.unified.internal.StepCode.assertion(element, expected));
+            // a notification closes by itself in a browser, maybe while this waits (#1072)
             UnifiedAssertions.checkTarget(run, () -> StepTarget.of(element), element.describe(), expectation, expected,
-                    actual, ok);
+                    actual, ok, wrapper instanceof UnifiedNotification);
             return self();
         }
 

@@ -143,6 +143,14 @@ class FailureMessagesTest {
         }
 
         @Test
+        @DisplayName("A notification that closes while its text is checked")
+        void closingNotification(UnifiedPage page) {
+            page.navigate(BriefTotalView.class);
+            page.find(UnifiedButton.class).withText("Compute total").click();
+            assertThat(page.find(UnifiedNotification.class)).hasText("Total: 37.20 €");
+        }
+
+        @Test
         @DisplayName("A click that missed changed nothing")
         void changedByNothing(UnifiedPage page) {
             page.navigate(NewsletterView.class);
@@ -183,7 +191,7 @@ class FailureMessagesTest {
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         LauncherFactory.create().execute(request, listener);
         TestExecutionSummary summary = listener.getSummary();
-        assertEquals(15, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
+        assertEquals(16, summary.getTotalFailureCount(), () -> summary.getFailures().toString());
         failures = summary.getFailures().stream().collect(Collectors.toMap(
                 f -> f.getTestIdentifier().getDisplayName(),
                 f -> assertInstanceOf(UnifiedAssertionError.class, f.getException(), f.getException()::toString)));
@@ -272,6 +280,24 @@ class FailureMessagesTest {
         assertTrue(Files.readString(evidence.resolve("user-steps.txt")).contains(
                 "     Changed by    click button “Save” (User Step 3):\n"
                         + "                     + notification “Invalid email”\n"), evidence.toString());
+    }
+
+    /**
+     * A notification that closes while a check on its text waits, as one does in a browser, fails on the text it
+     * showed, with it under the click's View Changes, as on Browserless where it stays open: not on a lookup that
+     * found none, which the click "changed nothing" before (#1072).
+     */
+    @Test
+    void aNotificationThatClosesWhileItsTextIsCheckedFailsOnTheTextItShowed() {
+        UnifiedAssertionError failure = failures.get("A notification that closes while its text is checked");
+
+        assertEquals("notification to have text “Total: 37.20 €”", failure.getExpected(), failure.getMessage());
+        assertEquals("“Total: 34.20 €”", failure.getFound(), failure.getMessage());
+        assertEquals(Optional.of(new UnifiedAssertionError.ChangedBy(2, "click button “Compute total”",
+                List.of("+ notification “Total: 34.20 €”"))), failure.getChangedBy(), failure.getMessage());
+        // one wait, not the check's and then its lookup's
+        assertTrue(failure.getMessage().contains("\n  Waited        2 s (vaadin.testing.timeout)\n"),
+                failure.getMessage());
     }
 
     @Test
