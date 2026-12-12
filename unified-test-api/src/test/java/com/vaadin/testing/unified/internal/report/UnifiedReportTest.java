@@ -4,11 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.testing.unified.internal.steps.JsonReader;
 import com.vaadin.testing.unified.internal.steps.ScenarioResult;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -95,5 +102,50 @@ class UnifiedReportTest {
     void quotesAsAScriptStringLiteral() {
         assertEquals("\"a\\\"b\\\\c\\nd\\te\\u0001\\u2028\\u2029“f”\"",
                 UnifiedReport.quote("a\"b\\c\nd\te\u0001  “f”"));
+    }
+
+    /** The report's glossary, glossary.js, as its entries: a word, the name the code gives it, a definition. */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> glossary() throws Exception {
+        String js = new String(UnifiedReport.class.getResourceAsStream("glossary.js").readAllBytes(), StandardCharsets.UTF_8);
+        String json = js.substring(js.indexOf("window.unifiedGlossary = ") + "window.unifiedGlossary = ".length(),
+                js.lastIndexOf(';'));
+        return (List<Map<String, Object>>) JsonReader.parse(json);
+    }
+
+    @Test
+    void everyWordOfTheGlossaryHasADefinitionInPlainWords() throws Exception {
+        List<Map<String, Object>> entries = glossary();
+        assertTrue(entries.size() >= 10, "about fifteen words: " + entries.size());
+        Set<String> words = new HashSet<>();
+        for (Map<String, Object> entry : entries) {
+            String word = String.valueOf(entry.get("term"));
+            assertFalse(word.isBlank(), "a word: " + entry);
+            assertTrue(words.add(word), "once: " + word);
+            String def = String.valueOf(entry.get("def"));
+            assertTrue(def.strip().length() >= 20, "a definition for " + word + ": " + def);
+            assertTrue(entry.containsKey("also"), word);
+        }
+    }
+
+    /** Every word the report underlines, term('…'), has its entry: the definitions under the words and in Help agree. */
+    @Test
+    void everyWordTheReportUnderlinesHasAnEntryInItsGlossary() throws Exception {
+        Set<String> words = new HashSet<>();
+        glossary().forEach(entry -> words.add(String.valueOf(entry.get("term"))));
+        String js = new String(UnifiedReport.class.getResourceAsStream("report.js").readAllBytes(), StandardCharsets.UTF_8);
+        Matcher m = Pattern.compile("\\bterm\\(\\s*(['\"`])((?:(?!\\1).)*)\\1").matcher(js);
+        List<String> used = new ArrayList<>(), missing = new ArrayList<>();
+        while (m.find()) {
+            used.add(m.group(2));
+            if (!words.contains(m.group(2))) {
+                missing.add(m.group(2));
+            }
+        }
+        assertTrue(used.size() >= 10, "the report underlines its words: " + used);
+        assertEquals(List.of(), missing, "words the report underlines without an entry in glossary.js");
+        // and only with a word: term(x) of a variable couldn't be checked here
+        assertFalse(Pattern.compile("\\bterm\\(\\s*[^'\"`\\s]").matcher(js.replace("const term = (t, shown)", "")).find(),
+                "term(..) is called with a word, in quotes");
     }
 }

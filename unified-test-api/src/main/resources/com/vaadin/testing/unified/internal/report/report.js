@@ -6,7 +6,7 @@
  *  - a run's own report opens on its To do list (#1050, #1082): the headline, how many are done in this session, then
  *    the To-dos in order, Start on the next; the map of its views is a page of its own (#view=map); a To-do opens a
  *    coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
- *    only ways to browse (#1056): All tests, Video Walkthroughs, Changed in this PR, each a searchable grid that names
+ *    only ways to browse (#1056): All tests, Videos, Changed in this PR, each a searchable grid that names
  *    each scenario's To-do;
  *  - a report without To-dos, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
  *  - a scenario: the side panel becomes it (why it failed, its To-dos, then its User Steps), the main area the
@@ -45,6 +45,68 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const TOOLS = { browserless: 'Browserless', playwright: 'Playwright', selenium: 'Selenium', vaadin8: 'Vaadin 8' };
   const toolName = (id) => TOOLS[id] || id || '';
+
+  // ---------------------------------------------------------------------------------------------- help in place (#1084)
+
+  /** The report's glossary, glossary.js: each word's definition in plain words, for its underlined words and Help. */
+  const GLOSSARY = Array.isArray(window.unifiedGlossary) ? window.unifiedGlossary : [];
+  const GLOSS = new Map(GLOSSARY.map((g) => [g.term, g]));
+  const termId = (t) => 'def-' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  /**
+   * A word of the glossary where the report's own text uses it, never in the run's (a step's text): underlined, its
+   * definition its description, shown on hover and on focus. Only in text, never inside a link or a button.
+   */
+  const term = (t, shown) => `<span class="term" tabindex="0" data-term="${esc(t)}" aria-describedby="${termId(t)}">${esc(shown || t)}</span>`;
+  /** What a page is for and what to do next, in one line at its top (ADR 0041): on a run's own report's pages. */
+  const intro = (html) => `<p class="intro" id="intro"><span class="q" aria-hidden="true">?</span><span>${html}</span></p>`;
+
+  /** The definitions the underlined words point to, and the one tooltip that shows them. */
+  function initTerms() {
+    const defs = document.createElement('div');
+    defs.id = 'glossary-defs';
+    defs.hidden = true;
+    defs.innerHTML = GLOSSARY.map((g) => `<span id="${termId(g.term)}">${esc(g.def)}</span>`).join('');
+    const tip = document.createElement('div');
+    tip.id = 'term-tip';
+    tip.className = 'term-tip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    document.body.append(defs, tip);
+    let shown = null;
+    const show = (el) => {
+      const g = GLOSS.get(el.dataset.term);
+      shown = el;
+      tip.textContent = g ? g.def : '';
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const below = r.bottom + 6 + h <= innerHeight || r.top - 6 - h < 0;
+      tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      tip.style.top = (below ? r.bottom + 6 : r.top - 6 - h) + 'px';
+    };
+    const hide = (el) => {
+      if (el && el !== shown) return;
+      shown = null;
+      tip.hidden = true;
+    };
+    document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('.term'); if (el) show(el); });
+    document.addEventListener('mouseout', (e) => {
+      const el = e.target.closest && e.target.closest('.term');
+      if (el && !(e.relatedTarget && el.contains(e.relatedTarget)) && document.activeElement !== el) hide(el);
+    });
+    document.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('term')) show(e.target); });
+    document.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('term')) hide(e.target); });
+    addEventListener('scroll', () => hide(), true);
+    // Esc closes the definition first, then the Help panel, before it means Back on the page
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!tip.hidden) { hide(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (S.help && e.target.closest && !e.target.closest('vaadin-text-field, input, textarea, select')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeHelp();
+      }
+    }, true);
+  }
 
   function duration(ms) {
     if (ms == null) return '';
@@ -215,7 +277,7 @@
       viewports: vc, index: i, count: vc.scenarios.length, cls: fails ? 'error' : '', compare: true });
   });
   const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
-  if (recorded.length) VIEWS.push({ id: 'video', label: 'Video Walkthroughs', list: recorded, cls: '' });
+  if (recorded.length) VIEWS.push({ id: 'video', label: 'Videos', list: recorded, cls: '' });
   if (!GUIDED) VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
   VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS, cls: '' });
   const view = (id) => VIEWS.find((v) => v.id === id);
@@ -224,7 +286,10 @@
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
   const S = { view: firstView.id, query: '', open: { video: true, page: true, view: true, changes: true, failure: true } };
-  if (GUIDED) initShell();
+  if (GUIDED) {
+    initShell();
+    initTerms();
+  }
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
@@ -394,19 +459,37 @@
       ${COMPARED ? comparedHead() : ''}<p class="small muted files">The same results as text: ${files}</p></div>`;
   }
 
-  /** Help, for now how to use the report in a few lines and the guide (#1084 adds the glossary). */
+  /** The guide's page on reports, which Help links. */
+  const GUIDE = 'https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/';
+  /**
+   * Help (#1084): how to use the report in four lines, the glossary, the same definitions as under its underlined
+   * words, and a link to the guide. A panel beside the page, which Close or Esc closes, back to the Help button.
+   */
   function toggleHelp() {
     S.help = !S.help;
     const help = document.getElementById('help');
     help.hidden = !S.help;
-    help.innerHTML = S.help ? `<h2 id="help-title">Help</h2>
-      <p><b>To do</b> lists what this run asks you to do, in the order to do it. Open one to go through it in four stages: Understand, See it, Fix, Recheck.</p>
-      <p><b>All tests</b> lists every test of the run; open one for everything the run kept of it, step by step.</p>
-      <p>More in the guide: <a href="https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/" target="_blank" rel="noopener">Reports and failures</a>.</p>
-      <button type="button" class="g-btn" id="help-close">Close</button>` : '';
+    help.innerHTML = S.help ? `<div class="help-head"><h2 id="help-title" tabindex="-1">Help</h2>
+        <button type="button" class="g-btn" id="help-close">Close <span aria-hidden="true">✕</span></button></div>
+      <h3>How to use this report</h3>
+      <ol class="help-how" id="help-how">
+        <li><b>To do</b> lists what this run asks of you, in the order to do it.</li>
+        <li>Press <b>Start</b> on the next To-do: it walks you through it in four stages, Understand, See it, Fix and Recheck.</li>
+        <li>Change the code, then recheck: from a file each button copies its line to run in the project; the Review Server runs it for you.</li>
+        <li><b>All tests</b> and <b>Videos</b> show every test of the run, with a To-do or not. An underlined word says what it means when you point at it or tab to it.</li>
+      </ol>
+      <h3>Words used in this report</h3>
+      <dl class="help-words" id="help-words">${GLOSSARY.map((g) => `<div><dt>${esc(g.term)}${g.also ? ` <span class="small muted">(${esc(g.also)})</span>` : ''}</dt><dd>${esc(g.def)}</dd></div>`).join('')}</dl>
+      <p class="small">More in the guide: <a href="${GUIDE}" target="_blank" rel="noopener" id="help-guide">Reports and failures</a>.</p>` : '';
     const close = help.querySelector('#help-close');
-    if (close) close.onclick = () => { toggleHelp(); document.getElementById('help-toggle').focus(); };
+    if (close) close.onclick = closeHelp;
+    if (S.help) help.querySelector('#help-title').focus();
     document.getElementById('help-toggle').setAttribute('aria-expanded', String(!!S.help));
+  }
+  function closeHelp() {
+    if (!S.help) return;
+    toggleHelp();
+    document.getElementById('help-toggle').focus();
   }
 
   /** Goes to a view of the run, or to a To-do's coach where its stage and tab were: a new entry in the history. */
@@ -439,7 +522,7 @@
     if (id === 'home' || !v) return [home];
     if (id === 'unchecked') return [home, { label: 'Later: tests without a check', href: viewHash(id), go: () => go({ view: id }) }];
     if (id === 'map') return [home, { label: 'Where they are in the app', href: viewHash(id), go: () => go({ view: id }) }];
-    const label = { all: 'All tests', video: 'Videos' }[id] || v.label;
+    const label = { all: 'All tests' }[id] || v.label;
     const cell = S.cell;
     const here = { label, href: viewHash(id), go: () => go({ view: id, cell }) };
     if (compareViews().includes(v)) return [{ label: 'Compare', href: viewHash(compareViews()[0].id), go: () => go({ view: compareViews()[0].id }) }, here];
@@ -546,7 +629,7 @@
       const vc = v.viewports;
       return `<p class="lead">The same tests on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
     }
-    if (v.id === 'video') return '<p class="lead">The tests recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
+    if (v.id === 'video' && !GUIDED) return '<p class="lead">The tests recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
     if (v.id === 'all' && GUIDED && testCount() > SCENARIOS.length) {
       // the top bar counts every test of the run: those skipped without starting left no evidence to list (#1081)
       const gone = testCount() - SCENARIOS.length;
@@ -631,8 +714,20 @@
     });
   }
 
+  /** A list's line of what it is for and what to do next, on a run's own report (#1084). */
+  function gridIntro(v) {
+    if (!GUIDED) return '';
+    const line = {
+      all: `Every ${term('Test', 'test')} of this run, passing or not. <b>Next:</b> pick one to open its details; the To-do column says which ${term('To-do')} it is in.`,
+      video: `The ${term('Test', 'tests')} recorded on ${term('Video', 'video')}. <b>Next:</b> pick one to play it, its ${term('Step', 'steps')} as chapters.`,
+      changed: `The ${term('Test', 'tests')} that call code this PR changed. <b>Next:</b> pick one to open its details; the To-do column says what to do about it.`,
+      unchecked: `${term('Later')}: passing ${term('Test', 'tests')} whose last ${term('Step', 'steps')} nothing checks. Nothing breaks now. <b>Next:</b> when you next change one, end it with a check.`,
+    }[v.id];
+    return line ? intro(line) : '';
+  }
+
   function runGrid(v) {
-    main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
+    main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${gridIntro(v)}${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search tests, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search tests, test classes and steps">
         <vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field><span class="muted" id="count" role="status"></span></div>
       <vaadin-grid id="grid" theme="row-stripes wrap-cell-content" aria-label="${esc(v.label)}">
@@ -832,7 +927,7 @@
     const ranOn = COMPARED ? ranOnWords() : 'on ' + toolName(SUM.tool);
     const progress = !TO_FIX.length ? '' : served()
       ? `<p class="g-progress" id="progress"><span class="g-bar" aria-hidden="true"><b style="width:${Math.round(100 * fixedNow.length / TO_FIX.length)}%"></b></span><span><b>${fixedNow.length} of ${TO_FIX.length} done</b> in this session${open.length ? '' : '. Recheck everything, then commit'}</span></p>`
-      : `<p class="g-progress" id="progress"><span><b>0 of ${TO_FIX.length} done.</b> <span class="muted">Opened from a file, this page can’t tell what you fixed: the Review Server keeps track.</span></span></p>`;
+      : `<p class="g-progress" id="progress"><span><b>0 of ${TO_FIX.length} done.</b> <span class="muted">Opened from a file, this page can’t tell what you fixed: the ${term('Review Server')} keeps track.</span></span></p>`;
     const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><span class="small muted">Changed in this PR:</span> <button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
         ${changedCount ? `${changedCount === 1 ? '1 of these To-dos is' : `${changedCount} of these To-dos are`} in tests this PR changed` : 'None of these To-dos is in a test this PR changed'}</button>
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-todos">Show all ${plural(TO_FIX.length, 'To-do', 'To-dos')}</a></span>` : ''}</p>` : '';
@@ -855,12 +950,14 @@
       `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join('');
     main.innerHTML = replayHeader() + `<div class="g-home">
       <h2 class="view-title">To do</h2>
+      ${intro(TO_FIX.length ? `What this run asks of you, in the order to do it. <b>Next:</b> press <b>Start</b> on the first ${term('To-do')}; it walks you through it.`
+        : `What this run asks of you: nothing now. Browse the ${term('Test', 'tests')} in <b>All tests</b>${view('video') ? `, or watch a ${term('Video', 'video')} in <b>Videos</b>` : ''}.`)}
       <p class="g-summary" id="headline">${esc(SUM.headline)}</p>
       ${TO_FIX.length ? `<p class="muted small g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>` : ''}
       ${progress}${filter}${comparedLines()}${clear}${list}${done}${later}
       ${everything ? `<section class="g-everything" aria-label="Recheck everything"><p class="small muted">Once the To-dos are done, run every test of the module again: a fix can break another test, and this is the run to commit with.</p>${everything}</section>` : ''}
       <p class="g-links">${links}</p>
-      ${serverLine()}</div>`;
+      ${TO_FIX.length ? serverLine() : ''}</div>`;
     main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       openTodo(Number(a.dataset.todo));
@@ -916,7 +1013,7 @@
     }
     main.innerHTML = `<div class="g-home g-map">
       <h2 class="view-title">Where they are in the app</h2>
-      <p class="lead">Each view of the application the run reached, with the To-dos that show in it. The numbers are the To do list’s: the order to do them in.</p>
+      ${intro(`Each view of the app the run reached, with the ${term('To-do', 'To-dos')} that show in it, numbered in the order to do them. <b>Next:</b> pick one to open it.`)}
       ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view <span class="small muted">${plural(shared.length, 'To-do', 'To-dos')}</span></h3><ul class="g-view-list" role="list">${shared.map((p) => `<li>${todoLine(p)}</li>`).join('')}</ul></section>` : ''}
       ${tiles.length ? `<div class="g-views">${tiles.join('')}</div>` : '<p class="muted">No To-do is left.</p>'}</div>`;
     main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
@@ -977,7 +1074,7 @@
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
     const tests = todoScenarios(p), k = tests.indexOf(sc);
-    main.innerHTML = `<div class="g-coach">
+    main.innerHTML = `<div class="g-coach">${intro(coachIntro(p, g))}
       <div class="g-top"><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}${tests.length > 1 ? ` · test ${k + 1} of ${tests.length}` : ''}</span>
         <a class="small" id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a>
         <span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
@@ -1034,6 +1131,24 @@
     }
     main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
     if (g === 1 && !textsLoaded(sc)) loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
+  }
+
+  /** A To-do's kind in words, its glossary word underlined. */
+  function kindWords(p) {
+    if (p.kind === 'proves-nothing') return `a test that ${term('Proves nothing', 'may prove nothing')}`;
+    if (p.kind === 'finding') return `${term('Unnamed controls', 'unnamed controls')} on the page`;
+    if (p.kind === 'compared') return `a test that ends otherwise on another ${term('Testing Tool')}`;
+    if (p.kind === 'viewport') return `a component lost at a ${term('Viewport')}`;
+    return `a failing ${term('Test', 'test')}`;
+  }
+  /** The coach's line, for its stage: what this stage is for, and what comes next. */
+  function coachIntro(p, g) {
+    return [
+      `One ${term('To-do')}, ${kindWords(p)}, in four stages. <b>Here:</b> read what the run found. <b>Next:</b> See it.`,
+      `<b>Here:</b> look at the ${term('Step', 'steps')}, the page with the ${term('Step Target', 'step’s target')} outlined, ${term('What the test could find', 'what the test could find')} and the ${term('Video', 'video')}. <b>Next:</b> Fix.`,
+      `<b>Here:</b> change the code, in the test or in the app. <b>Next:</b> ${term('Recheck')}, to see that it worked.`,
+      `<b>Here:</b> run the test again, a ${term('Recheck', 'recheck')}, and see whether the To-do is done. <b>Next:</b> the next To-do.`,
+    ][g];
   }
 
   /** The tabs' keys, as a tab list has them: ← → Home End move to a tab and show it. */
@@ -1327,7 +1442,7 @@
       return `<td><button class="vp-cell${on ? ' on' : ''}" data-row="${r}" data-size="${esc(size)}" aria-pressed="${on}" aria-label="${esc(x.displayName)} at ${esc(size)}">${vpPills(x, size, ref)}</button></td>`;
     }).join('')}</tr>`).join('');
     const fixed = (vc.fixed || []).length ? `<p class="small muted">Declare their Viewport (<code>@Viewport</code>), so they run at that size every time and aren’t compared: ${vc.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : '';
-    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
+    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${GUIDED ? intro(`The same ${term('Test', 'tests')} at each ${term('Viewport')}, compared with the widest. <b>Next:</b> pick a cell to see both screenshots; ⚠ marks a ${term('Layout Finding')}.`) : ''}${lead(v)}
       <div class="vp-wrap"><table class="vp-matrix"><thead><tr><th scope="col">Test</th>${sizes.map((size) => `<th scope="col">${esc(size)}${size === ref ? ' <span class="small muted">(widest)</span>' : ''}</th>`).join('')}</tr></thead>
       <tbody>${rowsHtml}</tbody></table></div>${fixed}<section id="vp-detail">${S.cell && vc.scenarios[S.cell.row] ? vpDetail(vc, vc.scenarios[S.cell.row], S.cell.size) : ''}</section>`;
     main.querySelectorAll('.vp-cell').forEach((b) => b.addEventListener('click', () => {
@@ -1404,7 +1519,7 @@
       drawer = main.querySelector('#side');
       drawShell();
     }
-    let d = `<div class="nav-row">
+    let d = `${GUIDED ? intro(`Everything the run kept for this ${term('Test', 'test')}. <b>Next:</b> pick a ${term('Step', 'step')} to see its evidence, or ${term('Replay')} the test up to it${todosOf(sc).length ? '; to fix it, continue its To-do' : ''}.`) : ''}<div class="nav-row">
         ${GUIDED ? '' : `<vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>`}
         <span class="spacer"></span>
         ${i >= 0 ? `<span class="small muted">${i + 1} of ${list.length}</span>` : ''}
@@ -2214,7 +2329,7 @@
     if (served() || LIVE.probing || SESSION_PAGE || COMPARED) return '';
     const from = SUM.runUrl ? ` -Dunified.from=${shell(SUM.runUrl)}` : '';
     const maven = `mvn unified:review${from}`, gradle = `./gradlew unifiedReview${from}`;
-    return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the Review Server in the project:
+    return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the ${term('Review Server')} in the project:
       <code>${esc(GRADLE ? gradle : maven)}</code>${GRADLE ? '' : `, or <code>${esc(gradle)}</code> with Gradle`}.</p>`;
   }
 
