@@ -32,8 +32,11 @@ class ProfileProductVideoTest {
         page.navigate(ProfileView.class);
         video.narrate("Your profile holds your name and your email");
 
-        page.find(UnifiedTextField.class).withLabel("Name").setValue("Alice");
-        page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com");
+        // typed key by key, so the viewer can follow
+        video.scene(ProductVideo.Pace.SLOW, () -> {
+            page.find(UnifiedTextField.class).withLabel("Name").setValue("Alice");
+            page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com");
+        });
 
         UnifiedButton save = page.find(UnifiedButton.class).withText("Save");
         try (var callout = video.annotate(save, "Saves both at once")) {

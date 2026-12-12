@@ -11,6 +11,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.playwright.PlaywrightPace;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -148,6 +149,53 @@ class ProductVideoTest {
         video.title("Hi");
         long held = (System.nanoTime() - start) / 1_000_000;
         assertTrue(held >= 2000, "held " + held + " ms");
+    }
+
+    @Test
+    void aSceneRunsAtItsPaceThenGoesBack() {
+        PlaywrightPace pace = new PlaywrightPace();
+        pace.set(Duration.ofMillis(5), Duration.ZERO);
+        ProductVideo video = ProductVideo.drawing(page, pace);
+        Duration[] during = new Duration[2];
+        video.scene(ProductVideo.Pace.SLOW, () -> {
+            during[0] = pace.beforeAction();
+            during[1] = pace.perKey();
+        });
+        assertEquals(Duration.ofMillis(600), during[0]);
+        assertEquals(Duration.ofMillis(80), during[1]);
+        assertEquals(Duration.ofMillis(5), pace.beforeAction(), "the pace before, again");
+        assertEquals(Duration.ZERO, pace.perKey());
+    }
+
+    @Test
+    void aSceneThatFailsStillGoesBackToThePaceBefore() {
+        PlaywrightPace pace = new PlaywrightPace();
+        ProductVideo video = ProductVideo.drawing(page, pace);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> video.scene(ProductVideo.Pace.SLOW, () -> { throw new IllegalStateException("a failed check"); }));
+        assertEquals(Duration.ZERO, pace.beforeAction());
+        assertEquals(Duration.ZERO, pace.perKey());
+    }
+
+    @Test
+    void withoutARecordingASceneRunsAtTheTestsSpeed() {
+        UnifiedPage unrecorded = (UnifiedPage) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { UnifiedPage.class }, (proxy, method, args) -> switch (method.getName()) {
+                    case "tryUnwrap" -> args[0] == Page.class ? Optional.of(page)
+                            : args[0] == PlaywrightPace.class ? Optional.of(new PlaywrightPace()) : Optional.empty();
+                    case "toString" -> "an unrecorded page";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        ProductVideo video = ProductVideo.of(unrecorded);
+        boolean[] ran = { false };
+        video.scene(ProductVideo.Pace.SLOW, () -> ran[0] = true);
+        assertTrue(ran[0]);
+    }
+
+    @Test
+    void aPaceCantBeNegative() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new ProductVideo.Pace(Duration.ofMillis(-1), Duration.ZERO));
     }
 
     @Test
