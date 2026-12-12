@@ -166,7 +166,7 @@ class ComparedRunsPageTest {
         assertEquals("Compare the old app and the migrated one", page.locator("main h2.view-title").innerText());
         assertTrue(page.locator("main .cmp-verdict").innerText().startsWith("Parity: 0 of 1 test pass on both apps"),
                 page.locator("main .cmp-verdict").innerText());
-        assertEquals("1 test ran on both. It differs.", page.locator("main .cmp-sentence").innerText());
+        assertEquals("1 test ran on both. It ends differently.", page.locator("main .cmp-sentence").innerText());
         assertEquals(List.of("Test", "Vaadin 8\nreference · the old app", "Browserless\nthe migrated app · no browser", "Both runs"),
                 page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());
         Locator row = page.locator("table.mx tbody tr.diff");
@@ -233,7 +233,7 @@ class ComparedRunsPageTest {
         assertEquals("1 difference", page.locator("#rail a[data-item=compare] .count").innerText());
         assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));
         assertEquals(List.of("Compare"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
-        assertEquals("2 tests ran at both sizes. 1 runs the same; 1 differs.", page.locator("main .cmp-sentence").innerText());
+        assertEquals("2 tests ran at both sizes. 1 ends the same; 1 ends differently.", page.locator("main .cmp-sentence").innerText());
         assertEquals(List.of("Test", "desktop 1280 × 720\nreference · the widest", "phone 375 × 667\non Playwright", "Both runs"),
                 page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());
 
@@ -395,7 +395,7 @@ class ComparedRunsPageTest {
         assertTrue(page.locator("main #intro").innerText().contains("Every test on each of two Testing Tools, one row each, the reference first."),
                 page.locator("main #intro").innerText());
         assertEquals(List.of("Compare"), page.locator("#crumbs li").allInnerTexts().stream().map(String::strip).toList());
-        assertEquals("2 tests ran on both. 1 runs the same; 1 differs. 1 test ran on Browserless only, so it can’t be compared.",
+        assertEquals("2 tests ran on both. 1 ends the same; 1 ends differently. 1 test ran on Browserless only, so it can’t be compared.",
                 page.locator("main .cmp-sentence").innerText());
         assertEquals(List.of("Test", "Browserless\nreference · no browser", "Playwright", "Both runs"),
                 page.locator("table.mx thead th").allInnerTexts().stream().map(String::strip).toList());

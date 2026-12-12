@@ -528,7 +528,7 @@
   }
 
   const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}${testParam(f.todo, f.test) ? '&test=' + encodeURIComponent(f.test) : ''}`;
-  const viewHash = (id) => id === firstView.id ? '#' : '#view=' + encodeURIComponent(id);
+  const viewHash = (id) => id === firstView.id && id !== 'compare' ? '#' : '#view=' + encodeURIComponent(id);
   /** A view's own crumbs: its place under the main menu. */
   function viewCrumbs(id) {
     const home = { label: 'To do', href: '#', go: () => go({ view: 'home' }) };
@@ -1943,7 +1943,7 @@
     const onAll = c.rows.filter((r) => r.ran === n), differ = onAll.filter((r) => r.diff).length;
     const where = c.kind === 'viewports' ? (two ? 'at both sizes' : `at all ${n} sizes`) : two ? 'on both' : `on all ${n} runs`;
     let s = `${plural(onAll.length, 'test', 'tests')} ran ${where}.`;
-    if (onAll.length) s += differ === onAll.length ? ` ${differ === 1 ? 'It differs' : `All ${differ} differ`}.` : differ ? ` ${onAll.length - differ} ${onAll.length - differ === 1 ? 'runs' : 'run'} the same; ${differ} ${differ === 1 ? 'differs' : 'differ'}.` : ` ${onAll.length === 1 ? 'It runs' : 'All run'} the same.`;
+    if (onAll.length) s += differ === onAll.length ? ` ${differ === 1 ? 'It ends differently' : `All ${differ} end differently`}.` : differ ? ` ${onAll.length - differ} ${onAll.length - differ === 1 ? 'ends' : 'end'} the same; ${differ} ${differ === 1 ? 'ends' : 'end'} differently.` : ` ${onAll.length === 1 ? 'It ends' : 'All end'} the same.`;
     const only = c.cols.map((col, k) => ({ col, k: c.rows.filter((r) => r.ran === 1 && r.cells[k].status !== 'missing').length })).filter((x) => x.k);
     if (only.length) {
       const prep = c.kind === 'viewports' ? 'at' : 'on';
