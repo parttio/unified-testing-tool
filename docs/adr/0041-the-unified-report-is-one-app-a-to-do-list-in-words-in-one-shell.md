@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Unified Report is one app: a To do list in words, in one shell, where each thing has one name and one look
