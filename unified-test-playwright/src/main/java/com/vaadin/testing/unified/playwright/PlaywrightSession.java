@@ -914,6 +914,10 @@ final class PlaywrightSession implements AdapterSession {
         if (type == PlaywrightPace.class) {
             return Optional.of(type.cast(pace));
         }
+        if (type == PlaywrightRecording.class) {
+            return videoDirectory == null ? Optional.empty()
+                    : Optional.of(type.cast(new PlaywrightRecording(videoStart, () -> videoFile)));
+        }
         if (type.isInstance(page)) {
             return Optional.of(type.cast(page));
         }
