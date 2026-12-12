@@ -18,7 +18,7 @@ It plays in the run's [Unified Report](reports-and-failures.md#the-html-report),
 
 ## The Video section
 
-The report's *Video Walkthroughs* list has the run's recorded tests. Open one: its **Video** section comes first, above the step's other evidence.
+The report's *Videos* list has the run's recorded tests. Open one: its **Video** section comes first, above the step's other evidence.
 
 - **The video**, of the test's browser window at the test's [Viewport](configuration.md#viewports). On each User Step, the component the step singled out, its **Step Target**, is outlined where it was just before the step acted, and the step is the caption under the video. A failed step's caption ends with its failure.
 - **The chapters** are the scenario's User Steps, on the left. Picking one pauses the video where that step starts, even while it plays or holds on a step, and the step stays picked: its caption, its Step Target. Play goes on from there. As the video plays it picks the step it reaches, so the step's other evidence follows it: [View Changes](reports-and-failures.md#what-each-action-changed), with those no assertion reads marked *No assertion*, its Assertion Status, its logs.

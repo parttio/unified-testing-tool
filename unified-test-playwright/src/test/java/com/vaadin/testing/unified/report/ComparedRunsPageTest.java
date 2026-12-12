@@ -194,6 +194,11 @@ class ComparedRunsPageTest {
         openReport("#view=viewports-playwright");
 
         assertEquals("Viewports on Playwright", page.locator("main h2.view-title").innerText());
+        // its line of what it is for and what to do next, its words underlined (#1084)
+        assertTrue(page.locator("main #intro").innerText().contains("compared with the widest. Next: pick a cell"),
+                page.locator("main #intro").innerText());
+        assertEquals("[Test, Viewport, Layout Finding]",
+                page.locator("main #intro .term").evaluateAll("ts => ts.map(t => t.dataset.term)").toString());
         // runs compared at Viewports have something to compare: Compare in the main menu, and in the breadcrumb (#1081)
         assertEquals("2 Viewports", page.locator("#rail a[data-item=compare] .count").innerText());
         assertEquals("page", page.locator("#rail a[data-item=compare]").getAttribute("aria-current"));

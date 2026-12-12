@@ -18,8 +18,8 @@ import java.util.Set;
  * The Unified Report (ADR 0039): one page, {@code report.html}, that shows a run's evidence to a person, opened from
  * disk. The run writes it into its evidence directory with what it reads:
  * <ul>
- * <li>{@value #ASSETS_DIR}/: the page's script and stylesheet, and the Vaadin web components and Aura it is built
- * from, a bundle committed to this jar ({@code report-bundle/README.md});</li>
+ * <li>{@value #ASSETS_DIR}/: the page's script and stylesheet, its glossary, and the Vaadin web components and Aura
+ * it is built from, a bundle committed to this jar ({@code report-bundle/README.md});</li>
  * <li>{@value #DATA_FILE}: the run's {@code summary.json} and each scenario's {@code user-steps.json}, as they are,
  * which the page reads with a {@code <script>}, since a page opened from a file can't {@code fetch()} them;</li>
  * <li>{@value #TEXTS_FILE} in each scenario's directory: the text evidence its steps and failure name (component
@@ -44,7 +44,8 @@ public final class UnifiedReport {
     public static final String TREE_TARGET_MARK = "  ← this step";
 
     /** The page's files in {@value #ASSETS_DIR}/, from this package's resources. */
-    static final List<String> ASSETS = List.of("vaadin-components.js", "aura.css", "report.js", "report.css");
+    static final List<String> ASSETS = List.of("vaadin-components.js", "aura.css", "glossary.js", "report.js",
+            "report.css");
 
     /** A text evidence file larger than this is linked, not loaded into the page. */
     static final long MAX_TEXT_BYTES = 2 * 1024 * 1024;

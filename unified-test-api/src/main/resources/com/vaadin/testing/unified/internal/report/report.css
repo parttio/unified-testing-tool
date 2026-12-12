@@ -403,9 +403,32 @@ vaadin-app-layout.guided:not([overlay]) vaadin-drawer-toggle { display: none; }
 .crumbs a:hover { text-decoration: underline; }
 .crumbs [aria-current] { color: var(--vaadin-text-color); font-weight: var(--aura-font-weight-medium); overflow-wrap: anywhere; }
 .crumbs .crumb-back { white-space: nowrap; }
-.help { border: 1px solid var(--vaadin-border-color-secondary); border-radius: var(--vaadin-radius-m); padding: var(--vaadin-padding-s) var(--vaadin-padding-m); max-width: 48rem; }
-.help h2 { margin: 0; font-size: var(--aura-font-size-l); }
+/* Help (#1084): a panel beside the page, how to use the report, the glossary and the guide */
+.help { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(30rem, 100vw); overflow: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--vaadin-gap-s); padding: var(--vaadin-padding-l);
+  background: var(--vaadin-background-color, #fff); border-inline-start: 1px solid var(--vaadin-border-color-secondary); box-shadow: -8px 0 30px #0002; }
+.help[hidden] { display: none; }
+.help-head { display: flex; align-items: center; gap: var(--vaadin-gap-s); }
+.help-head h2 { flex: 1; margin: 0; font-size: var(--aura-font-size-xl); }
+.help h3 { margin: var(--vaadin-gap-s) 0 0; font-size: var(--aura-font-size-m); }
 .help p { margin: var(--vaadin-gap-xs) 0; }
+.help-how { margin: 0; padding-inline-start: 1.3rem; display: flex; flex-direction: column; gap: .4rem; }
+.help-words { margin: 0; display: flex; flex-direction: column; gap: .6rem; }
+.help-words dt { font-weight: var(--aura-font-weight-semibold); }
+.help-words dd { margin: 0; color: var(--vaadin-text-color-secondary); font-size: var(--aura-font-size-s); }
+/* a page's line of what it is for and what to do next (#1084) */
+.intro { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: var(--vaadin-padding-xs) var(--vaadin-padding-s); border-radius: var(--vaadin-radius-m);
+  background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary); font-size: var(--aura-font-size-s); max-width: 62rem; }
+.intro .q { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: .75rem;
+  border: 1.5px solid currentColor; color: var(--aura-accent-text-color, var(--aura-accent-color)); margin-top: 1px; box-sizing: border-box; }
+.intro b { color: var(--vaadin-text-color); }
+.t-page > .side .intro { margin-bottom: var(--vaadin-gap-s); }
+/* a word of the glossary: underlined, its definition on hover and on focus */
+.term { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--vaadin-text-color-secondary); cursor: help; }
+.term:focus-visible { outline: 2px solid var(--aura-accent-color); outline-offset: 1px; border-radius: 2px; }
+.term-tip { position: fixed; z-index: 40; max-width: 20rem; padding: .5rem .7rem; border-radius: var(--vaadin-radius-m); background: #1f2328; color: #fff;
+  font-size: var(--aura-font-size-s); line-height: 1.4; box-shadow: 0 4px 14px #0003; pointer-events: none; }
+.term-tip[hidden] { display: none; }
 .shell > .page { flex: 1; min-height: 0; height: auto; }
 /* a test's page: the test and its steps on the left, the step's evidence on the right, each scrolling on its own */
 .shell > .page.split { padding: 0; overflow: hidden; }

@@ -348,6 +348,9 @@ class UnifiedReportPageTest {
         assertEquals(0, page.locator("#progress").count(), "no progress without To-dos");
         assertEquals(0, page.locator("#map-link").count(), "no map without To-dos");
         assertEquals("0 left", menuCount("home"));
+        assertEquals(0, page.locator("#serve").count(), "no buttons, so no line on what they do opened from a file");
+        assertTrue(page.locator("#intro").innerText().contains("What this run asks of you: nothing now."),
+                page.locator("#intro").innerText());
         if (System.getProperty("shots") != null) {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "home-all-passing.png")).setFullPage(true));
         }
@@ -899,6 +902,133 @@ class UnifiedReportPageTest {
         assertEquals("true", page.locator("#help-toggle").getAttribute("aria-expanded"));
         page.locator("#help-close").click();
         assertFalse(page.locator("#help").isVisible());
+    }
+
+    /** The glossary the report ships, glossary.js, as the page reads it: each word and its definition. */
+    @SuppressWarnings("unchecked")
+    private java.util.Map<String, String> glossary() {
+        return (java.util.Map<String, String>) page.evaluate(
+                "() => Object.fromEntries(window.unifiedGlossary.map(g => [g.term, g.def]))");
+    }
+
+    private void shot(String name) {
+        if (System.getProperty("shots") != null) {
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), name)));
+        }
+    }
+
+    @Test
+    void helpInTheMainMenuSaysHowToUseTheReportInFourLinesWithItsGlossaryAndTheGuide() {
+        open("");
+        page.locator("#headline").waitFor();
+        page.locator("#help-toggle").click();
+        Locator help = page.locator("#help");
+        assertTrue(help.isVisible());
+        assertEquals("true", page.locator("#help-toggle").getAttribute("aria-expanded"));
+        assertEquals("help-title", page.evaluate("() => document.activeElement.id"), "Help opens on its title");
+        assertEquals("How to use this report", help.locator("h3").first().innerText());
+        Locator how = help.locator("#help-how > li");
+        assertEquals(4, how.count(), "four lines");
+        assertTrue(how.nth(0).innerText().startsWith("To do lists what this run asks of you"), how.nth(0).innerText());
+        assertTrue(how.nth(1).innerText().contains("Understand, See it, Fix and Recheck"), how.nth(1).innerText());
+
+        // the glossary: every word, with the same definition as under the underlined words
+        java.util.Map<String, String> glossary = glossary();
+        assertTrue(glossary.size() >= 10, glossary.toString());
+        Locator words = help.locator("#help-words > div");
+        assertEquals(glossary.size(), words.count());
+        for (int i = 0; i < words.count(); i++) {
+            String dt = words.nth(i).locator("dt").innerText();
+            String word = glossary.keySet().stream().filter(dt::startsWith)
+                    .max(java.util.Comparator.comparingInt(String::length)).orElse(dt);
+            assertEquals(glossary.get(word), words.nth(i).locator("dd").innerText(), dt);
+        }
+        assertTrue(words.locator("dt").allInnerTexts().contains("Step (User Step)"),
+                "with the name the code gives it: " + words.locator("dt").allInnerTexts());
+        assertEquals("https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/",
+                help.locator("#help-guide").getAttribute("href"));
+        shot("help-open.png");
+
+        // Esc closes it, back on the Help button, and stays on the page
+        page.keyboard().press("Escape");
+        assertFalse(help.isVisible());
+        assertEquals("help-toggle", page.evaluate("() => document.activeElement.id"));
+        assertEquals("false", page.locator("#help-toggle").getAttribute("aria-expanded"));
+        assertTrue(page.locator("#headline").isVisible());
+    }
+
+    @Test
+    void anUnderlinedWordShowsItsDefinitionOnFocusAndOnHoverAndEscClosesIt() {
+        open("#todo=1");
+        page.locator(".g-card").waitFor();
+        java.util.Map<String, String> glossary = glossary();
+        Locator word = page.locator("#intro .term[data-term='To-do']");
+        Locator tip = page.locator("#term-tip");
+        assertFalse(tip.isVisible());
+
+        // the keyboard: Tab reaches it, and its definition shows, as a tooltip and as its description
+        word.focus();
+        assertTrue(tip.isVisible());
+        assertEquals("tooltip", tip.getAttribute("role"));
+        assertEquals(glossary.get("To-do"), tip.innerText());
+        assertEquals("0", word.getAttribute("tabindex"));
+        assertEquals(glossary.get("To-do"), page.locator("#" + word.getAttribute("aria-describedby")).textContent(),
+                "a screen reader reads the definition as the word's description");
+        shot("term-focused.png");
+        // Esc closes the definition, and only that: the coach stays
+        page.keyboard().press("Escape");
+        assertFalse(tip.isVisible());
+        assertTrue(page.locator(".g-card").isVisible(), "Esc closed the definition, not the To-do");
+
+        // the mouse
+        Locator target = page.locator("#intro .term[data-term='Test']");
+        target.hover();
+        assertTrue(tip.isVisible());
+        assertEquals(glossary.get("Test"), tip.innerText());
+        page.mouse().move(5, 5);
+        assertFalse(tip.isVisible());
+    }
+
+    @Test
+    void eachGuidedPageOpensWithOneLineOfWhatItIsForAndEachUnderlinedWordHasItsDefinition() {
+        java.util.Map<String, String> pages = new java.util.LinkedHashMap<>();
+        pages.put("", "What this run asks of you");
+        pages.put("#view=map", "Each view of the app");
+        pages.put("#todo=1", "One To-do, a failing test, in four stages");
+        pages.put("#todo=1&stage=1", "look at the steps");
+        pages.put("#todo=1&stage=2", "change the code");
+        pages.put("#todo=1&stage=3", "run the test again");
+        pages.put("#todo=1&scenario=CheckoutTest/pays/", "Everything the run kept for this test");
+        pages.put("#view=all", "Every test of this run");
+        pages.put("#view=video", "The tests recorded on video");
+        pages.put("#view=unchecked", "Later: passing tests");
+        java.util.Set<String> used = new java.util.TreeSet<>();
+        for (var at : pages.entrySet()) {
+            open(at.getKey());
+            Locator intro = page.locator("#intro");
+            intro.waitFor();
+            assertEquals(1, page.locator(".intro").count(), "one line on " + at.getKey());
+            assertTrue(intro.innerText().contains(at.getValue()),
+                    at.getKey() + ": " + intro.innerText());
+            assertTrue(intro.innerText().contains("Next:"), "what to do next, on " + at.getKey() + ": " + intro.innerText());
+            if (at.getKey().isEmpty()) {
+                shot("home-intro.png");
+            }
+            // every underlined word, on every guided page, has its definition: no word without an entry
+            java.util.Map<String, String> glossary = glossary();
+            for (Locator word : page.locator("main .term, #app .term").all()) {
+                String key = word.getAttribute("data-term");
+                assertTrue(glossary.containsKey(key), "“" + key + "” on " + at.getKey() + " has no entry in glossary.js");
+                assertFalse(glossary.get(key).isBlank(), key);
+                assertEquals(glossary.get(key), page.locator("#" + word.getAttribute("aria-describedby")).textContent(), key);
+                used.add(key);
+            }
+        }
+        assertTrue(used.containsAll(List.of("Test", "Step", "To-do", "Recheck", "Replay", "Video", "Later", "Step Target",
+                "What the test could find", "Review Server")), used.toString());
+        // the Videos page is named as the menu names it
+        open("#view=video");
+        assertEquals("Videos", page.locator("h2.view-title").innerText());
     }
 
     @Test
