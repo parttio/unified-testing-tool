@@ -371,10 +371,11 @@ class UnifiedReportPageTest {
         page.locator("button.pri[data-stage='1']").click();
         assertTrue(page.url().endsWith("#todo=1&stage=1"), page.url());
         assertEquals(List.of("seen", "on", "", ""), stages.evaluateAll("bs => bs.map(b => b.className)"));
-        Locator marked = card.locator(".g-steps li.fails");
+        Locator marked = card.locator("ol.steps li.fails");
         assertEquals(1, marked.count());
         assertTrue(marked.textContent().contains("click button “Pay”"), marked.textContent());
-        // no video: the page is the failure's screenshot, and the Video tab offers to record one
+        // no video: the page at the failing step is the failure's screenshot, and the Video tab offers to record one
+        assertEquals("The page at step 2: screenshot", card.locator("[data-tab=page]").innerText());
         card.locator("[data-tab=page]").click();
         assertTrue(card.locator("a.shot img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         card.locator("[data-tab=video]").click();
@@ -442,8 +443,8 @@ class UnifiedReportPageTest {
 
     @Test
     void aDidYouMeanOffersItsDecisionAndTheVideoMarksTheFailingStep() {
-        open("#todo=2&stage=1&tab=page");
-        Locator hit = page.locator(".g-findable .hit");
+        open("#todo=2&stage=1&tab=view");
+        Locator hit = page.locator(".g-tab pre.findable .hit");
         hit.first().waitFor();
         assertEquals(1, hit.count());
         assertTrue(hit.textContent().startsWith("text field “Email”"), hit.textContent());
@@ -508,12 +509,16 @@ class UnifiedReportPageTest {
         assertTrue(shot.locator("img").getAttribute("src").endsWith("CheckoutTest/pays/failure.png"));
         assertBoxAt(shot, 0.1, 0.25, 0.3, 0.05);
 
-        // its To-do instead of To look at: the coach's Understand says what the badges said
-        Locator toFix = page.locator("#side a.g-tag");
-        assertEquals(1, toFix.count());
-        assertTrue(toFix.textContent().contains("Step 2 fails: click button “Pay”"), toFix.textContent());
+        // its To-do instead of To look at, continued in its coach: Understand says what the badges said
+        assertTrue(page.locator("#side").isVisible(), "Test details opens with its side panel open");
+        Locator in = page.locator("#side .g-in-todos");
+        assertEquals("This test is in a To-do:", in.locator("p").innerText());
+        assertEquals(1, in.locator("li").count());
+        assertTrue(in.locator("li").textContent().contains("Step 2 fails: click button “Pay”"), in.textContent());
         assertFalse(page.locator("#side").textContent().contains("To look at"), page.locator("#side").textContent());
-        toFix.click();
+        Locator go = in.locator("a[data-continue]");
+        assertEquals("Continue this to-do →", go.innerText());
+        go.click();
         page.locator(".g-coach").waitFor();
         assertTrue(page.url().endsWith("#todo=1"), page.url());
 
@@ -626,7 +631,6 @@ class UnifiedReportPageTest {
         open("#view=video&scenario=VideoTest/plays/");
         Locator player = page.locator("main vaadin-details[data-id=video] .player");
         player.waitFor();
-        assertEquals("video", page.locator("main vaadin-details").first().getAttribute("data-id"), "the video comes first");
         page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", player.locator("video").elementHandle());
 
         // picking a step seeks the video to where it starts
@@ -776,7 +780,9 @@ class UnifiedReportPageTest {
         page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", player.locator("video").elementHandle());
         player.locator("button.hold-ms[data-ms='0']").click();
         page.keyboard().press("f");
-        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.player')");
+        // the player's own full screen, its chapters with it, as in the coach
+        page.waitForFunction("() => document.fullscreenElement && document.fullscreenElement.matches('.g-player')");
+        assertTrue(page.locator(".g-player .g-chapters").isVisible());
         page.keyboard().press(" ");
         page.waitForFunction("() => document.querySelector('#steps .sstep.sel').dataset.i === '3'");
         assertTrue((Boolean) page.evaluate("() => !!document.fullscreenElement"), "a step reached keeps the full screen");
@@ -941,7 +947,8 @@ class UnifiedReportPageTest {
             page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "shell-coach.png")));
         }
 
-        page.locator(".g-card a[data-scenario]").click();
+        assertEquals("Open the full test details", page.locator("#open-details").innerText());
+        page.locator("#open-details").click();
         page.locator("#steps").waitFor();
         assertTrue(page.url().contains("scenario=SignUpTest%2FtypesEmail%2F"), page.url());
         assertTrue(page.url().contains("todo=2&stage=1&tab=steps"), "the coach it came from, in its link: " + page.url());
@@ -960,7 +967,7 @@ class UnifiedReportPageTest {
         assertEquals("on", page.locator(".g-stages button").nth(1).getAttribute("class"));
 
         // so does Escape, and a test's page opened from a list goes back to that list
-        page.locator(".g-card a[data-scenario]").click();
+        page.locator("#open-details").click();
         page.locator("#steps").waitFor();
         page.keyboard().press("Escape");
         page.locator(".g-card").waitFor();
@@ -997,5 +1004,143 @@ class UnifiedReportPageTest {
         page.locator("h2.view-title").waitFor();
         page.waitForFunction("() => !document.getElementById('app').drawerOpened");
         assertEquals(List.of("All tests"), crumbs());
+    }
+
+    // ------------------------------------------------------------------ the parts the coach and Test details share (#1083)
+
+    /** The names of See it's tabs, or of a step's sections on Test details, without their marks. */
+    private List<String> names(String selector) {
+        @SuppressWarnings("unchecked")
+        List<String> names = (List<String>) page.locator(selector).evaluateAll("els => els.map(e => e.childNodes[0].textContent.trim())");
+        return names;
+    }
+
+    @Test
+    void theCoachAndTestDetailsShowTheSameStepsWithTheSamePartsInTheSameOrder() {
+        for (String[] at : new String[][] {{"1", "CheckoutTest/pays/", "2"}, {"2", "SignUpTest/typesEmail/", "2"}}) {
+            open("#todo=" + at[0] + "&stage=1");
+            Locator card = page.locator(".g-card");
+            card.locator("ol.steps").waitFor();
+            List<String> tabs = names(".g-tabs [role=tab]");
+            assertEquals("Steps", tabs.get(0), tabs.toString());
+            List<String> coachSteps = card.locator("ol.steps .sstep .txt").allInnerTexts();
+            String failure = card.locator("section.failure[aria-label='The failure']").locator(".k, .s").allInnerTexts().toString();
+            String why = card.locator("ol.steps .sstep .why").innerText();
+
+            open("#scenario=" + at[1] + "&step=" + at[2]);
+            page.locator("#steps").waitFor();
+            List<String> sections = names("main vaadin-details .sum b");
+            List<String> shared = tabs.subList(1, tabs.size());
+            assertEquals(shared, sections.subList(0, shared.size()),
+                    "the same parts in the same order for step " + at[2] + " of " + at[1] + ": " + sections);
+            assertTrue(shared.contains("What step 2 changed"), shared.toString());
+            if (at[0].equals("2")) {
+                assertEquals(List.of("What the test could find at step 2", "What step 2 changed", "Video"), shared);
+            } else {
+                assertEquals(List.of("The page at step 2: screenshot", "What step 2 changed", "Video"), shared);
+            }
+            // one name for one part: the Findable View is what the test could find, never the page
+            for (String name : sections) {
+                assertFalse(name.startsWith("The page") && name.contains("find"), name);
+                assertFalse(name.contains("when it failed"), name);
+            }
+            assertEquals(coachSteps, page.locator("#side ol.steps .sstep .txt").allInnerTexts(), "the same steps list");
+            assertEquals(why, page.locator("#side ol.steps .sstep .why").innerText(), "the failing step's why, the same");
+            assertEquals(failure, page.locator("#side section.failure[aria-label='The failure']").locator(".k, .s").allInnerTexts().toString(),
+                    "the same failure card");
+            if (System.getProperty("shots") != null) {
+                page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parts-test-details-" + at[0] + ".png")));
+            }
+        }
+
+        // See it's tabs are a tab list: the arrow keys move between them
+        open("#todo=2&stage=1&tab=steps");
+        Locator steps = page.locator("[role=tab][data-tab=steps]");
+        assertEquals("true", steps.getAttribute("aria-selected"));
+        assertEquals("tab-panel", steps.getAttribute("aria-controls"));
+        steps.focus();
+        page.keyboard().press("ArrowRight");
+        page.waitForFunction("() => location.hash.includes('tab=view')");
+        assertEquals("true", page.locator("[role=tab][data-tab=view]").getAttribute("aria-selected"));
+        assertTrue(page.locator("[role=tabpanel] pre.findable").isVisible());
+        if (System.getProperty("shots") != null) {
+            page.locator("[role=tab][data-tab=steps]").click();
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parts-coach-see-it-steps.png")));
+            page.locator("[role=tab][data-tab=video]").click();
+            page.waitForFunction("v => v.readyState >= 1 && v.duration > 1", page.locator(".g-player video").elementHandle());
+            page.locator("[role=tab][data-tab=video]").scrollIntoViewIfNeeded();
+            page.evaluate("() => document.querySelector('[role=tab][data-tab=video]').scrollIntoView({block: 'start'})");
+            page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(System.getProperty("shots"), "parts-coach-see-it-video.png")));
+        }
+    }
+
+    @Test
+    void theCoachShowsTheTestItWasOpenedFromEvenTheSecondOfItsToDo() throws Exception {
+        // a second test with the same Did you mean: one To-do, of two tests
+        ScenarioResult again = scenario(evidence, "SignUpTest/typesEmailAgain", SIGN_UP
+                .replace("\"testMethod\": \"typesEmail\"", "\"testMethod\": \"typesEmailAgain\"")
+                .replace("A visitor signs up", "A visitor signs up again").replace("\"video\": {\"file\": \"video.webm\"},", ""));
+        Files.copy(evidence.resolve("SignUpTest/typesEmail/failure.view.txt"), evidence.resolve("SignUpTest/typesEmailAgain/failure.view.txt"));
+        List<ScenarioResult> all = new ArrayList<>(scenarios);
+        all.add(again);
+        String json = new RunSummaryJson(new RunSummary("Playwright", all, 0, null),
+                s -> s == scenarios.get(0) ? List.of("CheckoutTest/pays/failure.png") : List.of()).json();
+        UnifiedReport.write(evidence, json, all);
+
+        open("");
+        Locator rows = page.locator("ol#todos > li");
+        rows.first().waitFor();
+        int n = 0;
+        for (int k = 0; k < rows.count(); k++) {
+            if (rows.nth(k).innerText().contains("SignUpTest")) {
+                n = k + 1;
+            }
+        }
+        assertTrue(rows.nth(n - 1).innerText().contains("Fix 2 failing tests"), rows.nth(n - 1).innerText());
+        open("#todo=" + n);
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.locator(".g-top").innerText().contains("SignUpTest › typesEmail · test 1 of 2"), page.locator(".g-top").innerText());
+
+        // Test details of the second test: Continue this to-do opens its coach on that test, not on the first
+        open("#view=all&scenario=SignUpTest/typesEmailAgain/");
+        assertTrue(page.locator("#side").isVisible());
+        Locator go = page.locator("#side .g-in-todos a[data-continue]");
+        assertEquals(1, go.count());
+        assertEquals("Continue this to-do: " + n + ". Fix 2 failing tests", go.getAttribute("aria-label"));
+        go.click();
+        page.locator(".g-coach").waitFor();
+        assertTrue(page.url().contains("#todo=" + n + "&test=SignUpTest%2FtypesEmailAgain%2F"), page.url());
+        assertTrue(page.locator(".g-top").innerText().contains("SignUpTest › typesEmailAgain · test 2 of 2"), page.locator(".g-top").innerText());
+        assertTrue(page.locator(".g-card").innerText().contains("checks that A visitor signs up again"), page.locator(".g-card").innerText());
+
+        // See it shows that test, and its full details are that test's, whose Back returns to the coach on it
+        page.locator("button.pri[data-stage='1']").click();
+        assertTrue(page.url().contains("#todo=" + n + "&stage=1&test=SignUpTest%2FtypesEmailAgain%2F"), page.url());
+        page.locator("#open-details").click();
+        page.locator("#steps").waitFor();
+        assertTrue(page.url().contains("scenario=SignUpTest%2FtypesEmailAgain%2F"), page.url());
+        assertTrue(page.locator("#side h2.side-title").innerText().contains("A visitor signs up again"));
+        page.locator("#crumb-back").click();
+        page.locator(".g-card").waitFor();
+        assertTrue(page.url().contains("#todo=" + n + "&stage=1&test=SignUpTest%2FtypesEmailAgain%2F"), page.url());
+        assertTrue(page.locator(".g-top").innerText().contains("test 2 of 2"));
+
+        // the coach links the To-do's other test, and opens on it
+        page.locator(".g-stages [data-stage='0']").click();
+        page.locator(".g-card a[data-coach-test='SignUpTest/typesEmail/']").click();
+        page.waitForFunction("h => location.hash.startsWith(h) && !location.hash.includes('test=')", "#todo=" + n);
+        assertTrue(page.locator(".g-top").innerText().contains("test 1 of 2"));
+    }
+
+    @Test
+    void fromDiskReplayBeforeThisStepOnTestDetailsCopiesItsLine() {
+        open("#scenario=SignUpTest/typesEmail/");
+        Locator replay = page.locator("#step .g-replay button[data-line]");
+        assertEquals("Replay before step 2", replay.innerText());
+        assertEquals(0, page.locator("[data-act]").count(), "from disk, nothing runs");
+        replay.click();
+        Locator line = page.locator("#step .g-replay .g-line code");
+        line.waitFor();
+        assertEquals("mvn test -Dtest='SignUpTest#typesEmail' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright", line.textContent());
     }
 }
