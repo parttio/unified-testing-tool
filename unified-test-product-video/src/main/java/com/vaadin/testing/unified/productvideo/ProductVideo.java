@@ -20,11 +20,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <pre>{@code
  * ProductVideo video = ProductVideo.of(page);
+ * video.title("Editing a profile", "What's new in 25.4");
+ * page.navigate(PeopleView.class);
  * video.narrate("Open a person to edit their profile");
  * page.find(UnifiedGrid.class).row().withCellText("Name", "Alan Turing").click();
  * try (var callout = video.annotate(page.find(UnifiedButton.class).withText("Save"), "New in 25.4")) {
  *     video.narrate("Save keeps your changes");
  * }
+ * video.outro("Try it in 25.4");
  * }</pre>
  *
  * Record it on Playwright with {@code -Dvaadin.testing.video=on} and the usual test filter: the video is the
@@ -45,6 +48,8 @@ public final class ProductVideo {
     private static final long HOLD_BASE_MILLIS = 800;
     private static final long HOLD_PER_WORD_MILLIS = 250;
     private static final long MIN_HOLD_MILLIS = 1500;
+    /** A title card is held at least this long: it has to be seen before it is read. */
+    private static final long MIN_TITLE_MILLIS = 2000;
 
     private static final String OVERLAY = read("overlay.js");
 
@@ -52,6 +57,18 @@ public final class ProductVideo {
     /** Whether it draws whatever the page: true for the module's tests. */
     private final boolean drawing;
     private final AtomicInteger ids = new AtomicInteger();
+    /** Where the caption is drawn. */
+    private volatile CaptionPlace captionPlace = CaptionPlace.BOTTOM;
+    /** Whether narration lines are drawn, or only held. */
+    private volatile boolean captions = true;
+
+    /** Where a Product Video draws its caption. */
+    public enum CaptionPlace {
+        /** At the bottom centre, the default. */
+        BOTTOM,
+        /** At the top centre: for an application whose notifications open at the bottom. */
+        TOP
+    }
 
     private ProductVideo(Page page, boolean drawing) {
         this.page = page;
@@ -115,14 +132,74 @@ public final class ProductVideo {
         if (!isRecording()) {
             return;
         }
-        page.evaluate("text => (" + OVERLAY + ")().narrate(text)", text);
+        if (captions) {
+            page.evaluate("a => (" + OVERLAY + ")().narrate(a.text, a.place)",
+                    Map.of("text", text, "place", captionPlace.name()));
+        }
         hold(hold);
+    }
+
+    /**
+     * Draws the caption at {@code place} from now on, the line shown included once the next one is narrated.
+     * {@link CaptionPlace#BOTTOM} by default.
+     */
+    public ProductVideo captionsAt(CaptionPlace place) {
+        captionPlace = Objects.requireNonNull(place, "place");
+        return this;
+    }
+
+    /**
+     * Whether narration lines are drawn as captions; on by default. Off, a line is still held for its reading
+     * time, so the video keeps its pace without text: to voice it over, for instance. Turning them off takes the
+     * caption shown away.
+     */
+    public ProductVideo captions(boolean shown) {
+        captions = shown;
+        if (!shown) {
+            endNarration();
+        }
+        return this;
+    }
+
+    /**
+     * Covers the page with a title card saying {@code text}, holds it long enough to read, at least 2 s, then takes
+     * it away. Use it as the video's intro, before the first navigation, so the video opens on it, or between two
+     * scenes. The card hides the application, its caption and its callouts while it is shown. To end the video on a
+     * card, use {@link #outro(String)}.
+     */
+    public void title(String text) {
+        title(text, "");
+    }
+
+    /** Like {@link #title(String)}, with a smaller {@code subtitle} under it. */
+    public void title(String text, String subtitle) {
+        Objects.requireNonNull(subtitle, "subtitle");
+        Duration read = readingTime(text + " " + subtitle);
+        title(text, subtitle, read.toMillis() < MIN_TITLE_MILLIS ? Duration.ofMillis(MIN_TITLE_MILLIS) : read);
+    }
+
+    /** Like {@link #title(String, String)}, held for {@code hold} instead. */
+    public void title(String text, String subtitle, Duration hold) {
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(subtitle, "subtitle");
+        Objects.requireNonNull(hold, "hold");
+        if (!isRecording() || text.isBlank()) {
+            return;
+        }
+        showTitle(text, subtitle);
+        try {
+            hold(hold);
+        } finally {
+            if (!page.isClosed()) {
+                page.evaluate("() => (" + OVERLAY + ")().title('')");
+            }
+        }
     }
 
     /** Takes the caption away. */
     public void endNarration() {
         if (isRecording()) {
-            page.evaluate("() => (" + OVERLAY + ")().narrate('')");
+            page.evaluate("() => (" + OVERLAY + ")().narrate('', null)");
         }
     }
 
@@ -163,6 +240,30 @@ public final class ProductVideo {
                 page.evaluate("id => (" + OVERLAY + ")().remove(id)", id);
             }
         };
+    }
+
+    /**
+     * Covers the page with a closing title card saying {@code text}, held like {@link #title(String)}, and leaves it
+     * there, so the video ends on it rather than on the application while the test closes. Call it last.
+     */
+    public void outro(String text) {
+        outro(text, "");
+    }
+
+    /** Like {@link #outro(String)}, with a smaller {@code subtitle} under it. */
+    public void outro(String text, String subtitle) {
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(subtitle, "subtitle");
+        if (!isRecording() || text.isBlank()) {
+            return;
+        }
+        showTitle(text, subtitle);
+        Duration read = readingTime(text + " " + subtitle);
+        hold(read.toMillis() < MIN_TITLE_MILLIS ? Duration.ofMillis(MIN_TITLE_MILLIS) : read);
+    }
+
+    private void showTitle(String text, String subtitle) {
+        page.evaluate("a => (" + OVERLAY + ")().title(a.text, a.subtitle)", Map.of("text", text, "subtitle", subtitle));
     }
 
     /** Takes every callout away. */

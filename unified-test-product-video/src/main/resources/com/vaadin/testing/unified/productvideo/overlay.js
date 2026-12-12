@@ -29,6 +29,18 @@
         opacity: 0; transition: opacity .25s ease;
       }
       .caption.on { opacity: 1; }
+      .caption.top { bottom: auto; top: 6%; }
+      .title {
+        position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: .6em; padding: 6%; text-align: center;
+        background: linear-gradient(160deg, #1b2030, #10131c); color: #fff;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        opacity: 0; transition: opacity .3s ease; z-index: 1;
+      }
+      .title.on { opacity: 1; }
+      .title h1 { margin: 0; font-size: clamp(26px, 5.2vw, 72px); font-weight: 700; line-height: 1.15; }
+      .title p { margin: 0; font-size: clamp(16px, 2.4vw, 32px); font-weight: 400; opacity: .8; line-height: 1.35; }
+      .title p:empty { display: none; }
       .box {
         position: absolute; border: 3px solid #ff7a00; border-radius: 8px;
         box-shadow: 0 0 0 4px rgba(255, 122, 0, .25), 0 0 1.4em rgba(255, 122, 0, .45);
@@ -41,9 +53,11 @@
         box-shadow: 0 .2em .8em rgba(0, 0, 0, .25);
       }
       [hidden] { display: none !important; }
-    </style><div class="caption" role="presentation"></div>`;
+    </style><div class="caption" role="presentation"></div>
+    <div class="title" role="presentation"><h1></h1><p></p></div>`;
   document.documentElement.appendChild(host);
   const caption = root.querySelector('.caption');
+  const title = root.querySelector('.title');
 
   /** The callouts shown, by id: each follows its component on every frame while it is shown. */
   const callouts = new Map();
@@ -74,10 +88,19 @@
 
   const api = {
     host,
-    /** Shows the caption, replacing the one shown; an empty text takes it away. */
-    narrate(text) {
+    /** Shows the caption, replacing the one shown, at the top or the bottom; an empty text takes it away. */
+    narrate(text, place) {
       if (text) caption.textContent = text;
       caption.classList.toggle('on', !!text);
+      caption.classList.toggle('top', place === 'TOP');
+    },
+    /** Covers the page with a title card, over the caption and the callouts; an empty text takes it away. */
+    title(text, subtitle) {
+      if (text) {
+        title.querySelector('h1').textContent = text;
+        title.querySelector('p').textContent = subtitle || '';
+      }
+      title.classList.toggle('on', !!text);
     },
     /** Shows a callout on the element, under the id given, until it is removed. */
     annotate(element, id, text) {
@@ -110,6 +133,9 @@
     state() {
       return {
         caption: caption.classList.contains('on') ? caption.textContent : null,
+      captionAt: caption.classList.contains('top') ? 'TOP' : 'BOTTOM',
+      title: title.classList.contains('on')
+        ? { text: title.querySelector('h1').textContent, subtitle: title.querySelector('p').textContent } : null,
         callouts: [...callouts.values()].map((c) => ({ text: c.text, shown: !c.box.hidden,
           box: c.box.hidden ? null : (({ left, top, width, height }) => ({ left, top, width, height }))(c.box.getBoundingClientRect()) })),
       };
