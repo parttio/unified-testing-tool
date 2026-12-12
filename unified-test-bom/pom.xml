@@ -75,6 +75,11 @@
             </dependency>
             <dependency>
                 <groupId>org.vaadin.addons</groupId>
+                <artifactId>unified-test-product-video</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.vaadin.addons</groupId>
                 <artifactId>dramafinder</artifactId>
                 <version>${dramafinder.version}</version>
             </dependency>
