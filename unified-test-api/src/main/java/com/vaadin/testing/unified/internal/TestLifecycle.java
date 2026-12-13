@@ -744,6 +744,7 @@ public final class TestLifecycle {
                 Evidence evidence = session.writeFailureEvidence(directory, FAILURE_EVIDENCE,
                         steps.targetOf(failure));
                 steps.failureHighlight(evidence.highlight());
+                steps.maskTextFiles(evidence.files());
                 return new ToolEvidence(evidence.files(), null);
             } catch (Exception | LinkageError e) {
                 return new ToolEvidence(List.of(), "Failure evidence could not be written: " + e);

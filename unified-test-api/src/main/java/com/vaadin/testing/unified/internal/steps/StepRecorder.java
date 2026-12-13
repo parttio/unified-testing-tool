@@ -1863,13 +1863,7 @@ public final class StepRecorder {
             if (!files.isEmpty()) {
                 snapshots++;
                 step.snapshot = SNAPSHOT_DIR + "/" + files.get(0).getFileName();
-                for (Path file : files) {
-                    if (file.getFileName().toString().endsWith(".txt")) {
-                        // a text snapshot hides the test's secrets, as the reports do
-                        String text = java.nio.file.Files.readString(file);
-                        java.nio.file.Files.writeString(file, mask(text));
-                    }
-                }
+                maskTextFiles(files);
             }
         } catch (Exception | LinkageError e) {
             // evidence is a help, never a reason to fail the test
@@ -2210,6 +2204,19 @@ public final class StepRecorder {
             }
         }
         return masked.toString();
+    }
+
+    /**
+     * Masks the secrets in a Testing Tool's text evidence, in place: a {@code .txt} file, such as Browserless's
+     * component tree, which starts with the page's location, hides them as the reports do. Other files are left as
+     * they are.
+     */
+    public void maskTextFiles(List<Path> files) throws java.io.IOException {
+        for (Path file : files) {
+            if (file.getFileName().toString().endsWith(".txt")) {
+                java.nio.file.Files.writeString(file, mask(java.nio.file.Files.readString(file)));
+            }
+        }
     }
 
     private static String longestAt(String text, int index, Set<String> candidates) {

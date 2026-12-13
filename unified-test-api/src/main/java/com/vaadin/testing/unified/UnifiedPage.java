@@ -20,7 +20,12 @@ public interface UnifiedPage extends Scope, HasEscapeHatch {
     /** With a query string: {@code navigate(PlanView.class, QueryParameters.of("week", "2026-11-02"))}. */
     void navigate(Class<? extends Component> view, QueryParameters query);
     void navigate(Class<? extends Component> view, RouteParameters parameters, QueryParameters query);
-    /** Path relative to the base URL, may include a query string: {@code "profile?tab=2"}. */
+    /**
+     * Path relative to the base URL, may include a query string: {@code "profile?tab=2"}. A token in the path, such as
+     * a magic link's or a signed URL's, is shown as {@code ••••} in the reports when it goes through
+     * {@link #secret(String)}: {@code navigate("review?token=" + page.secret(token))} reads
+     * {@code open “review?token=••••”}.
+     */
     void navigate(String path);
     void reload();
 
@@ -106,6 +111,7 @@ public interface UnifiedPage extends Scope, HasEscapeHatch {
      *
      * <pre>{@code
      * page.find(UnifiedTextField.class).withLabel("API key").setValue(page.secret(apiKey));
+     * page.navigate("review?token=" + page.secret(token));
      * }</pre>
      */
     String secret(String value);

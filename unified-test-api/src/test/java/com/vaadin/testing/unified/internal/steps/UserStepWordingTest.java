@@ -539,6 +539,20 @@ public class UserStepWordingTest {
         assertFalse(json.contains("hunter2") || json.contains("k-123"), json);
     }
 
+    @Test
+    void aSecretInAPathIsMaskedWhereTheStepOpensIt() {
+        fake.page.navigate("review?token=" + fake.page.secret("60b4c2"));
+        fake.page.navigate(fake.page.secret("magic/7f3e"));
+
+        String lines = fake.lines();
+        assertTrue(lines.contains("open “review?token=••••”"), lines);
+        assertTrue(lines.contains("open “••••”"), lines);
+        assertFalse(lines.contains("60b4c2") || lines.contains("7f3e"), lines);
+        String json = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "passed", null,
+                fake.steps).json();
+        assertFalse(json.contains("60b4c2") || json.contains("7f3e"), json);
+    }
+
     /** The Core Set's password field hides what is typed into it, and its values in a failed check (#555). */
     @Test
     void corePasswordFieldIsMaskedInStepsAndFailures() {
