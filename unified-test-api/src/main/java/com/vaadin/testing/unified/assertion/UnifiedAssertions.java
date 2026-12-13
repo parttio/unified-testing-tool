@@ -361,6 +361,80 @@ public final class UnifiedAssertions {
             return this;
         }
 
+        /**
+         * The page's whole URL is exactly this, as the browser shows it ({@code location.href}): scheme, host and port,
+         * path, query string and fragment, as they are encoded in the address. Unlike {@link #hasPath(String)}, it
+         * also sees a page outside the Base URL, and the fragment, where a page keeps its state or an anchor's target.
+         * Retries until the timeout. Needs {@link com.vaadin.testing.unified.RequiresBrowser}: Browserless has no
+         * address beyond the path and query string the application's router sees.
+         */
+        public PageAssert hasUrl(String url) {
+            run.requireBrowser("hasUrl");
+            check(run, () -> Phrase.template("see", "see URL {value}", null, List.of(url)), () -> "the page",
+                    "to have URL", url, () -> run.session().currentUrl(), url::equals);
+            return this;
+        }
+
+        /**
+         * The page's whole URL, as {@link #hasUrl(String)} reads it, holds this text, such as the directory a page
+         * was opened from. Retries until the timeout. Needs {@link com.vaadin.testing.unified.RequiresBrowser}.
+         */
+        public PageAssert hasUrlContaining(String text) {
+            run.requireBrowser("hasUrlContaining");
+            check(run, () -> Phrase.template("see", "see URL containing {value}", null, List.of(text)),
+                    () -> "the page", "to have URL containing", text, () -> run.session().currentUrl(),
+                    v -> v != null && v.toString().contains(text));
+            return this;
+        }
+
+        /**
+         * The page's whole URL, as {@link #hasUrl(String)} reads it, matches this regular expression as a whole, for
+         * a URL the test only partly knows, such as one at another port: {@code "http://localhost:\\d+/console\\?.*"}.
+         * Retries until the timeout. Needs {@link com.vaadin.testing.unified.RequiresBrowser}.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+         */
+        public PageAssert hasUrlMatching(String regex) {
+            return hasUrlMatching(java.util.regex.Pattern.compile(regex));
+        }
+
+        /**
+         * {@link #hasUrlMatching(String)} with a compiled pattern, e.g. one with
+         * {@link java.util.regex.Pattern#CASE_INSENSITIVE}. The User Step shows the pattern's text.
+         */
+        public PageAssert hasUrlMatching(java.util.regex.Pattern pattern) {
+            run.requireBrowser("hasUrlMatching");
+            String regex = pattern.pattern();
+            check(run, () -> Phrase.template("see", "see URL matching {value}", null, List.of(regex)),
+                    () -> "the page", "to have URL matching", regex, () -> run.session().currentUrl(),
+                    v -> v != null && pattern.matcher(v.toString()).matches());
+            return this;
+        }
+
+        /**
+         * The fragment of the page's URL, after the {@code #}, is exactly this, as it is encoded in the address: where
+         * a page that routes by fragment keeps its state ({@code "todo=1&stage=1"}), or the anchor a link went to. A
+         * leading {@code #} is ignored; {@code ""} checks that the URL has no fragment. Retries until the timeout.
+         * Needs {@link com.vaadin.testing.unified.RequiresBrowser}: the fragment never reaches the server.
+         */
+        public PageAssert hasFragment(String fragment) {
+            run.requireBrowser("hasFragment");
+            String expected = fragment.startsWith("#") ? fragment.substring(1) : fragment;
+            check(run, () -> Phrase.template("see", "see fragment {value}", null, List.of(expected)),
+                    () -> "the page", "to have fragment", expected, () -> fragmentOf(run.session().currentUrl()),
+                    expected::equals);
+            return this;
+        }
+
+        /** The fragment of {@code url}, without its {@code #}: empty for none. */
+        static String fragmentOf(String url) {
+            if (url == null) {
+                return null;
+            }
+            int hash = url.indexOf('#');
+            return hash < 0 ? "" : url.substring(hash + 1);
+        }
+
         private static String withoutLeadingSlash(String path) {
             return path.startsWith("/") ? path.substring(1) : path;
         }

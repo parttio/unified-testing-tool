@@ -100,8 +100,7 @@ class JobReportsTest {
         // Back to the to-do: the run's coach, at See it
         page.find(UnifiedLink.class).withId("crumb-back").click();
         assertThat(page.find(UnifiedNativeButton.class).withText("Replay before step 2")).exists();
-        // at #todo=1&stage=1: the fragment waits on #1129
-        assertThat(page).hasPath("report.html");
+        assertThat(page).hasPath("report.html").hasFragment("todo=" + checkout + "&stage=1");
 
         // from disk, the recheck's page still finds its run and its session
         page.navigate(review.fileUrl("target/unified-review/session/" + review.jobDir("3-recheck-") + "/report.html"));

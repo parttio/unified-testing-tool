@@ -105,6 +105,48 @@ final class BrowserlessSession implements AdapterSession {
         return child(new BrowserlessSession(app, app.newUser(), true, false));
     }
 
+    /**
+     * While a watch is on: the windows a link with a {@code target} opened, by {@link #openFromLink}; null while no
+     * watch is (#1129).
+     */
+    private List<BrowserlessSession> openedByLinks;
+
+    /**
+     * Watches for a window this page's links open: while it is on, a link with a {@code target} to a route of the
+     * application opens it in a new window of the same user, as a browser does (#1129). Without a browser, nothing
+     * else opens a window.
+     */
+    @Override
+    public com.vaadin.testing.unified.spi.WindowWatch watchWindows() {
+        List<BrowserlessSession> opened = new ArrayList<>();
+        openedByLinks = opened;
+        return new com.vaadin.testing.unified.spi.WindowWatch() {
+            @Override
+            public AdapterSession opened() {
+                return opened.isEmpty() ? null : opened.get(0);
+            }
+
+            @Override
+            public void close() {
+                if (openedByLinks == opened) {
+                    openedByLinks = null;
+                }
+            }
+        };
+    }
+
+    /** Whether a link with a {@code target} opens its window now: while a {@link #watchWindows() watch} is on. */
+    boolean opensWindows() {
+        return openedByLinks != null;
+    }
+
+    /** Opens {@code location}, a route's path and query string, in a new window of the same user, as a link does. */
+    void openFromLink(String location) {
+        BrowserlessSession window = (BrowserlessSession) openWindow();
+        openedByLinks.add(window);
+        window.navigate(location);
+    }
+
     private BrowserlessSession child(BrowserlessSession session) {
         session.routeErrorsToSession = routeErrorsToSession;
         children.add(session);

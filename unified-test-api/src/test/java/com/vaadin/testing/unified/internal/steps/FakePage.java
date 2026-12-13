@@ -65,6 +65,15 @@ final class FakePage {
     final Map<String, List<String>> reaches = new java.util.concurrent.ConcurrentHashMap<>();
     /** The subject's Reach when the layout script is asked about one: {@code "behind:the AppLayout drawer"}. */
     volatile String subjectReach;
+    /** The page's whole URL, as a browser shows it. */
+    volatile String url = "http://localhost:8080/people";
+    /**
+     * Whether the page opened a window since the window watch started, e.g. set by {@link #onClick}; the window it
+     * opened is this same fake page.
+     */
+    volatile boolean windowOpened;
+    /** Each window watch: {@code watch}, then {@code unwatch} when closed. */
+    final List<String> watches = new CopyOnWriteArrayList<>();
     /** What going back or forward in the browser's history does to the page; null for nothing. */
     volatile Runnable onHistory;
     /** What a click throws, e.g. a browser's "intercepts pointer events"; null for none. */
@@ -110,6 +119,23 @@ final class FakePage {
                         yield path;
                     }
                     case "title" -> "People";
+                    case "currentUrl" -> url;
+                    case "watchWindows" -> {
+                        watches.add("watch");
+                        windowOpened = false;
+                        Object window = proxy;
+                        yield new com.vaadin.testing.unified.spi.WindowWatch() {
+                            @Override
+                            public AdapterSession opened() {
+                                return windowOpened ? (AdapterSession) window : null;
+                            }
+
+                            @Override
+                            public void close() {
+                                watches.add("unwatch");
+                            }
+                        };
+                    }
                     case "unwrap", "queryParameter", "heardViewport" -> Optional.empty();
                     case "navigate" -> {
                         actions.add("navigate " + args[0]);

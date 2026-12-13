@@ -546,6 +546,89 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void theWholeUrlReadsAsSeeUrl() {
+        // issue #1129: a page outside the Base URL, and the fragment, where the path sees neither
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.url = "http://localhost:41234/report.html#todo=1&stage=1";
+
+        assertThat(browser.page).hasUrl("http://localhost:41234/report.html#todo=1&stage=1")
+                .hasUrlContaining("report.html#todo=1")
+                .hasUrlMatching("http://localhost:\\d+/report\\.html#.*")
+                .hasUrlMatching(java.util.regex.Pattern.compile("HTTP://LOCALHOST:.+", java.util.regex.Pattern.CASE_INSENSITIVE))
+                .hasFragment("todo=1&stage=1")
+                .hasFragment("#todo=1&stage=1");
+
+        assertEquals(List.of("see URL “http://localhost:41234/report.html#todo=1&stage=1”",
+                "see URL containing “report.html#todo=1”",
+                "see URL matching “http://localhost:\\d+/report\\.html#.*”",
+                "see URL matching “HTTP://LOCALHOST:.+”",
+                "see fragment “todo=1&stage=1”",
+                "see fragment “todo=1&stage=1”"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+    }
+
+    @Test
+    void aUrlPatternMustMatchTheWholeUrl() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.url = "http://localhost:41234/report.html";
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(browser.page).hasUrlMatching("report\\.html"));
+
+        assertTrue(error.getMessage().contains("the page to have URL matching “report\\.html”"), error.getMessage());
+        assertTrue(error.getMessage().contains("“http://localhost:41234/report.html”"), error.getMessage());
+    }
+
+    @Test
+    void aUrlWithoutAFragmentHasTheEmptyOne() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.url = "http://localhost:41234/report.html";
+
+        assertThat(browser.page).hasFragment("");
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(browser.page).hasFragment("todo=1"));
+
+        assertTrue(error.getMessage().contains("the page to have fragment “todo=1”"), error.getMessage());
+    }
+
+    @Test
+    void theWholeUrlNeedsARealBrowser() {
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+                () -> assertThat(fake.page).hasFragment("top"));
+        assertTrue(e.getMessage().startsWith("hasFragment needs a real browser"), e.getMessage());
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(fake.page).hasUrl("http://localhost/"));
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(fake.page).hasUrlContaining("people"));
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(fake.page).hasUrlMatching(".*"));
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
+    void aWindowOpenedByALinkFollowsItsClick() {
+        // issue #1129: the click's own step, then the check that the window opened, which the test then works in
+        fake.add("a", "text", "Help", "href", "help", "target", "_blank");
+        fake.onClick = () -> fake.windowOpened = true;
+
+        com.vaadin.testing.unified.UnifiedPage help = fake.page.windowOpenedBy(
+                () -> fake.page.find(UnifiedLink.class).withText("Help").click());
+        assertThat(help).hasPath("people");
+
+        assertEquals(List.of("click link “Help”", "see window 2 open", "see path “people”"), texts());
+        assertEquals(List.of("watch", "unwatch"), fake.watches);
+    }
+
+    @Test
+    void anActionThatOpensNoWindowFailsTheCheck() {
+        fake.add("a", "text", "Help", "href", "help");
+
+        AssertionError error = assertThrows(AssertionError.class, () -> fake.page.windowOpenedBy(
+                () -> fake.page.find(UnifiedLink.class).withText("Help").click()));
+
+        assertTrue(error.getMessage().contains("a window opened by the action, as window 2"), error.getMessage());
+        assertEquals(List.of("click link “Help”", "see window 2 open"), texts());
+        assertEquals(List.of("watch", "unwatch"), fake.watches);
+    }
+
+    @Test
     void anInvalidPathPatternFailsAtTheCallWithoutWaiting() {
         long start = System.nanoTime();
 

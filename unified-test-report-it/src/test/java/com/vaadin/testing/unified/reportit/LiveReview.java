@@ -239,6 +239,11 @@ public final class LiveReview implements BaseUrlProvider, BeforeEachCallback, Af
             return server.token();
         }
 
+        /** The Review Server's port: a page served elsewhere, such as a Replay's console page, is at another. */
+        public int port() {
+            return server.port();
+        }
+
         /** The run's report as a file, opened from disk: {@code file:///../report.html}. */
         public String reportOnDisk() {
             return evidence.resolve("report.html").toUri().toString();

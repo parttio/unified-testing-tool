@@ -13,6 +13,8 @@ import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.component.UnifiedGenericComponent;
 import com.vaadin.testing.unified.component.UnifiedTemplate;
 import com.vaadin.testing.unified.query.CommonFilters;
+import com.vaadin.testing.unified.spi.AdapterSession;
+import com.vaadin.testing.unified.spi.WindowWatch;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -184,6 +186,21 @@ public final class UnifiedPageImpl implements UnifiedPage {
         String window = run.steps().nextWindow();
         return run.steps().action(() -> Phrases.page("open", "open " + window), run.window(),
                 () -> new UnifiedPageImpl(run.inWindow(run.session().openWindow(), window)));
+    }
+
+    /**
+     * Watches for a window while {@code action} runs with its own User Steps, then checks that one opened: the check
+     * {@code see window 2 open}, retried until the timeout (#1129).
+     */
+    @Override
+    public UnifiedPage windowOpenedBy(Runnable action) {
+        try (WindowWatch watch = run.session().watchWindows()) {
+            action.run();
+            String window = run.steps().nextWindow();
+            AdapterSession opened = run.steps().check(() -> Phrases.page("see", "see " + window + " open"),
+                    run.window(), () -> run.poll(watch::opened, () -> "a window opened by the action, as " + window));
+            return new UnifiedPageImpl(run.inWindow(opened, window));
+        }
     }
 
     @Override

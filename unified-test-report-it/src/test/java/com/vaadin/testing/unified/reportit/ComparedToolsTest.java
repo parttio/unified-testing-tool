@@ -93,6 +93,7 @@ class ComparedToolsTest {
         assertThat(grid.row().withCellTextContaining("Test", "Vaadin 8")).exists();
         grid.row().withCellTextContaining("Test", "Editing a person").withCellTextContaining("Test", "Browserless").click();
         assertThat(Report.side(page)).hasTextContaining("On Browserless");
+        assertThat(page).hasUrlContaining("unified-evidence-browserless");
         assertThat(evidence(page)).hasTextContaining("On Vaadin 8");
 
         // its tree is in its run's report-texts.js, which names no test: the page that loaded it keys it
@@ -159,6 +160,7 @@ class ComparedToolsTest {
         // each side opens its own run, and the browser's Back brings the Compare page back as it was (#1142)
         reference.find(UnifiedLink.class).withText("This test on Vaadin 8 →").click();
         assertThat(Report.side(page)).hasTextContaining("On Vaadin 8");
+        assertThat(page).hasUrlContaining("unified-evidence-vaadin8");
         assertThat(Report.back(page)).hasText("← Back to the to-do");
         page.goBack();
         assertThat(side(Report.card(page), "Vaadin 8")).exists();
@@ -228,6 +230,7 @@ class ComparedToolsTest {
         // a cell opens Test details for that test on that run, whose Back returns to Compare
         diff.find(UnifiedLink.class).withTextContaining("failed at step 3").click();
         assertThat(Report.side(page)).hasTextContaining("On Playwright");
+        assertThat(page).hasUrlContaining("unified-evidence-playwright");
         assertThat(Report.crumbs(page)).hasItems("Compare", "Test details");
         assertThat(Report.back(page)).hasText("← Back to Compare");
         Report.back(page).click();
@@ -239,6 +242,7 @@ class ComparedToolsTest {
         // See both: the To-do's Both runs, each run a panel of its steps, parting at step 2 in both
         diff.find(UnifiedLink.class).withText("See both →").click();
         assertThat(Report.tab(page, "both").withAttribute("aria-selected", "true")).hasText("Both runs");
+        assertThat(page).hasUrlContaining("tab=both");
         assertThat(Report.crumbs(page)).hasItems("Compare", "1. Make a test end the same on Browserless");
         assertThat(Report.current(Report.menu(page, "compare"))).exists();
         UnifiedContainer card = Report.card(page);
@@ -256,6 +260,7 @@ class ComparedToolsTest {
         // each panel opens that test on that run; Back returns to the To-do, and the To-do's Back to Compare
         side(card, "Browserless").find(UnifiedLink.class).withText("This test on Browserless →").click();
         assertThat(Report.side(page)).hasTextContaining("On Browserless");
+        assertThat(page).hasUrlContaining("unified-evidence-browserless");
         Report.back(page).click();
         assertThat(side(Report.card(page), "Browserless")).exists();
         assertThat(Report.back(page)).hasText("← Back to Compare");

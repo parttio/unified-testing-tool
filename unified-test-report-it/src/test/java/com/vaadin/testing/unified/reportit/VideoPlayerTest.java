@@ -56,6 +56,7 @@ class VideoPlayerTest {
         // the video's position picks the step, which shows its target on the video
         video.seek(0.8);
         assertThat(selectedStep(page)).hasTextContaining("click button “Go”");
+        assertThat(page).hasUrlContaining("&step=2");
         assertThat(caption(player)).hasTextContaining("click button “Go”");
         StepTarget target = player.find(StepTarget.class).withClassName("target");
         assertThat(target).isVisible();

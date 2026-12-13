@@ -512,6 +512,11 @@ final class SeleniumSession implements AdapterSession {
     }
 
     @Override
+    public String currentUrl() {
+        return driver().getCurrentUrl();
+    }
+
+    @Override
     public String title() {
         return driver().getTitle();
     }
@@ -524,6 +529,43 @@ final class SeleniumSession implements AdapterSession {
         driver().switchTo().newWindow(WindowType.TAB);
         browser.current = driver.getWindowHandle();
         return new SeleniumSession(browsers, local, browser, baseUrl, timeout, browser.current, false, null);
+    }
+
+    /**
+     * A window of this browser that wasn't there when the watch started: the window this page opened (#1129). The
+     * browser tells no opener, so a window another of the test's pages opens meanwhile would be taken too: the core
+     * runs one action while it watches.
+     */
+    @Override
+    public com.vaadin.testing.unified.spi.WindowWatch watchWindows() {
+        java.util.Set<String> before = java.util.Set.copyOf(driver().getWindowHandles());
+        return new com.vaadin.testing.unified.spi.WindowWatch() {
+            private SeleniumSession window;
+
+            @Override
+            public AdapterSession opened() {
+                if (window == null) {
+                    Optional<String> opened = driver.getWindowHandles().stream().filter(h -> !before.contains(h))
+                            .findFirst();
+                    if (opened.isEmpty()) {
+                        return null;
+                    }
+                    window = new SeleniumSession(browsers, local, browser, baseUrl, timeout, opened.get(), false,
+                            null);
+                }
+                // a new window shows about:blank until its page starts loading
+                if (!Boolean.TRUE.equals(window.js("return document.readyState === 'complete'"
+                        + " && location.href !== 'about:blank';"))) {
+                    return null;
+                }
+                window.waitForVaadin();
+                return window;
+            }
+
+            @Override
+            public void close() {
+            }
+        };
     }
 
     /** A browser of its own (own cookies, own session), logged in through the test-only endpoint. */

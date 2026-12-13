@@ -47,6 +47,9 @@ import org.openqa.selenium.interactions.Actions;
  */
 final class Vaadin8Session implements AdapterSession {
 
+    /** Why a second window can't be opened or reached. */
+    private static final String ONE_WINDOW = "the Vaadin 8 Testing Tool opens one window per test";
+
     private final WebDriver driver;
     private final Vaadin8Paths paths;
     private final Duration timeout;
@@ -496,6 +499,11 @@ final class Vaadin8Session implements AdapterSession {
     }
 
     @Override
+    public String currentUrl() {
+        return driver.getCurrentUrl();
+    }
+
+    @Override
     public Optional<String> queryParameter(String name) {
         String query = URI.create(driver.getCurrentUrl()).getRawQuery();
         if (query == null) {
@@ -593,7 +601,12 @@ final class Vaadin8Session implements AdapterSession {
 
     @Override
     public AdapterSession openWindow() {
-        throw new NotSupportedOnVaadin8("openWindow()", "the Vaadin 8 Testing Tool opens one window per test");
+        throw new NotSupportedOnVaadin8("openWindow()", ONE_WINDOW);
+    }
+
+    @Override
+    public com.vaadin.testing.unified.spi.WindowWatch watchWindows() {
+        throw new NotSupportedOnVaadin8("windowOpenedBy(..)", ONE_WINDOW);
     }
 
     @Override
@@ -605,7 +618,7 @@ final class Vaadin8Session implements AdapterSession {
 
     @Override
     public AdapterSession openNewSession() {
-        throw new NotSupportedOnVaadin8("openNewSession()", "the Vaadin 8 Testing Tool opens one window per test");
+        throw new NotSupportedOnVaadin8("openNewSession()", ONE_WINDOW);
     }
 
     /** No Escape Hatch (ADR 0033): {@code unwrap} on the page fails, naming the Parity Check. */

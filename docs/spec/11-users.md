@@ -59,6 +59,7 @@ The endpoint exists only in `@UnifiedSpringBootTest` test contexts: `unified-tes
 UnifiedPage second = page.openWindow();             // same user, same session
 UnifiedPage bob = page.openAsUser("bob", "USER");   // another user, own session
 UnifiedPage other = page.openNewSession();          // own session, nobody signed in
+UnifiedPage help = page.windowOpenedBy(() -> page.find(UnifiedLink.class).withText("Help").click()); // unreleased
 ```
 
 | Call | Browserless | Playwright, Selenium |
@@ -66,8 +67,15 @@ UnifiedPage other = page.openNewSession();          // own session, nobody signe
 | `openWindow()` | `user.newWindow()` | new page in the same browser context |
 | `openAsUser(name, roles…)` | `app.newUser(name, roles…)` | new browser context, logged in through the endpoint |
 | `openNewSession()` | `app.newUser()`: no security context | Playwright: new browser context, not traced. Selenium: new browser. No login |
+| `windowOpenedBy(action)` *(unreleased)* | a link with a `target` to a route opens it in `user.newWindow()` | Playwright: the page's `popup`. Selenium: the browser's new window handle |
 
 All windows and users close at the end of the test. `openAsUser` and `openNewSession` start on no view: navigate first.
+
+### The window a link opens
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+`windowOpenedBy(action)` runs the action, such as a click on a link with `target="_blank"`, and returns the window it opened, of the same user and session, once its page has loaded. The action's own User Steps come first, then the check `see window 2 open`, which waits as a check does and fails when no window opens; the window's steps are then named `window 2`, as for `openWindow()`. A window that was open before the action isn't one. Browserless follows a link with a `target` to a route of the application into a new window of the same user while the action runs; outside `windowOpenedBy`, such a link fails on Browserless, as before. A window the application's own code opens (`Page.open(..)`, `window.open` in a script) is seen in a browser only. The Vaadin 8 Testing Tool opens one window per test ([ADR 0047](../adr/0047-a-test-checks-the-whole-url-and-follows-a-link-into-the-window-it-opens.md), [#1129](https://github.com/parttio/unified-testing-tool/issues/1129)).
 
 ### A second user without Spring Security
 
@@ -91,6 +99,7 @@ On Browserless, a `LoginForm` with a form `action` (Spring Security's `/login`) 
 | `openWindow()` | done | done (page in the same context) | done (tab in the same browser) |
 | `openAsUser(..)` | done | done (new browser context, logged in) | done (new browser, logged in) |
 | `openNewSession()` | done (new user, anonymous) | done (new browser context) | done (new browser) |
+| `windowOpenedBy(action)` *(unreleased)* | done (a link with a `target`) | done (the page's popup) | done (the new window handle) |
 | Redirects (anonymous → login view, missing role → access denied) | asserted like any navigation | same | same |
 
 ## Requirements on Testing Tool adapters

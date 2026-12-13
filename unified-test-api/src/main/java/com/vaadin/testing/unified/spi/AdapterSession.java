@@ -95,6 +95,15 @@ public interface AdapterSession extends AutoCloseable {
     Optional<String> queryParameter(String name);
 
     /**
+     * The page's whole address as the browser shows it ({@code location.href}): its scheme, host and port, path, query
+     * string and fragment, also on a page outside the Base URL (#1129). The default can't read it and throws, as a
+     * Testing Tool without a browser does, so that an adapter outside this repository keeps compiling.
+     */
+    default String currentUrl() {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " can't read the page's whole URL");
+    }
+
+    /**
      * The page's title as it is now: what the browser shows on the tab ({@code document.title}), or on Browserless
      * the title the UI last set ({@code @PageTitle}, {@code HasDynamicTitle}, {@code Page.setTitle(..)}). The
      * default can't read it and throws, so that an adapter outside this repository keeps compiling.
@@ -349,6 +358,16 @@ public interface AdapterSession extends AutoCloseable {
 
     /** Another window of the same user and session. This session closes it when it closes. */
     AdapterSession openWindow();
+
+    /**
+     * Starts watching for a window this session's page opens, such as by a click on a link with
+     * {@code target="_blank"}, until the watch is closed (#1129). A window opened before the call isn't one. The
+     * window found is of the same user and session, and this session closes it when it closes. The default can't
+     * watch and throws, so that an adapter outside this repository keeps compiling.
+     */
+    default WindowWatch watchWindows() {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " can't reach a window the page opens");
+    }
 
     /** A window of another user, in a session of its own. This session closes it when it closes. */
     AdapterSession openAsUser(String username, String... roles);
