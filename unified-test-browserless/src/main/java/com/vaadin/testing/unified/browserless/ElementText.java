@@ -20,7 +20,7 @@ final class ElementText {
 
     static String of(Element e) {
         StringBuilder text = new StringBuilder();
-        append(e, text, false);
+        append(e, text, false, false);
         return text.toString();
     }
 
@@ -32,11 +32,22 @@ final class ElementText {
      */
     static String visible(Element e) {
         StringBuilder text = new StringBuilder();
-        append(e, text, true);
+        append(e, text, true, false);
         return text.toString();
     }
 
-    private static void append(Element e, StringBuilder text, boolean visibleOnly) {
+    /**
+     * {@link #visible}, with a space between elements, as a browser's {@code innerText} breaks the line between
+     * blocks: {@code Live Card declined}, not {@code LiveCard declined}. For the View Diffs, which tell the words an
+     * action added (#1162). Not normalized.
+     */
+    static String shown(Element e) {
+        StringBuilder text = new StringBuilder();
+        append(e, text, true, true);
+        return text.toString();
+    }
+
+    private static void append(Element e, StringBuilder text, boolean visibleOnly, boolean apart) {
         if (e.isTextNode()) {
             text.append(e.getText());
             return;
@@ -44,21 +55,27 @@ final class ElementText {
         if (visibleOnly && hidden(e)) {
             return;
         }
+        if (apart) {
+            text.append(' ');
+        }
         String html = e.getProperty("innerHTML");
         if (html != null) {
-            appendMarkup(Jsoup.parseBodyFragment(html).body(), text, visibleOnly);
+            appendMarkup(Jsoup.parseBodyFragment(html).body(), text, visibleOnly, apart);
         }
-        e.getChildren().forEach(child -> append(child, text, visibleOnly));
+        e.getChildren().forEach(child -> append(child, text, visibleOnly, apart));
     }
 
-    private static void appendMarkup(Node node, StringBuilder text, boolean visibleOnly) {
+    private static void appendMarkup(Node node, StringBuilder text, boolean visibleOnly, boolean apart) {
         for (Node child : node.childNodes()) {
             if (child instanceof TextNode t) {
                 text.append(t.getWholeText());
             } else if (child instanceof DataNode d) {
                 text.append(d.getWholeData());
             } else if (!(visibleOnly && hiddenMarkup(child))) {
-                appendMarkup(child, text, visibleOnly);
+                if (apart) {
+                    text.append(' ');
+                }
+                appendMarkup(child, text, visibleOnly, apart);
             }
         }
     }
