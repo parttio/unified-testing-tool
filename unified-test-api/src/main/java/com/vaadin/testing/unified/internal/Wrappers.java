@@ -239,9 +239,12 @@ public final class Wrappers {
                 if (voidAction) {
                     element.actsInItsTemplates();
                 }
+                boolean filter = method.getReturnType() != void.class
+                        && (method.getReturnType().isAssignableFrom(wrapperType) && method.getReturnType() != Object.class
+                                || method.getGenericReturnType() instanceof java.lang.reflect.TypeVariable<?>);
                 Object result = run.steps().wrapperCall(
                         () -> Phrases.forWrapperCall(wrapperType, element, method, args),
-                        () -> Phrases.read(element), voidAction, run.window(), () -> {
+                        () -> Phrases.read(element), voidAction, filter, run.window(), () -> {
                             try {
                                 return InvocationHandler.invokeDefault(proxy, method, args);
                             } catch (InvocationTargetException e) {
@@ -271,8 +274,9 @@ public final class Wrappers {
                 return result;
             }
             List<String> values = Phrases.values(args);
+            // as Java writes it, so a pattern's backslashes can be pasted back and run again (#1166)
             String display = method.getName() + "(" + String.join(", ", values.stream()
-                    .map(v -> "\"" + v + "\"").toList()) + ")";
+                    .map(StepCode::javaString).toList()) + ")";
             ElementSource renamed = theirs.withLastCoreFilterNamed(
                     new ElementSource.FilterLabel(display, method.getName(), values));
             return newWrapper(next.wrapperType, next.element.withSource(renamed));

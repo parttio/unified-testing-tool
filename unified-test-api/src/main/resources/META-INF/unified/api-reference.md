@@ -121,7 +121,7 @@ Combo box, Flow's `ComboBox`. Guide: [Working with components, Selection: ComboB
 
 Confirm dialog, Flow's `ConfirmDialog`. Guide: [Working with components, Dialogs and notifications](https://parttio.github.io/unified-testing-tool/guide/components/#dialogs-and-notifications).
 
-- **Filters:** `withHeaderTitle(String)`, `withTextContaining(String)`
+- **Filters:** `withHeaderTitle(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `cancel()`: cancel “…”
   - `close()`: close confirm dialog “…”
@@ -377,7 +377,7 @@ Message list, Flow's `MessageList`. Guide: [Working with components, Chat](https
 
 #### `UnifiedMessageList.UnifiedMessage`
 
-- **Filters:** `last()`, `withText(String)`, `withTextContaining(String)`, `withUserName(String)`
+- **Filters:** `last()`, `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`, `withUserName(String)`
 - **Reads:** `getIndex() → int`, `getText() → String`, `getUserName() → String`
 - **Also:** `all() → List<UnifiedMessage>`, `list() → UnifiedMessageList`
 - **Checks, `assertThat(UnifiedMessage)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `hasUserName(String)`

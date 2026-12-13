@@ -10,6 +10,7 @@ import com.vaadin.testing.unified.component.UnifiedMessageList.Message;
 import com.vaadin.flow.router.QueryParameters;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -64,6 +65,23 @@ class ChatTest {
         assertThat(messages.message().withTextContaining("Pizza")).doesNotExist();
     }
     // --8<-- [end:checksOneMessage]
+
+    @Test
+    @DisplayName("A reply is found by a pattern of its text, whatever dish it names")
+    void findsAMessageByATextPattern(UnifiedPage page) {
+        // issue #1166
+        page.navigate(ChatView.class);
+        UnifiedMessageList messages = page.find(UnifiedMessageList.class);
+        UnifiedMessageInput input = page.find(UnifiedMessageInput.class);
+
+        input.send("Soup");
+        input.send("Pancakes");
+
+        assertThat(messages.message().withTextMatching("Here is a recipe for \\*\\*\\w+\\*\\*\\.")).hasCount(2);
+        assertThat(messages.message().withUserName("You")
+                .withTextMatching(Pattern.compile("pan\\w+", Pattern.CASE_INSENSITIVE))).hasText("Pancakes");
+        assertThat(messages.message().withTextMatching("Pizza|Pasta")).doesNotExist();
+    }
 
     @Test
     @DisplayName("A check on the latest reply waits for a reply that comes later")

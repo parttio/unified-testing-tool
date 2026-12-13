@@ -4,7 +4,9 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.internal.dialogs.ConfirmDialogSupport;
 import com.vaadin.testing.unified.spi.ConfirmDialogAccess.Role;
+import com.vaadin.testing.unified.spi.Filter;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 /**
  * A {@link ConfirmDialog}: a question with Confirm, and optionally Reject and Cancel, buttons. Its actions press a
@@ -33,6 +35,31 @@ public interface UnifiedConfirmDialog extends UnifiedOverlayDialog<UnifiedConfir
             String message = e.getProperty("message");
             return message != null && message.contains(part);
         });
+    }
+
+    /**
+     * Dialogs whose message ({@link #getText()}), its whitespace normalised, matches this regular expression as a
+     * whole, as {@code hasTextMatching(..)} checks it and as
+     * {@link com.vaadin.testing.unified.query.TextFilter#withTextMatching(String)} finds a component: for a message
+     * with a count or a name in it, {@code withTextMatching("Delete \\d+ orders\\?")}.
+     *
+     * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+     * @throws IllegalArgumentException at once, for what a browser's regular expression would read otherwise
+     */
+    default UnifiedConfirmDialog withTextMatching(String regex) {
+        Filter filter = Filter.textMatching(Pattern.compile(regex));
+        return where(e -> filter.matches(e.getProperty("message")));
+    }
+
+    /**
+     * {@link #withTextMatching(String)} with a compiled pattern, whose flags may be {@link Pattern#CASE_INSENSITIVE},
+     * {@link Pattern#MULTILINE}, {@link Pattern#DOTALL} and {@link Pattern#LITERAL}.
+     *
+     * @throws IllegalArgumentException at once, for any other flag
+     */
+    default UnifiedConfirmDialog withTextMatching(Pattern pattern) {
+        // the flags as the pattern's leading group, so the lookup reads and runs again as one Java string
+        return withTextMatching(Filter.textMatching(pattern).value());
     }
 
     // actions (Auto-Wait): press the button of the role, and wait for the server round-trip
