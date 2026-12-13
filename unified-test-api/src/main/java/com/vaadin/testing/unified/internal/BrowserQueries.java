@@ -234,6 +234,39 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * The element's border box ({@link com.vaadin.testing.unified.UnifiedElement#getBox()}) as
+     * {@code [x, y, width, height]}, in CSS pixels from the top left of the Viewport.
+     */
+    public static final String BOX = """
+            el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }""";
+
+    /**
+     * Whether {@code a} comes before {@code b} in the page's order
+     * ({@link com.vaadin.testing.unified.UnifiedElement#isBefore}), neither inside the other. Each is followed up
+     * to the document through shadow roots to their hosts, so that elements in different shadow trees compare as
+     * the hosts they lie in; where the two ways meet, a shadow root, the host's own parts, comes before its light
+     * DOM children.
+     */
+    public static final String IS_BEFORE = """
+            (a, b) => {
+              const path = n => { const p = []; for (let x = n; x; x = x.parentNode || x.host) p.unshift(x); return p; };
+              const pa = path(a), pb = path(b);
+              let i = 0;
+              while (i < pa.length && i < pb.length && pa[i] === pb[i]) i++;
+              if (i === pa.length || i === pb.length) return false;
+              const x = pa[i], y = pb[i];
+              if (x instanceof ShadowRoot || y instanceof ShadowRoot) return x instanceof ShadowRoot;
+              return !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
+            }""";
+
+    /** {@link #BOX}'s {@code [x, y, width, height]} as a Box. */
+    public static com.vaadin.testing.unified.Box box(Object read) {
+        List<?> r = (List<?>) read;
+        return new com.vaadin.testing.unified.Box(((Number) r.get(0)).doubleValue(), ((Number) r.get(1)).doubleValue(),
+                ((Number) r.get(2)).doubleValue(), ((Number) r.get(3)).doubleValue());
+    }
+
+    /**
      * A confirm dialog's buttons as {@code [[role, text], ...]}: the button in each role's slot of the host, the
      * application's own or the web component's, with its text as {@link #TEXT} reads it. Reject and Cancel only
      * while the web component shows them ({@code rejectButtonVisible}, {@code cancelButtonVisible}).

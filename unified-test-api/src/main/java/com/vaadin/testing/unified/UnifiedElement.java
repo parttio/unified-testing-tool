@@ -79,6 +79,23 @@ public interface UnifiedElement extends HasEscapeHatch {
      */
     boolean isFullScreen();
 
+    /**
+     * Where the element is drawn: its border box, in CSS pixels from the top left of the Viewport, as the browser
+     * lays it out ({@code getBoundingClientRect()}). Read once, not retried. Needs a real browser
+     * ({@code @RequiresBrowser}): Browserless lays nothing out.
+     */
+    Box getBox();
+
+    /**
+     * Whether the element comes before {@code other} in the page's order, the order a screen reader and the
+     * keyboard follow: it starts earlier, and neither is inside the other. A web component's own parts are inside
+     * it. The same on every Testing Tool: Browserless reads the order of the server-side elements, where a component
+     * attached as an overlay ({@code addVirtualChild}) comes after its parent's other children.
+     *
+     * @param other an element of the same Testing Tool
+     */
+    boolean isBefore(UnifiedElement other);
+
     // user actions, with Auto-Wait
     void click();
 

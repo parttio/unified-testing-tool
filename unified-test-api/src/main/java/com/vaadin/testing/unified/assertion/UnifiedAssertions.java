@@ -667,6 +667,86 @@ public final class UnifiedAssertions {
         }
 
         /**
+         * The component comes before {@code other} in the page's order, the order a screen reader and the keyboard
+         * follow: it starts earlier, and neither is inside the other. Retries until the timeout. The User Step reads
+         * "see div (id “changed-filter”) before list (id “todos”)". On every Testing Tool: Browserless reads the order
+         * of the server-side elements ({@link com.vaadin.testing.unified.UnifiedElement#isBefore}).
+         */
+        public SELF isBefore(UnifiedWrapper other) {
+            com.vaadin.testing.unified.UnifiedElement them = Objects.requireNonNull(other, "other").element();
+            return check("to be before", otherTarget(them), () -> order(them), "before"::equals);
+        }
+
+        /**
+         * The component's box is at these fractions of {@code other}'s, give or take a pixel and a half for rounding:
+         * {@code isAt(video, 0.25, 0.5, 0.5, 0.25)} for a box whose left edge is a quarter of the way across the video,
+         * its top halfway down, half as wide and a quarter as high. For a box drawn over a picture, a map or a video,
+         * which must land where it means, at any size. Retries until the timeout. The User Step reads
+         * "see span (class name “target”) at left 25%, top 50%, 50% × 25% of video". Needs
+         * {@link com.vaadin.testing.unified.RequiresBrowser}: Browserless lays nothing out.
+         *
+         * @param left the left edge's distance from {@code other}'s, as a fraction of its width
+         * @param top the top edge's distance from {@code other}'s, as a fraction of its height
+         * @param width a fraction of {@code other}'s width
+         * @param height a fraction of {@code other}'s height
+         */
+        public SELF isAt(UnifiedWrapper other, double left, double top, double width, double height) {
+            run.requireBrowser("isAt");
+            com.vaadin.testing.unified.UnifiedElement them = Objects.requireNonNull(other, "other").element();
+            com.vaadin.testing.unified.Box fractions = new com.vaadin.testing.unified.Box(left, top, width, height);
+            return check("to be at", percents(fractions) + " of " + otherTarget(them),
+                    () -> new Placed(element.getBox(), them.getBox()), v -> ((Placed) v).isAt(fractions));
+        }
+
+        /** How {@code other} reads in the User Step: {@code list (id “todos”)}. */
+        private static String otherTarget(com.vaadin.testing.unified.UnifiedElement other) {
+            try {
+                return other instanceof LazyElement lazy ? StepTarget.of(lazy).render(false) : other.getTag();
+            } catch (RuntimeException e) {
+                return "the other component";
+            }
+        }
+
+        /** Where the component is next to {@code other}: before, after, or inside or around it. */
+        private String order(com.vaadin.testing.unified.UnifiedElement other) {
+            if (element.isBefore(other)) {
+                return "before";
+            }
+            return other.isBefore(element) ? "after" : "inside or around it";
+        }
+
+        /** {@code left 25%, top 50%, 50% × 25%}. */
+        private static String percents(com.vaadin.testing.unified.Box fractions) {
+            return "left " + percent(fractions.x()) + ", top " + percent(fractions.y()) + ", "
+                    + percent(fractions.width()) + " × " + percent(fractions.height());
+        }
+
+        private static String percent(double fraction) {
+            return java.math.BigDecimal.valueOf(Math.round(fraction * 10000) / 100.0).stripTrailingZeros().toPlainString()
+                    + "%";
+        }
+
+        /** A box and the box it is placed in, read together; a failure shows where it is, in fractions. */
+        private record Placed(com.vaadin.testing.unified.Box box, com.vaadin.testing.unified.Box outer) {
+            /** A pixel and a half: browsers round a box's edges to device pixels. */
+            static final double TOLERANCE = 1.5;
+
+            boolean isAt(com.vaadin.testing.unified.Box f) {
+                return outer.width() > 0 && outer.height() > 0
+                        && Math.abs(box.x() - (outer.x() + f.x() * outer.width())) <= TOLERANCE
+                        && Math.abs(box.y() - (outer.y() + f.y() * outer.height())) <= TOLERANCE
+                        && Math.abs(box.width() - f.width() * outer.width()) <= TOLERANCE
+                        && Math.abs(box.height() - f.height() * outer.height()) <= TOLERANCE;
+            }
+
+            @Override
+            public String toString() {
+                return outer.width() > 0 && outer.height() > 0 ? percents(box.within(outer)) + " (" + box + " in " + outer + ")"
+                        : box + ", in an empty box";
+            }
+        }
+
+        /**
          * The text {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} read: the
          * element's ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), unless the Wrapper reads its own,
          * as a confirm dialog reads its message.

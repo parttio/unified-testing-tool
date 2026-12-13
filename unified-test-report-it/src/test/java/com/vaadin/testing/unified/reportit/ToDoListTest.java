@@ -160,6 +160,7 @@ class ToDoListTest {
         page.navigate("report.html");
         UnifiedNativeButton filter = page.find(UnifiedNativeButton.class).withId("only-changed");
         assertThat(filter).hasText("1 of these To-dos is in tests this PR changed");
+        assertThat(page.find(UnifiedParagraph.class).withId("changed-filter")).isBefore(Report.toDos(page));
         assertEquals(2, Report.toDoRows(page).size());
         assertThat(Report.toDoRows(page).get(0).find(UnifiedSpan.class).withClassName("g-pr")).hasText("In a test this PR changed");
 

@@ -330,6 +330,20 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
     }
 
     @Override
+    public com.vaadin.testing.unified.Box getBox() {
+        throw new UnsupportedOperationException("Browserless lays nothing out, so no element has a box; use @RequiresBrowser");
+    }
+
+    /** The order of the server-side elements: an overlay attached as a virtual child comes after the other children. */
+    @Override
+    public boolean isBefore(UnifiedElement other) {
+        if (!(other instanceof BrowserlessElement o)) {
+            throw new IllegalArgumentException("Not an element of Browserless: " + other);
+        }
+        return BrowserlessOrder.isBefore(component.getElement(), o.component.getElement());
+    }
+
+    @Override
     public void focus() {
         session.act(component, () -> {
             if (component instanceof Focusable<?> focusable) {

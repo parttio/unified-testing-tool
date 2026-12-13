@@ -265,6 +265,9 @@ public final class Phrases {
                     return Phrase.of("see", target.withName(values.get(0)));
                 }
                 return Phrase.ofShownText("see", target, values).withValueLabel("with text");
+            // where it is next to another component: see div “Filter” before list “To-dos”
+            case "to be before", "to be at":
+                return Phrase.of("see", target).withTrailing(expectation.substring("to be ".length()) + " " + expected);
             case "to be sorted":
                 return Phrase.of("see", target).withTrailing("sorted " + String.join(" ", values).toLowerCase(Locale.ROOT));
             default:

@@ -2,12 +2,15 @@ package com.vaadin.testing.unified.reportit;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.BaseUrl;
+import com.vaadin.testing.unified.Box;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedUITest;
+import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedDiv;
 import com.vaadin.testing.unified.component.UnifiedHeading;
@@ -58,9 +61,8 @@ class VideoPlayerTest {
         assertThat(selectedStep(page)).hasTextContaining("click button “Go”");
         assertThat(page).hasUrlContaining("&step=2");
         assertThat(caption(player)).hasTextContaining("click button “Go”");
-        StepTarget target = player.find(StepTarget.class).withClassName("target");
-        assertThat(target).isVisible();
-        assertEquals(List.of("25%", "50%", "50%", "25%"), target.getBox());
+        UnifiedSpan target = Report.stepTarget(player);
+        assertThat(target).isAt(video, 0.25, 0.5, 0.5, 0.25);
 
         // h hides the Step Target
         page.pressKey("h");
@@ -106,7 +108,7 @@ class VideoPlayerTest {
         page.waitUntil(() -> !video.isSeeking());
         assertThat(selectedStep(page)).hasTextContaining("click button “Go”");
         // its Step Target with it
-        assertThat(player.find(StepTarget.class).withClassName("target")).isVisible();
+        assertThat(Report.stepTarget(player)).isVisible();
 
         // Play goes on from the step picked
         play(player).click();
@@ -144,6 +146,8 @@ class VideoPlayerTest {
 
     @Test
     @DisplayName("The full screen is the player's, with its Step Target, caption and chapters")
+    // a screen taller than the page's column is wide, as the raw test had: the full screen's video is then bigger
+    @Viewport(width = 1400, height = 900)
     void theFullScreenIsThePlayers(UnifiedPage page) {
         page.navigate("report.html#todo=2&stage=1&tab=video");
         UnifiedDiv player = player(page);
@@ -151,6 +155,8 @@ class VideoPlayerTest {
         // the video's own full screen and picture in picture are hidden
         assertThat(video.withAttribute("controlslist", "nofullscreen")).exists();
         assertThat(video).hasProperty("disablePictureInPicture", true);
+
+        Box small = video.element().getBox();
 
         UnifiedNativeButton fullScreen = player.find(UnifiedNativeButton.class).withClassName("fullscreen");
         assertThat(fullScreen).hasText("⛶ Full screen");
@@ -163,10 +169,11 @@ class VideoPlayerTest {
         UnifiedList chapters = page.find(UnifiedList.class).withClassName("g-chapters");
         chapters.find(UnifiedNativeButton.class).withTextContaining("fill text field").click();
         page.waitUntil(() -> !video.isSeeking() && Math.abs(video.getCurrentTime() - 0.6) < 0.05);
-        // the Step Target is in the full screen
-        StepTarget target = player.find(StepTarget.class).withClassName("target");
-        assertThat(target).isVisible();
-        assertEquals(List.of("25%", "50%", "50%", "25%"), target.getBox());
+        // the Step Target is in the full screen, on the video, which is bigger, and its stage has the video's shape
+        assertThat(Report.stepTarget(player)).isAt(video, 0.25, 0.5, 0.5, 0.25);
+        Box big = video.element().getBox();
+        assertTrue(big.width() > small.width(), big + " is bigger than " + small);
+        assertEquals(16.0 / 9, big.width() / big.height(), 0.02, "no letterbox: " + big);
         assertThat(caption(player)).isVisible();
         assertThat(caption(player)).hasTextContaining("fill text field “E-mail”");
 
@@ -212,7 +219,7 @@ class VideoPlayerTest {
         assertThat(caption(player)).hasTextContaining("see text “Gone”");
         page.pressKey("ArrowUp");
         assertThat(caption(player)).hasTextContaining("click button “Go”");
-        assertThat(player.find(StepTarget.class).withClassName("target")).isVisible();
+        assertThat(Report.stepTarget(player)).isVisible();
         assertThat(screen).isFullScreen();
         // leaving it, the step's evidence catches up with the step the video is on
         page.pressKey("f");
