@@ -116,11 +116,12 @@ class BrowserQueriesTest {
 
     @Test
     void spellsJavasOwnRegexSyntaxAsJavaScriptHasIt() {
-        assertEquals(List.of("^(?:1\\. Fix \\(it\\) \\d+)$", ""),
+        assertEquals(new BrowserQueries.JsRegex("^(?:1\\. Fix \\(it\\) \\d+)$", ""),
                 BrowserQueries.jsRegex(java.util.regex.Pattern.quote("1. Fix (it)") + " \\d+"));
-        assertEquals(List.of("^(?:^To do$)$", "ms"), BrowserQueries.jsRegex("(?ms)\\ATo do\\z"));
+        assertEquals(new BrowserQueries.JsRegex("^(?:^To do$)$", "ms"), BrowserQueries.jsRegex("(?ms)\\ATo do\\z"));
         // an escaped backslash before a Q is no quote
-        assertEquals(List.of("^(?:a\\\\Qb)$", ""), BrowserQueries.jsRegex("a\\\\Qb"));
-        assertEquals(List.of("^(?:\\$5\\.00 \\/ month)$", ""), BrowserQueries.jsRegex("\\Q$5.00 / month"));
+        assertEquals(new BrowserQueries.JsRegex("^(?:a\\\\Qb)$", ""), BrowserQueries.jsRegex("a\\\\Qb"));
+        assertEquals(new BrowserQueries.JsRegex("^(?:\\$5\\.00 \\/ month)$", ""),
+                BrowserQueries.jsRegex("\\Q$5.00 / month"));
     }
 }

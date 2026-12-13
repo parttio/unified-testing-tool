@@ -10,18 +10,19 @@ status: accepted
 
 - **`withTextMatching(..)` is a `TextFilter`, beside `withText` and `withTextContaining`.** It takes a `String` or a compiled `Pattern`, and matches the text `withText(..)` reads, its whitespace normalised, as a whole, as `hasTextMatching(..)` does. A component a lookup found by a pattern passes `hasTextMatching(..)` with the same pattern.
 - **The SPI's `Filter` has a kind of its own, `TEXT_MATCHING`.** Its value is the pattern, its flags first as an inline group, `(?i)`, so a filter stays a name, a value and an exactness, and an adapter outside this repository needs only `Filter.matches(..)` to check it on the server, as Browserless and Vaadin 8 do.
-- **A browser matches the pattern as a JavaScript regular expression.** The core gives the page `^(?:…)$` and the flags. It spells the Java syntax JavaScript lacks: the leading inline flags become the flags, `\Q…\E` (from `Pattern.quote(..)`) a text escaped character by character, `\A` and `\z` the anchors. The rest is passed as it is: `\d`, `\w`, `\s`, classes, groups, alternation and quantifiers read alike in both.
-- **Only the flags both have are taken:** `CASE_INSENSITIVE`, `MULTILINE` and `DOTALL`, and `LITERAL` as `\Q…\E`. Any other fails at the call, so a pattern never matches on one Testing Tool and not on another for a flag. An invalid pattern fails at the call too, without waiting.
+- **A browser matches the pattern as a JavaScript regular expression.** The core gives the page `^(?:…)$` and the flags. It spells the Java syntax JavaScript lacks: the leading inline flags become the flags, `\Q…\E` (from `Pattern.quote(..)`) a text escaped character by character, `\A`, `\z` and `\Z` the anchors. The rest is passed as it is: `\d`, `\w`, `\s`, classes, groups, alternation and quantifiers read alike in both.
+- **Only what both read alike is taken, and the rest fails at the call:** the flags `CASE_INSENSITIVE`, `MULTILINE` and `DOTALL`, given as flags or as the pattern's leading inline groups (merged into one), and `LITERAL` as `\Q…\E`. An inline flag group past the start, an atomic group, a possessive quantifier, a class inside a class, and the escapes JavaScript reads as a plain letter or not at all (`\p{L}`, `\h`, `\R`, `\X`, `\G`, `\e`, `\a`, `\N`, `\K`, `\k`) fail with an `IllegalArgumentException` naming them, so a pattern never matches on one Testing Tool and not on another for its syntax. An invalid pattern fails at the call too, without waiting. A case-insensitive pattern folds case beyond ASCII on the server too, as a browser's does.
 - **A lookup by a pattern that finds none lists the texts nearby, without a "Did you mean".** A Near Miss's text is no pattern to swap in: the time or id the pattern stands for changes, and `withText(..)` with today's time would fail tomorrow.
 - **Its User Steps read `text matching “…”`**, as `hasTextMatching(..)`'s do, and its step code writes the pattern as a Java string, so the Unified Console and Replay can run it again.
 
 ## Considered Options
 
 - **Match the pattern in the JVM, reading each candidate's text from the browser.** Rejected: one round trip per candidate, on every retry of Auto-Wait, and the batched view's one script couldn't run the lookup.
-- **Translate every Java construct to JavaScript, or reject those JavaScript lacks.** Rejected for now: possessive quantifiers, atomic groups and POSIX classes are rare in a test's text pattern, and a browser reports them as an invalid regular expression. The Javadoc names what reads alike.
+- **Translate every Java construct to JavaScript.** Rejected: possessive quantifiers, atomic groups and Unicode classes are rare in a test's text pattern, and a translation of each is code to keep in step with two dialects. Rejecting them at the call says the same on every Testing Tool.
+- **Pass the rest to the browser unchecked.** Rejected: `\p{L}` without JavaScript's `u` flag reads as the letters `p{L}`, so the lookup would find nothing in a browser and find the component on Browserless, with no error.
 - **Flags as a field of their own in `Filter`.** Rejected: a new component of the record changes every adapter's constructor calls, and the inline group is how Java writes flags in a pattern anyway.
 
 ## Consequences
 
 - `Filter.Kind` has `TEXT_MATCHING`: an adapter outside this repository that switches over every kind adds it, and checks it with `Filter.matches(..)` on the text it reads for `TEXT`.
-- A pattern a browser can't read fails the lookup with the browser's error, not as a lookup that finds none.
+- A lookup's pattern is checked at the call, so a pattern that would read otherwise in a browser fails on Browserless too, where it would have worked.

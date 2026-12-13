@@ -127,9 +127,9 @@ public final class BrowserQueries {
                 m.put("value", f.value());
                 m.put("exact", f.exact());
                 if (f.kind() == Filter.Kind.TEXT_MATCHING) {
-                    List<String> regex = jsRegex(f.value());
-                    m.put("value", regex.get(0));
-                    m.put("flags", regex.get(1));
+                    JsRegex regex = jsRegex(f.value());
+                    m.put("value", regex.source());
+                    m.put("flags", regex.flags());
                 }
                 rest.add(m);
             }
@@ -144,9 +144,10 @@ public final class BrowserQueries {
      * matching the whole text as {@link java.util.regex.Matcher#matches()} does: {@code [source, flags]}. Its leading
      * inline flags ({@link Filter#textMatching}) become the flags; {@code \Q..\E} (from {@link Pattern#quote}) a
      * text escaped character by character; {@code \A}, {@code \z} and {@code \Z} the anchors {@code ^} and
-     * {@code $}, as the text has no line breaks. Any other syntax is passed as it is (#1149).
+     * {@code $}, as the text has no line breaks. Any other syntax is passed as it is: {@link Filter#textMatching}
+     * rejected what JavaScript reads otherwise (#1149).
      */
-    public static List<String> jsRegex(String regex) {
+    static JsRegex jsRegex(String regex) {
         String flags = "";
         Matcher inline = INLINE_FLAGS.matcher(regex);
         if (inline.find()) {
@@ -175,8 +176,11 @@ public final class BrowserQueries {
                 default -> js.append(c).append(next);
             }
         }
-        return List.of("^(?:" + js + ")$", flags);
+        return new JsRegex("^(?:" + js + ")$", flags);
     }
+
+    /** A regular expression as JavaScript's {@code new RegExp(source, flags)} takes it. */
+    record JsRegex(String source, String flags) {}
 
     /**
      * XPath for light-DOM children ({@code descendants}: every level) with this tag, {@code *} for any. XPath,

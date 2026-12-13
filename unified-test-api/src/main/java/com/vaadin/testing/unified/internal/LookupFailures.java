@@ -406,7 +406,8 @@ public final class LookupFailures {
         List<String> values = new ArrayList<>();
         if (probe.kind() != null) {
             boolean text = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
-                    || probe.kind() == Filter.Kind.TEXT_MATCHING || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
+                    || probe.kind() == Filter.Kind.TEXT_MATCHING
+                    || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
             // a text as the filter compares it, so the suggestion matches (#707)
             facts.forEach(f -> values.add(f == null ? null
                     : text ? Texts.asRead(f.value(probe.kind())) : f.value(probe.kind())));
