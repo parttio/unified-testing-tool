@@ -295,7 +295,7 @@ public final class Phrases {
      * field, its value or a property, reads {@value Phrase#MASK}.
      */
     private static final java.util.Set<String> SHOWN_TEXT = java.util.Set.of("label", "error message", "helper text",
-            "text containing");
+            "text containing", "text matching");
 
     private static boolean shownText(String what) {
         return SHOWN_TEXT.contains(what) || what.startsWith("CSS ");

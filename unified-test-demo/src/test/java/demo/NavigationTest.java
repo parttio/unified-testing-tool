@@ -108,6 +108,17 @@ class NavigationTest {
     }
     // --8<-- [end:hasPathMatching]
 
+    // --8<-- [start:hasTextMatching]
+    @Test
+    @DisplayName("A shipment shows its number, whatever the number is")
+    void showsTheShipmentNumber(UnifiedPage page) {
+        page.navigate("shipment/42");
+
+        // a text the test only partly knows, a number, a time or a generated id: a pattern for the whole text
+        assertThat(page.find(UnifiedParagraph.class).withId("showing")).hasTextMatching("Shipment \\d+");
+    }
+    // --8<-- [end:hasTextMatching]
+
     @Test
     @DisplayName("A path pattern may start with a slash and matches the whole path")
     void aPathPatternMatchesTheWholePath(UnifiedPage page) {

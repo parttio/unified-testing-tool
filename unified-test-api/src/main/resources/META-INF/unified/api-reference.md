@@ -22,7 +22,7 @@ Guide: [Navigation, users and windows](https://parttio.github.io/unified-testing
 
 - **Filters:** `all()`, `visible()`, `where(Predicate<UnifiedElement>)`, `withAccessibleName(String)`, `withAccessibleNameContaining(String)`, `withAttribute(String, String)`, `withClassName(String)`, `withClassNames(String...)`, `withId(String)`, `withProperty(String, Object)`, `withTestId(String)`, `withTheme(String)`
 - **Methods:** `element() → UnifiedElement`, `isEnabled() → boolean`, `isVisible() → boolean`, `tryUnwrap(Class<T>) → Optional<T>`, `unwrap(Class<T>) → T`, `withTimeout(Duration) → UnifiedWrapper`
-- **Checks, `assertThat(UnifiedWrapper)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasCssValue(String, String)`, `hasProperty(String, Object)`, `hasText(String)`, `hasTextContaining(String)`, `isDisabled()`, `isEnabled()`, `isHidden()`, `isInViewport()`, `isNotClipped()`, `isVisible()`
+- **Checks, `assertThat(UnifiedWrapper)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasCssValue(String, String)`, `hasProperty(String, Object)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `isDisabled()`, `isEnabled()`, `isHidden()`, `isInViewport()`, `isNotClipped()`, `isVisible()`
 
 ## Wrappers
 
@@ -371,7 +371,7 @@ Message list, Flow's `MessageList`. Guide: [Working with components, Chat](https
 - **Filters:** `last()`, `withText(String)`, `withTextContaining(String)`, `withUserName(String)`
 - **Reads:** `getIndex() → int`, `getText() → String`, `getUserName() → String`
 - **Also:** `all() → List<UnifiedMessage>`, `list() → UnifiedMessageList`
-- **Checks, `assertThat(UnifiedMessage)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasText(String)`, `hasTextContaining(String)`, `hasUserName(String)`
+- **Checks, `assertThat(UnifiedMessage)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `hasUserName(String)`
 
 ### `UnifiedMultiSelectComboBox`
 

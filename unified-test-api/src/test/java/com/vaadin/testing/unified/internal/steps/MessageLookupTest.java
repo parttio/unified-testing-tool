@@ -26,11 +26,14 @@ class MessageLookupTest {
 
     @Test
     void aMessageIsFoundByItsIndexFromZero() {
-        assertThat(chat.message(2)).hasTextContaining("recipe for **Soup**").hasUserName("Assistant");
+        assertThat(chat.message(2)).hasTextContaining("recipe for **Soup**").hasUserName("Assistant")
+                .hasTextMatching("Here is a recipe for \\*\\*\\w+\\*\\*\\.");
 
         assertEquals(List.of(
                 "see message at index 2 with text containing “recipe for **Soup**” in message list",
-                "see message at index 2 with user name “Assistant” in message list"), texts());
+                "see message at index 2 with user name “Assistant” in message list",
+                "see message at index 2 with text matching “Here is a recipe for \\*\\*\\w+\\*\\*\\.” in message list"),
+                texts());
         assertEquals("Here is a recipe for **Soup**.", chat.message(2).getText());
         assertEquals("You", chat.message(1).getUserName());
         assertEquals(2, chat.message(2).getIndex());

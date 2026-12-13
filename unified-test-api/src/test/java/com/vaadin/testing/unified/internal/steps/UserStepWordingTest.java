@@ -402,6 +402,48 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aTextPatternReadsAsSeeWithTextMatching() {
+        // issue #1130: a text with a time in it
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42")
+                .add("vaadin-notification", "text", "Saved at 10:42");
+
+        assertThat(fake.page.find(UnifiedButton.class).withTextContaining("Recheck 2"))
+                .hasTextMatching("Recheck 2, \\d\\d:\\d\\d")
+                .hasTextMatching(java.util.regex.Pattern.compile("RECHECK \\d, .+", java.util.regex.Pattern.CASE_INSENSITIVE));
+        assertThat(fake.page.find(UnifiedNotification.class)).hasTextMatching("Saved at \\d\\d:\\d\\d");
+
+        assertEquals(List.of("see button (text containing “Recheck 2”) with text matching “Recheck 2, \\d\\d:\\d\\d”",
+                "see button (text containing “Recheck 2”) with text matching “RECHECK \\d, .+”",
+                "see notification with text matching “Saved at \\d\\d:\\d\\d”"), texts());
+    }
+
+    @Test
+    void aTextThatNeverMatchesFailsWithThePatternAndTheTextSeen() {
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42");
+        UnifiedButton recheck = fake.page.find(UnifiedButton.class).withTextContaining("Recheck");
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(recheck).hasTextMatching("Recheck \\d, \\d\\d"));
+
+        assertTrue(error.getMessage().contains("to have text matching “Recheck \\d, \\d\\d”"), error.getMessage());
+        assertTrue(error.getMessage().contains("“Recheck 2, 10:42”"), error.getMessage());
+        // part of the text matching is not enough
+        assertThrows(AssertionError.class, () -> assertThat(recheck).hasTextMatching("\\d\\d:\\d\\d"));
+    }
+
+    @Test
+    void anInvalidTextPatternFailsAtTheCallWithoutWaiting() {
+        fake.add("vaadin-button", "text", "Save");
+        long start = System.nanoTime();
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> assertThat(fake.page.find(UnifiedButton.class)).hasTextMatching("Save (\\d+"));
+
+        assertTrue(System.nanoTime() - start < 150_000_000L, "waited for the timeout");
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
     void aPathPatternReadsAsSeePathMatching() {
         // issue #610
         fake.path = "products/42";
@@ -615,7 +657,7 @@ public class UserStepWordingTest {
         field.element().pressKey("Control+A");
         field.element().pressKey("a");
         field.element().pressKey("Shift+H");
-        assertThat(field).hasText("Show password").hasTextContaining("Show");
+        assertThat(field).hasText("Show password").hasTextContaining("Show").hasTextMatching("Show \\w+");
         AssertionError error = assertThrows(AssertionError.class,
                 () -> assertThat(field).hasCssValue("color", "rgb(255, 0, 0)"));
 
@@ -627,6 +669,7 @@ public class UserStepWordingTest {
                 "press “••••” on password field “Password”",
                 "see password field “Password” with text “Show password”",
                 "see password field “Password” with text containing “Show”",
+                "see password field “Password” with text matching “Show \\w+”",
                 "see password field “Password” with CSS color “rgb(255, 0, 0)”"), texts);
         assertTrue(error.getMessage().contains("“rgb(255, 0, 0)”"), error.getMessage());
         assertTrue(error.getMessage().contains("rgb(0, 0, 0)"), error.getMessage());
