@@ -41,11 +41,16 @@ class FixAFailingTestVideoTest {
             video.narrate("Start walks you through it in four stages");
         }
         start.click();
-        page.find(NativeButton.class).withText("Next: See it →").click();
-        page.find(NativeButton.class).withText("Next: Fix →").click();
-        video.narrate("Change the code in your IDE, then recheck");
+        video.narrate("Understand: the step that failed, and what the run found");
+
+        // one stage at a time, each said before the next: a click on its own goes by too fast to follow
+        video.scene(ProductVideo.Pace.SLOW, () -> page.find(NativeButton.class).withText("Next: See it →").click());
+        video.narrate("See it: the steps, the page at the failing step, and the video");
+        video.scene(ProductVideo.Pace.SLOW, () -> page.find(NativeButton.class).withText("Next: Fix →").click());
+        video.narrate("Fix: change the code in your IDE, or apply a suggested change");
         review.fixCheckoutTest();
-        page.find(NativeButton.class).withText("Next: Recheck →").click();
+        video.endNarration(); // the next callout holds on its own: the Fix line must not stay over it
+        video.scene(ProductVideo.Pace.SLOW, () -> page.find(NativeButton.class).withText("Next: Recheck →").click());
 
         NativeButton recheck = page.find(NativeButton.class).withText("Recheck now");
         try (var callout = video.annotate(recheck, "Runs this test again")) {
