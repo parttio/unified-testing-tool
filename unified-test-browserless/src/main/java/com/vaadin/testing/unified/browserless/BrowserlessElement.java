@@ -260,8 +260,8 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
         }
         session.act(component, () -> {
             ComponentTester<?> tester = tester();
-            if (clicksItsOwnWay(tester)) {
-                invokeTester("click"); // an Anchor navigates, a Checkbox toggles, a SideNav expands
+            if (overridesClick(tester)) {
+                invokeTester("click"); // an Anchor navigates, a Checkbox or RadioButton toggles, a SideNav expands
             } else if (tester.getClass() != ComponentTester.class) {
                 // a component's own tester (Button, H1, ...): its usability checks, and focus moved as a click does
                 tester.ensureComponentIsUsable();
@@ -283,13 +283,13 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
      * others' click fires a {@code ClickEvent} past Flow's click-count filters, so a click would also run a
      * double-click listener (#1155); those are clicked as a DOM event instead ({@link BrowserlessPointer#click}).
      */
-    static boolean clicksItsOwnWay(ComponentTester<?> tester) {
+    private static boolean overridesClick(ComponentTester<?> tester) {
         try {
             return tester.getClass().getMethod("click").getDeclaringClass() != Clickable.class
                     || tester.getClass().getMethod("click", int.class, MetaKeys.class)
                             .getDeclaringClass() != Clickable.class;
         } catch (NoSuchMethodException e) {
-            return true;
+            return true; // every ComponentTester is Clickable; should that change, leave the tester its own click
         }
     }
 

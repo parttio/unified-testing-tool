@@ -13,7 +13,8 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 /**
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
- * marks as a favourite, where a single click only hints at the double-click (#1155), all heard by the application's own listeners. Focus and full screen (#1138): a note the
+ * marks as a favourite, where a single click only hints at the double-click (#1155), all heard by the application's
+ * own listeners. Focus and full screen (#1138): a note the
  * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
  * another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
  * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
