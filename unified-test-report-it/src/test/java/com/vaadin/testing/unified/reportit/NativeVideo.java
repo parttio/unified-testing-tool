@@ -32,4 +32,25 @@ public interface NativeVideo extends UnifiedWrapper, CommonFilters<NativeVideo> 
         String duration = element().getProperty("duration");
         return duration == null || duration.equals("NaN") ? 0 : Double.parseDouble(duration);
     }
+
+    /** Where it is, in seconds. */
+    default double getCurrentTime() {
+        String time = element().getProperty("currentTime");
+        return time == null ? 0 : Double.parseDouble(time);
+    }
+
+    /** Whether it is paused. */
+    default boolean isPaused() {
+        return Boolean.TRUE.equals(element().getPropertyBoolean("paused"));
+    }
+
+    /** Whether it is moving to another position. */
+    default boolean isSeeking() {
+        return Boolean.TRUE.equals(element().getPropertyBoolean("seeking"));
+    }
+
+    /** Moves it to {@code seconds}, as dragging its position does. */
+    default void seek(double seconds) {
+        element().setProperty("currentTime", seconds);
+    }
 }
