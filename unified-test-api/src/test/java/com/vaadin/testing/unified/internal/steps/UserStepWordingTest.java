@@ -373,6 +373,39 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aConfirmDialogIsFoundByAPatternOfItsMessage() {
+        // issue #1166: a message with a count or a name the test only partly knows
+        fake.add("vaadin-confirm-dialog", "header", "Delete orders?", "message", "Delete  3 orders?", "opened", "true",
+                "buttons", "CONFIRM=Delete,CANCEL=Back");
+        fake.add("vaadin-confirm-dialog", "message", "Leave the page?", "opened", "true", "buttons", "CONFIRM=Leave");
+
+        fake.page.find(UnifiedConfirmDialog.class).withTextMatching("Delete \\d+ orders\\?").confirm();
+        fake.page.find(UnifiedConfirmDialog.class)
+                .withTextMatching(java.util.regex.Pattern.compile("leave .+", java.util.regex.Pattern.CASE_INSENSITIVE))
+                .confirm();
+        assertThat(fake.page.find(UnifiedConfirmDialog.class).withTextMatching("Leave")).doesNotExist();
+
+        assertEquals(List.of(
+                "confirm “Delete orders?” (text matching “Delete \\d+ orders\\?”)",
+                "confirm “Leave the page?” (text matching “(?i)leave .+”)",
+                "see no confirm dialog (text matching “Leave”)"), texts());
+        assertEquals(List.of("press CONFIRM", "press CONFIRM"), fake.actions);
+    }
+
+    @Test
+    void aConfirmDialogPatternABrowserWouldReadOtherwiseFailsAtTheCall() {
+        fake.add("vaadin-confirm-dialog", "message", "Leave the page?", "opened", "true", "buttons", "CONFIRM=Leave");
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> fake.page.find(UnifiedConfirmDialog.class).withTextMatching("Leave (\\w+"));
+        assertThrows(IllegalArgumentException.class,
+                () -> fake.page.find(UnifiedConfirmDialog.class).withTextMatching("\\p{L}+ the page\\?"));
+        assertThrows(IllegalArgumentException.class, () -> fake.page.find(UnifiedConfirmDialog.class)
+                .withTextMatching(java.util.regex.Pattern.compile("Leave", java.util.regex.Pattern.COMMENTS)));
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
     void aConfirmDialogWithoutTheButtonFailsListingTheButtonsItHas() {
         fake.add("vaadin-confirm-dialog", "header", "Discard draft?", "opened", "true",
                 "buttons", "CONFIRM=Discard,CANCEL=Keep editing");

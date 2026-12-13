@@ -49,6 +49,23 @@ class ConsoleFindTest {
     }
 
     @Test
+    void aConfirmDialogFoundByAPatternIsWrittenAsJavaAndRunsAgain() {
+        // issue #1166: the dialog's own filter, a where(..), reads as itself with the pattern as a Java string
+        fake.add("vaadin-confirm-dialog", "message", "Delete 3 orders?", "opened", "true", "buttons", "CONFIRM=Delete");
+
+        com.vaadin.testing.unified.component.UnifiedConfirmDialog dialog = fake.page
+                .find(com.vaadin.testing.unified.component.UnifiedConfirmDialog.class)
+                .withTextMatching(java.util.regex.Pattern.compile("delete \\d+ \"orders\"\\?|.+",
+                        java.util.regex.Pattern.CASE_INSENSITIVE));
+        String code = com.vaadin.testing.unified.internal.StepCode.lookup(
+                com.vaadin.testing.unified.internal.Wrappers.lazyElementOf(dialog));
+
+        assertEquals("page.find(UnifiedConfirmDialog.class).withTextMatching(\"(?i)delete \\\\d+ \\\"orders\\\"\\\\?|.+\")",
+                code);
+        assertTrue(find(code).startsWith("{\"matches\": 1,"), find(code));
+    }
+
+    @Test
     void aMissAnswersDidYouMeanWithLookupsInTheSameForm() {
         fake.add("vaadin-text-field", "label", "Email").add("vaadin-text-field", "label", "Name");
 

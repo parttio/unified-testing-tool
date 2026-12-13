@@ -271,8 +271,9 @@ public final class Wrappers {
                 return result;
             }
             List<String> values = Phrases.values(args);
+            // as Java writes it, so a pattern's backslashes can be pasted back and run again (#1166)
             String display = method.getName() + "(" + String.join(", ", values.stream()
-                    .map(v -> "\"" + v + "\"").toList()) + ")";
+                    .map(StepCode::javaString).toList()) + ")";
             ElementSource renamed = theirs.withLastCoreFilterNamed(
                     new ElementSource.FilterLabel(display, method.getName(), values));
             return newWrapper(next.wrapperType, next.element.withSource(renamed));

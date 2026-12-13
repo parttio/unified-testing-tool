@@ -12,6 +12,7 @@ import com.vaadin.testing.unified.spi.MessageListAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -96,11 +97,17 @@ public final class MessageSupport {
 
         @Override
         public String words() {
+            if (filter.kind() == Filter.Kind.TEXT_MATCHING) {
+                return "with text matching “" + filter.value() + "”";
+            }
             return (filter.exact() ? "with text “" : "containing “") + filter.value() + "”";
         }
 
         @Override
         public String toString() {
+            if (filter.kind() == Filter.Kind.TEXT_MATCHING) {
+                return filter.toString(); // the pattern as Java writes it (#1166)
+            }
             return (filter.exact() ? "withText" : "withTextContaining") + "(\"" + filter.value() + "\")";
         }
     }
@@ -137,6 +144,8 @@ public final class MessageSupport {
         @Override public UnifiedMessage withUserName(String userName) { return with(new UserName(userName)); }
         @Override public UnifiedMessage withText(String text) { return with(new Text(new Filter(Filter.Kind.TEXT, null, text, true))); }
         @Override public UnifiedMessage withTextContaining(String part) { return with(new Text(new Filter(Filter.Kind.TEXT, null, part, false))); }
+        @Override public UnifiedMessage withTextMatching(String regex) { return withTextMatching(Pattern.compile(regex)); }
+        @Override public UnifiedMessage withTextMatching(Pattern pattern) { return with(new Text(Filter.textMatching(pattern))); }
         @Override public UnifiedMessage last() { return with(new Last()); }
 
         @Override

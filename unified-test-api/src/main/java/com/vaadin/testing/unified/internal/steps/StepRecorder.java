@@ -764,8 +764,11 @@ public final class StepRecorder {
                 }
             } catch (Throwable t) {
                 failure = t;
-                failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
-                added = failed;
+                // an argument rejected before the page was read, such as a custom filter's pattern (#1166): no User Step
+                if (!(t instanceof IllegalArgumentException) || f.acted || f.read || voidAction) {
+                    failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
+                    added = failed;
+                }
             } finally {
                 ended(f);
                 frame.remove();

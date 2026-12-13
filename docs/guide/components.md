@@ -351,7 +351,7 @@ When several notifications can be open at once, filter by text: an unfiltered `f
 
 `assertThat(dialog).isClosed()` and `assertThat(notification).isClosed()` wait until no dialog or notification the lookup matches is open, and fail naming the open ones ([Check that a dialog or notification closed](assertions-and-waiting.md#check-that-a-dialog-or-notification-closed)). A notification's duration runs in the browser: on Browserless a notification stays open until the application closes it.
 
-A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or `withTextContaining(..)` (its message). `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none:
+A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)`, or by its message with `withTextContaining(..)` or `withTextMatching(..)`, a regular expression for the whole message, as a [text filter](finding-components.md) takes it. `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ConfirmDialogTest.java:confirms"
@@ -399,7 +399,7 @@ An app built on Vaadin's AI components has a `MessageInput` and a `MessageList`.
 
 A message's text is the text the application gave it: with Markdown on, the Markdown source (`**Pancakes**`), not the rendered text, so that it reads the same on every Testing Tool. `getMessages()` gives each message's user name and text, `getMessageTexts()` the texts only. `hasMessageTexts(..)` checks every message, in order; `isEmpty()` checks there are none.
 
-One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its index among all messages, from 0, or `message()` narrowed by `withUserName(..)`, `withText(..)` and `withTextContaining(..)`, with `last()` taking the last of the matches so far. Its checks wait for a reply that comes later: `chat.describe()` lists the first 20 messages with the lookup that finds each.
+One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its index among all messages, from 0, or `message()` narrowed by `withUserName(..)`, `withText(..)`, `withTextContaining(..)` and `withTextMatching(..)` (a regular expression for the whole text, as a [text filter](finding-components.md) takes it), with `last()` taking the last of the matches so far. Its checks wait for a reply that comes later: `chat.describe()` lists the first 20 messages with the lookup that finds each.
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ChatTest.java:checksOneMessage"

@@ -13,6 +13,7 @@ import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -106,6 +107,23 @@ class ConfirmDialogTest {
         assertEquals("Confirm", dialog.getConfirmText());
         assertNull(dialog.getRejectText());
         assertEquals("Cancel", dialog.getCancelText());
+
+        dialog.confirm();
+
+        assertThat(dialog).isClosed();
+        assertAnswer(page, "Confirmed");
+    }
+
+    @Test
+    @DisplayName("A dialog is found by a pattern of its message")
+    void aDialogFoundByAPatternOfItsMessage(UnifiedPage page) {
+        // issue #1166
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Leave page").click();
+        assertThat(page.find(UnifiedConfirmDialog.class).withTextMatching("Leave \\w+ saving\\?")).exists();
+        assertThat(page.find(UnifiedConfirmDialog.class).withTextMatching("saving")).doesNotExist();
+        UnifiedConfirmDialog dialog = page.find(UnifiedConfirmDialog.class)
+                .withTextMatching(Pattern.compile("leave without .+", Pattern.CASE_INSENSITIVE));
 
         dialog.confirm();
 

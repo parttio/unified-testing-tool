@@ -9,6 +9,8 @@ import com.vaadin.testing.unified.component.UnifiedMessageList;
 import com.vaadin.testing.unified.component.UnifiedMessageList.UnifiedMessage;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.junit.jupiter.api.Test;
 
 /** A message list's lazy messages ({@code message()}, {@code message(int)}): lookups, checks and their User Steps. */
@@ -68,6 +70,35 @@ class MessageLookupTest {
                 "see no message containing “secret prompt” in message list",
                 "see 2 messages from “You” in message list",
                 "see message with text “Soup” in message list"), texts());
+    }
+
+    @Test
+    void aMessageIsFoundByATextPatternAsAWhole() {
+        // issue #1166: a reply whose dish the test doesn't know
+        UnifiedMessage replies = chat.message().withUserName("Assistant")
+                .withTextMatching("Here is a recipe for \\*\\*\\w+\\*\\*\\.");
+
+        assertThat(replies).hasCount(2);
+        assertThat(chat.message().withTextMatching("soup")).doesNotExist();
+        assertThat(chat.message().withTextMatching(Pattern.compile("soup", Pattern.CASE_INSENSITIVE))).exists();
+
+        assertEquals(List.of(
+                "see 2 messages from “Assistant” with text matching “Here is a recipe for \\*\\*\\w+\\*\\*\\.” in message list",
+                "see no message with text matching “soup” in message list",
+                "see message with text matching “(?i)soup” in message list"), texts());
+        assertEquals(4, replies.last().getIndex());
+        assertEquals(1, chat.message().withTextMatching(Pattern.compile("SOUP", Pattern.CASE_INSENSITIVE)).getIndex());
+        assertEquals("message().withUserName(\"Assistant\").withTextMatching(\"Here is a recipe for "
+                + "\\\\*\\\\*\\\\w+\\\\*\\\\*\\\\.\")", replies.toString());
+    }
+
+    @Test
+    void aMessagePatternABrowserWouldReadOtherwiseFailsAtTheCall() {
+        assertThrows(PatternSyntaxException.class, () -> chat.message().withTextMatching("Soup (\\d+"));
+        assertThrows(IllegalArgumentException.class, () -> chat.message().withTextMatching("\\p{L}+"));
+        assertThrows(IllegalArgumentException.class,
+                () -> chat.message().withTextMatching(Pattern.compile("Soup", Pattern.COMMENTS)));
+        assertEquals(List.of(), texts());
     }
 
     @Test
