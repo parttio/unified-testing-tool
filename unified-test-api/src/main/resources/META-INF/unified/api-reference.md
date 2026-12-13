@@ -267,6 +267,16 @@ Header, any Flow component rendered as `<header>`. Guide: [Working with componen
 - **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
 - **Checks:** those of every Wrapper
 
+### `UnifiedHeading`
+
+Heading, any Flow component rendered as `<h1, h2, h3, h4, h5, h6>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
+
+- **Filters:** `withLevel(int)`, `withText(String)`, `withTextContaining(String)`
+- **Actions**, each with the User Step it reports:
+  - `click()`: click heading “…”
+- **Reads:** `getLevel() → int`, `getText() → String`
+- **Checks:** those of every Wrapper
+
 ### `UnifiedIntegerField`
 
 Integer field, Flow's `IntegerField`. Guide: [Working with components, Typed values](https://parttio.github.io/unified-testing-tool/guide/components/#typed-values).
@@ -287,6 +297,25 @@ Link, any Flow component rendered as `<a>`. Guide: [Working with components, Lin
   - `click()`: click link “…”
 - **Reads:** `getHref() → String`, `getText() → String`
 - **Checks:** those of every Wrapper, and `hasHref(String)`
+
+### `UnifiedList`
+
+List, any Flow component rendered as `<ol, ul>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
+
+- **Reads:** `getItems() → List<String>`, `isOrdered() → boolean`
+- **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
+- **Checks:** those of every Wrapper
+
+### `UnifiedListItem`
+
+List item, any Flow component rendered as `<li>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
+
+- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Actions**, each with the User Step it reports:
+  - `click()`: click list item “…”
+- **Reads:** `getText() → String`
+- **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
+- **Checks:** those of every Wrapper
 
 ### `UnifiedLogin`
 
@@ -355,6 +384,16 @@ Multi-select combo box, Flow's `MultiSelectComboBox`. Guide: [Working with compo
   - `selectItems(String...)`: select “…” in multi-select combo box “…”
 - **Reads:** `getErrorMessage() → String`, `getHelperText() → String`, `getItems() → List<String>`, `getLabel() → String`, `getPlaceholder() → String`, `getSelectedItems() → List<String>`, `isInvalid() → boolean`, `isRequired() → boolean`
 - **Checks:** those of every Wrapper, and `hasErrorMessage(String)`, `hasItems(String...)`, `hasLabel(String)`, `hasNoSelectedItems()`, `hasSelectedItems(String...)`, `isInvalid()`, `isRequired()`, `isValid()`
+
+### `UnifiedNativeButton`
+
+Native button, any Flow component rendered as `<button>`. Guide: [Working with components, Buttons and menus](https://parttio.github.io/unified-testing-tool/guide/components/#buttons-and-menus).
+
+- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Actions**, each with the User Step it reports:
+  - `click()`: click native button “…”
+- **Reads:** `getText() → String`
+- **Checks:** those of every Wrapper
 
 ### `UnifiedNav`
 

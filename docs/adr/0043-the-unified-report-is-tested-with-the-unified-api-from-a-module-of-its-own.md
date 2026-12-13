@@ -1,0 +1,48 @@
+---
+status: accepted
+---
+
+# The Unified Report is tested with the Unified API, from a module of its own
+
+The Unified Report is an application of Vaadin web components (ADR 0039), served by the Review Server (ADR 0040). It is tested today by about 3,000 lines of raw Playwright (`UnifiedReportPageTest`, `ReviewPageTest`, `ComparedRunsPageTest`): the kind of test this project tells others not to write. We decide to test it with the Unified API, as any application, so the project uses its own API. Every check the API can't express is then a finding about the API. Its Product Videos (#1110) are recorded from the same tests. Decided in [#1113](https://github.com/parttio/unified-testing-tool/issues/1113), from the prototype in [#1112](https://github.com/parttio/unified-testing-tool/issues/1112). The map is [#1111](https://github.com/parttio/unified-testing-tool/issues/1111).
+
+The prototype drove the report's "fix a failing test" flow on Playwright, with 10 User Steps in 4.9 s, and recorded it as a Product Video. It needed no Escape Hatch. It needed one Custom Wrapper, for the report's plain `<button>`s, and it found three more things to decide.
+
+## Decisions
+
+- **Its own module, `unified-test-report-it`, not published.** It depends on `unified-test-api`, `unified-test-playwright` and `unified-test-product-video`.
+  - Not the demo module, which shows users how to test their own application.
+  - Not `unified-test-api`'s tests, which can't use the Playwright adapter, since the adapter depends on the API.
+- **Its setup uses the internal classes directly.** A class in the module starts a Review Server on a canned run, with a stand-in build launcher, and gives its address through `@BaseUrl(provider = ..)`. It uses `ReviewServer`, `ReviewJobs.Launcher` and `UnifiedReport.write`. They're in the same repository and versioned together, and no user needs this setup, so there is no public test-support API.
+- **Playwright only.** Product Videos need Playwright. Browserless has no Flow server to run against. Selenium can be added if a browser difference ever matters.
+- **Native HTML elements are supported by the library, not worked around.**
+  - `div`, `span`, `p`, `a` and the sectioning elements already have Wrappers.
+  - A plain `<button>` gets a Wrapper of its own, `UnifiedNativeButton`, with no prefix or suffix, since it has none. Its steps read as any button's ("click button “Recheck now”"). This is Flow's own split between `Button` and `NativeButton`. `UnifiedButton` stays bound to `<vaadin-button>`.
+  - Headings and lists (`ol`, `ul`, `li`) get Wrappers in the same change, which the report's tests wait for.
+  - Native form fields, `img` and `table` are looked at separately.
+- **`getText()` and `withText(..)` stay the DOM's `textContent`.** Text that runs together ("To do1 left") is a bug in the page's markup, not the API's: `textContent` is the same on every Testing Tool, and spacing blocks apart needs the CSS that Browserless doesn't have. So the report's markup is fixed instead:
+  - a space between pieces that are separate words;
+  - an `aria-label` where an element's name should differ from its text;
+  - the "?" help marker moved out of the text it sits in.
+
+  The report gets better for screen readers too.
+- **`page.navigate(page.secret(..))`.** A path with a secret in it, like the Review Server's `?token=`, is shown masked in the User Steps, as `setValue(page.secret(..))` is. The token is a per-server key that dies with the test's server, so it does no harm in evidence. The addition is general, for magic-link logins too, and the report's tests use it once it exists.
+- **Step wording stays the path.** A page without Flow views is described by its path (`/report.html`), and its hash routes aren't shown. The steps read well without a view name, which is a later idea.
+- **The raw Playwright tests are the reference until they are all gone.** Each raw test class is ported to Unified UI Tests and removed once its checks are covered. When the Unified API can't express a check:
+  - a report-specific one, such as the To-do wizard's state, gets a Custom Wrapper in the module, never the Escape Hatch;
+  - one that any application could hit gets an API ticket, which blocks that port.
+
+## Considered Options
+
+- **`UnifiedButton` also matches a plain `<button>`.** Rejected: its prefix, suffix and theme mean nothing on a native button, and the match would be a hack around a missing Wrapper.
+- **The report switches to `<vaadin-button>`.** Rejected: the report would change to suit the API, instead of the API covering a common element.
+- **A space between blocks in `getText()`.** Rejected: the tools would no longer agree, and `withText(..)` and `getText()` would no longer be the same text.
+- **A public API to start a Review Server on a canned run.** Rejected: nobody outside this repository needs one.
+- **The tests in the demo module, or next to the raw ones in the Playwright adapter.** Rejected, as above.
+- **Keep the raw tests forever and add Unified tests only for the videos.** Rejected: the point is to find out what the API can't do.
+
+## Consequences
+
+- The report's tests and its videos are the same code. A change to the report that breaks a video breaks a test.
+- A bug in the Unified API could hide a bug in the report. The raw tests keep catching it until each is ported.
+- The library gains `UnifiedNativeButton`, heading and list Wrappers, and `navigate(Secret)`. They have users outside the report.

@@ -52,6 +52,7 @@ Import the BOM and add the adapters of the Testing Tools you run on, as test dep
 | `unified-test-playwright` | Runs in a real browser through Dramafinder. Brings `vaadin-dev`, which browser runs need. |
 | `unified-test-selenium` | Runs in a real browser through TestBench. Needs a TestBench license. |
 | `unified-test-archunit` | Optional: [checks the style](style-rules.md) of your tests. |
+| `unified-test-product-video` | Optional: [narration and callouts](product-video.md) for a product demo recorded from a test. |
 
 The BOM sets the versions of all of them, and of Browserless Test and Dramafinder. Alphas can change the API between them: use one version for every `org.vaadin.addons` artifact.
 

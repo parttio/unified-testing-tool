@@ -60,7 +60,7 @@
    */
   const term = (t, shown) => `<span class="term" tabindex="0" data-term="${esc(t)}" aria-describedby="${termId(t)}">${esc(shown || t)}</span>`;
   /** What a page is for and what to do next, in one line at its top (ADR 0041): on a run's own report's pages. */
-  const intro = (html) => `<p class="intro" id="intro"><span class="q" aria-hidden="true">?</span><span>${html}</span></p>`;
+  const intro = (html) => `<p class="intro" id="intro"><span class="q" aria-hidden="true"></span><span>${html}</span></p>`;
 
   /** The definitions the underlined words point to, and the one tooltip that shows them. */
   function initTerms() {
@@ -431,7 +431,7 @@
     if (AWAY) return awayRail();
     const current = menuItem();
     const item = (id, label, count, view = id) => `<li><a href="#${view === firstView.id ? '' : 'view=' + encodeURIComponent(view)}" data-view="${esc(view)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
-      <span class="label">${esc(label)}</span><span class="count">${esc(count)}</span></a></li>`;
+      <span class="label">${esc(label)}</span> <span class="count">${esc(count)}</span></a></li>`;
     let items = (HAS_TODOS ? item('home', 'To do', `${todosLeft()} left`) : '')
       + item('all', 'All tests', plural(testCount(), 'test', 'tests'));
     const video = view('video');
@@ -450,7 +450,7 @@
     return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${COMPARED ? 'These runs' : 'This run'}</p><ul>${items}</ul></nav>
       ${railFoot(files)}`;
   }
-  const railFoot = (files) => `<div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span aria-hidden="true">?</span> Help</button>
+  const railFoot = (files) => `<div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span class="rail-help-q" aria-hidden="true"></span> Help</button>
       ${COMPARED ? comparedHead() : ''}<p class="small muted files">The same results as text: ${files}</p></div>`;
 
   /**
@@ -461,7 +461,7 @@
     const files = '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
     const current = menuItem(), o = ORIGIN;
     const item = (id, label, count, to) => `<li><a href="${esc(to)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
-      <span class="label">${esc(label)}</span><span class="count">${esc(count)}</span></a></li>`;
+      <span class="label">${esc(label)}</span> <span class="count">${esc(count)}</span></a></li>`;
     let items;
     if (o) {
       items = (o.todos.length || o.sum.headline != null ? item('home', 'To do', `${o.left()} left`, o.href + '#') : '')
@@ -836,7 +836,7 @@
   function todoLine(p) {
     const n = TODOS.indexOf(p) + 1;
     return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-num">${n}.</span>
-      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b>${kindChip(p)}</span><span class="small">${esc(p.title)}</span>${sessionChip(p) ? `<span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
+      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b> ${kindChip(p)}</span> <span class="small">${esc(p.title)}</span>${sessionChip(p) ? `<span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
   /** The To-dos to fix a scenario is in, in their order. */
@@ -844,7 +844,7 @@
   /** A To-do in one line: its number, what to do, and why. */
   function todoTag(p) {
     const n = TODOS.indexOf(p) + 1;
-    return `<span class="g-tag"><span class="g-num">${n}.</span><span>${esc(todoName(p))}</span><span class="small muted">${esc(p.title)}</span></span>`;
+    return `<span class="g-tag"><span class="g-num">${n}.</span> <span>${esc(todoName(p))}</span> <span class="small muted">${esc(p.title)}</span></span>`;
   }
 
   /** Changed in this PR is a filter, not a To-do (#1057): whether a To-do is in a test the PR changed. */
@@ -860,7 +860,7 @@
     const pr = changedRun && inChanged(p) ? '<span class="g-chip g-pr">In a test this PR changed</span>' : '';
     return `<li class="g-item ${kind(p).cls}${next ? ' next' : ''}" data-item-todo="${n - 1}"><span class="g-num" aria-hidden="true">${n}</span>
       <div class="g-what">
-        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span>' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3>${kindChip(p)}${pr}${sessionChip(p)}</div>
+        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span>' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3> ${kindChip(p)} ${pr} ${sessionChip(p)}</div>
         <div class="g-where small muted">${todoWhere(p)}</div>
         <div class="g-reason small">${esc(p.title)}</div></div>
       <a class="g-btn${next ? ' pri' : ''} g-go" href="#todo=${n}" data-todo="${n - 1}" aria-label="${next ? 'Start' : 'Open'} to-do ${n}: ${esc(name)}">${next ? 'Start →' : 'Open'}</a></li>`;
@@ -903,7 +903,7 @@
     const everything = COMPARED || !TO_FIX.length ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !open.length });
     const links = [TO_FIX.length && view('map') ? '<a href="#view=map" data-view-link="map" id="map-link">See where they are in the app →</a>' : '',
       view('compare') ? `<a href="#view=compare" data-view-link="compare" id="compare-link">Compare the runs, test by test: ${esc(differenceWords())} →</a>` : '',
-      `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join('');
+      `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join(' ');
     main.innerHTML = `<div class="g-home">
       <h2 class="view-title">To do</h2>
       ${intro(TO_FIX.length ? `What this run asks of you, in the order to do it. <b>Next:</b> press <b>Start</b> on the first ${term('To-do')}; it walks you through it.`
@@ -1035,7 +1035,7 @@
         <a class="small" id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a>
         <span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
       <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'seen' : ''}" ${k === g ? 'aria-current="step"' : ''}>
-        <span class="g-stage-name">${k + 1}. ${s}</span><span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
+        <span class="g-stage-name">${k + 1}. ${s}</span> <span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
       <div class="g-card">${body}
         <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
           ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`
@@ -2187,12 +2187,12 @@
         const ended = (o.st && o.st(r)) || (failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`);
         h += `<li class="sstep ${cls}" data-i="${esc(e.index)}"${o.pick ? ` role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}"` : ''}${pad}>
           <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(e.index)}">${esc(e.number ?? e.index)}</span>
-          <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span>${ended}
-          ${pn}${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''}${m && failed && r === last && !o.pick && !o.quiet && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
+          <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span> ${ended}
+          ${pn} ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''} ${m && failed && r === last && !o.pick && !o.quiet && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
       }
     }
     for (const x of o.more || []) {
-      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span>${x.st}${x.parts ? '<div class="pn">⑂ the runs part here</div>' : ''}</li>`;
+      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span> ${x.st}${x.parts ? '<div class="pn">⑂ the runs part here</div>' : ''}</li>`;
     }
     return h + '</ol>';
   }

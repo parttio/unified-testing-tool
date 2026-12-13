@@ -46,7 +46,9 @@
         <module>unified-test-vaadin8</module>
         <module>unified-test-spring</module>
         <module>unified-test-archunit</module>
+        <module>unified-test-product-video</module>
         <module>unified-test-demo</module>
+        <module>unified-test-report-it</module>
         <module>unified-test-rewrite</module>
         <module>unified-test-maven-plugin</module>
         <module>unified-test-gradle-plugin</module>

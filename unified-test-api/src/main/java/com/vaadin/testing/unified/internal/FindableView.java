@@ -14,7 +14,10 @@ import com.vaadin.testing.unified.component.UnifiedDatePicker;
 import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedDetails;
+import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedLink;
+import com.vaadin.testing.unified.component.UnifiedList;
+import com.vaadin.testing.unified.component.UnifiedListItem;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedDialog;
@@ -27,6 +30,7 @@ import com.vaadin.testing.unified.component.UnifiedHeader;
 import com.vaadin.testing.unified.component.UnifiedAside;
 import com.vaadin.testing.unified.component.UnifiedArticle;
 import com.vaadin.testing.unified.component.UnifiedSection;
+import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedDiv;
@@ -110,7 +114,7 @@ public final class FindableView {
             UnifiedTextField.class, UnifiedTextArea.class, UnifiedEmailField.class, UnifiedPasswordField.class,
             UnifiedNumberField.class, UnifiedIntegerField.class, UnifiedBigDecimalField.class, UnifiedComboBox.class, UnifiedMultiSelectComboBox.class,
             UnifiedDatePicker.class, UnifiedDateTimePicker.class, UnifiedRadioButtonGroup.class, UnifiedCustomField.class,
-            UnifiedCheckbox.class, UnifiedButton.class, UnifiedLink.class, UnifiedGrid.class, UnifiedTabs.class,
+            UnifiedCheckbox.class, UnifiedButton.class, UnifiedNativeButton.class, UnifiedLink.class, UnifiedGrid.class, UnifiedTabs.class,
             UnifiedTabSheet.class, UnifiedMenuBar.class, UnifiedSideNav.class, UnifiedSideNavItem.class, UnifiedDetails.class,
             UnifiedAccordionPanel.class, UnifiedUpload.class,
             UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class);
@@ -122,7 +126,8 @@ public final class FindableView {
      */
     static final List<Class<?>> CLICKABLE_PLAIN = List.of(UnifiedDiv.class, UnifiedSpan.class,
             UnifiedParagraph.class, UnifiedSection.class, UnifiedArticle.class, UnifiedAside.class,
-            UnifiedHeader.class, UnifiedFooter.class, UnifiedMain.class, UnifiedNav.class);
+            UnifiedHeader.class, UnifiedFooter.class, UnifiedMain.class, UnifiedNav.class, UnifiedHeading.class,
+            UnifiedList.class, UnifiedListItem.class);
 
     /** The ARIA roles a user activates by clicking. */
     static final Set<String> CLICKABLE_ROLES = Set.of("button", "link", "tab", "menuitem", "menuitemcheckbox",
