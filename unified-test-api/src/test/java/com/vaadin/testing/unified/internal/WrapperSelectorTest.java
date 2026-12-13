@@ -33,8 +33,10 @@ class WrapperSelectorTest {
     void aNativeInputLeavesOutTheInputsItsValueIsNotTypedTextOf() {
         String selector = UnifiedNativeInput.class.getAnnotation(UnifiedComponent.class).selector();
         List<Filter> filters = WrapperSelector.filters(selector, "UnifiedNativeInput");
-        assertEquals(ComponentStates.NOT_TEXT_INPUT, filters.stream().map(Filter::value).collect(Collectors.toSet()));
-        assertEquals(List.of("type"), filters.stream().map(Filter::name).distinct().toList());
+        assertEquals(ComponentStates.NOT_TEXT_INPUT, filters.stream().filter(f -> f.name().equals("type"))
+                .map(Filter::value).collect(Collectors.toSet()));
+        // and a Vaadin field's own input
+        assertEquals(List.of("type", "slot"), filters.stream().map(Filter::name).distinct().toList());
     }
 
     @Test

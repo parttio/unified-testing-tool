@@ -283,9 +283,7 @@ class ApiReferenceTest {
     private static void actions(StringBuilder md, List<Method> actions, Class<?> wrapper) {
         md.append("- **Actions**, each with the User Step it reports:\n");
         // the kind the reports use: the Wrapper's own, as a native button reads "button" (ADR 0043)
-        com.vaadin.testing.unified.UnifiedComponent annotation = wrapper.getAnnotation(com.vaadin.testing.unified.UnifiedComponent.class);
-        String kind = annotation != null && !annotation.kind().isBlank() ? annotation.kind() : StepTarget.kindOf(wrapper);
-        StepTarget target = StepTarget.of(kind).withName("…");
+        StepTarget target = StepTarget.of(StepTarget.kindOfWrapper(wrapper)).withName("…");
         for (Method m : actions) {
             Object[] args = Arrays.stream(m.getParameterTypes()).map(ApiReferenceTest::sample).toArray();
             md.append("  - `").append(m.getName()).append(parameters(m)).append("`: ")

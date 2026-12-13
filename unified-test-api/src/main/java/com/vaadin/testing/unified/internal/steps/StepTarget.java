@@ -176,6 +176,14 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
         if (wrapperType == null) {
             return kindOf(source.componentType());
         }
+        return kindOfWrapper(wrapperType);
+    }
+
+    /**
+     * A Wrapper type's kind in User Step words: its {@code @UnifiedComponent(kind)}, as a native button reads
+     * "button", else its name in words.
+     */
+    public static String kindOfWrapper(Class<?> wrapperType) {
         UnifiedComponent annotation = wrapperType.getAnnotation(UnifiedComponent.class);
         if (annotation != null && !annotation.kind().isBlank()) {
             return annotation.kind();

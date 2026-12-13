@@ -29,7 +29,7 @@ public final class ComponentStates {
 
     /** Whether an element with this tag and {@code type} attribute is a native input a user types text into. */
     public static boolean isTextInput(String tag, String type) {
-        return "input".equals(tag) && (type == null || !NOT_TEXT_INPUT.contains(type));
+        return "input".equals(tag) && (type == null || !NOT_TEXT_INPUT.contains(type.toLowerCase(java.util.Locale.ROOT)));
     }
 
     /** The fields that show the labels of their selected items, whose {@code value} is an item key in a browser. */
@@ -55,7 +55,7 @@ public final class ComponentStates {
         String tag = safely(e::getTag, "");
         boolean field = FIELD.contains(tag);
         String value = null;
-        if (VALUE.contains(tag) || "input".equals(tag) && isTextInput(tag, safely(() -> e.getAttribute("type"), null))) {
+        if (VALUE.contains(tag) || isTextInput(tag, safely(() -> e.getAttribute("type"), null))) {
             value = safely(() -> e.getProperty("value"), null);
         } else if (SELECTION.contains(tag)) {
             value = safely(() -> e.tryUnwrap(SelectionAccess.class).map(SelectionAccess::selectedItems)

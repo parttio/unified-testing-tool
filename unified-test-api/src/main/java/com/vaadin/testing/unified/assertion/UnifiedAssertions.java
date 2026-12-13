@@ -921,7 +921,7 @@ public final class UnifiedAssertions {
 
         /** It holds no text. */
         public NativeInputAssert isEmpty() {
-            return check("to be empty", null, input::getValue, v -> v == null || v.toString().isEmpty());
+            return check("to be empty", null, input::getValue, v -> ((String) v).isEmpty());
         }
     }
 

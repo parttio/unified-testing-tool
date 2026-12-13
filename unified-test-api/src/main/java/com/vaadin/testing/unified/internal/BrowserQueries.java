@@ -846,7 +846,7 @@ public final class BrowserQueries {
               const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
               const joined = labels => { const l = labels.filter(x => x != null && x !== ''); return l.length ? l.join(', ') : null; };
               let value = null;
-              if (VALUE.includes(tag) || (tag === 'input' && !NOT_TEXT_INPUT.includes(e.getAttribute('type')))) {
+              if (VALUE.includes(tag) || (tag === 'input' && !NOT_TEXT_INPUT.includes((e.getAttribute('type') || '').toLowerCase()))) {
                 value = e.value == null ? null : String(e.value);
               } else if (tag === 'vaadin-combo-box') {
                 value = joined([label(e.selectedItem)]);

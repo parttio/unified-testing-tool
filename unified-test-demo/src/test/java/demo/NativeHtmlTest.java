@@ -105,14 +105,14 @@ class NativeHtmlTest {
         assertEquals("e.g. organic only", note.getPlaceholder());
         assertThat(page.find(UnifiedNativeInput.class).withAccessibleName("Note for the shop")).exists();
         assertThat(page.find(UnifiedNativeInput.class).withLabelContaining("note")).exists();
-        // the checkbox <input> is no text input
+        // neither the checkbox <input> nor the Vaadin text field's own <input>, with the same placeholder
         assertThat(page.find(UnifiedNativeInput.class)).hasCount(1);
         assertThat(page.find(UnifiedNativeInput.class).withLabel("Deliver it")).doesNotExist();
 
         note.setValue("Dried");
         String view = page.describe();
         assertEquals(List.of("text field “Note for the shop” = “Dried”  page.find(UnifiedNativeInput.class).withLabel(\"Note for the shop\")"),
-                view.lines().filter(l -> l.startsWith("text field")).map(l -> l.replaceAll(" {2,}", "  ")).toList(),
+                view.lines().filter(l -> l.contains("UnifiedNativeInput")).map(l -> l.replaceAll(" {2,}", "  ")).toList(),
                 view);
         note.clear();
         assertThat(note).isEmpty();

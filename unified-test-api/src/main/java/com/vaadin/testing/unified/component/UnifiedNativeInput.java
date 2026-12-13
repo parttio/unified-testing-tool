@@ -20,12 +20,16 @@ import java.time.Duration;
  * page.find(UnifiedNativeInput.class).withLabel("City").setValue("Turku");   // fill text field “City” with “Turku”
  * }</pre>
  *
- * A password {@code <input>} is left out, so that what is typed into it never reaches the reports in clear.
+ * A password {@code <input>} is left out, so that what is typed into it never reaches the reports in clear; so is
+ * the {@code <input slot="input">} a Vaadin field renders for itself. A {@code type} is compared as written, in lower
+ * case as Flow's {@code Input.setType(..)} writes it.
  */
 @UnifiedComponent(value = Component.class, tag = "input", kind = "text field",
         selector = ":not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"file\"]):not([type=\"range\"])"
                 + ":not([type=\"color\"]):not([type=\"password\"]):not([type=\"hidden\"]):not([type=\"submit\"])"
-                + ":not([type=\"reset\"]):not([type=\"button\"]):not([type=\"image\"])")
+                + ":not([type=\"reset\"]):not([type=\"button\"]):not([type=\"image\"])"
+                // a Vaadin field's own input, in its light DOM in a browser and not on Browserless
+                + ":not([slot=\"input\"])")
 public interface UnifiedNativeInput extends UnifiedWrapper, CommonFilters<UnifiedNativeInput>,
         LabelFilter<UnifiedNativeInput>, PlaceholderFilter<UnifiedNativeInput> {
 

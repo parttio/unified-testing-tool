@@ -11,6 +11,7 @@ import com.vaadin.flow.component.html.OrderedList;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.UnorderedList;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
@@ -59,9 +60,13 @@ public class PantryView extends VerticalLayout {
         NativeLabel deliveryLabel = new NativeLabel("Deliver it");
         deliveryLabel.setFor(delivery);
 
+        // a Vaadin field renders an <input> of its own in its light DOM: not a UnifiedNativeInput
+        TextField shop = new TextField("Shop");
+        shop.setPlaceholder("e.g. organic only");
+
         Html video = new Html("<video src=\"assets/lentils.webm\" aria-label=\"How to cook lentils\" controls muted></video>");
 
         add(new H1("Pantry"), new H2("Shopping list"), shopping, addOats, clear, status, noteLabel, note, noteShown,
-                deliveryLabel, delivery, new H2("Lentil soup"), steps, video);
+                deliveryLabel, delivery, shop, new H2("Lentil soup"), steps, video);
     }
 }

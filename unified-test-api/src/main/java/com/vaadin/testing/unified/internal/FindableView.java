@@ -468,7 +468,7 @@ public final class FindableView {
             }
             UnifiedElement scope = source.parent() == null ? null : source.parent().tryConcrete().orElse(null);
             List<Line> listed = components(run, scope, ElementSource.entersTemplate(source.parent()), prefix).lines();
-            String kind = source.wrapperType() != null ? StepTarget.kindOf(source.wrapperType()) : StepTarget.kindOf(source);
+            String kind = StepTarget.kindOf(source);
             List<Line> lines = new ArrayList<>();
             for (UnifiedElement match : matches) {
                 lines.add(listed.stream().filter(l -> l.element() != null && same(l.element(), match)).findFirst()
