@@ -37,6 +37,7 @@ public final class Phrases {
         return switch (name) {
             case "click" -> Phrase.of("click", target);
             case "doubleClick" -> Phrase.of("double-click", target);
+            case "hover" -> Phrase.of("hover", target);
             case "setValue", "typeText" -> Phrase.of("fill", target, values(args));
             case "clear" -> Phrase.of("clear", target);
             case "selectItem" -> Phrase.template("choose", "choose {value} in", target, values(args));

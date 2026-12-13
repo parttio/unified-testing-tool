@@ -20,6 +20,7 @@ import com.vaadin.testing.unified.component.UnifiedCheckbox;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
+import com.vaadin.testing.unified.component.UnifiedContainer;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedSpan;
@@ -114,6 +115,25 @@ public class UserStepWordingTest {
                 "check checkbox “Terms”",
                 "uncheck checkbox “Terms”",
                 "click button “Save”"), texts());
+    }
+
+    @Test
+    void aHoverAndADoubleClickReadAsTheUserDoesThem() {
+        fake.add("span", "text", "Test").add("video", "id", "recording");
+
+        UnifiedSpan word = fake.page.find(UnifiedSpan.class).withText("Test");
+        word.hover();
+        word.element().hover();
+        UnifiedContainer video = fake.page.find(UnifiedContainer.class).withId("recording");
+        video.doubleClick();
+        video.element().doubleClick();
+
+        assertEquals(List.of(
+                "hover span “Test”",
+                "hover span “Test”",
+                "double-click container (id “recording”)",
+                "double-click container (id “recording”)"), texts());
+        assertEquals(List.of("hover span", "hover span", "doubleClick video", "doubleClick video"), fake.actions);
     }
 
     @Test

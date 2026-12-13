@@ -396,6 +396,18 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
         act(element::click);
     }
 
+    /** A real pointer over the widget: WebDriver's actions move the mouse to its centre. */
+    @Override
+    public void hover() {
+        act(() -> new Actions(session.driver()).moveToElement(element).perform());
+    }
+
+    /** A real double-click on the widget, as its grid's rows get. */
+    @Override
+    public void doubleClick() {
+        act(() -> new Actions(session.driver()).doubleClick(element).perform());
+    }
+
     /** A click on the checkbox's label, which a user clicks with its box; on the box itself when it has none. */
     private void toggleCheckbox() {
         List<WebElement> labels = element.findElements(By.tagName("label"));

@@ -65,6 +65,24 @@ public interface UnifiedElement extends HasEscapeHatch {
 
     // user actions, with Auto-Wait
     void click();
+
+    /**
+     * Moves the pointer over the element, as a user rests the mouse on it: what shows on hover (a definition, a
+     * menu) shows, and the element the pointer was on before hears it leave. A browser moves a real pointer
+     * ({@code :hover} applies). Browserless has no pointer: it fires the events a pointer's move would
+     * ({@code mouseover} and {@code mouseenter} here, {@code mouseout} and {@code mouseleave} on the component
+     * hovered before), so the application's own listeners run; CSS {@code :hover} and a web component's own
+     * client-side hover, such as a Tooltip's, don't. Its other actions don't move this pointer.
+     */
+    void hover();
+
+    /**
+     * Double-clicks the element as a user does: a browser makes a real double-click, so a page may react with what
+     * only a user's gesture may do, such as entering full screen. Browserless fires the events a double-click makes,
+     * two {@code click}s and a {@code dblclick}, so {@code addClickListener}, {@code addDoubleClickListener} and a
+     * {@code dblclick} listener run.
+     */
+    void doubleClick();
     void setValueAsUser(Object value);
     void focus();
     void blur();

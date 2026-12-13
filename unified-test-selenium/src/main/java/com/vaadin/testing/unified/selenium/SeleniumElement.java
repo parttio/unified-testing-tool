@@ -276,10 +276,19 @@ final class SeleniumElement implements UnifiedElement, com.vaadin.testing.unifie
             e.click();
             return 'clicked';""";
 
-    /** Double-clicks, then waits for Vaadin. */
-    void doubleClick() {
+    /** A real pointer: WebDriver's actions move the mouse over the element's centre. */
+    @Override
+    public void hover() {
         scrollToCenter();
-        new Actions(session.driver()).doubleClick(element).perform();
+        SeleniumSession.stale(() -> new Actions(session.driver()).moveToElement(element).perform());
+        session.waitForVaadin();
+    }
+
+    /** A real double-click, a user's gesture: the page may enter full screen on it. */
+    @Override
+    public void doubleClick() {
+        scrollToCenter();
+        SeleniumSession.stale(() -> new Actions(session.driver()).doubleClick(element).perform());
         session.waitForVaadin();
     }
 

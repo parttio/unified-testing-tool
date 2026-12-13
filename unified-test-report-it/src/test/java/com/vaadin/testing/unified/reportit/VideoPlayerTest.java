@@ -174,10 +174,13 @@ class VideoPlayerTest {
         assertThat(chapters.find(UnifiedNativeButton.class).withTextContaining("open Sign Up").withAttribute("aria-pressed", "true")).exists();
         assertThat(player.withClassName("fs")).exists();
 
-        // f leaves it, as it enters it; a double-click does too, which the Unified API can't make yet (#1137)
-        page.pressKey("f");
+        // a double-click on the video leaves it, as it enters it: a user's gesture, which a full screen needs
+        video.doubleClick();
         assertThat(player.withClassName("fs")).doesNotExist();
         assertThat(fullScreen.withAttribute("aria-pressed", "false")).hasText("⛶ Full screen");
+        video.doubleClick();
+        assertThat(player.withClassName("fs")).exists();
+        assertThat(fullScreen.withAttribute("aria-pressed", "true")).hasText("⛶ Exit full screen");
         assertThat(page).hasNoErrors();
     }
 

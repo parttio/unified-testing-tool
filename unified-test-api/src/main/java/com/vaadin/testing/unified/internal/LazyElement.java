@@ -305,6 +305,8 @@ public final class LazyElement implements UnifiedElement {
 
     @Override public void setProperty(String name, Object value) { on(e -> { e.setProperty(name, value); return null; }); }
     @Override public void click() { act("click", UnifiedElement::click); }
+    @Override public void hover() { act("hover", UnifiedElement::hover); }
+    @Override public void doubleClick() { act("double-click", UnifiedElement::doubleClick); }
     @Override public void setValueAsUser(Object value) {
         act(() -> Phrases.forElementAction("set the value of", this, value), "set the value of",
                 e -> e.setValueAsUser(value));

@@ -322,6 +322,22 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
         (dramafinder != null ? dramafinder : generic).click();
     }
 
+    /** A real pointer: Playwright scrolls the element into view and moves the mouse over its centre. */
+    @Override
+    public void hover() {
+        session.pace().pause();
+        locator.hover();
+        AutoWait.afterAction(page());
+    }
+
+    /** A real double-click, a user's gesture: the page may enter full screen on it. */
+    @Override
+    public void doubleClick() {
+        session.pace().pause();
+        locator.dblclick();
+        AutoWait.afterAction(page());
+    }
+
     @Override
     public void setValueAsUser(Object value) {
         session.pace().pause();

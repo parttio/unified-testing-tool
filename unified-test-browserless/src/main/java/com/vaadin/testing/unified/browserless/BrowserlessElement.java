@@ -300,6 +300,24 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
         });
     }
 
+    /** No pointer: the events a pointer's move fires, at the application's listeners ({@link BrowserlessPointer}). */
+    @Override
+    public void hover() {
+        session.act(component, () -> {
+            session.pointer().hover(component);
+            session.window().roundTrip();
+        });
+    }
+
+    /** The events a double-click fires: two clicks and a dblclick ({@link BrowserlessPointer}). */
+    @Override
+    public void doubleClick() {
+        session.act(component, () -> {
+            BrowserlessPointer.doubleClick(component);
+            session.window().roundTrip();
+        });
+    }
+
     @Override
     public void focus() {
         session.act(component, () -> {

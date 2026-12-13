@@ -7,8 +7,28 @@ Every Wrapper has:
 | Method | Does |
 |---|---|
 | `isVisible()`, `isEnabled()` | waits until exactly one component matches, then reads its state once; a missing component fails after the timeout, it doesn't read `false`. To check that a component is gone, use `assertThat(wrapper).doesNotExist()`, or `isHidden()` for one still on the page ([Assertions and waiting](assertions-and-waiting.md)) |
+| `hover()`, `doubleClick()` *(unreleased)* | rests the pointer on the component, or double-clicks it, as a user does; Auto-Wait. The User Steps read `hover span “simmer”` and `double-click heading “Lentil soup”` (below) |
 | `withTimeout(Duration)` | the same Wrapper with its own timeout |
 | `element()` | the [Unified Element](../spec/06-wrappers.md#unified-element) underneath: text, properties, attributes, `click()`, `pressKey(..)` |
+
+## Hover and double-click *(unreleased)*
+
+What shows while the pointer rests on a component shows on `hover()`, and goes when the pointer moves on, to
+another component:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/PointerTest.java:hover"
+```
+
+`doubleClick()` is a real double-click in a browser, a user's gesture, so a page may enter full screen on it:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/PointerTest.java:doubleClick"
+```
+
+Browserless has no pointer: it fires the events a browser would, so the application's listeners run
+(`addEventListener("mouseenter", ..)`, `addDoubleClickListener`), but CSS `:hover` and a web component's own
+hover, such as a Tooltip's, don't.
 | `unwrap(..)`, `tryUnwrap(..)` | the Testing Tool's own object ([Escape Hatch](tool-specific.md)) |
 
 ## Text fields

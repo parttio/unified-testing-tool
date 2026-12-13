@@ -45,6 +45,7 @@ final class BrowserlessSession implements AdapterSession {
     private boolean routeErrorsToSession;
     /** The component the current User Step acts on: set by an action, cleared by the next lookup or snapshot. */
     private Component target;
+    private final BrowserlessPointer pointer = new BrowserlessPointer();
     private final BrowserlessConfirmDialogButtons confirmDialogButtons = new BrowserlessConfirmDialogButtons();
 
     /** The test's own page: owns the app and the user. */
@@ -120,6 +121,11 @@ final class BrowserlessSession implements AdapterSession {
      * {@code route-errors-to-session}, it goes to the ErrorHandler as in a browser. Exceptions of Browserless
      * Test itself (a component that isn't usable) are always thrown.
      */
+    /** This session's pointer: where a hover rests. */
+    BrowserlessPointer pointer() {
+        return pointer;
+    }
+
     void act(Runnable action) {
         act(null, action);
     }
