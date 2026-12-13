@@ -412,6 +412,8 @@ vaadin-app-layout.guided:not([overlay]) vaadin-drawer-toggle { display: none; }
 .rail-help:hover { background: var(--vaadin-background-container); }
 .rail-help[aria-expanded=true] { border-color: var(--vaadin-border-color-secondary); background: var(--vaadin-background-color, #fff); }
 .rail-help span { display: inline-block; width: 1.1rem; color: var(--vaadin-text-color-secondary); }
+/* the marker is drawn, so it is not part of the button's text (#1117) */
+.rail-help-q::before { content: "?"; }
 .rail-foot .files, .rail-foot .runhead { padding: 0 var(--vaadin-padding-s); font-size: var(--aura-font-size-xs); }
 .rail-foot .runs { margin: 0; padding-inline-start: 1rem; }
 
@@ -443,6 +445,8 @@ vaadin-app-layout.guided:not([overlay]) vaadin-drawer-toggle { display: none; }
   background: var(--vaadin-background-container); color: var(--vaadin-text-color-secondary); font-size: var(--aura-font-size-s); max-width: 62rem; }
 .intro .q { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: .75rem;
   border: 1.5px solid currentColor; color: var(--aura-accent-text-color, var(--aura-accent-color)); margin-top: 1px; box-sizing: border-box; }
+/* the marker is drawn, so it is not part of the paragraph's text (#1117) */
+.intro .q::before { content: "?"; }
 .intro b { color: var(--vaadin-text-color); }
 .t-page > .side .intro { margin-bottom: var(--vaadin-gap-s); }
 /* a word of the glossary: underlined, its definition on hover and on focus */
