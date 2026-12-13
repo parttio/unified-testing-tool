@@ -42,7 +42,6 @@ public class AccessibleNamesView extends VerticalLayout {
     /** A transparent pixel, so an image names a link without a request for a file. */
     private static final String PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-
     public AccessibleNamesView() {
         Span billing = title("title-billing", "Billing");
         Span address = title("title-address", "address");
