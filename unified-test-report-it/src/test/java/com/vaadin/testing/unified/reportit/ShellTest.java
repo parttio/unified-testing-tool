@@ -77,6 +77,8 @@ class ShellTest {
         // Help, at the bottom of the menu
         UnifiedNativeButton help = page.find(UnifiedNativeButton.class).withId("help-toggle");
         assertThat(help).isVisible();
+        // its “?” marker is drawn by CSS and hidden from screen readers: no Unnamed Control (#1132)
+        assertThat(page).hasNoUnnamedComponents();
         // a wide page shows the menu, and no button for it
         assertThat(page.find(UnifiedAppLayout.class)).isNotOverlay();
         assertEquals(List.of("To do"), Report.crumbs(page));

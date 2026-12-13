@@ -310,8 +310,38 @@ final class BrowserlessSession implements AdapterSession {
                             && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
                     data, ownId).with(e instanceof BrowserlessElement b5 ? node(b5.component()) : null, state(e))
                     .withGridCells(e instanceof BrowserlessElement b6 ? gridCells(b6.component()) : 0)
-                    .withAncestors(e instanceof BrowserlessElement b7 ? ancestors(b7.component()) : null);
+                    .withAncestors(e instanceof BrowserlessElement b7 ? ancestors(b7.component()) : null)
+                    .withDecorative(e instanceof BrowserlessElement b8 && decorative(b8.component()));
         }).toList();
+    }
+
+    /**
+     * Whether a screen reader skips the component as a control of its own, as a browser reads it (#1132): it, or a
+     * component around it, has {@code aria-hidden="true"}; or a component around it is a control, by its tag
+     * ({@code <a>} with an {@code href} only) or role, that has a name, its {@code aria-label} or its text.
+     */
+    static boolean decorative(Component component) {
+        for (Component c = component; c != null; c = c.getParent().orElse(null)) {
+            String hidden = c.getElement().getAttribute("aria-hidden");
+            if (hidden != null && hidden.strip().equalsIgnoreCase("true")) {
+                return true;
+            }
+        }
+        for (Component c = component.getParent().orElse(null); c != null && !(c instanceof UI);
+                c = c.getParent().orElse(null)) {
+            com.vaadin.flow.dom.Element el = c.getElement();
+            String role = el.getAttribute("role");
+            role = role == null || role.isBlank() ? null
+                    : role.strip().split("\\s+")[0].toLowerCase(java.util.Locale.ROOT);
+            boolean control = role != null ? com.vaadin.testing.unified.spi.ElementFacts.CONTROL_ROLES.contains(role)
+                    : com.vaadin.testing.unified.spi.ElementFacts.CONTROL_TAGS.contains(el.getTag())
+                            && (!el.getTag().equals("a") || el.hasAttribute("href"));
+            String label = el.getAttribute("aria-label");
+            if (control && (label != null && !label.isBlank() || !el.getTextRecursively().isBlank())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

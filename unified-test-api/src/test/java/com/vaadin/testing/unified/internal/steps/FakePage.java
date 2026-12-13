@@ -216,7 +216,10 @@ final class FakePage {
                 .toList();
     }
 
-    /** Each element's facts as read through it, and whether it is an internal part ({@code "internalPart"}). */
+    /**
+     * Each element's facts as read through it, whether it is an internal part ({@code "internalPart"}) and whether
+     * it is decorative ({@code "decorative"}).
+     */
     private List<ElementFacts> facts(List<?> elements) {
         return elements.stream().map(o -> {
             UnifiedElement e = (UnifiedElement) o;
@@ -231,7 +234,8 @@ final class FakePage {
             return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                     e.getAttribute("in"), e.getAttribute("inId"), Boolean.parseBoolean(e.getAttribute("internalPart")),
                     data, e.getAttribute("id")).with(node(e.getAttribute("node")), summariesInFacts ? state(e) : null)
-                    .withAncestors(ancestors(e.getAttribute("ancestors")));
+                    .withAncestors(ancestors(e.getAttribute("ancestors")))
+                    .withDecorative(Boolean.parseBoolean(e.getAttribute("decorative")));
         }).toList();
     }
 

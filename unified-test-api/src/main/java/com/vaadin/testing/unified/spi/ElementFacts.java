@@ -38,10 +38,33 @@ import com.vaadin.testing.unified.UnifiedElement;
  *        roots to their hosts, without the UI's own: what tells that a field is inside a dialog, so that a View Diff
  *        counts it on the dialog's line when both appear (ADR 0027). A notification's card is inside its
  *        notification. Empty when the adapter doesn't read them
+ * @param decorative whether a screen reader skips the element as a control of its own (#1132): it, or an element
+ *        around it, has {@code aria-hidden="true"}, or it is inside a control that has a name, as a button's icon
+ *        or marker is ({@link #CONTROL_TAGS}, {@link #CONTROL_ROLES}). It is then no Unnamed Control (ADR 0038).
+ *        False when the adapter doesn't read it
  */
 public record ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
         String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
-        String id, Node node, State state, int gridCells, java.util.List<Node> ancestors) {
+        String id, Node node, State state, int gridCells, java.util.List<Node> ancestors, boolean decorative) {
+
+    /**
+     * The tags of the controls whose name a screen reader reads out for what is inside them, so that a nameless
+     * element inside one that has a name is {@link #decorative()}: a button and a link, the HTML and the Vaadin ones.
+     */
+    public static final java.util.Set<String> CONTROL_TAGS = java.util.Set.of("button", "vaadin-button", "a",
+            "vaadin-tab", "vaadin-side-nav-item", "vaadin-menu-bar-button");
+
+    /** The roles that make an element such a control, as {@link #CONTROL_TAGS}' tags do. */
+    public static final java.util.Set<String> CONTROL_ROLES = java.util.Set.of("button", "link", "tab", "menuitem",
+            "menuitemcheckbox", "menuitemradio", "option");
+
+    /** Facts that don't say whether the element is decorative. */
+    public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
+            String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
+            String id, Node node, State state, int gridCells, java.util.List<Node> ancestors) {
+        this(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data, id,
+                node, state, gridCells, ancestors, false);
+    }
 
     /** Facts without the Flow state nodes around the element. */
     public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
@@ -136,19 +159,25 @@ public record ElementFacts(String label, String text, String placeholder, String
     /** These facts with the state node and the state read with them. */
     public ElementFacts with(Node node, State state) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state, gridCells, ancestors);
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
     }
 
     /** These facts with the number of grid rows' cells the element is in. */
     public ElementFacts withGridCells(int gridCells) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state, gridCells, ancestors);
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
     }
 
     /** These facts with the Flow state nodes around the element, nearest first. */
     public ElementFacts withAncestors(java.util.List<Node> ancestors) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
-                internalPart, data, id, node, state, gridCells, ancestors);
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
+    }
+
+    /** These facts saying whether the element is decorative: skipped by a screen reader as a control of its own. */
+    public ElementFacts withDecorative(boolean decorative) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
     }
 
     /** Facts without the element's own id. */

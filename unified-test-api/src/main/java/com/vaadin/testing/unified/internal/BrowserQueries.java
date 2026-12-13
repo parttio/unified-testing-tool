@@ -540,6 +540,34 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Browser function {@code e => decorative}: whether a screen reader skips the element as a control of its own
+     * ({@link com.vaadin.testing.unified.spi.ElementFacts#decorative()}, #1132): it, or an element around it,
+     * crossing shadow roots to their hosts, has {@code aria-hidden="true"}; or an element around it is a control, by
+     * its tag ({@code <a>} with an {@code href} only) or role, that has a name, its accessible name or its text.
+     */
+    public static final String DECORATIVE = """
+            e => {
+              const accessibleName = %s;
+              const tags = %s;
+              const roles = %s;
+              const up = n => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+              for (let n = e; n; n = up(n)) {
+                if ((n.getAttribute('aria-hidden') || '').trim().toLowerCase() === 'true') return true;
+              }
+              const control = n => {
+                const role = (n.getAttribute('role') || '').trim().split(/\\s+/)[0].toLowerCase();
+                return role ? roles.includes(role)
+                    : tags.includes(n.localName) && (n.localName !== 'a' || n.hasAttribute('href'));
+              };
+              const named = n => !!(accessibleName(n) || (n.textContent || '').trim());
+              for (let n = up(e); n && n !== document.body; n = up(n)) {
+                if (control(n) && named(n)) return true;
+              }
+              return false;
+            }""".formatted(ACCESSIBLE_NAME, jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_TAGS),
+                    jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_ROLES));
+
+    /**
      * Browser function {@code e => [visible, enabled, value, checked, invalid, errorMessage, readOnly, required,
      * opened, selectedTab]}: what {@link com.vaadin.testing.unified.spi.ElementFacts.State} holds, by the element's
      * tag as {@link ComponentStates} reads it one by one. Visible is Playwright's rule (a box, {@code visibility:
@@ -741,19 +769,19 @@ public final class BrowserQueries {
     /**
      * Browser function
      * {@code e => [label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId, internalPart, data,
-     * id, node, state, gridCells, ancestors]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
+     * id, node, state, gridCells, ancestors, decorative]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
      * messages and the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
      * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state {@link #STATE}'s, which
-     * reads no grid summary ({@link #factsScript} reads one), the grid cells {@link #GRID_CELLS}' and the nodes
-     * around it {@link #ANCESTORS}'.
+     * reads no grid summary ({@link #factsScript} reads one), the grid cells {@link #GRID_CELLS}', the nodes
+     * around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
      */
     public static final String FACTS = factsScript(NO_GRID_SUMMARY);
 
     /** {@link #FACTS}, with the state read by {@link #stateScript}{@code (gridSummary)}. */
     public static String factsScript(String gridSummary) {
         return FACTS_TEMPLATE.formatted(TEXT, ACCESSIBLE_NAME, LABEL, INTERNAL_PART, NODE, stateScript(gridSummary),
-                GRID_CELLS, ANCESTORS);
+                GRID_CELLS, ANCESTORS, DECORATIVE);
     }
 
     private static final String FACTS_TEMPLATE = """
@@ -766,6 +794,7 @@ public final class BrowserQueries {
               const state = %s;
               const gridCells = %s;
               const ancestors = %s;
+              const decorative = %s;
               const str = v => v == null ? null : String(v);
               const up = n => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
               let a = up(e);
@@ -775,7 +804,7 @@ public final class BrowserQueries {
                   internalPart(e),
                   Object.fromEntries([...e.attributes].filter(x => x.name.startsWith('data-') && x.name !== 'data-testid')
                       .map(x => [x.name, x.value])),
-                  e.getAttribute('id'), node(e), state(e), gridCells(e), ancestors(e)];
+                  e.getAttribute('id'), node(e), state(e), gridCells(e), ancestors(e), decorative(e)];
             }""";
 
     /** {@link #FACTS}' result as {@link com.vaadin.testing.unified.spi.ElementFacts}, without column headers. */
@@ -805,7 +834,8 @@ public final class BrowserQueries {
                 values.size() > 11 ? state(values.get(11), header) : null)
                 .withGridCells(values.size() > 12 && values.get(12) instanceof Number n ? n.intValue() : 0)
                 .withAncestors(values.size() > 13 && values.get(13) instanceof List<?> nodes
-                        ? nodes.stream().map(BrowserQueries::node).filter(java.util.Objects::nonNull).toList() : null);
+                        ? nodes.stream().map(BrowserQueries::node).filter(java.util.Objects::nonNull).toList() : null)
+                .withDecorative(values.size() > 14 && Boolean.TRUE.equals(values.get(14)));
     }
 
     /** {@link #NODE}'s result, or null. */
