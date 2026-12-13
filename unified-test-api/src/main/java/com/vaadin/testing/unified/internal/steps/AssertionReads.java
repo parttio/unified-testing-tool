@@ -167,11 +167,16 @@ final class AssertionReads {
         return up;
     }
 
-    /** The components' lines, to compare two views: an absent component that is still absent is unchanged. */
+    /**
+     * The components' lines, to compare two views: an absent component that is still absent is unchanged. Without
+     * focus (#1170): a click that missed its field still focused it, and the assertion on the field's value after it
+     * is still Misplaced; focus the application moved is a View Change, which an assertion on its component reads.
+     */
     private static List<String> lines(List<ViewComponent> components) {
         return components.stream()
-                .map(c -> c.key() + "|" + c.kind() + "|" + c.name() + "|" + c.value() + "|" + c.states()).sorted()
-                .toList();
+                .map(c -> c.key() + "|" + c.kind() + "|" + c.name() + "|" + c.value() + "|"
+                        + c.states().stream().filter(s -> !s.equals("focused")).toList())
+                .sorted().toList();
     }
 
     // ---------------------------------------------------------------- the statuses

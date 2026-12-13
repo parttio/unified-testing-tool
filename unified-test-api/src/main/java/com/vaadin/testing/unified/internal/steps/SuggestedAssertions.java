@@ -260,6 +260,7 @@ final class SuggestedAssertions {
             case "collapsed" -> plain(asserts, to.equals("collapsed") ? "isCollapsed" : "isExpanded");
             case "current" -> plain(asserts, to.equals("current") ? "isCurrent" : "isNotCurrent");
             case "drawer closed" -> plain(asserts, to.equals("drawer closed") ? "isDrawerClosed" : "isDrawerOpened");
+            case "focused" -> to.equals("focused") ? plain(asserts, "hasFocus") : null; // #1170
             case "selected tab" -> quoted(to) == null || secret(quoted(to), mask) ? null
                     : withString(asserts, "hasSelectedTab", quoted(to));
             case "rows" -> count(asserts, "hasRowCount", state);

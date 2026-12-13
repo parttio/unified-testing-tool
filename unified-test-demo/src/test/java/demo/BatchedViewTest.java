@@ -141,7 +141,7 @@ class BatchedViewTest {
 
     /**
      * Each line of {@code describe()} has the batched view's component at its place: its kind, name, value and every
-     * state. Every component has a key of its own.
+     * state but focus. Every component has a key of its own.
      */
     private static void assertSameAsDescribe(UnifiedPage page, String where) {
         String view = page.describe();
@@ -159,6 +159,9 @@ class BatchedViewTest {
                 assertTrue(line.contains(" = “" + c.value()), where + ": " + line + " has no value of " + c);
             }
             for (String state : c.states()) {
+                if (state.equals("focused")) {
+                    continue; // where focus is: a View Diff's, which describe() doesn't print (#1170)
+                }
                 assertTrue(line.contains(state), where + ": " + line + " has no " + state + " of " + c);
             }
             assertNotNull(c.key(), where + ": " + c + " has no key");

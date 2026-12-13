@@ -879,6 +879,11 @@ public final class FindableView {
                 // each of its own states apart: a side nav item's "current; collapsed" is two
                 states(r).forEach(state -> states.addAll(state.equals(r.own()) ? List.of(state.split("; "))
                         : List.of(state)));
+                if (r.state().focused()) {
+                    // where focus is, for a View Diff only (#1170): describe() doesn't print it, since a click
+                    // focuses its component on one Testing Tool and not on another
+                    states.add("focused");
+                }
                 if (r.hidden()) {
                     states.add("hidden");
                 }

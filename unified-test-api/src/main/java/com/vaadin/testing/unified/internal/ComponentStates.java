@@ -69,7 +69,8 @@ public final class ComponentStates {
                 field ? safely(() -> e.getProperty("errorMessage"), null) : null,
                 field && flag(e, "readonly"), field && flag(e, "required"),
                 OPENS.contains(tag) && flag(e, "opened"), selectedTab).withAria(ElementFacts.ariaStates(tag,
-                        name -> safely(() -> e.getAttribute(name), null)));
+                        name -> safely(() -> e.getAttribute(name), null)))
+                .withFocused(safely(e::hasFocus, false));
     }
 
     /**

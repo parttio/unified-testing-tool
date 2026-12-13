@@ -62,6 +62,32 @@ class AssertionStatusTest {
     }
 
     @Test
+    void aFocusAndAClickThatOnlyMoveFocusAreAssertedByHasFocus() {
+        FakePage recipe = new FakePage()
+                .add("vaadin-button", "text", "Add a note", "node", "1:7")
+                .add("vaadin-text-field", "label", "Note", "node", "1:8");
+        recipe.steps.viewDiffs(ViewDiff.viewer(recipe.page.run()));
+        // a browser: focus() and a click focus their button, whose listener then focuses the field (#1170)
+        recipe.onFocus = c -> recipe.moveFocus(c);
+        recipe.onClick = () -> recipe.moveFocus(recipe.components.get(1));
+
+        UnifiedButton addNote = recipe.page.find(UnifiedButton.class).withText("Add a note");
+        addNote.focus();
+        assertThat(addNote).hasFocus();
+        addNote.click();
+        assertThat(recipe.page.find(UnifiedTextField.class).withLabel("Note")).hasFocus();
+        recipe.steps.testReturned();
+
+        List<StepRecorder.Step> steps = recipe.steps.entries().stream().map(StepRecorder.Step.class::cast).toList();
+        assertEquals("Asserted", steps.get(0).assertionStatus().text(), "focus states where focus goes");
+        assertNull(steps.get(1).misplacedAfter());
+        assertEquals("Asserted (1/1)", steps.get(2).assertionStatus().text());
+        assertEquals(List.of("~ text field “Note”: not focused → focused"),
+                steps.get(2).viewDiff().changes().stream().map(ViewDiff.ViewChange::text).toList());
+        assertNull(steps.get(3).misplacedAfter());
+    }
+
+    @Test
     void aClickThatOnlyMovesAStateThePageMarksWithAriaIsAssertedByTheAssertionOnIt() {
         FakePage chapters = new FakePage()
                 .add("vaadin-button", "text", "Open", "aria-pressed", "true", "node", "1:7")

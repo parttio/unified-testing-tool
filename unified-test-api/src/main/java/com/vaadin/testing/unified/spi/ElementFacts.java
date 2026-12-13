@@ -163,15 +163,27 @@ public record ElementFacts(String label, String text, String placeholder, String
      * @param aria the states the page marks on the element with ARIA (#1135), in words, as {@link #ariaStates} reads
      *        them: {@code pressed}, {@code selected}, {@code expanded}, {@code current page}; empty when it marks
      *        none, or the adapter doesn't read them
+     * @param focused whether it has focus (#1170), as {@link UnifiedElement#hasFocus()} reads it: the focused element
+     *        itself or a web component whose own part has it, not one focus is merely inside; false when the adapter
+     *        doesn't read it
      */
     public record State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
             String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
-            Integer count, java.util.List<String> columnHeaders, GridRows rows, java.util.List<String> aria) {
+            Integer count, java.util.List<String> columnHeaders, GridRows rows, java.util.List<String> aria,
+            boolean focused) {
 
         public State {
             columnHeaders = columnHeaders == null ? null
                     : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(columnHeaders));
             aria = aria == null ? java.util.List.of() : java.util.List.copyOf(aria);
+        }
+
+        /** A state without whether it has focus. */
+        public State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
+                String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
+                Integer count, java.util.List<String> columnHeaders, GridRows rows, java.util.List<String> aria) {
+            this(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened, selectedTab,
+                    count, columnHeaders, rows, aria, false);
         }
 
         /** A state without the ARIA states the page marks. */
@@ -185,7 +197,13 @@ public record ElementFacts(String label, String text, String placeholder, String
         /** This state with these ARIA states the page marks. */
         public State withAria(java.util.List<String> aria) {
             return new State(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened,
-                    selectedTab, count, columnHeaders, rows, aria);
+                    selectedTab, count, columnHeaders, rows, aria, focused);
+        }
+
+        /** This state with whether it has focus (#1170). */
+        public State withFocused(boolean focused) {
+            return new State(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened,
+                    selectedTab, count, columnHeaders, rows, aria, focused);
         }
 
         /** A state without a grid's loaded rows. */
