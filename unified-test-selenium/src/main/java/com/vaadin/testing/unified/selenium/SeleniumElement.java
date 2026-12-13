@@ -192,6 +192,16 @@ final class SeleniumElement implements UnifiedElement, com.vaadin.testing.unifie
     }
 
     @Override
+    public boolean hasFocus() {
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.HAS_FOCUS + ")(arguments[0]);"));
+    }
+
+    @Override
+    public boolean isFullScreen() {
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.IS_FULL_SCREEN + ")(arguments[0]);"));
+    }
+
+    @Override
     public List<UnifiedElement> findChildren(String tag) {
         return lightDom(BrowserQueries.lightDomXPath(tag, false));
     }

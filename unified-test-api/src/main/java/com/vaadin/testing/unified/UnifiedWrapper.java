@@ -24,6 +24,13 @@ public interface UnifiedWrapper extends HasEscapeHatch {
      */
     default void doubleClick() { element().doubleClick(); }
 
+    /**
+     * Moves focus to the component, as a user does by tabbing to it; Auto-Wait. The User Step reads
+     * "focus button “Help”". A Vaadin field takes it on its own input. Check where focus is with
+     * {@code assertThat(wrapper).hasFocus()}.
+     */
+    default void focus() { element().focus(); }
+
     // getters: immediate, no retry
     default boolean isVisible() { return element().isVisible(); }
     default boolean isEnabled() { return element().isEnabled(); }

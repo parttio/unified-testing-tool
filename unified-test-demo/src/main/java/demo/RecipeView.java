@@ -1,16 +1,20 @@
 package demo;
 
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 /**
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
- * marks as a favourite, both heard by the application's own listeners.
+ * marks as a favourite, both heard by the application's own listeners. Focus and full screen (#1138): a note the
+ * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
+ * another leaves it.
  */
 @AnonymousAllowed
 @Route("recipe")
@@ -24,12 +28,26 @@ public class RecipeView extends VerticalLayout {
         simmer.getElement().addEventListener("mouseenter", e -> glossary.add(definition));
         simmer.getElement().addEventListener("mouseleave", e -> glossary.removeAll());
         Paragraph method = new Paragraph(new Span("Rinse the lentils, then "), simmer, new Span(" them for 20 minutes."));
+        method.setId("method");
 
         H1 title = new H1("Lentil soup");
         Paragraph favourite = new Paragraph("Not a favourite");
         favourite.setId("favourite");
         title.addDoubleClickListener(e -> favourite.setText("A favourite"));
 
-        add(title, favourite, method, glossary, new Paragraph("Serves four."));
+        TextField note = new TextField("Note");
+        note.setVisible(false);
+        Button addNote = new Button("Add a note", e -> {
+            note.setVisible(true);
+            note.focus();
+        });
+
+        // cook mode: a browser lets a page enter full screen only on a user's gesture, so the page's own script does
+        // it, on a double-click, which every browser Testing Tool makes a real one
+        method.getElement().executeJs("""
+                this.addEventListener('dblclick', () => document.fullscreenElement
+                    ? document.exitFullscreen() : this.requestFullscreen())""");
+
+        add(title, favourite, method, glossary, new Paragraph("Serves four."), addNote, note);
     }
 }

@@ -295,6 +295,16 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
     }
 
     @Override
+    public boolean hasFocus() {
+        return Boolean.TRUE.equals(locator.evaluate(BrowserQueries.HAS_FOCUS));
+    }
+
+    @Override
+    public boolean isFullScreen() {
+        return Boolean.TRUE.equals(locator.evaluate(BrowserQueries.IS_FULL_SCREEN));
+    }
+
+    @Override
     public List<UnifiedElement> findChildren(String tag) {
         return wrap(generic.getLightDomChildren(tag));
     }

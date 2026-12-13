@@ -195,13 +195,6 @@ public class DramafinderLookupsToUnified extends ScanningRecipe<Set<String>> {
                         return onWrapper(m.withName(m.getName().withSimpleName(drawer)).withArguments(noArguments()), wrapper);
                     }
                     String renamed = wrapper.methods().get(method.getSimpleName());
-                    if (renamed != null && renamed.contains(".")) { // focus() is element().focus()
-                        List<Object> parameters = new ArrayList<>(List.of(m.getSelect()));
-                        parameters.addAll(arguments(m));
-                        return typed(template("#{any()}." + renamed + "("
-                                        + String.join(", ", java.util.Collections.nCopies(arguments(m).size(), "#{any()}")) + ")", wrapper)
-                                .<J>apply(getCursor(), m.getCoordinates().replace(), parameters.toArray()).withId(m.getId()), wrapper);
-                    }
                     return renamed == null ? m : onWrapper(m.withName(m.getName().withSimpleName(renamed)), wrapper);
                 }
                 // a call on a lookup

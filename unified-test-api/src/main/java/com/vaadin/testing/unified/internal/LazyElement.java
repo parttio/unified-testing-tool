@@ -300,6 +300,11 @@ public final class LazyElement implements UnifiedElement {
     @Override public String getCssValue(String property) { return read(e -> e.getCssValue(property)); }
     @Override public boolean isVisible() { return read(UnifiedElement::isVisible); }
     @Override public boolean isEnabled() { return read(UnifiedElement::isEnabled); }
+    @Override public boolean hasFocus() { return read(UnifiedElement::hasFocus); }
+    @Override public boolean isFullScreen() {
+        run.requireBrowser("isFullScreen");
+        return read(UnifiedElement::isFullScreen);
+    }
     @Override public List<UnifiedElement> findChildren(String tag) { return read(e -> e.findChildren(tag)); }
     @Override public List<UnifiedElement> findDescendants(String tag) { return read(e -> e.findDescendants(tag)); }
 

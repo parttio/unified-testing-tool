@@ -505,6 +505,34 @@ public final class UnifiedAssertions {
         public SELF isDisabled() { return check("to be disabled", null, wrapper::isEnabled, Boolean.FALSE::equals); }
 
         /**
+         * Focus is on the component, where the keyboard types: it is the focused element, or a web component whose own
+         * part has it, such as a text field's input. Not a component focus is merely inside, such as a dialog around
+         * a focused button. Retries until the timeout. The User Step reads "see heading “Help” focused". Browserless
+         * has no browser focus: it reads its own focus tracking ({@link com.vaadin.testing.unified.UnifiedElement#hasFocus()}).
+         */
+        public SELF hasFocus() { return check("to be focused", null, element::hasFocus, Boolean.TRUE::equals); }
+
+        /**
+         * The component is the page's full screen ({@code document.fullscreenElement}): it fills the screen, as after
+         * its {@code requestFullscreen()}. Retries until the timeout. The User Step reads "see div … full screen".
+         * Needs {@link com.vaadin.testing.unified.RequiresBrowser}.
+         */
+        public SELF isFullScreen() {
+            run.requireBrowser("isFullScreen");
+            return check("to be full screen", null, element::isFullScreen, Boolean.TRUE::equals);
+        }
+
+        /**
+         * The component is not the page's full screen: the page left it, or another element has it. Retries until the
+         * timeout. The User Step reads "see div … not full screen". Needs
+         * {@link com.vaadin.testing.unified.RequiresBrowser}.
+         */
+        public SELF isNotFullScreen() {
+            run.requireBrowser("isNotFullScreen");
+            return check("not to be full screen", null, element::isFullScreen, Boolean.FALSE::equals);
+        }
+
+        /**
          * The text {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} read: the
          * element's ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), unless the Wrapper reads its own,
          * as a confirm dialog reads its message.

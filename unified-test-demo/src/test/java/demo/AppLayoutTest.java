@@ -126,7 +126,7 @@ class AppLayoutTest {
         UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Toggle navigation panel");
 
         assertThat(toggle).isVisible();
-        toggle.element().focus();
+        toggle.focus();
         toggle.element().pressKey("Enter");
 
         assertThat(layout).isDrawerOpened();
@@ -152,7 +152,7 @@ class AppLayoutTest {
         page.navigate(LayoutAppLayoutView.class);
         UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class);
 
-        toggle.element().focus();
+        toggle.focus();
         toggle.element().pressKey(" ");
 
         assertThat(page.find(UnifiedAppLayout.class)).isDrawerClosed();

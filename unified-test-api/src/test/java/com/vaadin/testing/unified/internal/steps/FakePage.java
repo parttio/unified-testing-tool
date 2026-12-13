@@ -312,6 +312,8 @@ final class FakePage {
                         yield !"false".equals(component.get("visible"));
                     }
                     case "isEnabled" -> !"false".equals(component.get("enabled"));
+                    case "hasFocus" -> "true".equals(component.get("focused"));
+                    case "isFullScreen" -> "true".equals(component.get("fullScreen"));
                     case "getText" -> component.getOrDefault("text", "");
                     case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);

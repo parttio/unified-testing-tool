@@ -63,6 +63,22 @@ public interface UnifiedElement extends HasEscapeHatch {
     boolean isVisible();
     boolean isEnabled();
 
+    /**
+     * Whether focus is on the element, where the keyboard types: it is the focused element, or a web component whose
+     * own part has it, such as a text field's input or a grid's cell. Not an element focus is merely inside, such as
+     * a dialog or a layout around a focused button. In a browser, the page's {@code activeElement}, through shadow
+     * roots. Browserless has no browser focus: it reads what its own focus tracking last focused, by
+     * {@link #focus()}, a click or typing, or by the application's {@code focus()} on a component.
+     */
+    boolean hasFocus();
+
+    /**
+     * Whether the element is the page's full screen ({@code document.fullscreenElement}, through shadow roots): it
+     * fills the screen, as after {@code requestFullscreen()}. Not an element inside the one in full screen. Needs a
+     * real browser ({@code @RequiresBrowser}).
+     */
+    boolean isFullScreen();
+
     // user actions, with Auto-Wait
     void click();
 

@@ -112,6 +112,8 @@ class ShellTest {
         UnifiedSection help = page.find(UnifiedSection.class).withId("help");
         assertThat(help).isVisible();
         assertThat(toggle.withAttribute("aria-expanded", "true")).exists();
+        // it opens on its title, where a screen reader starts reading
+        assertThat(help.find(UnifiedHeading.class).withId("help-title")).hasFocus();
         assertThat(help.find(UnifiedHeading.class).withText("How to use this report")).exists();
         UnifiedListItem how = help.find(UnifiedList.class).withId("help-how").find(UnifiedListItem.class);
         // four lines
@@ -138,9 +140,10 @@ class ShellTest {
         assertThat(help.find(UnifiedLink.class).withId("help-guide"))
                 .hasHref("https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/");
 
-        // Esc closes it, and stays on the page
+        // Esc closes it, back on the Help button, and stays on the page
         page.pressKey("Escape");
         assertThat(help).isHidden();
+        assertThat(toggle).hasFocus();
         assertThat(toggle.withAttribute("aria-expanded", "false")).exists();
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).isVisible();
         assertThat(page).hasNoErrors();
@@ -157,7 +160,7 @@ class ShellTest {
         assertThat(tip).isHidden();
 
         // the keyboard: Tab reaches it, and its definition shows, as a tooltip and as its description
-        word.element().focus();
+        word.focus();
         assertThat(tip.withAttribute("role", "tooltip")).isVisible();
         assertThat(tip).hasText(glossary.get("To-do"));
         assertThat(word.withAttribute("tabindex", "0")).exists();
@@ -232,7 +235,7 @@ class ShellTest {
         // a button, named, opens the main menu, and the keyboard reaches it
         UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Show or hide the main menu");
         assertThat(toggle).isVisible();
-        toggle.element().focus();
+        toggle.focus();
         toggle.element().pressKey("Enter");
         assertThat(app).isDrawerOpened();
         // the drawer slides in

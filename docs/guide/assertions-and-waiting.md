@@ -14,7 +14,7 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 
 | Wrapper | Assertions (besides the common ones) |
 |---|---|
-| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` *(unreleased)* ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)) |
+| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` *(unreleased)* ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)), `hasFocus()` *(unreleased)*, `isFullScreen()` and `isNotFullScreen()` (browser only) *(unreleased)* ([Focus and full screen](components.md#focus-and-full-screen)) |
 | fields | `hasValue(..)`, `isEmpty()`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`, `hasLabel(..)` |
 | `UnifiedCheckbox` | `isChecked()`, `isNotChecked()`, `isIndeterminate()`, `hasLabel(..)` |
 | `UnifiedComboBox`, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |

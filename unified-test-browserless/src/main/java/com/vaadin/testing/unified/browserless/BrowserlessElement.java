@@ -318,6 +318,17 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
         });
     }
 
+    /** Browserless's simulated focus: what focus(), a click or typing, or the application's focus() last focused. */
+    @Override
+    public boolean hasFocus() {
+        return BrowserlessKeys.hasFocus(component);
+    }
+
+    @Override
+    public boolean isFullScreen() {
+        throw new UnsupportedOperationException("Browserless has no screen, so no full screen; use @RequiresBrowser");
+    }
+
     @Override
     public void focus() {
         session.act(component, () -> {

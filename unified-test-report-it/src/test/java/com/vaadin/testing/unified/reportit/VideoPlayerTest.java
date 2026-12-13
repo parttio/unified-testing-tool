@@ -154,6 +154,9 @@ class VideoPlayerTest {
         UnifiedNativeButton fullScreen = player.find(UnifiedNativeButton.class).withClassName("fullscreen");
         assertThat(fullScreen).hasText("⛶ Full screen");
         fullScreen.click();
+        // the page's full screen is the player, its chapters with it, not the video alone
+        UnifiedDiv screen = fullScreenBox(page);
+        assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
         assertThat(fullScreen.withAttribute("aria-pressed", "true")).hasText("⛶ Exit full screen");
         UnifiedList chapters = page.find(UnifiedList.class).withClassName("g-chapters");
@@ -172,13 +175,16 @@ class VideoPlayerTest {
         chapters.find(UnifiedNativeButton.class).withTextContaining("open Sign Up").click();
         page.waitUntil(() -> video.isPaused() && video.getCurrentTime() < 0.05);
         assertThat(chapters.find(UnifiedNativeButton.class).withTextContaining("open Sign Up").withAttribute("aria-pressed", "true")).exists();
+        assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
 
         // a double-click on the video leaves it, as it enters it: a user's gesture, which a full screen needs
         video.doubleClick();
+        assertThat(screen).isNotFullScreen();
         assertThat(player.withClassName("fs")).doesNotExist();
         assertThat(fullScreen.withAttribute("aria-pressed", "false")).hasText("⛶ Full screen");
         video.doubleClick();
+        assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
         assertThat(fullScreen.withAttribute("aria-pressed", "true")).hasText("⛶ Exit full screen");
         assertThat(page).hasNoErrors();
@@ -193,19 +199,23 @@ class VideoPlayerTest {
         hold(player, 0).click();
         page.pressKey("f");
         // the player's own full screen, its chapters with it, as in the coach
+        UnifiedDiv screen = fullScreenBox(page);
+        assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
         assertThat(page.find(UnifiedList.class).withClassName("g-chapters")).isVisible();
         page.pressKey(" ");
         assertThat(selectedStep(page)).hasTextContaining("see text “Gone”");
         // a step reached keeps the full screen
+        assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
         assertThat(caption(player)).hasTextContaining("see text “Gone”");
         page.pressKey("ArrowUp");
         assertThat(caption(player)).hasTextContaining("click button “Go”");
         assertThat(player.find(StepTarget.class).withClassName("target")).isVisible();
-        assertThat(player.withClassName("fs")).exists();
+        assertThat(screen).isFullScreen();
         // leaving it, the step's evidence catches up with the step the video is on
         page.pressKey("f");
+        assertThat(screen).isNotFullScreen();
         assertThat(page.find(UnifiedSection.class).withAccessibleName("The step’s evidence").find(UnifiedHeading.class).withLevel(2))
                 .hasTextContaining("step 2 of 3");
         assertThat(page).hasNoErrors();
@@ -213,6 +223,11 @@ class VideoPlayerTest {
 
     private static UnifiedDiv player(UnifiedPage page) {
         return page.find(UnifiedDiv.class).withClassName("player");
+    }
+
+    /** What the player puts in full screen: the player with its chapters beside it. */
+    private static UnifiedDiv fullScreenBox(UnifiedPage page) {
+        return page.find(UnifiedDiv.class).withClassName("g-player");
     }
 
     /** The player's video, once the browser has read its length. */

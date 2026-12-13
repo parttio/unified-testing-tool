@@ -8,6 +8,7 @@ Every Wrapper has:
 |---|---|
 | `isVisible()`, `isEnabled()` | waits until exactly one component matches, then reads its state once; a missing component fails after the timeout, it doesn't read `false`. To check that a component is gone, use `assertThat(wrapper).doesNotExist()`, or `isHidden()` for one still on the page ([Assertions and waiting](assertions-and-waiting.md)) |
 | `hover()`, `doubleClick()` *(unreleased)* | rests the pointer on the component, or double-clicks it, as a user does; Auto-Wait. The User Steps read `hover span “simmer”` and `double-click heading “Lentil soup”` (below) |
+| `focus()` *(unreleased)* | moves focus to the component, as a user tabbing to it; Auto-Wait. The User Step reads `focus button “Add a note”`. Check where focus is with `assertThat(wrapper).hasFocus()` (below) |
 | `withTimeout(Duration)` | the same Wrapper with its own timeout |
 | `element()` | the [Unified Element](../spec/06-wrappers.md#unified-element) underneath: text, properties, attributes, `click()`, `pressKey(..)` |
 | `unwrap(..)`, `tryUnwrap(..)` | the Testing Tool's own object ([Escape Hatch](tool-specific.md)) |
@@ -29,6 +30,24 @@ What shows while the pointer rests on a component shows on `hover()`, and goes w
 ```
 
 Browserless has no pointer: it fires the events a browser would, so the application's listeners run (`addEventListener("mouseenter", ..)`, `addDoubleClickListener`), but CSS `:hover` and a web component's own hover, such as a Tooltip's, don't.
+
+## Focus and full screen
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+`assertThat(wrapper).hasFocus()` checks that focus is on the component, where the keyboard types: the focused element, or a field whose own input has it. A component focus is merely inside, such as a dialog around a focused button, doesn't count:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/FocusAndFullScreenTest.java:hasFocus"
+```
+
+Browserless has no browser focus: it checks what it last focused itself, by `focus()`, a click or typing, or what the application focused with `focus()`. Tab moving focus, and a page's own script moving it, are browser-only.
+
+`isFullScreen()` and `isNotFullScreen()` check that the component is, or isn't, the page's full screen: the element the page called `requestFullscreen()` on, not one inside it. A browser lets a page enter full screen only on a user's gesture, such as a [double-click](#hover-and-double-click). A `click()` on Selenium is TestBench's JavaScript click, no gesture, so a page can't enter full screen on it there. They need a real browser (`@RequiresBrowser`):
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/FocusAndFullScreenTest.java:isFullScreen"
+```
 
 ## Text fields
 

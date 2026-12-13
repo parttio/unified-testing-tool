@@ -88,7 +88,7 @@ What `MigrateDramafinderToUnified` writes for Dramafinder code with no row above
 | `MessageInputElement.get(l)` / `MessageListElement.get(l)`, `l` an id or test id locator on the page | `page.find(UnifiedContainer.class).withId(..)` / `withTestId(..)` + `.find(UnifiedMessageInput.class)` / `.find(UnifiedMessageList.class)` |
 | `new MessageInputElement(l)` / `new MessageListElement(l)`, `l` an id or test id locator on the page | `page.find(UnifiedMessageInput.class)` / `page.find(UnifiedMessageList.class)` + `.withId(..)` / `.withTestId(..)` |
 | message input `typeAndSubmit(s)` | `send(s)` |
-| message input `focus()` | `element().focus()` |
+| message input `focus()` | `focus()` *(unreleased)* |
 | message list `assertMessageCount(n)` / `assertEmpty()` | `assertThat(list).hasMessageCount(n)` / `isEmpty()` |
 | `assertThat(list.getMessage(i)).containsText(s)` / `hasText(s)` | `assertThat(list.message(i)).hasTextContaining(s)` / `hasText(s)` |
 
