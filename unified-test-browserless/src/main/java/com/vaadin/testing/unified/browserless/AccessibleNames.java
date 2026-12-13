@@ -44,6 +44,39 @@ final class AccessibleNames {
         if (e.isTextNode()) {
             return null;
         }
+        String name = dramafinders(c, e, text);
+        return name != null ? name : fallback(e);
+    }
+
+    /**
+     * The name {@link BrowserQueries#ACCESSIBLE_NAME_FALLBACK} gives an element nothing else names (#1146): for a
+     * component named by its content, the {@code alt} texts of the images inside it; else its {@code title}.
+     */
+    private static String fallback(Element e) {
+        if (BrowserQueries.namedByContent(e.getTag())) {
+            List<String> alts = new ArrayList<>();
+            images(e, alts);
+            String joined = join(alts);
+            if (joined != null) {
+                return joined;
+            }
+        }
+        String title = e.getAttribute("title");
+        return title == null ? null : join(List.of(title));
+    }
+
+    /** The {@code alt} texts of the {@code <img>}s inside the element, in document order. */
+    private static void images(Element e, List<String> alts) {
+        e.getChildren().forEach(child -> {
+            if (!child.isTextNode() && "img".equals(child.getTag()) && child.getAttribute("alt") != null) {
+                alts.add(child.getAttribute("alt"));
+            }
+            images(child, alts);
+        });
+    }
+
+    /** The name as Dramafinder's {@code AccessibleNames} reads it in a browser, without the fallback. */
+    private static String dramafinders(Component c, Element e, Supplier<Optional<String>> text) {
         String tag = e.getTag();
         if (BrowserQueries.namedByContent(tag)) {
             if (e.hasAttribute("aria-label") || e.hasAttribute("aria-labelledby")) {

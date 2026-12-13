@@ -14,6 +14,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -37,6 +38,9 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
 @AnonymousAllowed
 @Route("accessible-names")
 public class AccessibleNamesView extends VerticalLayout {
+
+    /** A transparent pixel, so an image names a link without a request for a file. */
+    private static final String PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
     public AccessibleNamesView() {
         Span billing = title("title-billing", "Billing");
@@ -86,6 +90,17 @@ public class AccessibleNamesView extends VerticalLayout {
                 withTestId(new NativeButton("Native"), "native-button"),
                 withTestId(new H2("Heading"), "heading"),
                 withTestId(new Div("Just text"), "div-text"));
+
+        // named by nothing Dramafinder reads: an image's alt, then the title, as a screenshot link (#1146)
+        Anchor shot = new Anchor("#shot", new Image(PIXEL, "The failing page"));
+        Anchor titled = new Anchor("#shot", "");
+        titled.setTitle("Open the screenshot");
+        Anchor shotWithTitle = new Anchor("#shot", new Image(PIXEL, "The page after step 2"));
+        shotWithTitle.setTitle("Open the screenshot");
+        Anchor textAndTitle = new Anchor("#docs", "Docs");
+        textAndTitle.setTitle("Read the documentation");
+        add(withTestId(shot, "anchor-image"), withTestId(titled, "anchor-title"),
+                withTestId(shotWithTitle, "anchor-image-and-title"), withTestId(textAndTitle, "anchor-text-and-title"));
 
         // what Vaadin's web components render: a select's value, an avatar's abbreviation, a side nav's or a card's
         // title, a dialog's header title, a badge's and a breadcrumb's own text

@@ -74,6 +74,7 @@ class UnnamedControlsTest {
             assertThat(page.find(UnifiedSpan.class).withId("help-marker")).isVisible();
             assertThat(page.find(UnifiedSpan.class).withId("save-icon")).isVisible();
             assertThat(page.find(UnifiedSpan.class).withId("hidden-badge")).isVisible();
+            assertThat(page.find(UnifiedSpan.class).withId("shot-target")).isVisible();
         }
     }
 
