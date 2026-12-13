@@ -436,6 +436,18 @@ final class SeleniumSession implements AdapterSession {
     }
 
     @Override
+    public void goBack() {
+        driver().navigate().back();
+        waitForVaadin();
+    }
+
+    @Override
+    public void goForward() {
+        driver().navigate().forward();
+        waitForVaadin();
+    }
+
+    @Override
     public boolean isAt(Class<? extends Component> view) {
         if (!CurrentView.hasRoute(view)) {
             return CurrentView.shows(askApp(CurrentView.PATH), view);

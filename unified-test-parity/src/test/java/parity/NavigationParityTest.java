@@ -40,4 +40,20 @@ class NavigationParityTest {
         assertThat(page).hasPath("users").hasPathMatching("/u.*");
         assertThat(page.find(UnifiedGrid.class).withTestId("users")).hasRowCount(120);
     }
+
+    @Test
+    @DisplayName("The user goes back from the users to the profile, and forward again")
+    void goesBackAndForward(UnifiedPage page) {
+        // issue #1142: the browser's history, also with #! navigation, where each view is the same page
+        page.navigate("profile");
+        page.navigate("users");
+
+        page.goBack();
+        assertThat(page).hasPath("profile").hasTitle("Profile");
+        assertThat(page.find(UnifiedTextField.class).withLabel("Name")).exists();
+
+        page.goForward();
+        assertThat(page).hasPath("users");
+        assertThat(page.find(UnifiedGrid.class).withTestId("users")).hasRowCount(120);
+    }
 }

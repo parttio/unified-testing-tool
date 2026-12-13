@@ -474,6 +474,18 @@ final class Vaadin8Session implements AdapterSession {
     }
 
     @Override
+    public void goBack() {
+        driver.navigate().back();
+        waitForVaadin();
+    }
+
+    @Override
+    public void goForward() {
+        driver.navigate().forward();
+        waitForVaadin();
+    }
+
+    @Override
     public boolean isAt(Class<? extends Component> view) {
         throw flowView("isAt(" + view.getSimpleName() + ".class)");
     }

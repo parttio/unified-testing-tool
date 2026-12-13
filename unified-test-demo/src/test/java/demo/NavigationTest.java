@@ -176,6 +176,68 @@ class NavigationTest {
     }
     // --8<-- [end:followingALinkKeepsTheDialogOfTheUi]
 
+    // issue #1142: the browser's Back and Forward, on every Testing Tool
+
+    // --8<-- [start:goesBackAndForward]
+    @Test
+    @DisplayName("The user goes back from the profile to the home view, and forward again")
+    void goesBackAndForward(UnifiedPage page) {
+        page.navigate(HomeView.class);
+        page.find(UnifiedButton.class).withText("Go to profile").click();
+
+        page.goBack();
+        assertThat(page).isAt(HomeView.class).hasPath("");
+
+        page.goForward();
+        assertThat(page).isAt(ProfileView.class).hasPath("profile");
+    }
+    // --8<-- [end:goesBackAndForward]
+
+    @Test
+    @DisplayName("Going back from a link the user followed keeps the confirm dialog, which belongs to the UI")
+    void goingBackInsideTheUiKeepsItsDialog(UnifiedPage page) {
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Leave for home").click();
+        page.find(UnifiedLink.class).withText("Home").click();
+
+        page.goBack();
+
+        assertThat(page).isAt(ConfirmDialogsView.class);
+        assertThat(page.find(UnifiedConfirmDialog.class).withHeaderTitle("Leave for home?")).isOpen();
+    }
+
+    @Test
+    @DisplayName("Going back to a view opened by its address loads it anew, without the dialog left open on it")
+    void goingBackToAnOpenedPageLoadsItAnew(UnifiedPage page) {
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Delete order").click();
+        page.navigate(HomeView.class);
+
+        page.goBack();
+
+        assertThat(page).isAt(ConfirmDialogsView.class);
+        assertThat(page.find(UnifiedConfirmDialog.class)).doesNotExist();
+        page.goForward();
+        assertThat(page).isAt(HomeView.class);
+    }
+
+    @Test
+    @DisplayName("Going back to the week view opened for a given week shows that week again")
+    void goingBackKeepsTheQueryParameters(UnifiedPage page) {
+        page.navigate(WeekView.class, QueryParameters.of("week", "2026-11-02"));
+        page.navigate(HomeView.class);
+        page.find(UnifiedButton.class).withText("Go to profile").click();
+
+        page.goBack();
+        page.goBack();
+
+        assertThat(page).hasPath("week").hasQueryParameter("week", "2026-11-02");
+        assertThat(page.find(UnifiedParagraph.class).withId("showing")).hasText("Plan of everyone for 2026-11-02");
+        page.goForward();
+        page.goForward();
+        assertThat(page).isAt(ProfileView.class);
+    }
+
     @Test
     @WithMockUser(username = "alice", roles = "ADMIN")
     @DisplayName("Alice stays signed in when she opens another view")

@@ -46,6 +46,7 @@ final class BrowserlessSession implements AdapterSession {
     /** The component the current User Step acts on: set by an action, cleared by the next lookup or snapshot. */
     private Component target;
     private final BrowserlessPointer pointer = new BrowserlessPointer();
+    private final BrowserlessHistory history = new BrowserlessHistory();
     private final BrowserlessConfirmDialogButtons confirmDialogButtons = new BrowserlessConfirmDialogButtons();
 
     /** The test's own page: owns the app and the user. */
@@ -64,11 +65,12 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /** A new UI of the user, as a browser's page load creates one. */
-    private static BrowserlessUIContext newWindow(BrowserlessUserContext user) {
+    private BrowserlessUIContext newWindow(BrowserlessUserContext user) {
         BrowserlessUIContext window = user.newWindow();
         // what the side nav web component does after each navigation in a browser (#658)
         UI ui = window.getUI();
         ui.addAfterNavigationListener(e -> BrowserlessSideNav.autoExpand(ui, e.getLocation()));
+        history.listenTo(ui);
         return window;
     }
 
@@ -638,7 +640,7 @@ final class BrowserlessSession implements AdapterSession {
             window.activate();
             ACTIVE.set(this);
         }
-        navigation.accept(window().getUI());
+        history.openAddress(() -> navigation.accept(window().getUI()));
         window().roundTrip();
     }
 
@@ -674,6 +676,30 @@ final class BrowserlessSession implements AdapterSession {
             // a browser creates the views again; with @PreserveOnRefresh it keeps them, as here
             ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.REFRESH, null, true, true);
         }
+        window().roundTrip();
+    }
+
+    @Override
+    public void goBack() {
+        history.back(this::showFromHistory);
+    }
+
+    @Override
+    public void goForward() {
+        history.forward(this::showFromHistory);
+    }
+
+    /**
+     * Shows a location the history brings back: on another page, loaded anew, as {@code navigate(..)} opens it; in
+     * the same UI, by its router, as Flow handles a browser's {@code popstate}.
+     */
+    private void showFromHistory(Location location, boolean otherPage) {
+        if (otherPage) {
+            open(location.getPath(), ui -> ui.navigate(location.getPathWithQueryParameters()));
+            return;
+        }
+        UI ui = window().getUI();
+        ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.HISTORY);
         window().roundTrip();
     }
 

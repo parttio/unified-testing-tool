@@ -609,6 +609,19 @@ final class PlaywrightSession implements AdapterSession {
         AutoWait.waitForVaadinIdle(page);
     }
 
+    /** Waits for the page the history brings back, a page load or the router's popstate, then for Flow (#1142). */
+    @Override
+    public void goBack() {
+        page.goBack();
+        AutoWait.waitForVaadinIdle(page);
+    }
+
+    @Override
+    public void goForward() {
+        page.goForward();
+        AutoWait.waitForVaadinIdle(page);
+    }
+
 
     @Override
     public boolean isAt(Class<? extends Component> view) {

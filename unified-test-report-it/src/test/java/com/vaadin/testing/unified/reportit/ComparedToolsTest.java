@@ -156,10 +156,11 @@ class ComparedToolsTest {
         assertThat(reference.find(UnifiedListItem.class)).hasCount(3);
         assertThat(other.find(UnifiedParagraph.class).withText("Step 3 didn’t run.")).exists();
         assertThat(card.find(UnifiedParagraph.class).withClassName("g-hint")).hasTextContaining("keep the Vaadin 8 app's visible texts");
-        // each side opens its own run
+        // each side opens its own run, and the browser's Back brings the Compare page back as it was (#1142)
         reference.find(UnifiedLink.class).withText("This test on Vaadin 8 →").click();
         assertThat(Report.side(page)).hasTextContaining("On Vaadin 8");
-        Report.back(page).click();
+        assertThat(Report.back(page)).hasText("← Back to the to-do");
+        page.goBack();
         assertThat(side(Report.card(page), "Vaadin 8")).exists();
 
         // Recheck: both Testing Tools again, the migrated app compared with Vaadin 8

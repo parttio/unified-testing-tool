@@ -668,8 +668,11 @@ public class UserStepWordingTest {
         fake.page.navigate(PeopleView.class);
         fake.page.navigate("profile?tab=2");
         fake.page.pressKey("Escape");
+        fake.page.goBack();
+        fake.page.goForward();
 
-        assertEquals(List.of("open People", "open “profile?tab=2”", "press “Escape”"), texts());
+        assertEquals(List.of("open People", "open “profile?tab=2”", "press “Escape”", "go back", "go forward"),
+                texts());
     }
 
     @Test
