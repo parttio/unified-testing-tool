@@ -154,6 +154,23 @@ class ViewDiffTest {
     }
 
     @Test
+    void aStateThePageMarksWithAriaIsAChange() {
+        assertEquals(List.of("~ button “Bold”: not pressed → pressed", "~ list item “Step 2”: selected → not selected",
+                "~ list item “Step 3”: not selected → selected", "~ span “Fix”: not current → current step",
+                "~ button “Help”: collapsed → expanded"),
+                lines(view(c(node(1), "button", "Bold", null), c(node(2), "list item", "Step 2", null, "selected"),
+                        c(node(3), "list item", "Step 3", null), c(node(4), "span", "Fix", null),
+                        c(node(5), "button", "Help", null)),
+                        view(c(node(1), "button", "Bold", null, "pressed"), c(node(2), "list item", "Step 2", null),
+                                c(node(3), "list item", "Step 3", null, "selected"),
+                                c(node(4), "span", "Fix", null, "current step"),
+                                c(node(5), "button", "Help", null, "expanded"))));
+        assertEquals(List.of("~ span “Fix”: current page → current step"),
+                lines(view(c(node(4), "span", "Fix", null, "current page")),
+                        view(c(node(4), "span", "Fix", null, "current step"))));
+    }
+
+    @Test
     void aGridWhoseColumnsChangedShowsItsWholeSummary() {
         assertEquals(List.of("~ grid: 12 rows: Name, Email → 12 rows: Name"),
                 lines(view(c(node(4), "grid", null, null, "12 rows: Name, Email")),

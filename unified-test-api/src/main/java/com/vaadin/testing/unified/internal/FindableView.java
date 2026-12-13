@@ -122,8 +122,9 @@ public final class FindableView {
 
     /**
      * Plain HTML Wrappers listed only for the components that say they are clickable (#523): a role a user
-     * activates, or a {@code tabindex} of 0 or more. A click listener alone can't be seen the same way on every
-     * Testing Tool, so it doesn't count; a type the test has looked up is listed in full.
+     * activates, or a {@code tabindex} of 0 or more; or that show a message by their role (#1135). A click
+     * listener alone can't be seen the same way on every Testing Tool, so it doesn't count; a type the test has
+     * looked up is listed in full.
      */
     static final List<Class<?>> CLICKABLE_PLAIN = List.of(UnifiedDiv.class, UnifiedSpan.class,
             UnifiedParagraph.class, UnifiedSection.class, UnifiedArticle.class, UnifiedAside.class,
@@ -133,6 +134,13 @@ public final class FindableView {
     /** The ARIA roles a user activates by clicking. */
     static final Set<String> CLICKABLE_ROLES = Set.of("button", "link", "tab", "menuitem", "menuitemcheckbox",
             "menuitemradio", "checkbox", "radio", "switch", "option");
+
+    /**
+     * The ARIA roles of plain HTML that shows the user a message, listed like a clickable one though no user clicks
+     * it (#1135): a tooltip shown on focus or hover, an alert, a status. What it says appearing, changing or
+     * vanishing is a View Change.
+     */
+    static final Set<String> MESSAGE_ROLES = Set.of("tooltip", "alert", "status");
 
     /**
      * The listed Wrapper types a user acts on (#898): the built-in ones but those that hold or show what is acted on.
@@ -1578,7 +1586,9 @@ public final class FindableView {
      * types.
      */
     private static boolean interactive(OfType t, Read r) {
-        return r.clickable() != null || INTERACTIVE.stream().anyMatch(type -> type.isAssignableFrom(t.type()));
+        String why = r.clickable();
+        return why != null && !(why.startsWith("role ") && isMessage(why.substring("role ".length())))
+                || INTERACTIVE.stream().anyMatch(type -> type.isAssignableFrom(t.type()));
     }
 
     /** What its field shows, {@code Alan}, {@code Finland}: never empty, and null when it shows nothing. */
@@ -1589,8 +1599,9 @@ public final class FindableView {
 
     /**
      * Its states but Reach, a clickable plain component's why and hidden, in the order they are printed:
-     * {@code current}, {@code selected tab “Profile”}, {@code opened}, {@code invalid: “Enter a valid email”},
-     * {@code required}, {@code read-only}, {@code disabled}.
+     * {@code current}, {@code selected tab “Profile”}, {@code opened}, the ARIA states the page marks
+     * ({@code pressed}, {@code selected}, {@code expanded}, {@code current page}), {@code invalid: “Enter a valid
+     * email”}, {@code required}, {@code read-only}, {@code disabled}.
      */
     private static List<String> states(Read r) {
         List<String> states = new ArrayList<>();
@@ -1606,6 +1617,7 @@ public final class FindableView {
         if (s.opened()) {
             states.add("opened");
         }
+        states.addAll(s.aria()); // the states the page marks with ARIA (#1135)
         if (s.invalid()) {
             String message = normalize(s.errorMessage());
             states.add(message == null ? "invalid" : "invalid: " + quote(message));
@@ -1763,7 +1775,8 @@ public final class FindableView {
 
     /**
      * The components of a plain HTML type that say they are clickable: those with a role ({@code [role]}) a user
-     * activates, then those with a {@code tabindex} ({@code [tabindex]}) of 0 or more and no such role.
+     * activates or that shows a message ({@link #MESSAGE_ROLES}), then those with a {@code tabindex}
+     * ({@code [tabindex]}) of 0 or more and no such role.
      */
     private static OfType clickable(TestRun run, Listed l, List<UnifiedElement> withRole,
             List<UnifiedElement> withTabIndex, boolean inTemplate) {
@@ -1772,13 +1785,14 @@ public final class FindableView {
         List<String> why = new ArrayList<>();
         for (UnifiedElement e : withRole) {
             String role = role(e);
-            if (isClickable(role)) {
+            if (isClickable(role) || isMessage(role)) {
                 found.add(e);
                 why.add("role " + role);
             }
         }
         for (UnifiedElement e : withTabIndex) {
-            if (!isClickable(role(e)) && tabIndex(e) >= 0) {
+            String role = role(e);
+            if (!isClickable(role) && !isMessage(role) && tabIndex(e) >= 0) {
                 found.add(e);
                 why.add("focusable");
             }
@@ -1802,6 +1816,11 @@ public final class FindableView {
 
     private static boolean isClickable(String role) {
         return role != null && CLICKABLE_ROLES.contains(role);
+    }
+
+    /** Whether a plain component with this role shows the user a message ({@link #MESSAGE_ROLES}). */
+    private static boolean isMessage(String role) {
+        return role != null && MESSAGE_ROLES.contains(role);
     }
 
     /** The element's first role, lower case, or null. */

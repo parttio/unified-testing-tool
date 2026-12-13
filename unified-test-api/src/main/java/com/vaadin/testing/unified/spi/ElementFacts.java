@@ -56,6 +56,46 @@ public record ElementFacts(String label, String text, String placeholder, String
     /** The roles that make an element such a control, as {@link #CONTROL_TAGS}' tags do. */
     public static final java.util.Set<String> CONTROL_ROLES = java.util.Set.of("button", "link");
 
+    /**
+     * The ARIA attributes whose state the Findable View prints (#1135), in the order it prints them: a toggle
+     * button's {@code aria-pressed}, an option's or a tab's {@code aria-selected}, a disclosure's
+     * {@code aria-expanded} and the {@code aria-current} of the link, step or item that is the current one.
+     */
+    public static final java.util.List<String> ARIA_STATES = java.util.List.of("aria-pressed", "aria-selected",
+            "aria-expanded", "aria-current");
+
+    /**
+     * The states an element's {@link #ARIA_STATES} attributes mark, in words, as a browser and Browserless read
+     * them: {@code pressed}, {@code selected} and {@code expanded} for {@code "true"}; {@code current} for an
+     * {@code aria-current} of {@code "true"}, else {@code current} and its value, {@code current page},
+     * {@code current step}; none for {@code "false"}, an empty value or none. Not those of a Vaadin component but a
+     * button: a tab, an item or a drawer toggle sets them itself, for a state the Findable View reads of it
+     * otherwise, and only in a browser.
+     *
+     * @param tag the element's tag
+     * @param attribute an attribute's value by its name, null when the element has none
+     */
+    public static java.util.List<String> ariaStates(String tag,
+            java.util.function.Function<String, String> attribute) {
+        if (tag != null && tag.startsWith("vaadin-") && !tag.equals("vaadin-button")) {
+            return java.util.List.of();
+        }
+        java.util.List<String> states = new java.util.ArrayList<>();
+        for (String name : ARIA_STATES) {
+            String value = attribute.apply(name);
+            value = value == null ? "" : value.strip().toLowerCase(java.util.Locale.ROOT);
+            String word = name.substring("aria-".length());
+            if (name.equals("aria-current")) {
+                if (!value.isEmpty() && !value.equals("false")) {
+                    states.add(value.equals("true") ? word : word + " " + value);
+                }
+            } else if (value.equals("true")) {
+                states.add(word);
+            }
+        }
+        return states;
+    }
+
     /** Facts that don't say whether the element is decorative. */
     public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,
             String ancestorTestId, String ancestorId, boolean internalPart, java.util.Map<String, String> data,
@@ -120,14 +160,32 @@ public record ElementFacts(String label, String text, String placeholder, String
      * @param rows a grid's loaded rows, for a View Diff (#828), read with its summary, the cells in the order of
      *        its column headers; null when the adapter doesn't read them here, and the core then asks the access's
      *        {@link GridAccess#loadedRows()}
+     * @param aria the states the page marks on the element with ARIA (#1135), in words, as {@link #ariaStates} reads
+     *        them: {@code pressed}, {@code selected}, {@code expanded}, {@code current page}; empty when it marks
+     *        none, or the adapter doesn't read them
      */
     public record State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
             String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
-            Integer count, java.util.List<String> columnHeaders, GridRows rows) {
+            Integer count, java.util.List<String> columnHeaders, GridRows rows, java.util.List<String> aria) {
 
         public State {
             columnHeaders = columnHeaders == null ? null
                     : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(columnHeaders));
+            aria = aria == null ? java.util.List.of() : java.util.List.copyOf(aria);
+        }
+
+        /** A state without the ARIA states the page marks. */
+        public State(boolean visible, boolean enabled, String value, boolean checked, boolean invalid,
+                String errorMessage, boolean readOnly, boolean required, boolean opened, String selectedTab,
+                Integer count, java.util.List<String> columnHeaders, GridRows rows) {
+            this(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened, selectedTab,
+                    count, columnHeaders, rows, null);
+        }
+
+        /** This state with these ARIA states the page marks. */
+        public State withAria(java.util.List<String> aria) {
+            return new State(visible, enabled, value, checked, invalid, errorMessage, readOnly, required, opened,
+                    selectedTab, count, columnHeaders, rows, aria);
         }
 
         /** A state without a grid's loaded rows. */
