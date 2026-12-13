@@ -2,6 +2,7 @@ package demo;
 
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
@@ -13,7 +14,8 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
  * A layout with side navigation (#658), as most Vaadin apps have in AppLayout's drawer: a "Shop" SideNav with an
  * Admin item that has no path and holds nested items, an Orders item with a path that holds an Archive item, a
  * link out of the application, a disabled Reports item, and a
- * "Help" SideNav whose "Users" item has the same label as the nested Admin › Users.
+ * "Help" SideNav whose "Users" item has the same label as the nested Admin › Users. The navigation counts the clicks
+ * on it, which bubble from its items (#1168).
  */
 @AnonymousAllowed
 public class ShopLayout extends HorizontalLayout implements RouterLayout {
@@ -31,7 +33,13 @@ public class ShopLayout extends HorizontalLayout implements RouterLayout {
 
         SideNav help = new SideNav("Help");
         help.addItem(new SideNavItem("Users", UsersView.class));
-        add(new Div(shop, help));
+        // the navigation counts the clicks on it: a click on an item bubbles to it, then the item navigates (#1168)
+        Paragraph clicks = new Paragraph("No click in the navigation");
+        clicks.setId("navigation-clicks");
+        int[] count = {0};
+        Div navigation = new Div(shop, help);
+        navigation.addClickListener(e -> clicks.setText(++count[0] + " click(s) in the navigation"));
+        add(navigation, clicks);
     }
 
     @AnonymousAllowed

@@ -14,7 +14,8 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
 /**
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
  * marks as a favourite, where a single click only hints at the double-click (#1155), all heard by the application's
- * own listeners. Focus and full screen (#1138): a note the
+ * own listeners. A click bubbles to its ancestors' click listeners (#1168): a step ticked off by a click on its words,
+ * and a card that hears the click on its button. Focus and full screen (#1138): a note the
  * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
  * another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
  * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
@@ -47,6 +48,22 @@ public class RecipeView extends VerticalLayout {
         tip.addSingleClickListener(e -> tipState.setText("Tip read"));
         tip.addDoubleClickListener(e -> tipState.setText("Tip pinned"));
 
+        // a step of the method a click anywhere on it ticks off: the click bubbles from the words to the step (#1168)
+        Paragraph stepState = new Paragraph("Step to do");
+        stepState.setId("step-state");
+        Div step = new Div(new Span("Chop the onion"));
+        step.setId("step");
+        step.addClickListener(e -> stepState.setText("Step done"));
+        // a listener on the button and on the card around it: each runs once (#1168)
+        Paragraph saves = new Paragraph("Saved 0 times, card clicked 0 times");
+        saves.setId("saves");
+        int[] saved = {0};
+        int[] cardClicks = {0};
+        Button save = new Button("Save the recipe");
+        Div card = new Div(save);
+        save.addClickListener(e -> saves.setText("Saved " + ++saved[0] + " times, card clicked " + cardClicks[0] + " times"));
+        card.addClickListener(e -> saves.setText("Saved " + saved[0] + " times, card clicked " + ++cardClicks[0] + " times"));
+
         TextField note = new TextField("Note");
         note.setVisible(false);
         Button addNote = new Button("Add a note", e -> {
@@ -73,7 +90,7 @@ public class RecipeView extends VerticalLayout {
         photo.getStyle().set("position", "relative").set("width", "320px").set("height", "180px")
                 .set("background", "linear-gradient(#d9a066, #8a4b2a)");
 
-        add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), tip, tipState, addNote,
-                note);
+        add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), tip, tipState, step, stepState,
+                card, saves, addNote, note);
     }
 }
