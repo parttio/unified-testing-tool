@@ -58,6 +58,7 @@ class ApiReferenceTest {
             entry("UnifiedTextArea", "components.md#text-fields"),
             entry("UnifiedEmailField", "components.md#text-fields"),
             entry("UnifiedPasswordField", "components.md#text-fields"),
+            entry("UnifiedNativeInput", "components.md#text-fields"),
             entry("UnifiedNumberField", "components.md#typed-values"),
             entry("UnifiedIntegerField", "components.md#typed-values"),
             entry("UnifiedBigDecimalField", "components.md#typed-values"),
@@ -103,7 +104,8 @@ class ApiReferenceTest {
             entry("UnifiedNav", "components.md#plain-html-and-text"),
             entry("UnifiedParagraph", "components.md#plain-html-and-text"),
             entry("UnifiedSection", "components.md#plain-html-and-text"),
-            entry("UnifiedSpan", "components.md#plain-html-and-text"));
+            entry("UnifiedSpan", "components.md#plain-html-and-text"),
+            entry("UnifiedVideo", "components.md#video"));
 
     @Test
     void theShippedReferenceIsWhatTheCodeSays() throws Exception {
@@ -280,7 +282,10 @@ class ApiReferenceTest {
     /** A Wrapper's actions, one a line, each with the User Step it reports: the words of the reports' verb table. */
     private static void actions(StringBuilder md, List<Method> actions, Class<?> wrapper) {
         md.append("- **Actions**, each with the User Step it reports:\n");
-        StepTarget target = StepTarget.of(StepTarget.kindOf(wrapper)).withName("…");
+        // the kind the reports use: the Wrapper's own, as a native button reads "button" (ADR 0043)
+        com.vaadin.testing.unified.UnifiedComponent annotation = wrapper.getAnnotation(com.vaadin.testing.unified.UnifiedComponent.class);
+        String kind = annotation != null && !annotation.kind().isBlank() ? annotation.kind() : StepTarget.kindOf(wrapper);
+        StepTarget target = StepTarget.of(kind).withName("…");
         for (Method m : actions) {
             Object[] args = Arrays.stream(m.getParameterTypes()).map(ApiReferenceTest::sample).toArray();
             md.append("  - `").append(m.getName()).append(parameters(m)).append("`: ")

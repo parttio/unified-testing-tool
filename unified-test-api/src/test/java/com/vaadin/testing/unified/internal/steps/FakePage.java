@@ -248,7 +248,7 @@ final class FakePage {
                 .filter(c -> spec.parent() == null || spec.parent().getProperty("testId") == null
                         || spec.parent().getProperty("testId").equals(c.get("in")))
                 .filter(c -> spec.filters().stream().allMatch(f -> f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE
-                        ? !c.containsKey(f.name()) : f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null
+                        ? f.value() == null ? !c.containsKey(f.name()) : !f.value().equals(c.get(f.name())) : f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null
                         ? c.containsKey(f.name()) : f.matches(c.get(property(f)))))
                 .map(this::element)
                 .toList();
@@ -371,6 +371,8 @@ final class FakePage {
                             .map(this::element).toList();
                     case "getProperty", "getAttribute" -> component.get((String) args[0]);
                     case "getPropertyBoolean" -> Boolean.valueOf(component.get((String) args[0]));
+                    case "getPropertyInteger" -> component.get((String) args[0]) == null ? null
+                            : Integer.valueOf(component.get((String) args[0]));
                     case "tryUnwrap" -> args[0] == MenuBarAccess.class ? Optional.of(menuBar(component))
                             : args[0] == com.vaadin.testing.unified.spi.SelectionAccess.class
                                     && component.containsKey("selectedItems") ? Optional.of(selection(component))

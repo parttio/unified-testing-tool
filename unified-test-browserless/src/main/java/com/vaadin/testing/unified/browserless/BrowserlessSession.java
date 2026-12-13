@@ -345,7 +345,8 @@ final class BrowserlessSession implements AdapterSession {
                 }
             }
             String label = own.label() != null && !own.label().isBlank() || !(e instanceof BrowserlessElement b2)
-                    ? own.label() : formItemLabel(b2.component());
+                    ? own.label() : java.util.Objects.requireNonNullElseGet(formItemLabel(b2.component()),
+                            () -> AccessibleNames.nativeLabel(b2.component()));
             java.util.Map<String, String> data = new java.util.HashMap<>();
             String ownId = null;
             if (e instanceof BrowserlessElement b3) {
@@ -354,7 +355,9 @@ final class BrowserlessSession implements AdapterSession {
                         .forEach(n -> data.put(n, el.getAttribute(n)));
                 ownId = idOf(el);
             }
-            return new com.vaadin.testing.unified.spi.ElementFacts(label, own.text(), own.placeholder(),
+            String placeholder = own.placeholder() != null || !(e instanceof BrowserlessElement b5) ? own.placeholder()
+                    : placeholderOf(b5.component().getElement());
+            return new com.vaadin.testing.unified.spi.ElementFacts(label, own.text(), placeholder,
                     own.testId(), own.accessibleName(), testId, testId == null ? id : null,
                     e instanceof BrowserlessElement b4
                             && b4.component() instanceof BrowserlessConfirmDialogButtons.BuiltInButton,
@@ -486,6 +489,15 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /**
+     * Its placeholder: the {@code placeholder} property a Vaadin field has, else the attribute a native
+     * {@code <input>} has (Flow's {@code Input.setPlaceholder}), which a browser reflects as the property (#1128).
+     */
+    static String placeholderOf(com.vaadin.flow.dom.Element e) {
+        String property = e.getProperty("placeholder");
+        return property != null ? property : e.getAttribute("placeholder");
+    }
+
+    /**
      * The label of the FormLayout item holding the component ({@code formLayout.addFormItem(field, "Name")}): the
      * text of the {@code <vaadin-form-item>}'s {@code slot="label"} child, as a browser reads it; null outside a
      * form item.
@@ -568,14 +580,14 @@ final class BrowserlessSession implements AdapterSession {
     private boolean matches(Component c, Filter f) {
         com.vaadin.flow.dom.Element e = c.getElement();
         return switch (f.kind()) {
-            // its own label, whitespace normalised as in a browser (#707), a <label for> (Browserless's own check), or
-            // the label of the FormLayout item holding it
+            // its own label, whitespace normalised as in a browser (#707), a <label for> (Browserless's own check), the
+            // label of the FormLayout item holding it, or a native form field's <label>s (#1128)
             case LABEL -> f.matches(e.getProperty("label"))
                     || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
-                    || f.matches(formItemLabel(c));
+                    || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c));
             // getText(), as in a browser: Browserless's own withText reads the element's own text only
             case TEXT -> f.matches(new BrowserlessElement(this, c).getText());
-            case PLACEHOLDER -> f.matches(e.getProperty("placeholder"));
+            case PLACEHOLDER -> f.matches(placeholderOf(e));
             case TEST_ID -> f.value().equals(e.getAttribute("data-testid"));
             case ID -> f.value().equals(idOf(e));
             case CLASS_NAME -> e.getClassList().contains(f.value());
@@ -584,7 +596,7 @@ final class BrowserlessSession implements AdapterSession {
                 yield theme != null && java.util.Arrays.asList(theme.split("\\s+")).contains(f.value());
             }
             case ATTRIBUTE -> f.value() == null ? e.hasAttribute(f.name()) : f.value().equals(e.getAttribute(f.name()));
-            case WITHOUT_ATTRIBUTE -> !e.hasAttribute(f.name());
+            case WITHOUT_ATTRIBUTE -> f.value() == null ? !e.hasAttribute(f.name()) : !f.value().equals(e.getAttribute(f.name()));
             case ACCESSIBLE_NAME -> f.matches(new BrowserlessElement(this, c).getAccessibleName());
         };
     }

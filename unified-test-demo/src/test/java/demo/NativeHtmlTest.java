@@ -3,19 +3,29 @@ package demo;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.testing.unified.RequiresBrowser;
+import com.vaadin.testing.unified.RequiresTestingTool;
+import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.component.UnifiedListItem;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
+import com.vaadin.testing.unified.component.UnifiedNativeInput;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Native HTML elements on every Testing Tool (#1114, ADR 0043): plain buttons, headings and lists. */
+/**
+ * Native HTML elements on every Testing Tool (#1114, ADR 0043; #1128, ADR 0050): plain buttons, headings, lists, a
+ * plain input and a video.
+ */
 @UnifiedSpringBootTest
 class NativeHtmlTest {
 
@@ -70,5 +80,82 @@ class NativeHtmlTest {
         assertThat(page.find(UnifiedParagraph.class).withId("status")).hasText("Nothing to buy");
         assertThat(shopping.find(UnifiedListItem.class).withText("Rice")).doesNotExist();
         assertThat(shopping).hasItems();
+    }
+
+    // --8<-- [start:nativeInput]
+    @Test
+    @DisplayName("The user leaves a note for the shop in a plain input")
+    void fillsAPlainInput(UnifiedPage page) {
+        page.navigate(PantryView.class);
+
+        UnifiedNativeInput note = page.find(UnifiedNativeInput.class).withLabel("Note for the shop");
+        note.setValue("Organic only");   // fill text field “Note for the shop” with “Organic only”
+
+        assertThat(note).hasValue("Organic only");
+        assertThat(page.find(UnifiedParagraph.class).withId("note-shown")).hasText("Note: Organic only");
+    }
+    // --8<-- [end:nativeInput]
+
+    @Test
+    @DisplayName("A plain input is found by its placeholder and its accessible name, and listed as a text field")
+    void findsAndListsAPlainInput(UnifiedPage page) {
+        page.navigate(PantryView.class);
+
+        UnifiedNativeInput note = page.find(UnifiedNativeInput.class).withPlaceholder("e.g. organic only");
+        assertEquals("e.g. organic only", note.getPlaceholder());
+        assertThat(page.find(UnifiedNativeInput.class).withAccessibleName("Note for the shop")).exists();
+        assertThat(page.find(UnifiedNativeInput.class).withLabelContaining("note")).exists();
+        // the checkbox <input> is no text input
+        assertThat(page.find(UnifiedNativeInput.class)).hasCount(1);
+        assertThat(page.find(UnifiedNativeInput.class).withLabel("Deliver it")).doesNotExist();
+
+        note.setValue("Dried");
+        String view = page.describe();
+        assertEquals(List.of("text field “Note for the shop” = “Dried”  page.find(UnifiedNativeInput.class).withLabel(\"Note for the shop\")"),
+                view.lines().filter(l -> l.startsWith("text field")).map(l -> l.replaceAll(" {2,}", "  ")).toList(),
+                view);
+        note.clear();
+        assertThat(note).isEmpty();
+        assertThat(page.find(UnifiedParagraph.class).withId("note-shown")).hasText("No note");
+    }
+
+    @Test
+    @DisplayName("A video is found by its accessible name, with its source, on every Testing Tool")
+    void findsAVideo(UnifiedPage page) {
+        page.navigate(PantryView.class);
+
+        UnifiedVideo video = page.find(UnifiedVideo.class).withAccessibleName("How to cook lentils");
+        assertEquals("assets/lentils.webm", video.getSource());
+        assertThat(video).exists();
+    }
+
+    // --8<-- [start:video]
+    @Test
+    @RequiresBrowser
+    @DisplayName("The user watches the lentil soup video from where it starts simmering")
+    void playsAVideo(UnifiedPage page) {
+        page.navigate(PantryView.class);
+
+        UnifiedVideo video = page.find(UnifiedVideo.class).withAccessibleName("How to cook lentils");
+        assertThat(video).isLoaded();                // see video “How to cook lentils” loaded
+        assertTrue(video.getDuration() > 1, "its length: " + video.getDuration());
+        assertTrue(video.isPaused());
+
+        video.seek(0.6);                             // seek to “0.6” s in video “How to cook lentils”
+        page.waitUntil(() -> !video.isSeeking() && Math.abs(video.getCurrentTime() - 0.6) < 0.05);
+    }
+    // --8<-- [end:video]
+
+    @Test
+    @RequiresTestingTool(TestingTool.BROWSERLESS)
+    @DisplayName("Browserless plays no media: what a video plays asks for a real browser")
+    void aVideoPlaysOnlyInABrowser(UnifiedPage page) {
+        page.navigate(PantryView.class);
+
+        UnifiedVideo video = page.find(UnifiedVideo.class);
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class, video::isLoaded);
+        assertTrue(e.getMessage().contains("@RequiresBrowser"), e.getMessage());
+        assertThrows(UnsupportedOperationException.class, () -> video.seek(1));
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(video).isLoaded());
     }
 }

@@ -3,8 +3,11 @@ package com.vaadin.testing.unified.internal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.vaadin.testing.unified.UnifiedComponent;
+import com.vaadin.testing.unified.component.UnifiedNativeInput;
 import com.vaadin.testing.unified.spi.Filter;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class WrapperSelectorTest {
@@ -19,9 +22,27 @@ class WrapperSelectorTest {
     }
 
     @Test
+    void anAttributeValueLeftOutIsAFilterWithoutIt() {
+        assertEquals(List.of(new Filter(Filter.Kind.WITHOUT_ATTRIBUTE, "type", "checkbox", true),
+                new Filter(Filter.Kind.WITHOUT_ATTRIBUTE, "type", "radio", true),
+                new Filter(Filter.Kind.CLASS_NAME, null, "field", true)),
+                WrapperSelector.filters(":not([type=\"checkbox\"]):not([type=\"radio\"]).field", "W"));
+    }
+
+    @Test
+    void aNativeInputLeavesOutTheInputsItsValueIsNotTypedTextOf() {
+        String selector = UnifiedNativeInput.class.getAnnotation(UnifiedComponent.class).selector();
+        List<Filter> filters = WrapperSelector.filters(selector, "UnifiedNativeInput");
+        assertEquals(ComponentStates.NOT_TEXT_INPUT, filters.stream().map(Filter::value).collect(Collectors.toSet()));
+        assertEquals(List.of("type"), filters.stream().map(Filter::name).distinct().toList());
+    }
+
+    @Test
     void refusesWhatSomeToolCantApply() {
         assertThrows(IllegalArgumentException.class, () -> WrapperSelector.filters(".card span", "W"));
         assertThrows(IllegalArgumentException.class, () -> WrapperSelector.filters(":hover", "W"));
         assertThrows(IllegalArgumentException.class, () -> WrapperSelector.filters("[class~=\"x\"]", "W"));
+        assertThrows(IllegalArgumentException.class, () -> WrapperSelector.filters(":not(.x)", "W"));
+        assertThrows(IllegalArgumentException.class, () -> WrapperSelector.filters(":not([theme~=\"x\"])", "W"));
     }
 }

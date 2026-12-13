@@ -70,6 +70,22 @@ public final class BrowserQueries {
     }
 
     /**
+     * {@link #selector}, with the filters that leave elements out as CSS negations, {@code :not([type="checkbox"])}:
+     * for a page's own {@code querySelectorAll}, such as the layout script's, not for Dramafinder's queries, which
+     * have none.
+     */
+    public static String cssSelector(String tag, List<Filter> filters) {
+        StringBuilder selector = new StringBuilder(selector(tag, filters));
+        for (Filter f : filters) {
+            if (f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE && ATTRIBUTE_NAME.matcher(f.name()).matches()) {
+                selector.append(":not([").append(f.name()).append(f.value() == null ? "" : "=" + quote(f.value()))
+                        .append("])");
+            }
+        }
+        return selector.toString();
+    }
+
+    /**
      * Whether {@code tag} lists several tags, comma-separated, as a Wrapper bound to several components declares
      * it ({@code UnifiedLogin}: {@code "vaadin-login-overlay, vaadin-login-form"}).
      */
@@ -536,12 +552,29 @@ public final class BrowserQueries {
               return label ? (label.textContent || '').replace(/\s+/g, ' ').trim() : null;
             }""";
 
-    /** The label {@code withLabel(..)} matches and a failure shows: the {@code label} property, else the form item's. */
+    /**
+     * Browser function {@code e => label}: the texts of a native form field's {@code <label>}s, those around it and
+     * those {@code for} its id ({@code e.labels}), joined with a space, whitespace normalized; null for any other
+     * element or when none labels it (#1128). A form field is an {@code <input>} but a hidden one, a
+     * {@code <select>} or a {@code <textarea>}.
+     */
+    public static final String NATIVE_LABEL = """
+            e => {
+              const field = ['SELECT', 'TEXTAREA'].includes(e.nodeName) || (e.nodeName === 'INPUT' && e.type !== 'hidden');
+              if (!field || !e.labels) return null;
+              return [...e.labels].map(l => (l.textContent || '').replace(/\\s+/g, ' ').trim()).filter(t => t).join(' ') || null;
+            }""";
+
+    /**
+     * The label {@code withLabel(..)} matches and a failure shows: the {@code label} property, else the form item's,
+     * else a native form field's {@code <label>}s ({@link #NATIVE_LABEL}).
+     */
     public static final String LABEL = """
             e => {
               const formItemLabel = %s;
-              return e.label != null && String(e.label).trim() !== '' ? String(e.label) : formItemLabel(e);
-            }""".formatted(FORM_ITEM_LABEL);
+              const nativeLabel = %s;
+              return e.label != null && String(e.label).trim() !== '' ? String(e.label) : formItemLabel(e) ?? nativeLabel(e);
+            }""".formatted(FORM_ITEM_LABEL, NATIVE_LABEL);
 
     /**
      * Browser function {@code e => internalPart}: whether the element is an internal part of another component,
@@ -699,7 +732,8 @@ public final class BrowserQueries {
      * its access reads it, such as a header cell that isn't rendered; the core then asks the access (#840).
      */
     public static String stateScript(String gridSummary) {
-        return STATE_TEMPLATE.formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.SELECTION),
+        return STATE_TEMPLATE.formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.NOT_TEXT_INPUT),
+                jsList(ComponentStates.SELECTION),
                 jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary, GRID_ROWS, ARIA);
     }
 
@@ -772,6 +806,7 @@ public final class BrowserQueries {
               const itemName = %s;
               const tag = e.localName;
               const VALUE = %s;
+              const NOT_TEXT_INPUT = %s;
               const SELECTION = %s;
               const FIELD = %s;
               const OPENS = %s;
@@ -811,7 +846,7 @@ public final class BrowserQueries {
               const label = i => i == null ? null : typeof i === 'string' ? i : String(i[e.itemLabelPath || 'label'] ?? '');
               const joined = labels => { const l = labels.filter(x => x != null && x !== ''); return l.length ? l.join(', ') : null; };
               let value = null;
-              if (VALUE.includes(tag)) {
+              if (VALUE.includes(tag) || (tag === 'input' && !NOT_TEXT_INPUT.includes(e.getAttribute('type')))) {
                 value = e.value == null ? null : String(e.value);
               } else if (tag === 'vaadin-combo-box') {
                 value = joined([label(e.selectedItem)]);
@@ -1166,6 +1201,7 @@ public final class BrowserQueries {
               const text = %s;
               const accessibleName = %s;
               const formItemLabel = %s;
+              const nativeLabel = %s;
               const norm = v => v == null ? null : String(v).replace(/\\s+/g, ' ').trim();
               const matches = (actual, f) => {
                 const a = norm(actual);
@@ -1176,7 +1212,8 @@ public final class BrowserQueries {
                 switch (f.kind) {
                   case 'TEXT': return matches(text(e), f);
                   // its own label, or the label of the FormLayout item holding it
-                  case 'LABEL': return matches(e.label, f) || matches(formItemLabel(e), f);
+                  // or a native form field's <label>s (#1128)
+                  case 'LABEL': return matches(e.label, f) || matches(formItemLabel(e), f) || matches(nativeLabel(e), f);
                   case 'PLACEHOLDER': return matches(e.placeholder, f);
                   case 'ACCESSIBLE_NAME': return matches(accessibleName(e), f);
                   case 'TEST_ID': return e.getAttribute('data-testid') === f.value;
@@ -1184,7 +1221,7 @@ public final class BrowserQueries {
                   case 'CLASS_NAME': return e.classList.contains(f.value);
                   case 'THEME': return (e.getAttribute('theme') || '').split(/\\s+/).includes(f.value);
                   case 'ATTRIBUTE': return f.value == null ? e.hasAttribute(f.name) : e.getAttribute(f.name) === f.value;
-                  case 'WITHOUT_ATTRIBUTE': return !e.hasAttribute(f.name);
+                  case 'WITHOUT_ATTRIBUTE': return f.value == null ? !e.hasAttribute(f.name) : e.getAttribute(f.name) !== f.value;
                   default: return false;
                 }
               };
@@ -1197,7 +1234,7 @@ public final class BrowserQueries {
                 }
               });
               return found;
-            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, APP_CONTENT, IN_CLOSED_OVERLAY);
+            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, NATIVE_LABEL, APP_CONTENT, IN_CLOSED_OVERLAY);
 
     /**
      * Browser function {@code (elements, {host, filters, overlayHosts}) => indices}: {@link #MATCH} for candidates a

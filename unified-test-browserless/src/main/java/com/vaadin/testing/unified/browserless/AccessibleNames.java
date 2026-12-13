@@ -198,6 +198,27 @@ final class AccessibleNames {
         if (!LABELABLE.contains(e.getTag()) || "hidden".equals(e.getAttribute("type"))) {
             return List.of();
         }
+        return nativeLabels(c, e);
+    }
+
+    /** Native form fields, as {@link BrowserQueries#NATIVE_LABEL} has them: a {@code <label>} names their label. */
+    private static final Set<String> NATIVE_FIELDS = Set.of("input", "select", "textarea");
+
+    /**
+     * A native form field's label, as {@link BrowserQueries#NATIVE_LABEL} reads it in a browser: the texts of the
+     * {@code <label>}s around it and {@code for} its id, joined; null for another component or when none labels it
+     * (#1128).
+     */
+    static String nativeLabel(Component c) {
+        Element e = c.getElement();
+        if (e.isTextNode() || !NATIVE_FIELDS.contains(e.getTag()) || "hidden".equals(e.getAttribute("type"))) {
+            return null;
+        }
+        return join(nativeLabels(c, e));
+    }
+
+    /** The texts of the {@code <label>}s around {@code e} and {@code for} its id. */
+    private static List<String> nativeLabels(Component c, Element e) {
         String id = BrowserlessSession.idOf(e);
         List<String> labels = new ArrayList<>();
         for (Element a = e.getParent(); a != null; a = a.getParent()) {
@@ -206,7 +227,8 @@ final class AccessibleNames {
             }
         }
         if (id != null) {
-            uiElements(c).filter(l -> "label".equals(l.getTag()) && id.equals(l.getAttribute("for")))
+            // each label once: the walk reaches a label component's element as a component and under its parent
+            uiElements(c).filter(l -> "label".equals(l.getTag()) && id.equals(l.getAttribute("for"))).distinct()
                     .map(ElementText::of).forEach(labels::add);
         }
         return labels;

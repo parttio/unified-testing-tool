@@ -1,9 +1,12 @@
 package demo;
 
+import com.vaadin.flow.component.Html;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Input;
 import com.vaadin.flow.component.html.ListItem;
 import com.vaadin.flow.component.html.NativeButton;
+import com.vaadin.flow.component.html.NativeLabel;
 import com.vaadin.flow.component.html.OrderedList;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.UnorderedList;
@@ -12,8 +15,8 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 /**
- * Native HTML elements (#1114): headings, lists and plain {@code <button>}s, as a page built without Vaadin's
- * components has them.
+ * Native HTML elements (#1114, #1128): headings, lists, plain {@code <button>}s, a plain {@code <input>} with its
+ * {@code <label>}, and a {@code <video>}, as a page built without Vaadin's components has them.
  */
 @AnonymousAllowed
 @Route("pantry")
@@ -41,6 +44,24 @@ public class PantryView extends VerticalLayout {
         OrderedList steps = new OrderedList(new ListItem("Rinse the lentils"), new ListItem("Simmer for 20 minutes"));
         steps.getElement().setAttribute("aria-label", "Steps");
 
-        add(new H1("Pantry"), new H2("Shopping list"), shopping, addOats, clear, status, new H2("Lentil soup"), steps);
+        Input note = new Input();
+        note.setId("note");
+        note.setPlaceholder("e.g. organic only");
+        NativeLabel noteLabel = new NativeLabel("Note for the shop");
+        noteLabel.setFor(note);
+        Paragraph noteShown = new Paragraph("No note");
+        noteShown.setId("note-shown");
+        note.addValueChangeListener(e -> noteShown.setText(e.getValue().isEmpty() ? "No note" : "Note: " + e.getValue()));
+        // a checkbox is an <input> too, but no text is typed into it: not a UnifiedNativeInput
+        Input delivery = new Input();
+        delivery.setType("checkbox");
+        delivery.setId("delivery");
+        NativeLabel deliveryLabel = new NativeLabel("Deliver it");
+        deliveryLabel.setFor(delivery);
+
+        Html video = new Html("<video src=\"assets/lentils.webm\" aria-label=\"How to cook lentils\" controls muted></video>");
+
+        add(new H1("Pantry"), new H2("Shopping list"), shopping, addOats, clear, status, noteLabel, note, noteShown,
+                deliveryLabel, delivery, new H2("Lentil soup"), steps, video);
     }
 }

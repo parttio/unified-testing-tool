@@ -8,6 +8,8 @@ import java.util.regex.Pattern;
  * {@code ATTRIBUTE} filter whose {@code value} is null matches an element that has the attribute, whatever its value.
  * {@link Kind#WITHOUT_ATTRIBUTE} matches an element that doesn't have the attribute {@code name}: the core adds it to
  * tell apart component classes that share a tag (an {@code Anchor} is an {@code <a>} without {@code router-link}).
+ * With a {@code value}, it matches an element whose attribute {@code name} is not that value, or that hasn't it: a
+ * Wrapper's {@code :not([type="checkbox"])} (#1128).
  */
 public record Filter(Kind kind, String name, String value, boolean exact) {
 
@@ -60,7 +62,7 @@ public record Filter(Kind kind, String name, String value, boolean exact) {
             case WITHOUT_ATTRIBUTE -> "withoutAttribute";
         };
         if (kind == Kind.WITHOUT_ATTRIBUTE) {
-            return method + "(\"" + name + "\")";
+            return method + "(\"" + name + "\"" + (value == null ? "" : ", \"" + value + "\"") + ")";
         }
         String arg = kind == Kind.ATTRIBUTE ? "\"" + name + "\", \"" + value + "\"" : "\"" + value + "\"";
         return method + (exact ? "" : "Containing") + "(" + arg + ")";

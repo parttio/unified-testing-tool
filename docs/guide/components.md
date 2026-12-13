@@ -85,6 +85,12 @@ Its label, error message, helper text, element text and CSS values are the appli
 does a key that types no character: `press “Enter” on password field “Password”`. A key that types one, `a` or
 `Shift+A`, reads `••••` *(unreleased)*.
 
+A plain `<input>` a user types into, such as Flow's `Input`, is a `UnifiedNativeInput`: a Wrapper of its own, since it has none of a Vaadin field's helper text or validation ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). It is found by its accessible name, its placeholder or its label: the `<label>`s around it or `for` its id, as `withLabel(..)` reads them on any native form field. Its User Steps read as a text field's, `fill text field “Note for the shop” with “Organic only”`, and it is listed in the Findable View with its value. A checkbox, radio button, file, range, color, password, hidden or button `<input>` is not one: no text is typed into it, and a password's would reach the reports *(unreleased)*.
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:nativeInput"
+```
+
 ## Typed values
 
 Number and date fields take and return Java types, `null` when empty:
@@ -373,6 +379,14 @@ The password is never written: not in the User Steps, the reports or a failure. 
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ExpenseTest.java:uploadsAFile"
+```
+
+## Video
+
+A plain `<video>` is a `UnifiedVideo`, found by its accessible name, id or test id ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). `getSource()` reads what it plays, as the page gave it, on every Testing Tool. What only a playing browser knows needs a real browser (`@RequiresBrowser`), as Browserless plays no media: `assertThat(video).isLoaded()` waits until the browser knows its length and size, so that it can play; `getDuration()`, `getCurrentTime()`, `isPaused()` and `isSeeking()` read it once; `seek(seconds)` moves it, as dragging its position does, and reads `seek to “0.6” s in video “How to cook lentils”` *(unreleased)*.
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:video"
 ```
 
 ## Chat

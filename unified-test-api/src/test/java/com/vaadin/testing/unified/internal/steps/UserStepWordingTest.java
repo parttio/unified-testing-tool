@@ -21,6 +21,8 @@ import com.vaadin.testing.unified.component.UnifiedCheckbox;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedDiv;
+import com.vaadin.testing.unified.component.UnifiedNativeInput;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.component.UnifiedContainer;
 import com.vaadin.testing.unified.component.UnifiedDialog;
@@ -152,6 +154,50 @@ public class UserStepWordingTest {
                 "focus button “Help”",
                 "see span “How to use” focused"), texts());
         assertEquals(List.of("focus vaadin-button", "focus vaadin-button"), fake.actions);
+    }
+
+    @Test
+    void aNativeInputReadsAsATextField() {
+        fake.add("input", "label", "City").add("input", "type", "checkbox", "label", "Deliver it");
+
+        UnifiedNativeInput city = fake.page.find(UnifiedNativeInput.class).withLabel("City");
+        city.setValue("Turku");
+        assertThat(city).hasValue("Turku");
+        // a checkbox <input> is no text field
+        assertThat(fake.page.find(UnifiedNativeInput.class).withLabel("Deliver it")).doesNotExist();
+
+        assertEquals(List.of(
+                "fill text field “City” with “Turku”",
+                "see text field “City” with value “Turku”",
+                "see no text field “Deliver it”"), texts());
+    }
+
+    @Test
+    void aVideoReadsAsTheUserSeesIt() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.add("video", "label", "How to cook lentils", "readyState", "1");
+
+        UnifiedVideo video = browser.page.find(UnifiedVideo.class).withAccessibleName("How to cook lentils");
+        assertThat(video).isLoaded();
+        video.seek(0.6);
+
+        assertEquals(List.of(
+                "see video “How to cook lentils” loaded",
+                "seek to “0.6” s in video “How to cook lentils”"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+        assertEquals(List.of("property currentTime=0.6"), browser.actions);
+    }
+
+    @Test
+    void whatAVideoPlaysNeedsARealBrowser() {
+        fake.add("video", "src", "lentils.webm");
+
+        UnifiedVideo video = fake.page.find(UnifiedVideo.class);
+        assertEquals("lentils.webm", video.getSource());
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class, video::isLoaded);
+        assertTrue(e.getMessage().startsWith("UnifiedVideo.isLoaded needs a real browser"), e.getMessage());
+        assertThrows(UnsupportedOperationException.class, () -> video.seek(1));
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(video).isLoaded());
     }
 
     @Test

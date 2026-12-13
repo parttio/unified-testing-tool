@@ -32,6 +32,8 @@ import com.vaadin.testing.unified.component.UnifiedAside;
 import com.vaadin.testing.unified.component.UnifiedArticle;
 import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
+import com.vaadin.testing.unified.component.UnifiedNativeInput;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedDiv;
@@ -112,13 +114,14 @@ public final class FindableView {
 
     /** The Wrapper types listed, in this order, before the custom Wrappers the test has looked up. */
     static final List<Class<?>> BUILT_IN = List.of(UnifiedDialog.class, UnifiedConfirmDialog.class, UnifiedLogin.class, UnifiedNotification.class,
-            UnifiedTextField.class, UnifiedTextArea.class, UnifiedEmailField.class, UnifiedPasswordField.class,
+            UnifiedTextField.class, UnifiedTextArea.class, UnifiedEmailField.class, UnifiedPasswordField.class, UnifiedNativeInput.class,
             UnifiedNumberField.class, UnifiedIntegerField.class, UnifiedBigDecimalField.class, UnifiedComboBox.class, UnifiedMultiSelectComboBox.class,
             UnifiedDatePicker.class, UnifiedDateTimePicker.class, UnifiedRadioButtonGroup.class, UnifiedCustomField.class,
             UnifiedCheckbox.class, UnifiedButton.class, UnifiedNativeButton.class, UnifiedLink.class, UnifiedGrid.class, UnifiedTabs.class,
             UnifiedTabSheet.class, UnifiedMenuBar.class, UnifiedSideNav.class, UnifiedSideNavItem.class, UnifiedDetails.class,
             UnifiedAccordionPanel.class, UnifiedUpload.class,
-            UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class, UnifiedDrawerToggle.class);
+            UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class, UnifiedDrawerToggle.class,
+            UnifiedVideo.class);
 
     /**
      * Plain HTML Wrappers listed only for the components that say they are clickable (#523): a role a user
@@ -149,7 +152,7 @@ public final class FindableView {
      */
     static final List<Class<?>> INTERACTIVE = BUILT_IN.stream().filter(type -> !List.of(UnifiedDialog.class,
             UnifiedConfirmDialog.class, UnifiedNotification.class, UnifiedMessageList.class, UnifiedAppLayout.class,
-            UnifiedSideNav.class).contains(type)).toList();
+            UnifiedSideNav.class, UnifiedVideo.class).contains(type)).toList();
 
     /** Last words of a custom filter's name that make it a name, as in the User Steps: {@code withHeaderTitle}. */
     private static final Set<String> NAMING_WORDS = Set.of("title", "text", "name", "label", "caption");
@@ -1679,7 +1682,7 @@ public final class FindableView {
     /** The layout script's targets for these types: each one's own lookup. */
     private static List<com.vaadin.testing.unified.spi.LayoutScript.Target> targets(List<OfType> measured) {
         return measured.stream().map(t -> new com.vaadin.testing.unified.spi.LayoutScript.Target(
-                BrowserQueries.selector(t.tag(), t.selector()), LayoutMeasurement.interactive(t.type()))).toList();
+                BrowserQueries.cssSelector(t.tag(), t.selector()), LayoutMeasurement.interactive(t.type()))).toList();
     }
 
     /** A match of {@code measured}'s target {@code at[0]}, position {@code at[1]}, as its line names it; or null. */

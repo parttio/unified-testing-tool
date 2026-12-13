@@ -146,7 +146,7 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
             case THEME -> "theme";
             // UnifiedLink.withHref(..): where the link goes reads as such
             case ATTRIBUTE -> "href".equals(f.name()) ? "href" : "attribute " + f.name();
-            case WITHOUT_ATTRIBUTE -> "without attribute " + f.name();
+            case WITHOUT_ATTRIBUTE -> "without attribute " + f.name() + (f.value() == null ? "" : " " + Phrase.quote(f.value()));
         };
         if (f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE) {
             return what;
