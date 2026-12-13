@@ -105,6 +105,7 @@ What doesn't work the same on every Testing Tool yet. The full list, with the ga
 
 | Area | State |
 |---|---|
+| Browserless: `hover()`, `doubleClick()` *(unreleased)* | simulated: the events a pointer fires reach the application's listeners; CSS `:hover` and a web component's client-side hover (a Tooltip) don't happen. Only `hover()` moves the pointer, so a click elsewhere doesn't make the hovered component hear it leave ([#1137](https://github.com/parttio/unified-testing-tool/issues/1137)) |
 | Browserless: searching inside Grid row details (`row.details()`) | throws; toggling and checking details works |
 | Browserless: `page.reload()`, `pressKey`, `dispatchEvent` | simulated: events bubble from the target to the UI; `page.pressKey` goes to the focused component or the open dialog; client-side behaviour (e.g. typing text, Tab moving focus) doesn't happen ([#66](https://github.com/parttio/unified-testing-tool/issues/66)) |
 | Browserless: signing in through a login form with an `action` (a form post, such as Spring Security's `/login`) | `UnifiedLogin.login(..)` fails: Browserless fires the component's `LoginEvent` and can't submit a form post. Add `@RequiresBrowser`, or sign in with `@WithMockUser` ([#582](https://github.com/parttio/unified-testing-tool/issues/582)) |

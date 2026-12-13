@@ -12,6 +12,18 @@ public interface UnifiedWrapper extends HasEscapeHatch {
     /** Returns a view of this wrapper with another timeout for Auto-Wait and assertions. */
     UnifiedWrapper withTimeout(Duration timeout);
 
+    /**
+     * Moves the pointer over the component, as a user rests the mouse on it; Auto-Wait. The User Step reads
+     * "hover span “Test”". See {@link UnifiedElement#hover()} for what each Testing Tool does.
+     */
+    default void hover() { element().hover(); }
+
+    /**
+     * Double-clicks the component as a user does; Auto-Wait. The User Step reads "double-click …". See
+     * {@link UnifiedElement#doubleClick()} for what each Testing Tool does.
+     */
+    default void doubleClick() { element().doubleClick(); }
+
     // getters: immediate, no retry
     default boolean isVisible() { return element().isVisible(); }
     default boolean isEnabled() { return element().isEnabled(); }

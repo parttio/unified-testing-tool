@@ -347,7 +347,7 @@ final class FakePage {
                         actions.add("property " + args[0] + "=" + args[1]);
                         yield null;
                     }
-                    case "click", "focus", "pressKey" -> {
+                    case "click", "focus", "pressKey", "hover", "doubleClick" -> {
                         actions.add(method.getName() + " " + component.get("tag"));
                         if (method.getName().equals("click")) {
                             if (clickError != null) {

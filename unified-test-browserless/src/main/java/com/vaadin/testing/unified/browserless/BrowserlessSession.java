@@ -45,6 +45,7 @@ final class BrowserlessSession implements AdapterSession {
     private boolean routeErrorsToSession;
     /** The component the current User Step acts on: set by an action, cleared by the next lookup or snapshot. */
     private Component target;
+    private final BrowserlessPointer pointer = new BrowserlessPointer();
     private final BrowserlessConfirmDialogButtons confirmDialogButtons = new BrowserlessConfirmDialogButtons();
 
     /** The test's own page: owns the app and the user. */
@@ -112,6 +113,11 @@ final class BrowserlessSession implements AdapterSession {
     BrowserlessSession routeErrorsToSession(boolean route) {
         this.routeErrorsToSession = route;
         return this;
+    }
+
+    /** This session's pointer: where a hover rests. */
+    BrowserlessPointer pointer() {
+        return pointer;
     }
 
     /**

@@ -21,7 +21,7 @@ Guide: [Navigation, users and windows](https://parttio.github.io/unified-testing
 ## Every Wrapper
 
 - **Filters:** `all()`, `visible()`, `where(Predicate<UnifiedElement>)`, `withAccessibleName(String)`, `withAccessibleNameContaining(String)`, `withAttribute(String, String)`, `withClassName(String)`, `withClassNames(String...)`, `withId(String)`, `withProperty(String, Object)`, `withTestId(String)`, `withTheme(String)`
-- **Methods:** `element() → UnifiedElement`, `isEnabled() → boolean`, `isVisible() → boolean`, `tryUnwrap(Class<T>) → Optional<T>`, `unwrap(Class<T>) → T`, `withTimeout(Duration) → UnifiedWrapper`
+- **Methods:** `doubleClick()`, `element() → UnifiedElement`, `hover()`, `isEnabled() → boolean`, `isVisible() → boolean`, `tryUnwrap(Class<T>) → Optional<T>`, `unwrap(Class<T>) → T`, `withTimeout(Duration) → UnifiedWrapper`
 - **Checks, `assertThat(UnifiedWrapper)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasCssValue(String, String)`, `hasProperty(String, Object)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `isDisabled()`, `isEnabled()`, `isHidden()`, `isInViewport()`, `isNotClipped()`, `isVisible()`
 
 ## Wrappers

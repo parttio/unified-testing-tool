@@ -153,7 +153,7 @@ class ShellTest {
         assertThat(Report.card(page)).exists();
         Map<String, String> glossary = Glossary.read();
         UnifiedSpan word = Report.intro(page).find(UnifiedSpan.class).withClassName("term").withAttribute("data-term", "To-do");
-        UnifiedContainer tip = page.find(UnifiedContainer.class).withId("term-tip");
+        UnifiedDiv tip = page.find(UnifiedDiv.class).withId("term-tip");
         assertThat(tip).isHidden();
 
         // the keyboard: Tab reaches it, and its definition shows, as a tooltip and as its description
@@ -169,12 +169,12 @@ class ShellTest {
         assertThat(tip).isHidden();
         assertThat(Report.card(page)).isVisible();
 
-        // the mouse: a stopgap, the Unified API can't hover yet (#1137), so the page hears the events a pointer makes
+        // the mouse: resting on a word shows its definition, and moving off it hides it
         UnifiedSpan test = Report.intro(page).find(UnifiedSpan.class).withClassName("term").withAttribute("data-term", "Test");
-        test.element().dispatchEvent("mouseover");
+        test.hover();
         assertThat(tip).isVisible();
         assertThat(tip).hasText(glossary.get("Test"));
-        test.element().dispatchEvent("mouseout");
+        Report.runWords(page).hover();
         assertThat(tip).isHidden();
         assertThat(page).hasNoErrors();
     }
