@@ -1,6 +1,8 @@
 package com.vaadin.testing.unified.browserless;
 
+import com.vaadin.browserless.Clickable;
 import com.vaadin.browserless.ComponentTester;
+import com.vaadin.browserless.MetaKeys;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Focusable;
 import com.vaadin.flow.component.HasValue;
@@ -257,16 +259,38 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
             return;
         }
         session.act(component, () -> {
-            if (tester().getClass() != ComponentTester.class && hasTesterMethod("click", 0)) {
-                invokeTester("click"); // a component's own tester (Button, ...): its usability checks
+            ComponentTester<?> tester = tester();
+            if (overridesClick(tester)) {
+                invokeTester("click"); // an Anchor navigates, a Checkbox or RadioButton toggles, a SideNav expands
+            } else if (tester.getClass() != ComponentTester.class) {
+                // a component's own tester (Button, H1, ...): its usability checks, and focus moved as a click does
+                tester.ensureComponentIsUsable();
+                UI ui = BrowserlessKeys.moveFocusTo(component);
+                BrowserlessPointer.click(component);
+                BrowserlessKeys.flushFocus(ui);
             } else {
                 // a DOM click: element listeners and @DomEvent("click") component listeners both run
-                com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(component, "click");
+                BrowserlessPointer.click(component);
             }
             // the application's own button of a ConfirmDialog: the dialog answers, as the web component does
             BrowserlessCoreSetAccess.ConfirmDialogAccessImpl.clicked(component);
             session.window().roundTrip();
         });
+    }
+
+    /**
+     * A tester whose click does more than fire a click: it overrides Browserless's {@link Clickable#click()}. The
+     * others' click fires a {@code ClickEvent} past Flow's click-count filters, so a click would also run a
+     * double-click listener (#1155); those are clicked as a DOM event instead ({@link BrowserlessPointer#click}).
+     */
+    private static boolean overridesClick(ComponentTester<?> tester) {
+        try {
+            return tester.getClass().getMethod("click").getDeclaringClass() != Clickable.class
+                    || tester.getClass().getMethod("click", int.class, MetaKeys.class)
+                            .getDeclaringClass() != Clickable.class;
+        } catch (NoSuchMethodException e) {
+            return true; // every ComponentTester is Clickable; should that change, leave the tester its own click
+        }
     }
 
     @Override

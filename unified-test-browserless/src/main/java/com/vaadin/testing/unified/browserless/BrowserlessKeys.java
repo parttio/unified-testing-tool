@@ -124,6 +124,24 @@ final class BrowserlessKeys {
     }
 
     /**
+     * Moves Browserless's simulated focus to the component a user interacts with, as a click or typing does in a
+     * browser: the focused component hears {@code blur}, the new one {@code focus} if it can take focus. The UI to
+     * {@link #flushFocus} afterwards, even if the interaction detaches the component; null if the tracking has moved.
+     */
+    static UI moveFocusTo(Component component) {
+        return BrowserlessClientValues.focusTracker("moveFocusTo", Component.class, component) instanceof UI ui
+                ? ui
+                : null;
+    }
+
+    /** Takes in the application's own {@code focus()} and {@code blur()} calls, as the browser would run them. */
+    static void flushFocus(UI ui) {
+        if (ui != null) {
+            BrowserlessClientValues.focusTracker("flush", UI.class, ui);
+        }
+    }
+
+    /**
      * Whether the component has Browserless's simulated focus: what its focus tracking last focused, then the
      * application's own {@code focus()} and {@code blur()} calls not yet sent, the last one winning, as the tracker
      * would take them in. A read: unlike the tracker's flush, it sends nothing, fires no focus or blur listener and

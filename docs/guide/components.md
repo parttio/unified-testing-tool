@@ -29,7 +29,7 @@ What shows while the pointer rests on a component shows on `hover()`, and goes w
 --8<-- "unified-test-demo/src/test/java/demo/PointerTest.java:doubleClick"
 ```
 
-Browserless has no pointer: it fires the events a browser would, so the application's listeners run (`addEventListener("mouseenter", ..)`, `addDoubleClickListener`), but CSS `:hover` and a web component's own hover, such as a Tooltip's, don't.
+Browserless has no pointer: it fires the events a browser would, so the application's listeners run (`addEventListener("mouseenter", ..)`, `addDoubleClickListener`), but CSS `:hover` and a web component's own hover, such as a Tooltip's, don't. A single `click()` runs `addSingleClickListener` and not `addDoubleClickListener` on every Testing Tool, as a browser tells them apart.
 
 ## Focus and full screen
 

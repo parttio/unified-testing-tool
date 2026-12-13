@@ -5,12 +5,16 @@ import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
+import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Hover and double-click on every Testing Tool (#1137): the application's listeners hear the pointer. */
+/**
+ * Hover and double-click on every Testing Tool (#1137): the application's listeners hear the pointer. A single click
+ * is told apart from a double-click, as a browser does (#1155).
+ */
 @UnifiedSpringBootTest
 class PointerTest {
 
@@ -45,4 +49,25 @@ class PointerTest {
         assertThat(favourite).hasText("A favourite");
     }
     // --8<-- [end:doubleClick]
+
+    @Test
+    @DisplayName("A single click on a recipe's title only hints at the double-click")
+    void clicksATitleOnce(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+        UnifiedParagraph favourite = page.find(UnifiedParagraph.class).withId("favourite");
+
+        // Flow's click-count filters: a single click runs the single-click listener, not the double-click one
+        page.find(UnifiedHeading.class).withText("Lentil soup").click();
+        assertThat(favourite).hasText("Double-click to keep it as a favourite");
+    }
+
+    @Test
+    @DisplayName("A single click on a tip marks it as read, and doesn't pin it")
+    void clicksATipOnce(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+        UnifiedParagraph tipState = page.find(UnifiedParagraph.class).withId("tip-state");
+
+        page.find(UnifiedSection.class).withText("Tip: add a squeeze of lemon at the end.").click();
+        assertThat(tipState).hasText("Tip read");
+    }
 }
