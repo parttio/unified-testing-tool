@@ -112,9 +112,9 @@ public final class CannedReview implements BaseUrlProvider {
         return "http://127.0.0.1:" + get().server.port();
     }
 
-    /** The path that opens the served report and lets its buttons run jobs: what {@code mvn unified:review} opens. */
-    String entryPath() {
-        return "/?token=" + server.token();
+    /** The token that lets the served report's buttons run jobs: {@code mvn unified:review} opens {@code /?token=..}. */
+    String token() {
+        return server.token();
     }
 
     /** The person's change in their IDE: CheckoutTest now checks the receipt, and a recheck passes. */

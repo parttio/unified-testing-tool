@@ -30,7 +30,7 @@ class FixAFailingTestTest {
     @DisplayName("A developer follows the first To-do, fixes the test and rechecks it")
     void followsTheFirstToDoAndFixesTheTest(UnifiedPage page) {
         CannedReview review = CannedReview.get();
-        page.navigate(review.entryPath());
+        page.navigate("/?token=" + page.secret(review.token()));
 
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).hasText("1 test fails. 1 thing to do.");
         assertThat(page.find(UnifiedLink.class).withText("To do 1 left")).exists();

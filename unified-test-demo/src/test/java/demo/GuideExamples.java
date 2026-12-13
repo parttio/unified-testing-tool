@@ -354,6 +354,12 @@ class GuideExamples {
         // --8<-- [end:secret]
     }
 
+    void secretPath(UnifiedPage page, String token) {
+        // --8<-- [start:secretPath]
+        page.navigate("review?token=" + page.secret(token));
+        // --8<-- [end:secretPath]
+    }
+
     // --8<-- [start:peopleViewLookups]
     final class PeopleViewLookups {
 
