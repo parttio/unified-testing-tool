@@ -54,7 +54,7 @@ App layout, Flow's `AppLayout`. Guide: [Working with components, App layout](htt
 
 Article, any Flow component rendered as `<article>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click article “…”
 - **Reads:** `getText() → String`
@@ -65,7 +65,7 @@ Article, any Flow component rendered as `<article>`. Guide: [Working with compon
 
 Aside, any Flow component rendered as `<aside>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click aside “…”
 - **Reads:** `getText() → String`
@@ -87,7 +87,7 @@ Decimal field, Flow's `BigDecimalField`. Guide: [Working with components, Typed 
 
 Button, Flow's `Button`. Guide: [Working with components, Buttons and menus](https://parttio.github.io/unified-testing-tool/guide/components/#buttons-and-menus).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click button “…”
 - **Reads:** `getText() → String`
@@ -201,7 +201,7 @@ Dialog, Flow's `Dialog`. Guide: [Working with components, Dialogs and notificati
 
 Div, any Flow component rendered as `<div>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click div “…”
 - **Reads:** `getText() → String`
@@ -231,7 +231,7 @@ Email field, Flow's `EmailField`. Guide: [Working with components, Text fields](
 
 Footer, any Flow component rendered as `<footer>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click footer “…”
 - **Reads:** `getText() → String`
@@ -268,7 +268,7 @@ Grid, Flow's `Grid`. Guide: [Grid](https://parttio.github.io/unified-testing-too
 
 Header, any Flow component rendered as `<header>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click header “…”
 - **Reads:** `getText() → String`
@@ -279,7 +279,7 @@ Header, any Flow component rendered as `<header>`. Guide: [Working with componen
 
 Heading, any Flow component rendered as `<h1, h2, h3, h4, h5, h6>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withLevel(int)`, `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withLevel(int)`, `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click heading “…”
 - **Reads:** `getLevel() → int`, `getText() → String`
@@ -300,7 +300,7 @@ Integer field, Flow's `IntegerField`. Guide: [Working with components, Typed val
 
 Link, any Flow component rendered as `<a>`. Guide: [Working with components, Links](https://parttio.github.io/unified-testing-tool/guide/components/#links).
 
-- **Filters:** `withHref(String)`, `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withHref(String)`, `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click link “…”
 - **Reads:** `getHref() → String`, `getText() → String`
@@ -319,7 +319,7 @@ List, any Flow component rendered as `<ol, ul>`. Guide: [Working with components
 
 List item, any Flow component rendered as `<li>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click list item “…”
 - **Reads:** `getText() → String`
@@ -341,7 +341,7 @@ Login, Flow's `AbstractLogin`. Guide: [Working with components, Login](https://p
 
 Main, any Flow component rendered as `<main>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click main “…”
 - **Reads:** `getText() → String`
@@ -398,7 +398,7 @@ Multi-select combo box, Flow's `MultiSelectComboBox`. Guide: [Working with compo
 
 Native button, any Flow component rendered as `<button>`. Guide: [Working with components, Buttons and menus](https://parttio.github.io/unified-testing-tool/guide/components/#buttons-and-menus).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click button “…”
 - **Reads:** `getText() → String`
@@ -419,7 +419,7 @@ Native input, any Flow component rendered as `<input>`. Guide: [Working with com
 
 Nav, any Flow component rendered as `<nav>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click nav “…”
 - **Reads:** `getText() → String`
@@ -430,7 +430,7 @@ Nav, any Flow component rendered as `<nav>`. Guide: [Working with components, Pl
 
 Notification, Flow's `Notification`. Guide: [Working with components, Dialogs and notifications](https://parttio.github.io/unified-testing-tool/guide/components/#dialogs-and-notifications).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Reads:** `getText() → String`, `isOpen() → boolean`
 - **Checks:** those of every Wrapper, and `isClosed()`, `isOpen()`
 
@@ -449,7 +449,7 @@ Number field, Flow's `NumberField`. Guide: [Working with components, Typed value
 
 Paragraph, any Flow component rendered as `<p>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click paragraph “…”
 - **Reads:** `getText() → String`
@@ -481,7 +481,7 @@ Radio button group, Flow's `RadioButtonGroup`. Guide: [Working with components, 
 
 Section, any Flow component rendered as `<section>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click section “…”
 - **Reads:** `getText() → String`
@@ -514,7 +514,7 @@ Side nav item, Flow's `SideNavItem`. Guide: [Working with components, Side navig
 
 Span, any Flow component rendered as `<span>`. Guide: [Working with components, Plain HTML and text](https://parttio.github.io/unified-testing-tool/guide/components/#plain-html-and-text).
 
-- **Filters:** `withText(String)`, `withTextContaining(String)`
+- **Filters:** `withText(String)`, `withTextContaining(String)`, `withTextMatching(Pattern)`, `withTextMatching(String)`
 - **Actions**, each with the User Step it reports:
   - `click()`: click span “…”
 - **Reads:** `getText() → String`

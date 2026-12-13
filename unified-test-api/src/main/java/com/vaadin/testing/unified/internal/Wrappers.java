@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * Implements Wrapper interfaces at runtime (ADR 0003): their default methods, and the filters their mixins
@@ -304,6 +305,8 @@ public final class Wrappers {
                 case "withAccessibleNameContaining" -> source.with(new Filter(Filter.Kind.ACCESSIBLE_NAME, null, (String) args[0], false));
                 case "withText" -> source.with(new Filter(Filter.Kind.TEXT, null, (String) args[0], true));
                 case "withTextContaining" -> source.with(new Filter(Filter.Kind.TEXT, null, (String) args[0], false));
+                case "withTextMatching" -> source.with(Filter.textMatching(
+                        args[0] instanceof Pattern p ? p : Pattern.compile((String) args[0])));
                 case "withPlaceholder" -> source.with(new Filter(Filter.Kind.PLACEHOLDER, null, (String) args[0], true));
                 case "withTestId" -> source.with(new Filter(Filter.Kind.TEST_ID, null, (String) args[0], true));
                 case "withId" -> source.with(new Filter(Filter.Kind.ID, null, (String) args[0], true));

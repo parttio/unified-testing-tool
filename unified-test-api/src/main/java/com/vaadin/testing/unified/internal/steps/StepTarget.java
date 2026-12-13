@@ -139,6 +139,7 @@ public record StepTarget(String kind, String name, List<String> filters, boolean
             case LABEL -> "label";
             case ACCESSIBLE_NAME -> "accessible name";
             case TEXT -> "text";
+            case TEXT_MATCHING -> "text matching";
             case PLACEHOLDER -> "placeholder";
             case TEST_ID -> "test id";
             case ID -> "id";

@@ -29,6 +29,26 @@ class ConsoleFindTest {
     }
 
     @Test
+    void aLookupByATextPatternRunsWithItsJavaString() {
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42").add("vaadin-button", "text", "Save");
+
+        assertTrue(find("page.find(UnifiedButton.class).withTextMatching(\"Recheck \\\\d+, .+\")")
+                .startsWith("{\"matches\": 1,"), "one match");
+    }
+
+    @Test
+    void aLookupByATextPatternIsWrittenAsJavaInTheStepsCode() {
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42");
+
+        com.vaadin.testing.unified.component.UnifiedButton recheck = fake.page
+                .find(com.vaadin.testing.unified.component.UnifiedButton.class).withTextMatching("Recheck \\d+, .+");
+
+        assertEquals("page.find(UnifiedButton.class).withTextMatching(\"Recheck \\\\d+, .+\")",
+                com.vaadin.testing.unified.internal.StepCode.lookup(
+                        com.vaadin.testing.unified.internal.Wrappers.lazyElementOf(recheck)));
+    }
+
+    @Test
     void aMissAnswersDidYouMeanWithLookupsInTheSameForm() {
         fake.add("vaadin-text-field", "label", "Email").add("vaadin-text-field", "label", "Name");
 

@@ -485,7 +485,7 @@ final class PlaywrightSession implements AdapterSession {
                 case TEST_ID -> "withTestId";
                 case ID -> "withId";
                 case CLASS_NAME -> "withClassName";
-                case THEME, ATTRIBUTE, WITHOUT_ATTRIBUTE -> null;
+                case THEME, ATTRIBUTE, WITHOUT_ATTRIBUTE, TEXT_MATCHING -> null;
             };
             if (f.kind() == Filter.Kind.THEME) {
                 query = invoke(query, "withTheme", new Class<?>[] { String.class }, f.value());
@@ -506,11 +506,12 @@ final class PlaywrightSession implements AdapterSession {
      * withAccessibleName matches each aria-labelledby target on its own, where getAccessibleName() joins them all
      * (#641); its withText reads the component's own text, without the children in a named slot such as a
      * button's prefix or suffix, where getText() reads them all, in DOM order (#283, parttio/dramafinder#357); and
-     * its queries have no attribute without a value, nor a negation.
+     * its queries have no attribute without a value, nor a negation, nor a text pattern (#1149).
      */
     private static boolean checkedInPage(Filter f) {
         return f.kind() == Filter.Kind.LABEL || f.kind() == Filter.Kind.ACCESSIBLE_NAME || f.kind() == Filter.Kind.TEXT
-                || f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null || f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE;
+                || f.kind() == Filter.Kind.TEXT_MATCHING || f.kind() == Filter.Kind.ATTRIBUTE && f.value() == null
+                || f.kind() == Filter.Kind.WITHOUT_ATTRIBUTE;
     }
 
     /** The batched view's script, with a grid's summary read as {@link PlaywrightGridAccess} reads it (#840). */

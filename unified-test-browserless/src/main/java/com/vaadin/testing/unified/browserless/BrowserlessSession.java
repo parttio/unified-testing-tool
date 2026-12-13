@@ -591,7 +591,7 @@ final class BrowserlessSession implements AdapterSession {
                     || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
                     || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c));
             // getText(), as in a browser: Browserless's own withText reads the element's own text only
-            case TEXT -> f.matches(new BrowserlessElement(this, c).getText());
+            case TEXT, TEXT_MATCHING -> f.matches(new BrowserlessElement(this, c).getText());
             case PLACEHOLDER -> f.matches(placeholderOf(e));
             case TEST_ID -> f.value().equals(e.getAttribute("data-testid"));
             case ID -> f.value().equals(idOf(e));

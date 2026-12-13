@@ -37,6 +37,7 @@ class ProfileParityTest {
         page.find(UnifiedButton.class).withText("Save").click();
 
         assertThat(page.find(UnifiedNotification.class)).isOpen().hasText("Saved Alice").hasTextMatching("Saved \\w+");
+        assertThat(page.find(UnifiedNotification.class).withTextMatching("Saved \\w+")).exists();
         assertThat(name).hasValue("Alice").isValid();
     }
 

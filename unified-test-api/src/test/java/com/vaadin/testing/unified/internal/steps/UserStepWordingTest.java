@@ -605,6 +605,33 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aLookupByATextPatternReadsAsTextMatching() {
+        // issue #1149: find a component by a text with a time in it
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42").add("vaadin-button", "text", "Recheck everything");
+
+        fake.page.find(UnifiedButton.class).withTextMatching("Recheck \\d+, \\d\\d:\\d\\d").click();
+        assertThat(fake.page.find(UnifiedButton.class)
+                .withTextMatching(java.util.regex.Pattern.compile("recheck \\d.*", java.util.regex.Pattern.CASE_INSENSITIVE)))
+                .exists();
+        assertThat(fake.page.find(UnifiedButton.class).withTextMatching("Recheck .+")).hasCount(2);
+
+        assertEquals(List.of("click button (text matching “Recheck \\d+, \\d\\d:\\d\\d”)",
+                "see button (text matching “(?i)recheck \\d.*”)",
+                "see 2 buttons (text matching “Recheck .+”)"), texts());
+    }
+
+    @Test
+    void anInvalidLookupPatternFailsAtTheCall() {
+        fake.add("vaadin-button", "text", "Save");
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> fake.page.find(UnifiedButton.class).withTextMatching("Save (\\d+"));
+        assertThrows(IllegalArgumentException.class, () -> fake.page.find(UnifiedButton.class)
+                .withTextMatching(java.util.regex.Pattern.compile("Save", java.util.regex.Pattern.COMMENTS)));
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
     void anInvalidTextPatternFailsAtTheCallWithoutWaiting() {
         fake.add("vaadin-button", "text", "Save");
         long start = System.nanoTime();

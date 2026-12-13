@@ -37,6 +37,11 @@ public final class StepCode {
             sb.append(source.wrapperName().replace(")", ".class)"));
         }
         for (Filter filter : source.filters().subList(source.selectorFilters(), source.filters().size())) {
+            // a pattern's backslashes: Filter writes them as Java does (#1149)
+            if (filter.kind() == Filter.Kind.TEXT_MATCHING) {
+                sb.append('.').append(filter);
+                continue;
+            }
             String code = filter.toString();
             if (filter.value() != null && hasSpecial(filter.value()) || filter.name() != null && hasSpecial(filter.name())) {
                 return null;

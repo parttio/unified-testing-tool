@@ -119,6 +119,18 @@ class NavigationTest {
     }
     // --8<-- [end:hasTextMatching]
 
+    // --8<-- [start:withTextMatching]
+    @Test
+    @DisplayName("The user finds the shipment line by its pattern, whatever the number is")
+    void findsTheShipmentLineByAPattern(UnifiedPage page) {
+        page.navigate("shipment/42");
+
+        // a lookup by a pattern for the whole text, as hasTextMatching(..) checks it
+        assertThat(page.find(UnifiedParagraph.class).withTextMatching("Shipment \\d+")).hasText("Shipment 42");
+        assertThat(page.find(UnifiedParagraph.class).withTextMatching("\\d+")).doesNotExist();
+    }
+    // --8<-- [end:withTextMatching]
+
     @Test
     @DisplayName("A path pattern may start with a slash and matches the whole path")
     void aPathPatternMatchesTheWholePath(UnifiedPage page) {
