@@ -296,6 +296,7 @@ Link, any Flow component rendered as `<a>`. Guide: [Working with components, Lin
 - **Actions**, each with the User Step it reports:
   - `click()`: click link “…”
 - **Reads:** `getHref() → String`, `getText() → String`
+- **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
 - **Checks:** those of every Wrapper, and `hasHref(String)`
 
 ### `UnifiedList`

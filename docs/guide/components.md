@@ -184,6 +184,14 @@ Tool: `profile` for a `RouterLink` to the profile view, not the absolute URL a b
 --8<-- "unified-test-demo/src/test/java/demo/LinkTest.java:readsALink"
 ```
 
+A link is a Scope *(unreleased)*: a link made of parts, such as a menu item with its count or a card with a number
+and a title, is looked in as a section or a list is. The User Steps name the link: `see span “12” (class name
+“count”) in link “Team 12”`.
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/LinkPartsTest.java:looksInsideALink"
+```
+
 ## App layout
 
 `UnifiedAppLayout` is an `AppLayout`, the application's frame. On a narrow [Viewport](configuration.md#viewports) its

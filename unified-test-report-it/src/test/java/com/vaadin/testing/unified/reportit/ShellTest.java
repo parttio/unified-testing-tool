@@ -70,8 +70,8 @@ class ShellTest {
         // as many as the top bar counts
         assertThat(Report.menuCount(page, "all")).hasText("5 tests");
         assertThat(Report.menuCount(page, "video")).hasText("2 videos");
-        assertThat(Report.menu(page, "home").current()).exists();
-        assertThat(page.find(UnifiedNav.class).withAccessibleName("Main menu").find(ReportLink.class).current()).hasCount(1);
+        assertThat(Report.menu(page, "home").withAttribute("aria-current", "page")).exists();
+        assertThat(page.find(UnifiedNav.class).withAccessibleName("Main menu").find(UnifiedLink.class).withAttribute("aria-current", "page")).hasCount(1);
         // Help, at the bottom of the menu
         UnifiedNativeButton help = page.find(UnifiedNativeButton.class).withId("help-toggle");
         assertThat(help).isVisible();
@@ -86,7 +86,7 @@ class ShellTest {
 
         Report.menu(page, "all").click();
         assertThat(Report.title(page)).hasText("All tests");
-        assertThat(Report.menu(page, "all").current()).exists();
+        assertThat(Report.menu(page, "all").withAttribute("aria-current", "page")).exists();
         assertThat(Report.crumbs(page)).hasItems("All tests");
         assertThat(page.find(UnifiedSpan.class).withId("count")).hasText("5 of 5");
         // the notice is on every page

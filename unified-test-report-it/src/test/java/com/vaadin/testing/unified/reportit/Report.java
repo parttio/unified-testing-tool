@@ -65,8 +65,8 @@ final class Report {
     }
 
     /** The main menu's item for a page of the run: {@code home} (To do), {@code all}, {@code video}, {@code compare}. */
-    static ReportLink menu(UnifiedPage page, String item) {
-        return page.find(UnifiedNav.class).withAccessibleName("Main menu").find(ReportLink.class)
+    static UnifiedLink menu(UnifiedPage page, String item) {
+        return page.find(UnifiedNav.class).withAccessibleName("Main menu").find(UnifiedLink.class)
                 .withAttribute("data-item", item);
     }
 
