@@ -239,7 +239,7 @@ class ComparedToolsTest {
         diff.find(UnifiedLink.class).withText("See both →").click();
         assertThat(Report.tab(page, "both").withAttribute("aria-selected", "true")).hasText("Both runs");
         assertThat(Report.crumbs(page)).hasItems("Compare", "1. Make a test end the same on Browserless");
-        assertThat(Report.menu(page, "compare").withAttribute("aria-current", "page")).exists();
+        assertThat(Report.current(Report.menu(page, "compare"))).exists();
         UnifiedContainer card = Report.card(page);
         assertThat(card.find(UnifiedParagraph.class).withText("The runs take the same steps up to step 1, then part at step 2.")).exists();
         for (String tool : List.of("Browserless", "Playwright")) {

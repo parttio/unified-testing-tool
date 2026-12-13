@@ -18,12 +18,12 @@ class LinkPartsTest {
 
     // --8<-- [start:looksInsideALink]
     @Test
-    @DisplayName("The Team menu item counts 12")
+    @DisplayName("The People menu item counts 12")
     void readsAPartOfALink(UnifiedPage page) {
         page.navigate(LinkPartsView.class);
-        UnifiedLink team = page.find(UnifiedLink.class).withHref("people");
+        UnifiedLink people = page.find(UnifiedLink.class).withHref("people");
 
-        assertThat(team.find(UnifiedSpan.class).withClassName("count")).hasText("12");
+        assertThat(people.find(UnifiedSpan.class).withClassName("count")).hasText("12");
     }
     // --8<-- [end:looksInsideALink]
 
@@ -37,7 +37,7 @@ class LinkPartsTest {
                 .map(link -> link.find(UnifiedSpan.class).withClassName("count").getText()).toList();
 
         assertEquals(List.of("3", "3", "12"), counts);
-        assertThat(menu.find(UnifiedLink.class).withText("Messages 3").find(UnifiedSpan.class).withText("Messages"))
+        assertThat(menu.find(UnifiedLink.class).withText("Profile 3").find(UnifiedSpan.class).withText("Profile"))
                 .exists();
     }
 
@@ -45,10 +45,10 @@ class LinkPartsTest {
     @DisplayName("A link still follows where it goes after a test looked inside it")
     void followsALinkLookedInto(UnifiedPage page) {
         page.navigate(LinkPartsView.class);
-        UnifiedLink team = page.find(UnifiedLink.class).withHref("people");
-        assertThat(team.find(UnifiedSpan.class).withClassName("count")).hasText("12");
+        UnifiedLink people = page.find(UnifiedLink.class).withHref("people");
+        assertThat(people.find(UnifiedSpan.class).withClassName("count")).hasText("12");
 
-        team.click();
+        people.click();
 
         assertThat(page).isAt(PeopleView.class);
     }
@@ -57,15 +57,16 @@ class LinkPartsTest {
     @DisplayName("The Findable View finds a count that two menu items share through its link")
     void theFindableViewLooksInsideALink(UnifiedPage page) {
         page.navigate(LinkPartsView.class);
-        page.find(UnifiedSpan.class).withText("12").getText(); // looked up: spans are listed in full
+        // the Findable View lists plain spans only once the test has looked one up
+        page.find(UnifiedSpan.class).withText("12").getText();
 
         List<String> threes = page.describe().lines().skip(1).filter(l -> l.startsWith("span “3”"))
                 .map(l -> l.replaceAll(" {2,}", "  ")).toList();
 
         assertEquals(List.of(
-                "span “3”  not unique: 2 alike; one in link “Messages 3”: page.find(UnifiedLink.class)"
-                        + ".withText(\"Messages 3\").find(UnifiedSpan.class).withText(\"3\")",
-                "span “3”  not unique: 2 alike; one in link “Tasks 3”: page.find(UnifiedLink.class)"
-                        + ".withText(\"Tasks 3\").find(UnifiedSpan.class).withText(\"3\")"), threes);
+                "span “3”  not unique: 2 alike; one in link “Profile 3”: page.find(UnifiedLink.class)"
+                        + ".withText(\"Profile 3\").find(UnifiedSpan.class).withText(\"3\")",
+                "span “3”  not unique: 2 alike; one in link “Notes 3”: page.find(UnifiedLink.class)"
+                        + ".withText(\"Notes 3\").find(UnifiedSpan.class).withText(\"3\")"), threes);
     }
 }

@@ -539,13 +539,13 @@ public class UserStepWordingTest {
     @Test
     void aLookupInsideALinkNamesTheLink() {
         // issue #1134: a menu item made of a label and a count
-        fake.add("a", "text", "Team 12", "testId", "team");
-        fake.add("span", "in", "team", "text", "12", "className", "count");
-        UnifiedLink team = fake.page.find(UnifiedLink.class).withText("Team 12");
+        fake.add("a", "text", "People 12", "testId", "people");
+        fake.add("span", "in", "people", "text", "12", "className", "count");
+        UnifiedLink people = fake.page.find(UnifiedLink.class).withText("People 12");
 
-        assertThat(team.find(UnifiedSpan.class).withClassName("count")).hasText("12");
+        assertThat(people.find(UnifiedSpan.class).withClassName("count")).hasText("12");
 
-        assertEquals(List.of("see span “12” (class name “count”) in link “Team 12”"), texts());
+        assertEquals(List.of("see span “12” (class name “count”) in link “People 12”"), texts());
     }
 
     @Test

@@ -70,6 +70,16 @@ final class Report {
                 .withAttribute("data-item", item);
     }
 
+    /** The screenshot in {@code where}: a link that opens it, its image and the boxes drawn on it inside. */
+    static UnifiedLink shot(Scope where) {
+        return where.find(UnifiedLink.class).withClassName("shot");
+    }
+
+    /** The one of these links marked as the page shown, {@code aria-current="page"}. */
+    static UnifiedLink current(UnifiedLink links) {
+        return links.withAttribute("aria-current", "page");
+    }
+
     /**
      * The main menu's list of the run's pages, each item its label and its count: {@code
      * assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Videos")}.
