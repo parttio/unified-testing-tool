@@ -4,7 +4,7 @@ status: accepted
 
 # A test checks that no request leaves the application
 
-The Unified Report must work offline: no CDN, no web font, no analytics. Its raw Playwright tests failed on any request to a host other than the Review Server's, or, for a report opened from disk, on anything but `file:` and `data:`. The Unified API recorded failed requests and console errors (`hasNoErrors()`), but not where a page sends its requests, so the ports of `ReviewPageTest`, `UnifiedReportPageTest` and `ComparedRunsPageTest` (ADR 0043) dropped the check (#1131). Any application with an offline or privacy requirement wants the same check.
+The Unified Report must work offline: no CDN, no web font, no analytics. The Direct Tests it was first tested with failed on any request to a host other than the Review Server's, or, for a report opened from disk, on anything but `file:` and `data:`. The Unified API recorded failed requests and console errors (`hasNoErrors()`), but not where a page sends its requests, so the Unified API ports of `ReviewPageTest`, `UnifiedReportPageTest` and `ComparedRunsPageTest` (ADR 0043) dropped the check (#1131). Any application with an offline or privacy requirement wants the same check.
 
 ## Decisions
 
@@ -24,6 +24,6 @@ The Unified Report must work offline: no CDN, no web font, no analytics. Its raw
 ## Consequences
 
 - `AdapterSession` gets `requestedUrls()`, a default that throws, so that an adapter outside this repository keeps compiling. The core gets the Base URL from the Test Runner's context when the test opens.
-- Selenium tells the requests through events that reach the test on their own thread: a request sent just before the check may not be counted yet. Playwright delivers its events with the round trip the check makes. As for `hasNoErrors()`, put the check after the one that shows the page is done.
+- Selenium tells the requests through events that reach the test on their own thread: the check waits until none came for 100 ms, at most 1 s, so a request sent just before it is counted, and costs at least 100 ms. Playwright delivers its events with the round trip the check makes. After a browser closes, what it recorded until then still counts. As for `hasNoErrors()`, put the check after the one that shows the page is done.
 - Every browser test records its requests' URLs, once each, whether or not it checks them. On Selenium, the browser sends a BiDi event per request.
 - The Unified Report's tests check its requests again where the Direct Tests they were ported from did: nothing but the Review Server and `file:`.

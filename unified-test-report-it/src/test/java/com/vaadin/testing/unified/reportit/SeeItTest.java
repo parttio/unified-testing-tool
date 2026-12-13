@@ -154,7 +154,9 @@ class SeeItTest {
         live.find(UnifiedNativeButton.class).withText("End Replay").click();
         assertThat(live.withTimeout(Report.JOB)).doesNotExist();
         assertThat(page.find(UnifiedParagraph.class).withTextContaining("The Replay ended")).exists();
-        // the requests of both tabs, of one browser: the console page asks the Replay's own port only
+        // the requests of both tabs, of one browser: the console page asks the Replay's own port, on loopback, whose
+        // number the test doesn't know (it isn't the Review Server's, as the URL check above says); nothing leaves the
+        // machine
         assertThat(page).hasNoErrors().hasNoRequestsOutside("file:", "http://127.0.0.1:");
         assertThat(consolePage).hasNoErrors();
     }

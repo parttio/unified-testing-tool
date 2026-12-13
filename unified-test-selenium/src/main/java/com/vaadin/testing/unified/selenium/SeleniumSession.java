@@ -51,7 +51,11 @@ final class SeleniumSession implements AdapterSession {
          */
         private final java.util.Set<String> requested = java.util.Collections.synchronizedSet(
                 new java.util.LinkedHashSet<>());
-        /** The BiDi network module that tells the requests; null when the browser has no WebDriver BiDi. */
+        /** How long no request event must come before {@link #requestedUrls()} answers. */
+        static final long REQUESTS_QUIET_MILLIS = 100;
+        /** The longest {@link #requestedUrls()} waits for the events to stop. */
+        static final long REQUESTS_WAIT_MILLIS = 1_000;
+        /** The BiDi network module that tells the requests; null when the browser has no WebDriver BiDi, or closed. */
         private org.openqa.selenium.bidi.module.Network network;
         /** Why the browser can't tell its requests, when {@link #network} is null. */
         private String requestsRefusal;
@@ -83,9 +87,27 @@ final class SeleniumSession implements AdapterSession {
             }
         }
 
+        /**
+         * The URLs recorded until now. BiDi's events reach the test on their own thread: this waits until none came
+         * for {@value #REQUESTS_QUIET_MILLIS} ms, at most {@value #REQUESTS_WAIT_MILLIS} ms, so that a request the
+         * page sent just before is counted. After the test, what was recorded until its browser closed.
+         */
         List<String> requestedUrls() {
-            if (network == null) {
+            if (requestsRefusal != null) {
                 throw new UnsupportedOperationException(requestsRefusal);
+            }
+            if (network != null) {
+                long end = System.nanoTime() + REQUESTS_WAIT_MILLIS * 1_000_000L;
+                int seen = -1;
+                while (requested.size() != seen && System.nanoTime() < end) {
+                    seen = requested.size();
+                    try {
+                        Thread.sleep(REQUESTS_QUIET_MILLIS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
             }
             synchronized (requested) {
                 return List.copyOf(requested);
@@ -101,7 +123,6 @@ final class SeleniumSession implements AdapterSession {
                     // the browser is gone already
                 }
                 network = null;
-                requestsRefusal = "The test's browser is closed";
             }
         }
 
