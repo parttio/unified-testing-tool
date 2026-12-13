@@ -25,6 +25,7 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 | `UnifiedTabSheet`, `UnifiedTabs` | `hasSelectedTab(..)`, `hasTabs(..)` |
 | `UnifiedDetails` | `isOpen()`, `isClosed()`, `hasSummaryText(..)` |
 | `UnifiedMenuBar` | `hasItems(..)`, `hasItems(path, ..)`, `hasItem(..)`, `hasItemEnabled(..)`, `hasItemDisabled(..)` |
+| `UnifiedList` | `hasItems(..)`, `hasItemsContaining(..)`, `hasItemsMatching(..)` *(unreleased)* ([plain HTML](components.md#plain-html-and-text)) |
 | `UnifiedGrid` | `hasRowCount(..)`, `isEmpty()`, `hasColumn(..)`, `doesNotHaveColumn(..)`, `hasColumnHeaders(..)` |
 | grid row | `exists()`, `doesNotExist()`, `hasCount(n)`, `hasCellText(column, text)`, `isSelected()`, `isNotSelected()`, `hasDetailsOpen()`, `hasDetailsClosed()` |
 | grid column | `hasCellTexts(..)`, `isSortedAscending()`, `isSortedDescending()` |

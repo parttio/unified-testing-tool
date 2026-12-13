@@ -75,7 +75,7 @@ class ComparedViewportsTest {
         // runs compared at Viewports have something to compare: Compare in the main menu, with its count in words (#1081)
         assertThat(Report.menuCount(page, "compare")).hasText("1 difference");
         assertThat(Report.menu(page, "compare").current()).exists();
-        assertEquals(List.of("Compare"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare");
         assertThat(page.find(UnifiedParagraph.class).withClassName("cmp-sentence"))
                 .hasText("2 tests ran at both sizes. 1 ends the same; 1 ends differently.");
         NativeTable table = page.find(NativeTable.class);
@@ -97,7 +97,7 @@ class ComparedViewportsTest {
         // a cell opens that test at that Viewport, Back returns to the Compare page as it was
         diff.find(UnifiedLink.class).withTextContaining("failed at step 2").click();
         assertThat(Report.side(page)).hasTextContaining("phone 375 × 667");
-        assertEquals(List.of("Compare", "Test details"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare", "Test details");
         Report.back(page).click();
         assertThat(table.find(NativeTableRow.class).withClassName("same")).exists();
 

@@ -83,7 +83,7 @@ class CoachTest {
         assertThat(Report.lineToRun(card)).hasText("mvn test -Dtest='CheckoutTest#pays'");
         card.find(UnifiedNativeButton.class).withText("Next To-do: Fix a failing test →").click();
         assertThat(Report.stage(page, 0).withAttribute("aria-current", "step")).exists();
-        assertEquals(List.of("To do", "2. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
 
         page.pressKey("Escape");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
@@ -128,7 +128,7 @@ class CoachTest {
     void whereTheyAreAndBack(UnifiedPage page) {
         page.navigate("report.html#todo=2&stage=1&tab=steps");
         assertThat(Report.card(page)).exists();
-        assertEquals(List.of("To do", "2. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
         assertThat(Report.back(page)).hasText("← Back to the To do list");
         // a To-do's page is under To do
         assertThat(Report.menu(page, "home").current()).exists();
@@ -138,7 +138,7 @@ class CoachTest {
         details.click();
         UnifiedAside side = Report.side(page);
         assertThat(side.find(UnifiedHeading.class).withClassName("side-title")).hasTextContaining("A visitor signs up");
-        assertEquals(List.of("To do", "2. Fix a failing test", "Test details"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test", "Test details");
         assertThat(Report.back(page)).hasText("← Back to the to-do");
         assertThat(Report.menu(page, "home").current()).exists();
 
@@ -156,7 +156,7 @@ class CoachTest {
 
         page.navigate("report.html#view=all&scenario=PeopleTest/edits/");
         assertThat(Report.back(page)).hasText("← Back to All tests");
-        assertEquals(List.of("All tests", "Test details"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("All tests", "Test details");
         Report.back(page).click();
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(page).hasNoErrors();

@@ -12,7 +12,6 @@ import com.vaadin.testing.unified.component.UnifiedListItem;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +30,8 @@ class NativeHtmlTest {
 
         assertThat(page.find(UnifiedParagraph.class).withId("status")).hasText("3 to buy");
         assertThat(addOats).isDisabled();
+        // a list's items after a click: retried, as every assertion is
+        assertThat(page.find(UnifiedList.class).withAccessibleName("Shopping list")).hasItems("Rice", "Lentils", "Oats");
     }
     // --8<-- [end:nativeButton]
 
@@ -45,7 +46,10 @@ class NativeHtmlTest {
 
         UnifiedList steps = page.find(UnifiedList.class).withAccessibleName("Steps");
         assertTrue(steps.isOrdered());
-        assertEquals(List.of("Rinse the lentils", "Simmer for 20 minutes"), steps.getItems());
+        // all its items, in order: exactly, by a part of each, or by a pattern for each
+        assertThat(steps).hasItems("Rinse the lentils", "Simmer for 20 minutes")
+                .hasItemsContaining("Rinse", "Simmer")
+                .hasItemsMatching("Rinse .+", "Simmer for \\d+ minutes");
         assertThat(steps.find(UnifiedListItem.class).withTextContaining("Simmer")).exists();
     }
     // --8<-- [end:headingsAndLists]
@@ -65,5 +69,6 @@ class NativeHtmlTest {
 
         assertThat(page.find(UnifiedParagraph.class).withId("status")).hasText("Nothing to buy");
         assertThat(shopping.find(UnifiedListItem.class).withText("Rice")).doesNotExist();
+        assertThat(shopping).hasItems();
     }
 }

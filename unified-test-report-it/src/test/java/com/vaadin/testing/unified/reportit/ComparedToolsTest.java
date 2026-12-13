@@ -67,9 +67,7 @@ class ComparedToolsTest {
         // the comparison's summary.json, with its To-dos
         assertThat(page.find(UnifiedLink.class).withHref("summary.json")).isVisible();
         // the Parity Check is its To-dos (#1057), its verdict a line over them, and Compare in the main menu (#1094)
-        assertThat(Report.menu(page, "home")).exists();
-        assertThat(Report.menu(page, "all")).exists();
-        assertThat(Report.menu(page, "video")).doesNotExist();
+        assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Compare");
         assertThat(Report.menuCount(page, "compare")).hasText("1 difference");
         assertThat(page.find(UnifiedParagraph.class).withClassName("g-compared"))
                 .hasTextContaining("Browserless compared with Vaadin 8: Parity: 0 of 1 test pass on both apps");
@@ -201,7 +199,7 @@ class ComparedToolsTest {
         Report.menu(page, "compare").click();
         assertThat(Report.title(page)).hasText("Compare two Testing Tools");
         assertThat(Report.intro(page)).hasTextContaining("Every test on each of two Testing Tools, one row each, the reference first.");
-        assertEquals(List.of("Compare"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare");
         assertThat(page.find(UnifiedParagraph.class).withClassName("cmp-sentence"))
                 .hasText("2 tests ran on both. 1 ends the same; 1 ends differently. 1 test ran on Browserless only, so it can’t be compared.");
         NativeTable table = page.find(NativeTable.class);
@@ -229,7 +227,7 @@ class ComparedToolsTest {
         // a cell opens Test details for that test on that run, whose Back returns to Compare
         diff.find(UnifiedLink.class).withTextContaining("failed at step 3").click();
         assertThat(Report.side(page)).hasTextContaining("On Playwright");
-        assertEquals(List.of("Compare", "Test details"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare", "Test details");
         assertThat(Report.back(page)).hasText("← Back to Compare");
         Report.back(page).click();
         // All, as it was left
@@ -240,7 +238,7 @@ class ComparedToolsTest {
         // See both: the To-do's Both runs, each run a panel of its steps, parting at step 2 in both
         diff.find(UnifiedLink.class).withText("See both →").click();
         assertThat(Report.tab(page, "both").withAttribute("aria-selected", "true")).hasText("Both runs");
-        assertEquals(List.of("Compare", "1. Make a test end the same on Browserless"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare", "1. Make a test end the same on Browserless");
         assertThat(Report.menu(page, "compare").current()).exists();
         UnifiedContainer card = Report.card(page);
         assertThat(card.find(UnifiedParagraph.class).withText("The runs take the same steps up to step 1, then part at step 2.")).exists();

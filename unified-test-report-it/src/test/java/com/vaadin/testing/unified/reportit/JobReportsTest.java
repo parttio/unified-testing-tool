@@ -69,11 +69,7 @@ class JobReportsTest {
                 .hasText("✓ Passes. To-do " + checkout + " is done.");
         assertThat(verdict).hasTextContaining("CheckoutTest.java");
         UnifiedList crumbs = page.find(UnifiedNav.class).withId("crumbs").find(UnifiedList.class);
-        assertThat(crumbs.find(UnifiedListItem.class)).hasCount(3);
-        assertThat(crumbs.find(UnifiedListItem.class).withText("To do")).exists();
-        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining(checkout + ". ")).exists();
-        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Recheck 2, "))
-                .hasTextMatching("Recheck 2, \\d\\d:\\d\\d");
+        assertThat(crumbs).hasItemsMatching("To do", checkout + "\\. .+", "Recheck 2, \\d\\d:\\d\\d");
         assertThat(page.find(UnifiedContainer.class).withId("run-words")).hasTextContaining("failed");
         // the intro underlines its glossary words: one or more
         assertThat(page.find(UnifiedContainer.class).withId("intro").find(UnifiedSpan.class).withClassName("term"))
@@ -94,8 +90,8 @@ class JobReportsTest {
         assertThat(page).hasPathMatching(Pattern.quote("session/" + review.jobDir("1-replay-") + "/replay/") + ".*");
         assertThat(page.find(UnifiedContainer.class).withId("verdict-words"))
                 .hasText("Held before step 2, then ended by you");
-        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Replay before step 2, "))
-                .hasTextMatching("Replay before step 2, \\d\\d:\\d\\d");
+        assertThat(crumbs).hasItemsMatching("To do", checkout + "\\. .+",
+                "Replay before step 2, \\d\\d:\\d\\d");
         UnifiedList triedThere = page.find(UnifiedList.class).withId("tried");
         assertThat(triedThere.find(UnifiedListItem.class)).hasCount(2);
         assertThat(page.find(UnifiedContainer.class).withId("verdict").find(ReportButton.class).runningAJob())
@@ -111,7 +107,7 @@ class JobReportsTest {
         page.navigate(review.fileUrl("target/unified-review/session/" + review.jobDir("3-recheck-") + "/report.html"));
         assertThat(page.find(UnifiedContainer.class).withId("verdict-words")).hasTextContaining("✓ Passes.");
         assertThat(tried.find(UnifiedContainer.class).withClassName("chip")).hasCount(3);
-        assertThat(crumbs.find(UnifiedListItem.class).withText("To do")).exists();
+        assertThat(crumbs).hasItemsMatching("To do", checkout + "\\. .+", "Recheck 2, \\d\\d:\\d\\d");
         assertThat(page).hasNoErrors();
     }
 }

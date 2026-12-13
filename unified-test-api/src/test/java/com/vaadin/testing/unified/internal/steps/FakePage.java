@@ -316,6 +316,11 @@ final class FakePage {
                     case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);
                     case "getTag" -> component.get("tag");
+                    // the components with this tag that lie in it ({@code in} its test id), in the order added
+                    case "findChildren" -> components.stream()
+                            .filter(c -> component.get("testId") != null && component.get("testId").equals(c.get("in")))
+                            .filter(c -> "*".equals(args[0]) || args[0].equals(c.get("tag")))
+                            .map(this::element).toList();
                     case "getProperty", "getAttribute" -> component.get((String) args[0]);
                     case "getPropertyBoolean" -> Boolean.valueOf(component.get((String) args[0]));
                     case "tryUnwrap" -> args[0] == MenuBarAccess.class ? Optional.of(menuBar(component))

@@ -63,7 +63,7 @@ class TestDetailsTest {
         assertThat(go).hasText("Continue this to-do →");
         go.click();
         assertThat(Report.card(page)).exists();
-        assertEquals(List.of("To do", "1. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "1. Fix a failing test");
 
         // back where the run opens: its To-dos
         page.navigate("report.html#scenario=CheckoutTest/pays/");
@@ -181,8 +181,7 @@ class TestDetailsTest {
         assertThat(page.find(UnifiedParagraph.class).withId("verdict-words")).hasText("Held before step 2, then ended by you");
         assertThat(Report.runWords(page)).hasTextContaining("2 failed");
         assertThat(page.find(com.vaadin.testing.unified.component.UnifiedNav.class).withAccessibleName("Main menu")).exists();
-        String crumbs = String.join(" › ", Report.crumbs(page));
-        assertTrue(crumbs.matches("To do › 1\\. .+ › Replay before step 2, \\d\\d:\\d\\d"), crumbs);
+        assertThat(Report.crumbs(page)).hasItemsMatching("To do", "1\\. .+", "Replay before step 2, \\d\\d:\\d\\d");
         assertThat(verdict).hasTextContaining("Playwright (chromium)");
         // from disk, Replay again copies its line, held before the same step
         UnifiedNativeButton again = verdict.find(UnifiedNativeButton.class).withText("Replay again");
@@ -208,7 +207,7 @@ class TestDetailsTest {
         // Back to the to-do: the run's report, on the To-do's coach at See it
         Report.back(page).click();
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
-        assertEquals(List.of("To do", "1. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "1. Fix a failing test");
         assertThat(page).hasPath("report.html");
         assertThat(page).hasNoErrors();
     }
@@ -219,10 +218,7 @@ class TestDetailsTest {
         // the To-dos are the one way to what needs fixing (#1056): no list of the failed or the passed tests
         page.navigate("report.html#view=all");
         assertThat(Report.runWords(page)).hasTextContaining("2 failed");
-        assertThat(Report.menu(page, "home")).exists();
-        assertThat(Report.menu(page, "all")).exists();
-        assertThat(Report.menu(page, "video")).exists();
-        assertThat(Report.menu(page, "compare")).doesNotExist();
+        assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Videos");
         UnifiedGrid grid = page.find(UnifiedGrid.class).withAccessibleName("All tests");
         assertThat(grid).hasColumn("To-do");
         // the To-do's number, as the To do list has it
