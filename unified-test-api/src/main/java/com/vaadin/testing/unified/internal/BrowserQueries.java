@@ -356,10 +356,14 @@ public final class BrowserQueries {
      * {@code aria-label} name when either is set, else its own text, without slotted children such as an icon or a
      * tooltip.</li>
      * </ul>
-     * Whitespace normalized; null when nothing names it. Playwright reads the same with Dramafinder's
-     * {@code AccessibleNames}; Browserless computes it from the server-side elements.
+     * When nothing of these names it, {@link #ACCESSIBLE_NAME_FALLBACK}'s (#1146). Whitespace normalized; null when
+     * nothing names it. Playwright reads the same with Dramafinder's {@code AccessibleNames} and then the fallback;
+     * Browserless computes it from the server-side elements.
      */
-    public static final String ACCESSIBLE_NAME = """
+    public static final String ACCESSIBLE_NAME;
+
+    /** Dramafinder's {@code AccessibleNames} scripts, verbatim: {@link #ACCESSIBLE_NAME} without its fallback. */
+    private static final String DRAMAFINDER_ACCESSIBLE_NAME = """
             e => {
               const text = node => {
                 let full = '';
@@ -419,6 +423,27 @@ public final class BrowserQueries {
                   .map(c => c.textContent || ''));
             }""".formatted(NAMED_BY_CONTENT.stream().sorted().map(t -> "'" + t + "'")
                     .collect(java.util.stream.Collectors.joining(", ", "[", "]")));
+
+    /**
+     * Browser function {@code e => name}: the accessible name that browsers give an element Dramafinder's read leaves
+     * unnamed (#1146, ADR 0016): for a component named by its content ({@link #NAMED_BY_CONTENT}), the {@code alt}
+     * texts of the images inside it, as a screenshot link {@code <a><img alt="…"></a>} is named; else the
+     * element's {@code title}. Whitespace normalized; null when neither names it.
+     */
+    public static final String ACCESSIBLE_NAME_FALLBACK = """
+            e => {
+              const join = texts => texts.map(t => (t || '').replace(/\\s+/g, ' ').trim()).filter(t => t).join(' ') || null;
+              if (%s.includes(e.localName)) {
+                const alts = join([...e.querySelectorAll('img[alt]')].map(i => i.getAttribute('alt')));
+                if (alts) return alts;
+              }
+              return join([e.getAttribute('title')]);
+            }""".formatted(NAMED_BY_CONTENT.stream().sorted().map(t -> "'" + t + "'")
+                    .collect(java.util.stream.Collectors.joining(", ", "[", "]")));
+
+    static {
+        ACCESSIBLE_NAME = "e => (" + DRAMAFINDER_ACCESSIBLE_NAME + ")(e) ?? (" + ACCESSIBLE_NAME_FALLBACK + ")(e)";
+    }
 
     /**
      * The label of the FormLayout item holding the element ({@code formLayout.addFormItem(field, "Name")}): the

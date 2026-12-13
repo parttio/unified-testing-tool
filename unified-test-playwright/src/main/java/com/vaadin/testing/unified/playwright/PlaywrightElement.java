@@ -110,12 +110,18 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
      * Dramafinder's read ({@code VaadinElement.getAccessibleName()} and the overrides of the components named by
      * their content), which {@link BrowserQueries#ACCESSIBLE_NAME}, the {@code withAccessibleName(..)} filter,
      * computes the same way. A link, a native button or a heading has no Dramafinder element: it is read as
-     * Dramafinder reads a button.
+     * Dramafinder reads a button. When that names nothing, {@link BrowserQueries#ACCESSIBLE_NAME_FALLBACK}'s: the
+     * images' {@code alt}, else the {@code title} (#1146).
      */
     @Override
     public String getAccessibleName() {
-        return BrowserQueries.namedByContent(getTag()) ? AccessibleNames.labelledOrOwnText(locator)
+        String name = BrowserQueries.namedByContent(getTag()) ? AccessibleNames.labelledOrOwnText(locator)
                 : AccessibleNames.labelled(locator);
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        Object fallback = readNow(BrowserQueries.ACCESSIBLE_NAME_FALLBACK, null);
+        return fallback == null ? name : String.valueOf(fallback);
     }
 
     /**
