@@ -107,7 +107,9 @@ public final class UnifiedAssertions {
 
     /**
      * @param closesByItself whether the target may close on its own while the check waits, as a notification does
-     *     in a browser once its duration is up: the check then takes one view of the page while the target is there
+     *     in a Flow page once its duration is up
+     *     ({@link com.vaadin.testing.unified.spi.AdapterSession#notificationsCloseOnATimer}): the check then takes
+     *     one view of the page while the target is there
      *     and not yet as expected, which {@code Changed by} compares with if the target is gone by the failure
      *     (#1072). Any other check reads no view of its own (#832).
      */
@@ -425,9 +427,9 @@ public final class UnifiedAssertions {
         SELF check(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
             // asked for by a Replay held before this step, while the assertion the test called is on the stack
             element.aim(() -> com.vaadin.testing.unified.internal.StepCode.assertion(element, expected));
-            // a notification closes by itself in a browser, maybe while this waits (#1072)
+            // a notification closes by itself in a Flow page, maybe while this waits (#1072)
             UnifiedAssertions.checkTarget(run, () -> StepTarget.of(element), element.describe(), expectation, expected,
-                    actual, ok, wrapper instanceof UnifiedNotification);
+                    actual, ok, wrapper instanceof UnifiedNotification && run.session().notificationsCloseOnATimer());
             return self();
         }
 
