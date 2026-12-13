@@ -400,9 +400,20 @@ Native button, any Flow component rendered as `<button>`. Guide: [Working with c
 
 - **Filters:** `withText(String)`, `withTextContaining(String)`
 - **Actions**, each with the User Step it reports:
-  - `click()`: click native button “…”
+  - `click()`: click button “…”
 - **Reads:** `getText() → String`
 - **Checks:** those of every Wrapper
+
+### `UnifiedNativeInput`
+
+Native input, any Flow component rendered as `<input>`. Guide: [Working with components, Text fields](https://parttio.github.io/unified-testing-tool/guide/components/#text-fields).
+
+- **Filters:** `withLabel(String)`, `withLabelContaining(String)`, `withPlaceholder(String)`
+- **Actions**, each with the User Step it reports:
+  - `clear()`: clear text field “…”
+  - `setValue(String)`: fill text field “…” with “…”
+- **Reads:** `getPlaceholder() → String`, `getType() → String`, `getValue() → String`
+- **Checks:** those of every Wrapper, and `hasValue(String)`, `isEmpty()`
 
 ### `UnifiedNav`
 
@@ -561,4 +572,13 @@ Upload, Flow's `Upload`. Guide: [Working with components, Upload](https://partti
   - `upload(Path)`: upload “file.txt” to upload “…”
   - `upload(String, String, byte[])`: upload “…” to upload “…”
 - **Checks:** those of every Wrapper
+
+### `UnifiedVideo`
+
+Video, any Flow component rendered as `<video>`. Guide: [Working with components, Video](https://parttio.github.io/unified-testing-tool/guide/components/#video).
+
+- **Actions**, each with the User Step it reports:
+  - `seek(double)`: seek to “…” s in video “…”
+- **Reads:** `getCurrentTime() → double`, `getDuration() → double`, `getSource() → String`, `isLoaded() → boolean`, `isPaused() → boolean`, `isSeeking() → boolean`
+- **Checks:** those of every Wrapper, and `isLoaded()`
 

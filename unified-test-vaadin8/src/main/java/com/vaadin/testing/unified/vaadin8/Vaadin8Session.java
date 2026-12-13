@@ -283,7 +283,10 @@ final class Vaadin8Session implements AdapterSession {
                     String value = attribute(names.kind, element, filter.name());
                     ok = filter.value() == null ? value != null : filter.matches(value);
                 }
-                case WITHOUT_ATTRIBUTE -> ok = attribute(names.kind, element, filter.name()) == null;
+                case WITHOUT_ATTRIBUTE -> {
+                    String value = attribute(names.kind, element, filter.name());
+                    ok = filter.value() == null ? value == null : !filter.value().equals(value);
+                }
                 case THEME -> throw new NotSupportedOnVaadin8(filter.toString(),
                         "Vaadin 8 puts no theme variants in the page");
                 default -> ok = false;

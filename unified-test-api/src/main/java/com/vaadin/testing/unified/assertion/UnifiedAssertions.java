@@ -98,6 +98,8 @@ public final class UnifiedAssertions {
     public static MessageListAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList list) { return new MessageListAssert(list); }
     public static MessageAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList.UnifiedMessage message) { return new MessageAssert(message); }
     public static ListAssert assertThat(UnifiedList list) { return new ListAssert(list); }
+    public static NativeInputAssert assertThat(com.vaadin.testing.unified.component.UnifiedNativeInput input) { return new NativeInputAssert(input); }
+    public static VideoAssert assertThat(com.vaadin.testing.unified.component.UnifiedVideo video) { return new VideoAssert(video); }
     public static GenericAssert assertThat(UnifiedWrapper wrapper) { return new GenericAssert(wrapper); }
 
     // ---------------------------------------------------------------- shared retry
@@ -900,6 +902,46 @@ public final class UnifiedAssertions {
                 }
             }
             return true;
+        }
+    }
+
+    /**
+     * A plain {@code <input>} a user types into ({@link com.vaadin.testing.unified.component.UnifiedNativeInput}): the
+     * text it holds. Each check retries until the timeout.
+     */
+    public static final class NativeInputAssert extends WrapperAssert<NativeInputAssert> {
+        private final com.vaadin.testing.unified.component.UnifiedNativeInput input;
+
+        NativeInputAssert(com.vaadin.testing.unified.component.UnifiedNativeInput input) { super(input); this.input = input; }
+
+        /** It holds exactly this text. The User Step reads {@code see text field “City” with value “Turku”}. */
+        public NativeInputAssert hasValue(String expected) {
+            return check("to have value", expected, input::getValue, v -> Objects.equals(v, expected));
+        }
+
+        /** It holds no text. */
+        public NativeInputAssert isEmpty() {
+            return check("to be empty", null, input::getValue, v -> ((String) v).isEmpty());
+        }
+    }
+
+    /**
+     * A plain {@code <video>} ({@link com.vaadin.testing.unified.component.UnifiedVideo}). Each check retries until
+     * the timeout. Needs {@link com.vaadin.testing.unified.RequiresBrowser}: Browserless plays no media.
+     */
+    public static final class VideoAssert extends WrapperAssert<VideoAssert> {
+        private final com.vaadin.testing.unified.component.UnifiedVideo video;
+
+        VideoAssert(com.vaadin.testing.unified.component.UnifiedVideo video) { super(video); this.video = video; }
+
+        /**
+         * The browser has loaded enough of it to know its length and size, so that it can play
+         * ({@link com.vaadin.testing.unified.component.UnifiedVideo#isLoaded()}): for a video the page has just
+         * recorded or opened. The User Step reads {@code see video loaded}.
+         */
+        public VideoAssert isLoaded() {
+            run.requireBrowser("isLoaded");
+            return check("to be loaded", null, video::isLoaded, Boolean.TRUE::equals);
         }
     }
 

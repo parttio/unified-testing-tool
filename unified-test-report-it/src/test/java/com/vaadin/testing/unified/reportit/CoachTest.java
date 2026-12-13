@@ -20,6 +20,7 @@ import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedSpan;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -106,8 +107,9 @@ class CoachTest {
         UnifiedNativeButton failing = chapters.find(UnifiedNativeButton.class).withClassName("bad");
         assertThat(failing).hasTextContaining("fill text field “E-mail” with “ann@example.com”");
         assertThat(failing).hasTextContaining("failed here");
-        NativeVideo video = page.find(NativeVideo.class);
-        page.waitUntil(() -> video.isLoaded() && video.getDuration() > 1);
+        UnifiedVideo video = page.find(UnifiedVideo.class);
+        assertThat(video).isLoaded();
+        assertTrue(video.getDuration() > 1, "its length: " + video.getDuration());
         // the failing step marked on the timeline
         assertThat(page.find(UnifiedContainer.class).withClassName("g-timeline").find(UnifiedContainer.class).withClassName("bad")).hasCount(1);
         assertThat(page.find(UnifiedNativeButton.class).withText("Replay before step 2")).exists();

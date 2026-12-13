@@ -14,8 +14,10 @@ import com.vaadin.testing.unified.component.UnifiedDetails;
 import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
+import com.vaadin.testing.unified.component.UnifiedNativeInput;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedTabs;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,10 +45,11 @@ class SeeItTest {
         assertThat(chapters.withTimeout(Report.JOB)).exists();
         assertThat(chapters.find(UnifiedNativeButton.class)).hasCount(2);
         assertThat(chapters.find(UnifiedNativeButton.class).withClassName("bad")).hasCount(1);
-        NativeVideo video = page.find(NativeVideo.class);
+        UnifiedVideo video = page.find(UnifiedVideo.class);
         assertTrue(video.getSource().startsWith("session/1-video-CheckoutTest.pays/CheckoutTest/pays/video.webm"),
                 video.getSource());
-        page.waitUntil(() -> video.isLoaded() && video.getDuration() > 0.5);
+        assertThat(video.withTimeout(Report.JOB)).isLoaded();
+        assertTrue(video.getDuration() > 0.5, "its length: " + video.getDuration());
         assertThat(page.find(UnifiedNativeButton.class).withAttribute("data-tab", "video")
                 .withAttribute("aria-selected", "true")).exists();
         assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
@@ -66,7 +69,7 @@ class SeeItTest {
         assertThat(live).hasTextContaining("withText(\"Pay\").click()");
         live.find(UnifiedNativeButton.class).withText("Run step 2").click();
         assertThat(live.find(UnifiedContainer.class).withClassName("g-answer")).hasTextContaining("Card declined");
-        live.find(NativeTextInput.class).withAccessibleName("A lookup to try on the live page")
+        live.find(UnifiedNativeInput.class).withAccessibleName("A lookup to try on the live page")
                 .setValue("page.find(UnifiedButton.class).withText(\"Pay\")");
         live.find(UnifiedNativeButton.class).withText("Find").click();
         assertThat(live.find(UnifiedContainer.class).withClassName("g-answer")).hasCount(2);
@@ -121,7 +124,7 @@ class SeeItTest {
         // the panel's quick commands, as the person's
         live.find(UnifiedNativeButton.class).withText("Describe the page").click();
         assertThat(live.find(UnifiedContainer.class).withClassName("g-answer")).hasTextContaining("button “Pay”");
-        live.find(NativeTextInput.class).withAccessibleName("A lookup to try on the live page")
+        live.find(UnifiedNativeInput.class).withAccessibleName("A lookup to try on the live page")
                 .setValue("page.find(UnifiedButton.class).withText(\"Pay\")");
         live.find(UnifiedNativeButton.class).withText("Find").click();
         assertThat(live.find(UnifiedContainer.class).withClassName("g-answer")).hasCount(2);

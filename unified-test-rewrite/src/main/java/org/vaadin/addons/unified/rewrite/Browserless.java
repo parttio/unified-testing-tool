@@ -171,6 +171,7 @@ final class Browserless {
             Map.entry("com.vaadin.flow.component.html.H4", new CoreSetWrapper("UnifiedHeading", "withText")),
             Map.entry("com.vaadin.flow.component.html.H5", new CoreSetWrapper("UnifiedHeading", "withText")),
             Map.entry("com.vaadin.flow.component.html.H6", new CoreSetWrapper("UnifiedHeading", "withText")),
+            Map.entry("com.vaadin.flow.component.html.Input", new CoreSetWrapper("UnifiedNativeInput", "withLabel")),
             Map.entry("com.vaadin.flow.component.html.ListItem", new CoreSetWrapper("UnifiedListItem", "withText")),
             Map.entry("com.vaadin.flow.component.html.Main", new CoreSetWrapper("UnifiedMain", "withText")),
             Map.entry("com.vaadin.flow.component.html.NativeButton", new CoreSetWrapper("UnifiedNativeButton", "withText")),

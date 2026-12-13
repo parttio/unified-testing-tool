@@ -19,6 +19,19 @@ public final class ComponentStates {
             "vaadin-number-field", "vaadin-integer-field", "vaadin-big-decimal-field", "vaadin-date-picker",
             "vaadin-date-time-picker", "vaadin-time-picker");
 
+    /**
+     * The {@code type}s of an {@code <input>} a user doesn't type text into, which {@code UnifiedNativeInput} leaves
+     * out (#1128); a password one, whose value is a secret, among them. Any other {@code <input>}'s {@code value} is
+     * what a user sees.
+     */
+    public static final Set<String> NOT_TEXT_INPUT = Set.of("checkbox", "radio", "file", "range", "color", "password",
+            "hidden", "submit", "reset", "button", "image");
+
+    /** Whether an element with this tag and {@code type} attribute is a native input a user types text into. */
+    public static boolean isTextInput(String tag, String type) {
+        return "input".equals(tag) && (type == null || !NOT_TEXT_INPUT.contains(type.toLowerCase(java.util.Locale.ROOT)));
+    }
+
     /** The fields that show the labels of their selected items, whose {@code value} is an item key in a browser. */
     public static final Set<String> SELECTION = Set.of("vaadin-combo-box", "vaadin-multi-select-combo-box",
             "vaadin-radio-group", "vaadin-select", "vaadin-list-box");
@@ -42,7 +55,7 @@ public final class ComponentStates {
         String tag = safely(e::getTag, "");
         boolean field = FIELD.contains(tag);
         String value = null;
-        if (VALUE.contains(tag)) {
+        if (VALUE.contains(tag) || isTextInput(tag, safely(() -> e.getAttribute("type"), null))) {
             value = safely(() -> e.getProperty("value"), null);
         } else if (SELECTION.contains(tag)) {
             value = safely(() -> e.tryUnwrap(SelectionAccess.class).map(SelectionAccess::selectedItems)

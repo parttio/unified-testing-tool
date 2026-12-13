@@ -20,6 +20,7 @@ import com.vaadin.testing.unified.component.UnifiedListItem;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedSpan;
+import com.vaadin.testing.unified.component.UnifiedVideo;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +47,7 @@ class VideoPlayerTest {
 
         page.navigate("report.html#view=video&scenario=VideoTest/plays/");
         UnifiedDiv player = player(page);
-        NativeVideo video = loaded(page, player);
+        UnifiedVideo video = loaded(page, player);
         // the player is the page's: no link to a Video Walkthrough page
         assertThat(page.find(UnifiedLink.class).where(l -> String.valueOf(l.getAttribute("href")).contains("walkthrough.html")))
                 .doesNotExist();
@@ -84,7 +85,7 @@ class VideoPlayerTest {
     void pickingAStepPausesThere(UnifiedPage page) {
         page.navigate("report.html#view=video&scenario=VideoTest/plays/");
         UnifiedDiv player = player(page);
-        NativeVideo video = loaded(page, player);
+        UnifiedVideo video = loaded(page, player);
         hold(player, 0).click();
 
         // each step, picked while the video plays: it pauses where that step starts, not on the step before, and stays
@@ -123,7 +124,7 @@ class VideoPlayerTest {
         UnifiedList chapters = page.find(UnifiedList.class).withClassName("g-chapters");
         List<UnifiedNativeButton> chapter = chapters.find(UnifiedNativeButton.class).all();
         UnifiedDiv player = player(page);
-        NativeVideo video = loaded(page, player);
+        UnifiedVideo video = loaded(page, player);
         for (int n = 0; n < chapter.size(); n++) {
             chapter.get(0).click();
             play(player).click();
@@ -151,7 +152,7 @@ class VideoPlayerTest {
     void theFullScreenIsThePlayers(UnifiedPage page) {
         page.navigate("report.html#todo=2&stage=1&tab=video");
         UnifiedDiv player = player(page);
-        NativeVideo video = loaded(page, player);
+        UnifiedVideo video = loaded(page, player);
         // the video's own full screen and picture in picture are hidden
         assertThat(video.withAttribute("controlslist", "nofullscreen")).exists();
         assertThat(video).hasProperty("disablePictureInPicture", true);
@@ -239,9 +240,10 @@ class VideoPlayerTest {
     }
 
     /** The player's video, once the browser has read its length. */
-    private static NativeVideo loaded(UnifiedPage page, UnifiedDiv player) {
-        NativeVideo video = player.find(NativeVideo.class);
-        page.waitUntil(() -> video.isLoaded() && video.getDuration() > 1);
+    private static UnifiedVideo loaded(UnifiedPage page, UnifiedDiv player) {
+        UnifiedVideo video = player.find(UnifiedVideo.class);
+        assertThat(video).isLoaded();
+        assertTrue(video.getDuration() > 1, "its length: " + video.getDuration());
         return video;
     }
 
