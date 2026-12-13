@@ -102,6 +102,7 @@ final class FakePage {
                     }
                     case "facts" -> facts((List<?>) args[0]);
                     case "isAt" -> true;
+                    case "notificationsCloseOnATimer" -> false;
                     case "currentPath" -> {
                         pathReads.incrementAndGet();
                         yield path;

@@ -1019,6 +1019,12 @@ final class PlaywrightSession implements AdapterSession {
         }
     }
 
+    /** A Flow notification closes {@code duration} ms after it opens, on a timer in the page (#1072). */
+    @Override
+    public boolean notificationsCloseOnATimer() {
+        return true;
+    }
+
     @Override
     public void keepNotificationsOpen() {
         try {

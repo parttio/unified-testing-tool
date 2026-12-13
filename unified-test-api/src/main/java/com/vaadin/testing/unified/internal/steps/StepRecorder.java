@@ -1550,8 +1550,21 @@ public final class StepRecorder {
             return;
         }
         Step step = last.step();
+        // the check's target gone by the failure, such as a notification that closed while it waited: the page
+        // while it was there (#1072)
+        ViewDiff.View shown = failure.parts().viewWhileShown();
+        ViewDiff.View after = shown != null ? shown : failureView;
         failure.parts().changedBy(new FailureParts.ChangedBy(step.number, step.index(), step.phrase().render(),
-                ViewDiff.between(last.before(), failureView, step.phrase(), this::mask)));
+                ViewDiff.between(last.before(), after, step.phrase(), this::mask)));
+    }
+
+    /**
+     * The view of the test's first window, taken while a check waits on a target it found but not yet as expected:
+     * {@link #changedBy}'s view if the target is gone by the failure (#1072). Null when View Diffs are off, the
+     * check is in another window, or the view can't be read.
+     */
+    public ViewDiff.View viewWhileChecking(String window) {
+        return viewer == null || window != null ? null : take(null);
     }
 
     /** The User Step number of the step that failed; past every step for a failure outside any. */

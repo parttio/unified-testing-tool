@@ -34,6 +34,7 @@ public final class FailureParts {
     private volatile List<String> evidenceFiles = List.of();
     private volatile String replay;
     private volatile ChangedBy changedBy;
+    private volatile com.vaadin.testing.unified.internal.steps.ViewDiff.View viewWhileShown;
     private volatile UnaryOperator<String> mask = UnaryOperator.identity();
 
     /** {@code Expected …} and {@code Found …}: what was wanted, and what there was instead (null to leave out). */
@@ -79,9 +80,16 @@ public final class FailureParts {
         return this;
     }
 
-    /** {@code UnsupportedOperationException: Browserless has no CSS}: the simple class name, the message's first line. */
+    /**
+     * {@code UnsupportedOperationException: Browserless has no CSS}: the simple class name, the message's first line.
+     * A wait that didn't wait, inside one that did, is its message alone, already a failure's own words: {@code
+     * Expected exactly one notification, found none}, for a notification that closed while a check waited (#1072).
+     */
     public static String oneLine(Throwable error) {
         String message = error.getMessage() == null ? "" : error.getMessage().strip().lines().findFirst().orElse("");
+        if (error instanceof com.vaadin.testing.unified.internal.TestRun.NotYetException && !message.isEmpty()) {
+            return message;
+        }
         return error.getClass().getSimpleName() + (message.isEmpty() ? "" : ": " + message);
     }
 
@@ -169,6 +177,17 @@ public final class FailureParts {
     public void changedBy(ChangedBy newChangedBy) {
         this.changedBy = newChangedBy;
     }
+
+    /**
+     * The page while a check's target was there, taken as it waited, when the target was gone by the failure: what
+     * {@code Changed by} compares with instead of the failure's own view, so a notification that closed while the
+     * check waited is still listed under the action that opened it (#1072). Null otherwise.
+     */
+    public void viewWhileShown(com.vaadin.testing.unified.internal.steps.ViewDiff.View view) {
+        this.viewWhileShown = view;
+    }
+
+    public com.vaadin.testing.unified.internal.steps.ViewDiff.View viewWhileShown() { return viewWhileShown; }
 
     /** Hides secret values ({@code page.secret(..)}, password fields) wherever the parts are shown. */
     public void mask(UnaryOperator<String> newMask) {
