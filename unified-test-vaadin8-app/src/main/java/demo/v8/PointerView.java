@@ -26,11 +26,12 @@ public class PointerView extends VerticalLayout implements View {
 
         Label hover = new Label("Hover me");
         hover.setId("hover-me");
-        JavaScript.getCurrent().addFunction("parityHovered", args -> state.setValue("Hovered"));
+        String hovered = "parityHovered";
+        JavaScript.getCurrent().addFunction(hovered, args -> state.setValue("Hovered"));
         // on the document, so that it doesn't matter whether the Label is in the page yet
-        JavaScript.getCurrent().execute("if (!window.parityHoverListener) { window.parityHoverListener = true;"
-                + " document.addEventListener('mouseover', e => { if (e.target.closest && e.target.closest('#hover-me'))"
-                + " parityHovered(); }); }");
+        JavaScript.getCurrent().execute("if (!window." + hovered + "Listener) { window." + hovered + "Listener = true;"
+                + " document.addEventListener('mouseover', e => { if (e.target.closest && e.target.closest('#"
+                + hover.getId() + "')) " + hovered + "(); }); }");
 
         Label doubleClick = new Label("Double-click me");
         addLayoutClickListener(e -> {

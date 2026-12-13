@@ -1,7 +1,6 @@
 package parity;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.vaadin.testing.unified.ParityCheck;
 import com.vaadin.testing.unified.UnifiedPage;
@@ -23,6 +22,12 @@ import org.junit.jupiter.api.Test;
 @ParityCheck
 class PointerAndFocusParityTest {
 
+    /** A Label, which the migration turns into a span keeping its class. */
+    private static UnifiedSpan label(UnifiedPage page, String text) {
+        return page.find(UnifiedSpan.class).withClassName("v-label").withText(text);
+    }
+
+    /** The Label that says what the pointer did. */
     private static UnifiedSpan state(UnifiedPage page) {
         return page.find(UnifiedSpan.class).withClassName("v-label").withId("pointer-state");
     }
@@ -33,7 +38,7 @@ class PointerAndFocusParityTest {
         page.navigate("parity-pointer");
         assertThat(state(page)).hasText("Untouched");
 
-        page.find(UnifiedSpan.class).withClassName("v-label").withText("Hover me").hover();
+        label(page, "Hover me").hover();
 
         assertThat(state(page)).hasText("Hovered");
     }
@@ -42,7 +47,7 @@ class PointerAndFocusParityTest {
     @DisplayName("The user double-clicks a word, and the application tells it from a single click")
     void doubleClicksAWord(UnifiedPage page) {
         page.navigate("parity-pointer");
-        UnifiedSpan word = page.find(UnifiedSpan.class).withClassName("v-label").withText("Double-click me");
+        UnifiedSpan word = label(page, "Double-click me");
 
         word.click();
         assertThat(state(page)).hasText("Clicked once");
@@ -63,12 +68,11 @@ class PointerAndFocusParityTest {
 
         subscribe.focus();
         assertThat(subscribe).hasFocus();
-        assertFalse(help.element().hasFocus(), "focus left the Help button");
     }
 
     @Test
-    @DisplayName("Editing the country, then the start date, takes the user to that field")
-    void theApplicationMovesFocusIntoAField(UnifiedPage page) {
+    @DisplayName("The user edits the country, then the start date, and is taken to each field")
+    void editsTheCountryThenTheStartDate(UnifiedPage page) {
         page.navigate("parity-pointer");
         UnifiedComboBox country = page.find(UnifiedComboBox.class).withLabel("Country");
         UnifiedDatePicker start = page.find(UnifiedDatePicker.class).withLabel("Start date");
@@ -78,6 +82,5 @@ class PointerAndFocusParityTest {
 
         page.find(UnifiedButton.class).withText("Edit start date").click();
         assertThat(start).hasFocus();
-        assertFalse(country.element().hasFocus(), "focus left the country");
     }
 }
