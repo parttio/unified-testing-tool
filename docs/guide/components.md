@@ -117,6 +117,12 @@ Setting a field inside it updates the custom field's value as a user's change do
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:buttons"
 ```
 
+A plain `<button>`, such as Flow's `NativeButton`, is a `UnifiedNativeButton`: a Wrapper of its own, since it has none of a `<vaadin-button>`'s prefix, suffix or theme ([ADR 0043](../adr/0043-the-unified-report-is-tested-with-the-unified-api-from-a-module-of-its-own.md)). Its User Steps read as any button's, `click button “Add oats”`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:nativeButton"
+```
+
 A MenuBar opens its sub-menus as a user does: give the path of item names.
 
 ```java
@@ -344,3 +350,9 @@ A `Div`, `Span` or other plain HTML element with a click listener, such as a nav
 ```
 
 `click()` reads as a User Step, `click div “Shop”`. A click on an element without a listener does nothing, as for a user.
+
+Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:headingsAndLists"
+```
