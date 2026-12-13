@@ -26,4 +26,10 @@ public interface NativeImage extends UnifiedWrapper, CommonFilters<NativeImage> 
         Integer width = element().getPropertyInteger("naturalWidth");
         return Boolean.TRUE.equals(element().getPropertyBoolean("complete")) && width != null && width > 0;
     }
+
+    /** Its width in pixels, as the file has it, once loaded. */
+    default int getNaturalWidth() {
+        Integer width = element().getPropertyInteger("naturalWidth");
+        return width == null ? 0 : width;
+    }
 }

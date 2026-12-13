@@ -18,6 +18,11 @@ public interface NativeDetails extends UnifiedWrapper, Scope, CommonFilters<Nati
     @Override
     NativeDetails withTimeout(Duration timeout);
 
+    /** One that is open. */
+    default NativeDetails opened() {
+        return where(e -> Boolean.TRUE.equals(e.getPropertyBoolean("open")));
+    }
+
     /** Whether it shows what it folds. */
     default boolean isOpen() {
         return Boolean.TRUE.equals(element().getPropertyBoolean("open"));
