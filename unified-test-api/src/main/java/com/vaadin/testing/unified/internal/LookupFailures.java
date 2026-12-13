@@ -467,7 +467,7 @@ public final class LookupFailures {
         }
         return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                 f.ancestorTestId(), isFlowRoot(f.ancestorId()) ? null : f.ancestorId(), f.internalPart(), f.data(),
-                isFlowRoot(f.id()) ? null : f.id(), f.node(), f.state(), f.gridCells());
+                isFlowRoot(f.id()) ? null : f.id(), f.node(), f.state(), f.gridCells()).withDecorative(f.decorative());
     }
 
     private static boolean isFlowRoot(String id) {

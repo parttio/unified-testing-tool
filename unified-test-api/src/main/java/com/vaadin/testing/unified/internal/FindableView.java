@@ -1526,10 +1526,11 @@ public final class FindableView {
     /**
      * What a component that should have a name and has none says in its place: {@code no name; placeholder “Nickname”},
      * {@code no name; test id “close”}, {@code no name; id “save”} or {@code no name}; empty when it has a name, or
-     * is of a kind that needs none. An Unnamed Control when it is shown (ADR 0038).
+     * is of a kind that needs none, or is decorative: hidden from assistive technology, or inside a control that has
+     * a name, such as a button's icon (#1132). An Unnamed Control when it is shown (ADR 0038).
      */
     private static Optional<String> noName(OfType t, Read r) {
-        if (name(t, r) != null || !nameable(t)) {
+        if (name(t, r) != null || !nameable(t) || r.facts().decorative()) {
             return Optional.empty();
         }
         String placeholder = normalize(r.facts().placeholder());

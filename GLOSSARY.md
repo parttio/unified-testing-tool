@@ -233,7 +233,7 @@ Something the reports say about a scenario that passed: it ends without a check,
 _Avoid_: Warning, violation, issue, problem
 
 **Unnamed Control**:
-A field, button or dialog on a Unified Page that has no label, text or accessible name, only a placeholder, test id or id at most: a Finding, reported under the User Step where it was first seen, because users of a screen reader can't name it either.
+A field, button or dialog on a Unified Page that has no label, text or accessible name, only a placeholder, test id or id at most, and is no decoration a screen reader skips (hidden from it with `aria-hidden`, or inside a named button or link): a Finding, reported under the User Step where it was first seen, because users of a screen reader can't name it either.
 _Avoid_: Unlabelled field, accessibility violation, nameless component
 
 **Layout Finding**:
