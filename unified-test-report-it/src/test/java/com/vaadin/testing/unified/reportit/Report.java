@@ -3,12 +3,18 @@ package com.vaadin.testing.unified.reportit;
 import com.vaadin.testing.unified.Scope;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
+import com.vaadin.testing.unified.component.UnifiedAside;
 import com.vaadin.testing.unified.component.UnifiedContainer;
+import com.vaadin.testing.unified.component.UnifiedHeading;
+import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.component.UnifiedListItem;
+import com.vaadin.testing.unified.component.UnifiedNativeButton;
+import com.vaadin.testing.unified.component.UnifiedNav;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * The Unified Report's lookups, and the way in to a served review, for its Unified UI Tests: structure only, the
@@ -28,6 +34,72 @@ final class Report {
         if (!hash.isEmpty()) {
             page.navigate("report.html" + hash);
         }
+    }
+
+    /**
+     * The breadcrumb's items, from the run's page to this one, such as {@code [To do, 2. Fix a failing test]}: read
+     * at once, as no assertion retries a list's items yet (#1139).
+     */
+    static List<String> crumbs(UnifiedPage page) {
+        return page.find(UnifiedNav.class).withAccessibleName("Breadcrumb").find(UnifiedList.class).getItems().stream()
+                .map(String::strip).toList();
+    }
+
+    /** The breadcrumb's Back: to where the page was opened from. */
+    static UnifiedLink back(UnifiedPage page) {
+        return page.find(UnifiedLink.class).withId("crumb-back");
+    }
+
+    /** The page's title, such as {@code All tests}. */
+    static UnifiedHeading title(UnifiedPage page) {
+        return page.find(UnifiedHeading.class).withLevel(2).withClassName("view-title");
+    }
+
+    /** The page's one line of what it is for, and what to do next. */
+    static UnifiedParagraph intro(UnifiedPage page) {
+        return page.find(UnifiedParagraph.class).withId("intro");
+    }
+
+    /** The top bar's words on the run, such as {@code Playwright run · … · 3 of 5 tests passed, 2 failed}. */
+    static UnifiedParagraph runWords(UnifiedPage page) {
+        return page.find(UnifiedParagraph.class).withId("run-words");
+    }
+
+    /** The main menu's item for a page of the run: {@code home} (To do), {@code all}, {@code video}, {@code compare}. */
+    static ReportLink menu(UnifiedPage page, String item) {
+        return page.find(UnifiedNav.class).withAccessibleName("Main menu").find(ReportLink.class)
+                .withAttribute("data-item", item);
+    }
+
+    /** What the main menu's item counts, such as {@code 2 left}. */
+    static UnifiedSpan menuCount(UnifiedPage page, String item) {
+        return menu(page, item).find(UnifiedSpan.class).withClassName("count");
+    }
+
+    /** The open To-do's stage button, from 0 (Understand) to 3 (Recheck). */
+    static UnifiedNativeButton stage(UnifiedPage page, int stage) {
+        return page.find(UnifiedList.class).withAccessibleName("Stages").find(UnifiedNativeButton.class)
+                .withAttribute("data-stage", String.valueOf(stage));
+    }
+
+    /** A tab of See it: {@code steps}, {@code page}, {@code view}, {@code changes} or {@code video}. */
+    static UnifiedNativeButton tab(UnifiedPage page, String tab) {
+        return page.find(UnifiedNativeButton.class).withAttribute("role", "tab").withAttribute("data-tab", tab);
+    }
+
+    /** Test details' side: the test, its failure, its To-dos and its steps. */
+    static UnifiedAside side(UnifiedPage page) {
+        return page.find(UnifiedAside.class).withAccessibleName("The test");
+    }
+
+    /** The line to run that a button showed in {@code box}: not the code a step's title quotes. */
+    static LineToRun lineToRun(Scope box) {
+        return box.find(LineToRun.class).withClassName("replay-line");
+    }
+
+    /** The rows of the To do list, in order. */
+    static List<UnifiedListItem> toDoRows(UnifiedPage page) {
+        return toDos(page).find(UnifiedListItem.class).withClassName("g-item").all();
     }
 
     /** The home page's list of To-dos. */
