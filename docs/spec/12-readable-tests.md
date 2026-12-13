@@ -95,7 +95,7 @@ Every Wrapper action and every retrying assertion records one User Step, on ever
   | Verb | Wrapper actions |
   |---|---|
   | open | `navigate`; the root route reads `open “/”` ([3. Navigation](03-navigation.md)) |
-  | click, double-click, hover | `click`, `doubleClick`, `hover` |
+  | click, double-click, hover, focus | `click`, `doubleClick`, `hover`, `focus` |
   | fill, clear | `setValue`, `clear` |
   | choose | `selectItem` on single-select fields |
   | check, uncheck | `setChecked` |

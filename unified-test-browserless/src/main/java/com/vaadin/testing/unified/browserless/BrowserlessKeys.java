@@ -123,6 +123,17 @@ final class BrowserlessKeys {
         return false;
     }
 
+    /**
+     * Whether the component has Browserless's simulated focus, the application's own {@code focus()} calls since the
+     * last round trip taken in first, as Browserless's testers take them in.
+     */
+    static boolean hasFocus(Component component) {
+        return component.getUI().map(ui -> {
+            BrowserlessClientValues.flushFocus(ui);
+            return focused(ui).filter(component::equals).isPresent();
+        }).orElse(false);
+    }
+
     /** Browserless's own focus tracking (package-private there): what focus() and the testers last focused. */
     @SuppressWarnings("unchecked")
     private static Optional<Component> focused(UI ui) {

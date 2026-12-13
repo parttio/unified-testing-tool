@@ -189,6 +189,44 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Focus is on the element ({@link com.vaadin.testing.unified.UnifiedElement#hasFocus()}): it is the page's
+     * {@code activeElement}, or a shadow root's down to the focused one, or the focused one is its own part: a
+     * Vaadin field's {@code focusElement} or {@code inputElement}, which sits in the field's light DOM, or a part
+     * inside an element that says it is focused, by Vaadin's {@code focused} attribute. The parts are read, not
+     * only the attribute: Chrome under WebDriver fires no focus events while its window isn't focused, and the
+     * attribute follows them.
+     */
+    public static final String HAS_FOCUS = """
+            el => {
+              const chain = [];
+              for (let a = document.activeElement; a && !chain.includes(a); a = a.shadowRoot && a.shadowRoot.activeElement) {
+                chain.push(a);
+              }
+              if (chain.includes(el)) {
+                return true;
+              }
+              const focused = chain[chain.length - 1];
+              return !!focused && (el.focusElement === focused || el.inputElement === focused
+                  || el.hasAttribute('focused') && el.contains(focused));
+            }""";
+
+    /**
+     * The element is the page's full screen ({@link com.vaadin.testing.unified.UnifiedElement#isFullScreen()}): its
+     * {@code fullscreenElement}, or a shadow root's inside it.
+     */
+    public static final String IS_FULL_SCREEN = """
+            el => {
+              const seen = [];
+              for (let f = document.fullscreenElement; f && !seen.includes(f); f = f.shadowRoot && f.shadowRoot.fullscreenElement) {
+                if (f === el) {
+                  return true;
+                }
+                seen.push(f);
+              }
+              return false;
+            }""";
+
+    /**
      * A confirm dialog's buttons as {@code [[role, text], ...]}: the button in each role's slot of the host, the
      * application's own or the web component's, with its text as {@link #TEXT} reads it. Reject and Cancel only
      * while the web component shows them ({@code rejectButtonVisible}, {@code cancelButtonVisible}).

@@ -76,6 +76,11 @@ final class BrowserlessClientValues {
         }
     }
 
+    /** Browserless's focus tracking takes in the application's {@code focus()} and {@code blur()} calls. */
+    static void flushFocus(UI ui) {
+        focusTracker("flush", UI.class, ui);
+    }
+
     private static Object focusTracker(String method, Class<?> type, Object arg) {
         return callHidden("com.vaadin.browserless.FocusTracker", method, new Class<?>[] {type}, arg);
     }

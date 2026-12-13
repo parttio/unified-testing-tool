@@ -12,6 +12,8 @@ import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
 import com.vaadin.testing.unified.component.UnifiedPasswordField;
 import com.vaadin.testing.unified.UnifiedComponent;
+import com.vaadin.testing.unified.component.UnifiedDiv;
+import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.UserStepVerb;
@@ -134,6 +136,45 @@ public class UserStepWordingTest {
                 "double-click container (id “recording”)",
                 "double-click container (id “recording”)"), texts());
         assertEquals(List.of("hover span", "hover span", "doubleClick video", "doubleClick video"), fake.actions);
+    }
+
+    @Test
+    void aFocusAndWhereFocusIsReadAsTheUserSeesThem() {
+        fake.add("vaadin-button", "text", "Help").add("span", "text", "How to use", "focused", "true");
+
+        UnifiedButton help = fake.page.find(UnifiedButton.class).withText("Help");
+        help.focus();
+        help.element().focus();
+        assertThat(fake.page.find(UnifiedSpan.class).withText("How to use")).hasFocus();
+
+        assertEquals(List.of(
+                "focus button “Help”",
+                "focus button “Help”",
+                "see span “How to use” focused"), texts());
+        assertEquals(List.of("focus vaadin-button", "focus vaadin-button"), fake.actions);
+    }
+
+    @Test
+    void whatIsInFullScreenReadsAsTheUserSeesIt() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.add("div", "id", "player", "fullScreen", "true").add("div", "id", "chapters");
+
+        assertThat(browser.page.find(UnifiedDiv.class).withId("player")).isFullScreen();
+        assertThat(browser.page.find(UnifiedDiv.class).withId("chapters")).isNotFullScreen();
+
+        assertEquals(List.of(
+                "see div (id “player”) full screen",
+                "see div (id “chapters”) not full screen"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+    }
+
+    @Test
+    void fullScreenNeedsARealBrowser() {
+        fake.add("div", "id", "player");
+
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+                () -> assertThat(fake.page.find(UnifiedDiv.class).withId("player")).isFullScreen());
+        assertTrue(e.getMessage().startsWith("isFullScreen needs a real browser"), e.getMessage());
     }
 
     @Test

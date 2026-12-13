@@ -72,7 +72,8 @@ void editProfile(UnifiedPage page) {
 | `page.pressKey(k)` | the same, from the focused component; with a dialog open, from the dialog |
 | `dispatchEvent(name)` | the DOM event on the component and each ancestor |
 | `page.reload()` | new view and layout instances at the same location; kept with `@PreserveOnRefresh` |
-| Not simulated | client-side behaviour: typing text, Tab moving focus, browser defaults |
+| `assertThat(w).hasFocus()` | what Browserless's focus tracking last focused: `focus()`, a click or typing, or the application's own `focus()` on a component |
+| Not simulated | client-side behaviour: typing text, Tab moving focus, browser defaults, full screen (`isFullScreen()` needs a browser) |
 
 Tests that depend on real browser focus behaviour declare `@RequiresBrowser`.
 

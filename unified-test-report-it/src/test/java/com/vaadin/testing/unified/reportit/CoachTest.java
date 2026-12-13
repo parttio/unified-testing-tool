@@ -210,7 +210,7 @@ class CoachTest {
         page.navigate("report.html#todo=2&stage=1&tab=steps");
         UnifiedNativeButton steps = Report.tab(page, "steps");
         assertThat(steps.withAttribute("aria-selected", "true").withAttribute("aria-controls", "tab-panel")).exists();
-        steps.element().focus();
+        steps.focus();
         steps.element().pressKey("ArrowRight");
         assertThat(Report.tab(page, "view").withAttribute("aria-selected", "true")).exists();
         assertThat(page.find(UnifiedContainer.class).withAttribute("role", "tabpanel").find(UnifiedSpan.class).withClassName("hit")).hasTextContaining("text field “Email”");

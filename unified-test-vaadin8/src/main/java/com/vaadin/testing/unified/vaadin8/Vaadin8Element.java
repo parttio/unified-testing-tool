@@ -6,6 +6,7 @@ import com.vaadin.testbench.elements.PasswordFieldElement;
 import com.vaadin.testbench.elements.TextAreaElement;
 import com.vaadin.testbench.elements.TextFieldElement;
 import com.vaadin.testing.unified.UnifiedElement;
+import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.spi.DateTimePickerAccess;
 import com.vaadin.testing.unified.spi.DetailsAccess;
 import com.vaadin.testing.unified.spi.ElementIdentity;
@@ -355,6 +356,18 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     @Override
     public boolean isVisibleAndEnabled() {
         return isVisible() && isEnabled();
+    }
+
+    @Override
+    public boolean hasFocus() {
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.HAS_FOCUS + ")(arguments[0]);",
+                element.getWrappedElement()));
+    }
+
+    @Override
+    public boolean isFullScreen() {
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.IS_FULL_SCREEN + ")(arguments[0]);",
+                element.getWrappedElement()));
     }
 
     @Override
