@@ -567,7 +567,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
     private static final Map<String, String> ABSENT = Map.ofEntries(Map.entry("disabled", "enabled"),
             Map.entry("hidden", "visible"), Map.entry("checked", "unchecked"), Map.entry("opened", "closed"),
             Map.entry("invalid", "valid"), Map.entry("read-only", "editable"),
-            Map.entry("required", "not required"), Map.entry("collapsed", "expanded"),
+            Map.entry("required", "not required"), Map.entry("collapsed", "expanded"), Map.entry("expanded", "collapsed"),
             Map.entry("drawer closed", "drawer opened"), Map.entry("selected tab", "none"));
 
     private static String absent(String state) {
@@ -576,7 +576,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
 
     /**
      * Its states by what they are about, each as it reads: {@code invalid} → {@code invalid (“Enter a valid
-     * email”)}, {@code rows} → {@code 12 rows: Name, Email}, {@code selected tab} → {@code “Profile”}.
+     * email”)}, {@code rows} → {@code 12 rows: Name, Email}, {@code selected tab} → {@code “Profile”},
+     * {@code current} → {@code current page}.
      */
     private static Map<String, String> states(ViewComponent c) {
         Map<String, String> states = new LinkedHashMap<>();
@@ -588,6 +589,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                 states.put("invalid", "invalid (" + state.substring("invalid: ".length()) + ")");
             } else if (state.startsWith("selected tab ")) {
                 states.put("selected tab", state.substring("selected tab ".length()));
+            } else if (state.startsWith("current ")) {
+                states.put("current", state); // what an aria-current says it is: current page, current step (#1135)
             } else {
                 states.put(state, state);
             }

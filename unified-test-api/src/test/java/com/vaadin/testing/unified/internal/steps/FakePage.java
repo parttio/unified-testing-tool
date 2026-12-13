@@ -298,7 +298,7 @@ final class FakePage {
             count = messages.isEmpty() ? 0 : messages.split("\\|").length;
         }
         return new ElementFacts.State(s.visible(), s.enabled(), s.value(), s.checked(), s.invalid(), s.errorMessage(),
-                s.readOnly(), s.required(), s.opened(), s.selectedTab(), count, headers);
+                s.readOnly(), s.required(), s.opened(), s.selectedTab(), count, headers).withAria(s.aria());
     }
 
     /** A component's Flow state node from its {@code "node"} property, {@code "1:7"}; none without one. */

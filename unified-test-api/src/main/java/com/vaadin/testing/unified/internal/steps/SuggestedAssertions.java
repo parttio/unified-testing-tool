@@ -255,7 +255,7 @@ final class SuggestedAssertions {
             case "required" -> to.equals("required") ? plain(asserts, "isRequired") : null;
             case "opened" -> plain(asserts, to.equals("opened") ? "isOpen" : "isClosed");
             case "collapsed" -> plain(asserts, to.equals("collapsed") ? "isCollapsed" : "isExpanded");
-            case "current" -> plain(asserts, to.equals("current") ? "isCurrent" : "isNotCurrent");
+            case "current" -> plain(asserts, to.startsWith("current") ? "isCurrent" : "isNotCurrent");
             case "drawer closed" -> plain(asserts, to.equals("drawer closed") ? "isDrawerClosed" : "isDrawerOpened");
             case "selected tab" -> quoted(to) == null || secret(quoted(to), mask) ? null
                     : withString(asserts, "hasSelectedTab", quoted(to));

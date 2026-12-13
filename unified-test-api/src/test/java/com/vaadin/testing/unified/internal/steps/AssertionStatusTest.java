@@ -60,6 +60,27 @@ class AssertionStatusTest {
     }
 
     @Test
+    void aClickThatOnlyMovesAStateThePageMarksWithAriaIsAssertedByTheAssertionOnIt() {
+        FakePage chapters = new FakePage()
+                .add("vaadin-button", "text", "Open", "aria-pressed", "true", "node", "1:7")
+                .add("vaadin-button", "text", "Pay", "aria-pressed", "false", "node", "1:8");
+        chapters.steps.viewDiffs(ViewDiff.viewer(chapters.page.run()));
+        chapters.onClick = () -> {
+            chapters.components.get(0).put("aria-pressed", "false");
+            chapters.components.get(1).put("aria-pressed", "true");
+        };
+
+        chapters.page.find(UnifiedButton.class).withText("Pay").click();
+        assertThat(chapters.page.find(UnifiedButton.class).withText("Pay")).exists();
+        assertThat(chapters.page.find(UnifiedButton.class).withText("Open")).exists();
+        chapters.steps.testReturned();
+
+        StepRecorder.Step click = (StepRecorder.Step) chapters.steps.entries().get(0);
+        assertEquals("Asserted (2/2)", click.assertionStatus().text());
+        assertNull(((StepRecorder.Step) chapters.steps.entries().get(1)).misplacedAfter());
+    }
+
+    @Test
     void aSaveWhoseEveryChangeIsAssertedIsAsserted() {
         saveChangesThree();
 

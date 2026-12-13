@@ -341,6 +341,50 @@ public class FindableViewTest {
     }
 
     @Test
+    void plainHtmlThatShowsTheUserAMessageIsListedByItsRole() {
+        fake.add("div", "text", "A View Change", "role", "tooltip")
+                .add("div", "text", "Saved", "role", "status")
+                .add("span", "text", "Card declined", "role", "alert");
+
+        assertEquals(List.of(
+                "div “A View Change” (role tooltip)  page.find(UnifiedDiv.class).withText(\"A View Change\")",
+                "div “Saved” (role status)  page.find(UnifiedDiv.class).withText(\"Saved\")",
+                "span “Card declined” (role alert)  page.find(UnifiedSpan.class).withText(\"Card declined\")"),
+                lines(page.describe()).stream().map(l -> l.replaceAll(" {2,}", "  ")).toList());
+    }
+
+    @Test
+    void aStateThePageMarksWithAriaIsPrinted() {
+        fake.add("vaadin-button", "text", "Bold", "aria-pressed", "true")
+                .add("vaadin-button", "text", "Italic", "aria-pressed", "false")
+                .add("li", "text", "Step 2", "role", "option", "aria-selected", "true")
+                .add("li", "text", "Step 3", "role", "option", "aria-selected", "false")
+                .add("span", "text", "To do", "role", "link", "aria-current", "page")
+                .add("span", "text", "Fix", "role", "link", "aria-current", "true")
+                .add("span", "text", "Recheck", "role", "link", "aria-current", "false")
+                .add("div", "text", "Help", "role", "button", "aria-expanded", "true");
+
+        assertEquals(List.of(
+                "button “Bold” (pressed)  page.find(UnifiedButton.class).withText(\"Bold\")",
+                "button “Italic”  page.find(UnifiedButton.class).withText(\"Italic\")",
+                "div “Help” (expanded; role button)  page.find(UnifiedDiv.class).withText(\"Help\")",
+                "span “To do” (current page; role link)  page.find(UnifiedSpan.class).withText(\"To do\")",
+                "span “Fix” (current; role link)  page.find(UnifiedSpan.class).withText(\"Fix\")",
+                "span “Recheck” (role link)  page.find(UnifiedSpan.class).withText(\"Recheck\")",
+                "list item “Step 2” (selected; role option)  page.find(UnifiedListItem.class).withText(\"Step 2\")",
+                "list item “Step 3” (role option)  page.find(UnifiedListItem.class).withText(\"Step 3\")"),
+                lines(page.describe()).stream().map(l -> l.replaceAll(" {2,}", "  ")).toList());
+    }
+
+    @Test
+    void theAriaStatesAVaadinComponentSetsOnItselfAreNotPrintedTwice() {
+        // a drawer toggle's aria-expanded is its app layout's drawer, which the app layout's line says
+        fake.add("vaadin-drawer-toggle", "aria-label", "Menu", "accessibleName", "Menu", "aria-expanded", "true");
+
+        assertTrue(lines(page.describe()).stream().noneMatch(l -> l.contains("expanded")), page.describe());
+    }
+
+    @Test
     void aClickableOnesTextSharedWithAPlainOneIsNoLookupOfItsOwn() {
         fake.add("span", "text", "Save", "role", "button")
                 .add("span", "text", "Save");
