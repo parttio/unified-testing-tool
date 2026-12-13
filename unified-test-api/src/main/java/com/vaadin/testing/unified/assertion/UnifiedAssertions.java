@@ -9,6 +9,7 @@ import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedOverlayDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.internal.grid.GridSupport;
 import com.vaadin.testing.unified.internal.messages.MessageSupport;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
@@ -95,7 +96,7 @@ public final class UnifiedAssertions {
     public static GridColumnAssert assertThat(UnifiedGrid.UnifiedGridColumn column) { return new GridColumnAssert(column); }
     public static MessageListAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList list) { return new MessageListAssert(list); }
     public static MessageAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList.UnifiedMessage message) { return new MessageAssert(message); }
-    public static ListAssert assertThat(com.vaadin.testing.unified.component.UnifiedList list) { return new ListAssert(list); }
+    public static ListAssert assertThat(UnifiedList list) { return new ListAssert(list); }
     public static GenericAssert assertThat(UnifiedWrapper wrapper) { return new GenericAssert(wrapper); }
 
     // ---------------------------------------------------------------- shared retry
@@ -579,15 +580,14 @@ public final class UnifiedAssertions {
     }
 
     /**
-     * A list, {@code <ol>} or {@code <ul>}: its own items' texts, as {@link
-     * com.vaadin.testing.unified.component.UnifiedList#getItems()} reads them, each read as a user reads it, as
+     * A list, {@code <ol>} or {@code <ul>}: its own items' texts, as {@link UnifiedList#getItems()} reads them, each read as a user reads it, as
      * {@code withText(..)} compares it: stripped, each run of whitespace one space. Every check is of all its items,
      * in order, and retries until the timeout, as a breadcrumb or a menu changes after a click.
      */
     public static final class ListAssert extends WrapperAssert<ListAssert> {
-        private final com.vaadin.testing.unified.component.UnifiedList list;
+        private final UnifiedList list;
 
-        ListAssert(com.vaadin.testing.unified.component.UnifiedList list) { super(list); this.list = list; }
+        ListAssert(UnifiedList list) { super(list); this.list = list; }
 
         /**
          * Exactly these items, in this order, such as a breadcrumb's {@code "To do", "2. Fix a failing test"}; none
@@ -598,16 +598,18 @@ public final class UnifiedAssertions {
             if (items.isEmpty()) {
                 return check("to have no items", null, this::items, v -> ((List<?>) v).isEmpty());
             }
-            return check("to have items", items, this::items, v -> each(v, items, (item, want) -> item.equals(Texts.asRead(want))));
+            return check("to have items", items, this::items, v -> each(v, items, Texts::reads));
         }
 
         /**
          * As many items as parts, in this order, each containing its part, for items the test only partly knows,
-         * such as a main menu's {@code "To do", "All tests"} with their counts after them.
+         * such as a main menu's {@code "To do", "All tests"} with their counts after them. A part is read as an item
+         * is, stripped and its whitespace normalised.
          */
         public ListAssert hasItemsContaining(String... parts) {
             List<String> expected = List.of(parts);
-            return check("to have items containing", expected, this::items, v -> each(v, expected, String::contains));
+            return check("to have items containing", expected, this::items,
+                    v -> each(v, expected, (item, part) -> item.contains(Texts.asRead(part))));
         }
 
         /**

@@ -39,6 +39,7 @@ import com.vaadin.testing.unified.internal.steps.StepRecorder.Step;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.query.LabelFilter;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -545,21 +546,21 @@ public class UserStepWordingTest {
 
     @Test
     void aListsItemsCheckEveryItemInOrder() {
-        UnifiedList crumbs = breadcrumb();
+        UnifiedList quick = breadcrumb().withTimeout(Duration.ofMillis(200));
 
         // another order, one item fewer or more, or a part of an item is not enough
         AssertionError error = assertThrows(AssertionError.class,
-                () -> assertThat(crumbs.withTimeout(java.time.Duration.ofMillis(200))).hasItems("1. Fix a failing test", "To do",
-                        "Replay before step 2, 10:42"));
+                () -> assertThat(quick).hasItems("1. Fix a failing test", "To do", "Replay before step 2, 10:42"));
         assertTrue(error.getMessage().contains("to have items [“1. Fix a failing test”, “To do”"), error.getMessage());
         assertTrue(error.getMessage().contains("[“To do”, “1. Fix a failing test”, “Replay before step 2, 10:42”]"),
                 error.getMessage());
-        UnifiedList quick = crumbs.withTimeout(java.time.Duration.ofMillis(200));
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do", "1. Fix a failing test"));
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do"));
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItems());
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("To do", "1. "));
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("1. ", "To do", "Replay"));
+        // a part is read as an item is: its whitespace normalised
+        assertThat(quick).hasItemsContaining(" To  do", "Fix a\n failing", "Replay");
         // a pattern matches the whole item
         assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsMatching("To", "1\\. .+", "Replay.+"));
     }

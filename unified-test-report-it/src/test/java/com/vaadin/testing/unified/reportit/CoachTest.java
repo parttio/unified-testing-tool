@@ -197,6 +197,8 @@ class CoachTest {
                 assertTrue(!name.contains("when it failed"), name);
             }
             UnifiedList sideSteps = side.find(UnifiedList.class).withAccessibleName("User Steps");
+            // the same steps list: each step in its item, retried, then their texts exactly
+            assertThat(sideSteps).hasItemsContaining(steps.toArray(String[]::new));
             assertEquals(steps, texts(sideSteps.find(UnifiedSpan.class).withClassName("txt").all()), "the same steps list");
             assertEquals(why, sideSteps.find(UnifiedContainer.class).withClassName("why").element().getText(),
                     "the failing step's why, the same");
