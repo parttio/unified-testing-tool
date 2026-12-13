@@ -4,6 +4,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.html.Section;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
@@ -12,7 +13,7 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 /**
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
- * marks as a favourite, both heard by the application's own listeners. Focus and full screen (#1138): a note the
+ * marks as a favourite, where a single click only hints at the double-click (#1155), all heard by the application's own listeners. Focus and full screen (#1138): a note the
  * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
  * another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
  * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
@@ -34,7 +35,16 @@ public class RecipeView extends VerticalLayout {
         H1 title = new H1("Lentil soup");
         Paragraph favourite = new Paragraph("Not a favourite");
         favourite.setId("favourite");
+        // a single click only hints at the double-click (#1155): a browser runs one listener or the other
+        title.addSingleClickListener(e -> favourite.setText("Double-click to keep it as a favourite"));
         title.addDoubleClickListener(e -> favourite.setText("A favourite"));
+
+        // a tip a click marks as read and a double-click pins: a section has no Browserless tester of its own (#1155)
+        Paragraph tipState = new Paragraph("Tip unread");
+        tipState.setId("tip-state");
+        Section tip = new Section(new Paragraph("Tip: add a squeeze of lemon at the end."));
+        tip.addSingleClickListener(e -> tipState.setText("Tip read"));
+        tip.addDoubleClickListener(e -> tipState.setText("Tip pinned"));
 
         TextField note = new TextField("Note");
         note.setVisible(false);
@@ -62,6 +72,7 @@ public class RecipeView extends VerticalLayout {
         photo.getStyle().set("position", "relative").set("width", "320px").set("height", "180px")
                 .set("background", "linear-gradient(#d9a066, #8a4b2a)");
 
-        add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), addNote, note);
+        add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), tip, tipState, addNote,
+                note);
     }
 }

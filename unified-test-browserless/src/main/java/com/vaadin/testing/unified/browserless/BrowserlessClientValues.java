@@ -62,7 +62,7 @@ final class BrowserlessClientValues {
 
     /** The presentation value as the browser sends it, focus moved to the field first and flushed after. */
     private static void update(Component field, Serializable presentation) {
-        Object ui = focusTracker("moveFocusTo", Component.class, field);
+        UI ui = BrowserlessKeys.moveFocusTo(field);
         Element element = field.getElement();
         try {
             element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(PROPERTY, presentation)
@@ -71,12 +71,11 @@ final class BrowserlessClientValues {
             // not synchronized: the browser shows the value, the server never hears of it
             element.setProperty(PROPERTY, presentation == null ? null : presentation.toString());
         }
-        if (ui instanceof UI) {
-            focusTracker("flush", UI.class, ui);
-        }
+        BrowserlessKeys.flushFocus(ui);
     }
 
-    private static Object focusTracker(String method, Class<?> type, Object arg) {
+    /** A static helper of Browserless's focus tracking, which is package-private there. */
+    static Object focusTracker(String method, Class<?> type, Object arg) {
         return callHidden("com.vaadin.browserless.FocusTracker", method, new Class<?>[] {type}, arg);
     }
 
