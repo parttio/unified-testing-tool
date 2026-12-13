@@ -22,6 +22,7 @@ import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLink;
+import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedTabs;
 import com.vaadin.testing.unified.component.UnifiedList;
@@ -533,6 +534,18 @@ public class UserStepWordingTest {
                 "see list (test id “crumbs”) with items containing “To do”, “1. ”, “Replay before step 2, ”",
                 "see list (test id “crumbs”) with items matching “To do”, “1\\. .+”, “Replay before step 2, \\d\\d:\\d\\d”"),
                 texts());
+    }
+
+    @Test
+    void aLookupInsideALinkNamesTheLink() {
+        // issue #1134: a menu item made of a label and a count
+        fake.add("a", "text", "People 12", "testId", "people");
+        fake.add("span", "in", "people", "text", "12", "className", "count");
+        UnifiedLink people = fake.page.find(UnifiedLink.class).withText("People 12");
+
+        assertThat(people.find(UnifiedSpan.class).withClassName("count")).hasText("12");
+
+        assertEquals(List.of("see span “12” (class name “count”) in link “People 12”"), texts());
     }
 
     @Test

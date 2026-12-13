@@ -92,12 +92,12 @@ class ToDoListTest {
         assertThat(Report.title(page)).hasText("Where they are in the app");
         assertThat(Report.crumbs(page)).hasItems("To do", "Where they are in the app");
         assertThat(Report.back(page)).hasText("← Back to the To do list");
-        assertThat(Report.menu(page, "home").current()).exists();
+        assertThat(Report.current(Report.menu(page, "home"))).exists();
 
         UnifiedSection checkout = page.find(UnifiedSection.class).withAccessibleName("Checkout");
         assertThat(checkout.find(UnifiedHeading.class)).hasText("Checkout 1 To-do");
         assertThat(page.find(UnifiedSection.class).withAccessibleName("Sign Up").find(UnifiedHeading.class)).hasText("Sign Up 1 To-do");
-        ReportLink pay = checkout.find(ReportLink.class);
+        UnifiedLink pay = checkout.find(UnifiedLink.class);
         assertThat(pay.find(UnifiedSpan.class).withClassName("g-num")).hasText("1.");
         assertThat(pay).hasTextContaining("Fix a failing test");
         assertThat(pay).hasTextContaining("Step 2 fails: click button “Pay”");
@@ -217,7 +217,7 @@ class ToDoListTest {
         Report.menu(page, "compare").click();
         assertThat(Report.title(page)).hasText("Changed in this PR");
         assertThat(Report.crumbs(page)).hasItems("Compare", "Changed in this PR");
-        assertThat(Report.menu(page, "compare").current()).exists();
+        assertThat(Report.current(Report.menu(page, "compare"))).exists();
         assertThat(page).hasNoErrors();
     }
 

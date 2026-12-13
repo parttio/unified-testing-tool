@@ -66,7 +66,7 @@ class CoachTest {
         UnifiedNativeButton pageTab = Report.tab(page, "page");
         assertThat(pageTab).hasText("The page at step 2: screenshot");
         pageTab.click();
-        assertThat(card.find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png")).exists();
+        assertThat(Report.shot(card).find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png")).exists();
         Report.tab(page, "video").click();
         assertThat(card.find(UnifiedParagraph.class).withTextContaining("This run kept no video")).exists();
 
@@ -131,7 +131,7 @@ class CoachTest {
         assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
         assertThat(Report.back(page)).hasText("← Back to the To do list");
         // a To-do's page is under To do
-        assertThat(Report.menu(page, "home").current()).exists();
+        assertThat(Report.current(Report.menu(page, "home"))).exists();
 
         UnifiedLink details = page.find(UnifiedLink.class).withId("open-details");
         assertThat(details).hasText("Open the full test details");
@@ -140,7 +140,7 @@ class CoachTest {
         assertThat(side.find(UnifiedHeading.class).withClassName("side-title")).hasTextContaining("A visitor signs up");
         assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test", "Test details");
         assertThat(Report.back(page)).hasText("← Back to the to-do");
-        assertThat(Report.menu(page, "home").current()).exists();
+        assertThat(Report.current(Report.menu(page, "home"))).exists();
 
         Report.back(page).click();
         // back to the stage and the tab it was opened from

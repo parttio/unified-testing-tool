@@ -47,8 +47,10 @@ class TestDetailsTest {
         assertThat(side.find(UnifiedSection.class).withAccessibleName("The failure")).hasTextContaining("no receipt");
         assertThat(selectedStep(page)).hasTextContaining("click button “Pay”");
         UnifiedSection step = evidence(page);
-        assertThat(step.find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png")).exists();
-        StepTarget box = step.find(StepTarget.class).withClassName("target");
+        // the screenshot and its box are inside the link that opens it
+        UnifiedLink shot = Report.shot(step);
+        assertThat(shot.find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png")).exists();
+        StepTarget box = shot.find(StepTarget.class).withClassName("target");
         assertThat(box).isVisible();
         assertEquals(List.of("10%", "25%", "30%", "5%"), box.getBox());
 
@@ -80,7 +82,7 @@ class TestDetailsTest {
         assertThat(selectedStep(page)).hasTextContaining("click button “Pay”");
         page.pressKey("ArrowUp");
         assertThat(selectedStep(page)).hasTextContaining("open Checkout");
-        assertEquals(List.of("50%", "12.5%", "25%", "6.25%"), evidence(page).find(StepTarget.class).withClassName("target").getBox());
+        assertEquals(List.of("50%", "12.5%", "25%", "6.25%"), Report.shot(evidence(page)).find(StepTarget.class).withClassName("target").getBox());
 
         UnifiedDetails changes = evidence(page).find(UnifiedDetails.class).withAttribute("data-id", "changes");
         assertThat(changes).hasTextContaining("12 changes · ⚠ Partly asserted (10/12)");

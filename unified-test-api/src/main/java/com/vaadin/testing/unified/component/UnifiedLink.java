@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.component;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.testing.unified.Scope;
 import com.vaadin.testing.unified.UnifiedComponent;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.internal.links.LinkSupport;
@@ -16,9 +17,17 @@ import java.time.Duration;
  * page.find(UnifiedLink.class).withText("Users").click();
  * assertThat(page).isAt(UsersView.class);
  * }</pre>
+ *
+ * A Scope: a link made of parts, such as a menu item and its count or a card with a number and a title, is looked in
+ * as a {@link UnifiedList} or a {@link UnifiedSection} is:
+ *
+ * <pre>{@code
+ * UnifiedLink team = page.find(UnifiedLink.class).withHref("team");
+ * assertThat(team.find(UnifiedSpan.class).withClassName("count")).hasText("12");
+ * }</pre>
  */
 @UnifiedComponent(value = Component.class, tag = "a")
-public interface UnifiedLink extends UnifiedWrapper, CommonFilters<UnifiedLink>, TextFilter<UnifiedLink> {
+public interface UnifiedLink extends UnifiedWrapper, Scope, CommonFilters<UnifiedLink>, TextFilter<UnifiedLink> {
 
     /** Returns this Wrapper with another timeout for Auto-Wait and assertions. */
     @Override
