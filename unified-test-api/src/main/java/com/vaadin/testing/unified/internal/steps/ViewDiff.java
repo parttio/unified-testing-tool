@@ -321,8 +321,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
     }
 
     /**
-     * A plain container a User Step named, as one view read it (#1162): a {@code div} or {@code p} the Findable View
-     * doesn't list, read for the text a user sees in it, as {@code innerText} has it, so that an action whose only
+     * A plain container a User Step named, as one view read it (#1162): a {@code div}, {@code p} or other plain HTML
+     * element the Findable View doesn't list, read for the text a user sees in it, as {@code innerText} has it, so that an action whose only
      * effect is text appearing, changing or showing in it is a View Change.
      *
      * @param kind its kind, as its Step Target says it: {@code container}, {@code div}
@@ -438,38 +438,18 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
 
     // ---------------------------------------------------------------- containers a User Step named (#1162)
 
-    /**
-     * The changes of the containers a User Step named that both views read. The same words added or lost in two of
-     * them, one inside the other, are one line, the inner one's, which has less text: {@code g-agent} in
-     * {@code g-diagnosis}.
-     */
+    /** The changes of the containers a User Step named that both views read, in the order the view after read them. */
     private static List<ViewChange> containerChanges(Map<String, Container> before, Map<String, Container> after) {
         List<ViewChange> changes = new ArrayList<>();
-        Map<List<StateChange>, Integer> textChanges = new HashMap<>();
-        Map<List<StateChange>, Integer> textLength = new HashMap<>();
         after.forEach((words, is) -> {
             Container was = before.get(words);
             ViewChange change = was == null ? null : containerChange(words, was, is);
-            if (change == null) {
-                return;
-            }
-            boolean text = change.change() == Change.CHANGED && change.states().get(0).state().equals("text");
-            Integer same = text ? textChanges.get(change.states()) : null;
-            if (same == null) {
-                if (text) {
-                    textChanges.put(change.states(), changes.size());
-                    textLength.put(change.states(), is.text().length());
-                }
+            if (change != null) {
                 changes.add(change);
-            } else if (is.text().length() < textLength.get(change.states())) {
-                changes.set(same, change);
-                textLength.put(change.states(), is.text().length());
             }
         });
         return changes;
     }
-
-    // ---------------------------------------------------------------- containers a User Step named (#1162)
 
     /**
      * How a container a User Step named changed: {@code + container (class name “g-answer”): text “Card declined”},

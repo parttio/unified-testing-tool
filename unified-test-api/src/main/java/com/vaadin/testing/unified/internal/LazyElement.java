@@ -115,7 +115,7 @@ public final class LazyElement implements UnifiedElement {
 
     /**
      * The User Step about to start names this element and the containers around it: each that is a plain container,
-     * a {@code div} or {@code p} the Findable View doesn't list, the View Diffs read the text of from the next view
+     * a {@code div}, {@code p} or other plain HTML element the Findable View doesn't list, the View Diffs read the text of from the next view
      * on (#1162).
      */
     private void namesItsContainers() {
@@ -138,8 +138,8 @@ public final class LazyElement implements UnifiedElement {
      * or a plain HTML one, whose components the Findable View lists only when they say they are clickable.
      */
     private static boolean plainContainer(Class<?> wrapperType) {
-        return wrapperType == com.vaadin.testing.unified.component.UnifiedContainer.class
-                || FindableView.CLICKABLE_PLAIN.contains(wrapperType);
+        return wrapperType != null && (wrapperType == com.vaadin.testing.unified.component.UnifiedContainer.class
+                || FindableView.CLICKABLE_PLAIN.contains(wrapperType));
     }
 
     /** What a read of this element reads, for the Assertion Statuses (#830): its lookup as a Step Target. */

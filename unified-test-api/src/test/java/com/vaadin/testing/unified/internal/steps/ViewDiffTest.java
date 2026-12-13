@@ -347,20 +347,4 @@ class ViewDiffTest {
         assertEquals(List.of(), lines(named(ViewDiff.Container.hidden("container")),
                 named(ViewDiff.Container.hidden("container"))));
     }
-
-    @Test
-    void theSameWordsAddedToTwoContainersOneInsideTheOtherAreTheInnerOnesLine() {
-        String agent = "container (class name “g-agent”)";
-        ViewDiff.View before = new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(),
-                new java.util.LinkedHashMap<>(java.util.Map.of(LIVE, shown("Diagnosis Agent: pick one"))));
-        java.util.Map<String, ViewDiff.Container> afterRead = new java.util.LinkedHashMap<>();
-        afterRead.put(LIVE, shown("Diagnosis Agent: pick one No change to apply"));
-        java.util.Map<String, ViewDiff.Container> beforeRead = new java.util.LinkedHashMap<>(before.containers());
-        beforeRead.put(agent, shown("Agent: pick one"));
-        afterRead.put(agent, shown("Agent: pick one No change to apply"));
-
-        assertEquals(List.of("~ container (class name “g-agent”): text adds “No change to apply”"),
-                lines(new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(), beforeRead),
-                        new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(), afterRead)));
-    }
 }

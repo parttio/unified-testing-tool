@@ -2164,8 +2164,8 @@ public final class StepRecorder {
             new ConcurrentHashMap<>();
 
     /**
-     * The User Step about to start names this plain container, a {@code div} or {@code p} the Findable View doesn't
-     * list, as its Step Target or its scope, in {@code window}: from the next view on, the View Diffs read the text
+     * The User Step about to start names this plain container, a {@code div}, {@code p} or other plain HTML element
+     * the Findable View doesn't list, as its Step Target or its scope, in {@code window}: from the next view on, the View Diffs read the text
      * a user sees in it (#1162). At most {@value #MAX_CONTAINERS}, those named last. Only when View Diffs are on.
      *
      * @param words its Step Target with its scope, {@code container (class name “g-live”)}
