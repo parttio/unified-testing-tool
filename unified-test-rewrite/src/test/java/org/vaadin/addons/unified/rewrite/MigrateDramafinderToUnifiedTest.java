@@ -198,7 +198,7 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
                         page.navigate(PeopleView.class);
                         UnifiedMessageInput input = page.find(UnifiedContainer.class).withTestId("chat-dock").find(UnifiedMessageInput.class);
                         input.send("What's on Friday?");
-                        input.element().focus();
+                        input.focus();
                         UnifiedMessageList messages = page.find(UnifiedMessageList.class);
                         assertThat(messages).hasMessageCount(3);
                         assertThat(messages.message(2)).hasTextContaining("Got it");
@@ -250,7 +250,7 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
                     void asks(UnifiedPage page) {
                         page.navigate(PeopleView.class);
                         page.find(UnifiedContainer.class).withTestId("chat-dock").find(UnifiedMessageInput.class).send("Hi");
-                        page.find(UnifiedMessageInput.class).withId("chat-input").element().focus();
+                        page.find(UnifiedMessageInput.class).withId("chat-input").focus();
                         UnifiedMessageList messages = page.find(UnifiedMessageList.class).withTestId("chat-history");
                         assertThat(messages).hasMessageCount(1);
                         assertThat(page.find(UnifiedContainer.class).withId("chat-dock").find(UnifiedMessageList.class)).isEmpty();

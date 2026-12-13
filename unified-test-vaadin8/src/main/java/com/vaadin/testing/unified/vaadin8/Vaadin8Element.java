@@ -358,10 +358,10 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
         return isVisible() && isEnabled();
     }
 
+    /** Focus on the widget, or on the input it wraps, which {@link #focus()} focuses. */
     @Override
     public boolean hasFocus() {
-        return Boolean.TRUE.equals(js("return (" + BrowserQueries.HAS_FOCUS + ")(arguments[0]);",
-                element.getWrappedElement()));
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.HAS_FOCUS + ")(arguments[0]);", field()));
     }
 
     @Override

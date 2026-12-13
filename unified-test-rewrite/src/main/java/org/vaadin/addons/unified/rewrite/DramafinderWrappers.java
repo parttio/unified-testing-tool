@@ -107,7 +107,7 @@ final class DramafinderWrappers {
             // a chat, on Vaadin's AI components (#357)
             ELEMENT + "MessageInputElement", new Wrapper(COMPONENT + "UnifiedMessageInput", COMMON_FILTERS,
                     Map.of("typeAndSubmit", "send", "isEnabled", "isEnabled", "isVisible", "isVisible",
-                            "focus", "element().focus"), VISIBILITY),
+                            "focus", "focus"), VISIBILITY),
             ELEMENT + "MessageListElement", new Wrapper(COMPONENT + "UnifiedMessageList", COMMON_FILTERS,
                     same("isVisible"), with(VISIBILITY, Map.of("assertMessageCount", "hasMessageCount", "assertEmpty", "isEmpty")))), Map.of(
             // an email or password field: the same text-value Wrapper, of its own type (#555)

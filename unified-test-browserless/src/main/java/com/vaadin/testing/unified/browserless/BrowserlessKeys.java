@@ -124,14 +124,53 @@ final class BrowserlessKeys {
     }
 
     /**
-     * Whether the component has Browserless's simulated focus, the application's own {@code focus()} calls since the
-     * last round trip taken in first, as Browserless's testers take them in.
+     * Whether the component has Browserless's simulated focus: what its focus tracking last focused, then the
+     * application's own {@code focus()} and {@code blur()} calls not yet sent, the last one winning, as the tracker
+     * would take them in. A read: unlike the tracker's flush, it sends nothing, fires no focus or blur listener and
+     * leaves the pending JavaScript calls where they are.
      */
     static boolean hasFocus(Component component) {
         return component.getUI().map(ui -> {
-            BrowserlessClientValues.flushFocus(ui);
-            return focused(ui).filter(component::equals).isPresent();
+            Optional<Component> focused = trackedFocus(ui);
+            for (Object pending : pendingCalls(ui)) {
+                String expression = ((com.vaadin.flow.component.internal.PendingJavaScriptInvocation) pending)
+                        .getInvocation().getExpression();
+                Optional<Component> owner = com.vaadin.flow.dom.Element
+                        .get(((com.vaadin.flow.component.internal.PendingJavaScriptInvocation) pending).getOwner())
+                        .getComponent();
+                if (expression.contains("this.focus(")) {
+                    focused = owner;
+                } else if (expression.contains("this.blur()") && owner.equals(focused)) {
+                    focused = Optional.empty();
+                }
+            }
+            return focused.filter(Component::isAttached).filter(component::equals).isPresent();
         }).orElse(false);
+    }
+
+    /** The tracker's own focus, read without the flush getFocusedComponent runs first. */
+    private static Optional<Component> trackedFocus(UI ui) {
+        try {
+            Class<?> type = Class.forName("com.vaadin.browserless.FocusTracker");
+            Method of = type.getDeclaredMethod("getOrCreate", UI.class);
+            of.setAccessible(true);
+            java.lang.reflect.Field field = type.getDeclaredField("focused");
+            field.setAccessible(true);
+            return Optional.ofNullable((Component) field.get(of.invoke(null, ui)));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return focused(ui);
+        }
+    }
+
+    /** The JavaScript calls the UI has not sent yet, in order, left in place. */
+    private static List<?> pendingCalls(UI ui) {
+        try {
+            Method m = ui.getInternals().getClass().getDeclaredMethod("getPendingJavaScriptInvocations");
+            m.setAccessible(true);
+            return ((java.util.stream.Stream<?>) m.invoke(ui.getInternals())).toList();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return List.of();
+        }
     }
 
     /** Browserless's own focus tracking (package-private there): what focus() and the testers last focused. */

@@ -190,20 +190,25 @@ public final class BrowserQueries {
 
     /**
      * Focus is on the element ({@link com.vaadin.testing.unified.UnifiedElement#hasFocus()}): it is the page's
-     * {@code activeElement}, or a shadow root's down to the focused one, or the focused one is its own part: a
-     * Vaadin field's {@code focusElement} or {@code inputElement}, which sits in the field's light DOM, or a part
-     * inside an element that says it is focused, by Vaadin's {@code focused} attribute. The parts are read, not
-     * only the attribute: Chrome under WebDriver fires no focus events while its window isn't focused, and the
-     * attribute follows them.
+     * {@code activeElement}, followed through shadow roots down to the focused one, or a shadow host on the way whose
+     * focused part below it is its own, bound to no Flow node (a grid's cell), not the application's component (a
+     * button bound in a Template by {@code @Id}); or the focused one is the element's own part in its light DOM: a
+     * Vaadin field's {@code focusElement} or {@code inputElement}, or a part inside an element that says it is
+     * focused, by Vaadin's {@code focused} attribute. The parts are read, not only the attribute: Chrome under
+     * WebDriver fires no focus events while its window isn't focused, and the attribute follows them.
      */
     public static final String HAS_FOCUS = """
             el => {
+              const clients = Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients) || {})
+                  .filter(c => c && typeof c.getNodeId === 'function');
+              const bound = n => clients.some(c => c.getNodeId(n) >= 0);
               const chain = [];
               for (let a = document.activeElement; a && !chain.includes(a); a = a.shadowRoot && a.shadowRoot.activeElement) {
                 chain.push(a);
               }
-              if (chain.includes(el)) {
-                return true;
+              const at = chain.indexOf(el);
+              if (at >= 0) {
+                return !chain.slice(at + 1).some(bound);
               }
               const focused = chain[chain.length - 1];
               return !!focused && (el.focusElement === focused || el.inputElement === focused
@@ -212,18 +217,20 @@ public final class BrowserQueries {
 
     /**
      * The element is the page's full screen ({@link com.vaadin.testing.unified.UnifiedElement#isFullScreen()}): its
-     * {@code fullscreenElement}, or a shadow root's inside it.
+     * {@code fullscreenElement}, followed through shadow roots, as {@link #HAS_FOCUS} follows focus: a shadow host
+     * counts only when what is in full screen inside it is its own part, bound to no Flow node.
      */
     public static final String IS_FULL_SCREEN = """
             el => {
-              const seen = [];
-              for (let f = document.fullscreenElement; f && !seen.includes(f); f = f.shadowRoot && f.shadowRoot.fullscreenElement) {
-                if (f === el) {
-                  return true;
-                }
-                seen.push(f);
+              const clients = Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients) || {})
+                  .filter(c => c && typeof c.getNodeId === 'function');
+              const bound = n => clients.some(c => c.getNodeId(n) >= 0);
+              const chain = [];
+              for (let f = document.fullscreenElement; f && !chain.includes(f); f = f.shadowRoot && f.shadowRoot.fullscreenElement) {
+                chain.push(f);
               }
-              return false;
+              const at = chain.indexOf(el);
+              return at >= 0 && !chain.slice(at + 1).some(bound);
             }""";
 
     /**
