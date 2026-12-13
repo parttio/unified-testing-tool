@@ -766,8 +766,8 @@ public final class BrowserQueries {
      * Then {@code count, columnHeaders}: a message list's message count, as {@link #MESSAGES} counts them, or a
      * grid's {@code [rowCount, headerCandidates]} as the Testing Tool's grid summary function reads them
      * ({@link #stateScript}); both null for anything else, or when the grid can't be read so (#840). Without one,
-     * as here, a grid's are null. Then a grid's loaded rows ({@link #GRID_ROWS}), and last the states the page marks
-     * on the element with ARIA ({@link #ARIA}).
+     * as here, a grid's are null. Then a grid's loaded rows ({@link #GRID_ROWS}), the states the page marks on the
+     * element with ARIA ({@link #ARIA}), and last whether it has focus ({@link #HAS_FOCUS}, #1170).
      */
     public static final String STATE = stateScript(BrowserQueries.NO_GRID_SUMMARY);
 
@@ -785,7 +785,7 @@ public final class BrowserQueries {
     public static String stateScript(String gridSummary) {
         return STATE_TEMPLATE.formatted(ITEM_NAME, jsList(ComponentStates.VALUE), jsList(ComponentStates.NOT_TEXT_INPUT),
                 jsList(ComponentStates.SELECTION),
-                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary, GRID_ROWS, ARIA);
+                jsList(ComponentStates.FIELD), jsList(ComponentStates.OPENS), gridSummary, GRID_ROWS, ARIA, HAS_FOCUS);
     }
 
     /**
@@ -864,6 +864,7 @@ public final class BrowserQueries {
               const gridSummary = %s;
               const gridRows = %s;
               const aria = %s;
+              const hasFocus = %s;
               const OVERLAY_HOSTS = ['vaadin-dialog', 'vaadin-confirm-dialog', 'vaadin-login-overlay', 'vaadin-notification'];
               const norm = t => (t || '').replace(/\\s+/g, ' ').trim();
               const textVisible = node => {
@@ -949,7 +950,7 @@ public final class BrowserQueries {
               return [visible, enabled, value, tag === 'vaadin-checkbox' && e.checked === true,
                   field && e.invalid === true, field ? str(e.errorMessage) : null, field && e.readonly === true,
                   field && e.required === true, OPENS.includes(tag) && e.opened === true, selectedTab,
-                  count, headers, rows, aria(e)];
+                  count, headers, rows, aria(e), hasFocus(e)];
             }""";
 
     /**
@@ -1078,7 +1079,8 @@ public final class BrowserQueries {
         return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),
                 flag.test(3), flag.test(4), text.apply(5), flag.test(6), flag.test(7), flag.test(8), text.apply(9),
                 count, headers, headers == null || l.size() <= 12 ? null : gridRows(l.get(12)),
-                l.size() > 13 && l.get(13) instanceof List<?> aria ? aria.stream().map(String::valueOf).toList() : null);
+                l.size() > 13 && l.get(13) instanceof List<?> aria ? aria.stream().map(String::valueOf).toList() : null,
+                l.size() > 14 && flag.test(14));
     }
 
     /** {@link #GRID_ROWS}' result, or null when it isn't one. */

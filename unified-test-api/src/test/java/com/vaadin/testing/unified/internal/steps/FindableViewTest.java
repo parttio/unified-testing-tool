@@ -377,6 +377,16 @@ public class FindableViewTest {
     }
 
     @Test
+    void focusIsInAViewDiffsViewButNotPrinted() {
+        // a click focuses its button in Playwright but not in Selenium: the same view reads the same (#1170)
+        fake.add("vaadin-button", "text", "Add a note").add("vaadin-text-field", "label", "Note", "focused", "true");
+
+        assertTrue(lines(page.describe()).stream().noneMatch(l -> l.contains("focused")), page.describe());
+        assertEquals(List.of(List.of("focused"), List.of()), ViewDiff.View.of(fake.page.run()).components().stream()
+                .map(FindableView.ViewComponent::states).toList());
+    }
+
+    @Test
     void theAriaStatesAVaadinComponentSetsOnItselfAreNotPrintedTwice() {
         // a drawer toggle's aria-expanded is its app layout's drawer, which the app layout's line says
         fake.add("vaadin-drawer-toggle", "aria-label", "Menu", "accessibleName", "Menu", "aria-expanded", "true");

@@ -270,6 +270,51 @@ class ViewDiffTest {
                 Phrase.template("select", "select tab {value} in", tabs, List.of("Security"))));
     }
 
+    @Test
+    void focusMovingIsOneChangeOnTheComponentItMovedTo() {
+        // a click whose listener focuses a field: the field gets focus, the button it left is no line (#1170)
+        assertEquals(List.of("~ text field “Note”: not focused → focused"),
+                lines(view(c(node(1), "button", "Add a note", null, "focused"), c(node(2), "text field", "Note", null)),
+                        view(c(node(1), "button", "Add a note", null), c(node(2), "text field", "Note", null, "focused"))));
+        // with another change, focus is none: a browser moves it on its own as a dialog opens or closes
+        assertEquals(List.of("~ text field “Note”: hidden → visible", "- dialog “Delete?”"), lines(
+                view(c(node(1), "button", "Delete", null), c(node(2), "text field", "Note", null, "hidden"),
+                        c(node(3), "dialog", "Delete?", null, "focused")),
+                view(c(node(1), "button", "Delete", null, "focused"), c(node(2), "text field", "Note", null, "focused"))));
+        assertEquals(List.of("+ dialog “Delete?”"), lines(view(c(node(1), "button", "Delete", null, "focused")),
+                view(c(node(1), "button", "Delete", null), c(node(3), "dialog", "Delete?", null, "focused"))),
+                "focus on what appeared is part of its appearing");
+        // focus leaving for nothing listed is no View Change
+        assertEquals(List.of(), lines(view(c(node(1), "button", "Help", null, "focused")),
+                view(c(node(1), "button", "Help", null))));
+    }
+
+    @Test
+    void focusOnTheComponentTheActionActedOnIsLeftOut() {
+        StepTarget help = StepTarget.of("button").withName("Help");
+        StepTarget name = StepTarget.of("text field").withName("Name");
+        ViewDiff.View unfocused = view(c(node(1), "button", "Help", null));
+        ViewDiff.View focused = view(c(node(1), "button", "Help", null, "focused"));
+
+        // a focus states it, as a fill states the value it typed
+        ViewDiff focus = ViewDiff.between(unfocused, focused, Phrase.of("focus", help));
+        assertEquals(List.of(), focus.changes());
+        assertTrue(focus.stated());
+        // a click focuses its button on one Testing Tool and not another: no change, so a missed one changed nothing
+        assertTrue(ViewDiff.between(unfocused, focused, Phrase.of("click", help)).changedNothing());
+        assertEquals(List.of(), lines(view(c(node(2), "text field", "Name", null)),
+                view(c(node(2), "text field", "Name", "Ada", "focused")), Phrase.of("fill", name, List.of("Ada"))));
+        // a Step Target without a name is any component of its kind, as a read resolves it
+        StepTarget toggle = StepTarget.of("drawer toggle");
+        assertTrue(ViewDiff.between(view(c(node(3), "drawer toggle", "Menu", null)),
+                view(c(node(3), "drawer toggle", "Menu", null, "focused")), Phrase.of("focus", toggle)).onlyStated());
+        // focus the application moved to another component is a View Change
+        assertEquals(List.of("~ text field “Name”: not focused → focused"), lines(
+                view(c(node(1), "button", "Help", null), c(node(2), "text field", "Name", null)),
+                view(c(node(1), "button", "Help", null), c(node(2), "text field", "Name", null, "focused")),
+                Phrase.of("click", help)));
+    }
+
     // ---------------------------------------------------------------- without keys
 
     @Test

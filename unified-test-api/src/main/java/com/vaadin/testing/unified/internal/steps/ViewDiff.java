@@ -32,7 +32,11 @@ import java.util.regex.Pattern;
  * most 5, and one grid line each for its columns, sort and selection ({@link GridRowsDiff}, #828).</li>
  * <li>Left out: a notification vanishing, whose timed close can't be told from the application's
  * {@code close()}, and the change the action states itself, such as the value {@code fill … with “Alan”} typed,
- * unless the application altered it. Reach is not in the views.</li>
+ * unless the application altered it, such as the focus {@code focus} put on its component. Focus moving is a View
+ * Change only when it is all the action changed, one line, on the component it moved to, {@code ~ combo box
+ * “Country”: not focused → focused}: the one it left has none, nor has the component any other action acted on,
+ * which a click focuses on one Testing Tool and not another, nor one that appeared (#1170).
+ * Reach is not in the views.</li>
  * </ul>
  *
  * @param changes the View Changes, in the order of the view after the action, the vanished ones last; empty when the
@@ -414,13 +418,31 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
         List<ViewComponent> appeared = after.components().stream().filter(c -> !pairs.containsKey(c)).toList();
         List<ViewComponent> vanished = before.components().stream().filter(c -> !paired.contains(c)).toList();
 
-        List<ViewChange> changes = new ArrayList<>();
+        // focus is a View Change only when it is all the action changed (#1170): a browser moves it on its own as
+        // a dialog opens or closes or a grid's row is clicked, and Browserless doesn't
         List<ViewChange> stated = new ArrayList<>();
+        List<ViewChange> changes = changes(before, after, pairs, appeared, vanished, action, mask, stated, false);
+        if (changes.isEmpty()) {
+            stated.clear();
+            changes = changes(before, after, pairs, appeared, vanished, action, mask, stated, true);
+        }
+        return new ViewDiff(changes, stated, notRead);
+    }
+
+    /**
+     * The View Changes from {@code before} to {@code after}, with the changes the action states added to
+     * {@code stated}; with where focus moved only when {@code focus}. Focus a {@code focus} put on its component is
+     * stated either way.
+     */
+    private static List<ViewChange> changes(View before, View after, Map<ViewComponent, ViewComponent> pairs,
+            List<ViewComponent> appeared, List<ViewComponent> vanished, Phrase action,
+            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated, boolean focus) {
+        List<ViewChange> changes = new ArrayList<>();
         Map<ViewComponent, Integer> inAppeared = contents(appeared, after.components());
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
             if (was != null) {
-                changes.addAll(changed(was, c, action, mask, stated));
+                changes.addAll(changed(was, c, action, mask, stated, focus));
             } else if (inAppeared.containsKey(c)) {
                 changes.add(appearedOrVanished(Change.APPEARED, c, inAppeared.get(c)));
             }
@@ -433,7 +455,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
             }
         }
         changes.addAll(containerChanges(before.containers(), after.containers()));
-        return new ViewDiff(changes, stated, notRead);
+        return changes;
     }
 
     // ---------------------------------------------------------------- containers a User Step named (#1162)
@@ -611,6 +633,9 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                 text.append(" = ").append(quote(c.value()));
             }
             for (String state : c.states()) {
+                if (state.equals("focused")) {
+                    continue; // focus on what appeared is part of its appearing (#1170)
+                }
                 if (summary(state) != null) {
                     text.append(", ").append(state);
                 } else {
@@ -633,7 +658,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      * its own line tells its row count only when they don't (#828).
      */
     private static List<ViewChange> changed(ViewComponent was, ViewComponent is, Phrase action,
-            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated) {
+            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated, boolean focus) {
         GridRowsDiff.Result rows = was.grid() != null && is.grid() != null ? GridRowsDiff.between(was, is) : null;
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
@@ -662,10 +687,19 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
         if (was.kind().equals("notification")) {
             states.removeIf(s -> s.state().equals("hidden") && s.to().equals("hidden"));
         }
+        // focus moving is told once, by where it went (#1170): the component it left is no View Change of its own;
+        // nor is focus on the component the action acted on, which a click or typing puts there on one Testing Tool
+        // and not on another, unless the action is a focus, which states it. A Step Target without a name, such as
+        // button (text containing “Save”), is any component of its kind, as a read resolves it
+        boolean focusedItself = targets(action, was, mask) && !action.verb().equals("focus");
+        states.removeIf(s -> s.state().equals("focused") && (!s.to().equals("focused") || focusedItself));
         List<StateChange> statedStates = states.stream().filter(s -> stated(action, was, s, mask)).toList();
         if (!statedStates.isEmpty()) {
             states.removeAll(statedStates);
             stated.add(changedLine(was, statedStates));
+        }
+        if (!focus) {
+            states.removeIf(s -> s.state().equals("focused"));
         }
         if (rows != null && rows.count() != null) {
             states.add(rows.count());
@@ -763,9 +797,10 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      */
     private static boolean stated(Phrase action, ViewComponent c, StateChange s,
             java.util.function.UnaryOperator<String> mask) {
-        if (action == null || action.target() == null || !action.target().kind().equals(c.kind())
-                || !Objects.equals(mask.apply(action.target().name()), c.name())
-                && !AssertionReads.byId(action.target(), c)) {
+        if (s.state().equals("focused")) {
+            return targets(action, c, mask) && action.verb().equals("focus") && s.to().equals("focused"); // #1170
+        }
+        if (!actsOn(action, c, mask)) {
             return false;
         }
         String verb = action.verb();
@@ -783,6 +818,23 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                     || (verb.equals("collapse") || verb.equals("close")) && s.to().equals("closed");
             default -> false;
         };
+    }
+
+    /**
+     * Whether the action's Step Target may be this component, for where focus is (#1170): {@link #actsOn}, or a
+     * Step Target without a name, such as {@code button (text containing “Save”)}, of its kind, as a read resolves
+     * one.
+     */
+    private static boolean targets(Phrase action, ViewComponent c, java.util.function.UnaryOperator<String> mask) {
+        return action != null && action.target() != null && action.target().name() == null
+                ? action.target().kind().equals(c.kind()) : actsOn(action, c, mask);
+    }
+
+    /** Whether the action's Step Target is this component: its kind and name, or its id. */
+    private static boolean actsOn(Phrase action, ViewComponent c, java.util.function.UnaryOperator<String> mask) {
+        return action != null && action.target() != null && action.target().kind().equals(c.kind())
+                && (Objects.equals(mask.apply(action.target().name()), c.name())
+                        || AssertionReads.byId(action.target(), c));
     }
 
     // ---------------------------------------------------------------- words

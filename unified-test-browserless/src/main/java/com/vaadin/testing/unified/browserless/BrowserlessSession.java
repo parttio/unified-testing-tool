@@ -478,7 +478,7 @@ final class BrowserlessSession implements AdapterSession {
         };
         return new com.vaadin.testing.unified.spi.ElementFacts.State(state.visible(), state.enabled(), value,
                 state.checked(), state.invalid(), state.errorMessage(), state.readOnly(), state.required(),
-                state.opened(), state.selectedTab()).withAria(state.aria());
+                state.opened(), state.selectedTab()).withAria(state.aria()).withFocused(state.focused());
     }
 
     /**

@@ -69,6 +69,16 @@ class SuggestedAssertionsTest {
     }
 
     @Test
+    void aFieldFocusMovedToSuggestsHasFocus() {
+        fake.onClick = () -> fake.moveFocus(component("Total"));
+
+        clickSave();
+
+        assertEquals(List.of("assertThat(page.find(UnifiedTextField.class).withLabel(\"Total\")).hasFocus()"),
+                suggestions());
+    }
+
+    @Test
     void aCheckboxThatGotCheckedSuggestsIsChecked() {
         fake.add("vaadin-checkbox", "label", "Subscribe", "node", "1:10");
         fake.onClick = () -> component("Subscribe").put("checked", "true");

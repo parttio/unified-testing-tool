@@ -42,6 +42,8 @@ final class FakePage {
     final Map<String, RuntimeException> findErrors = new java.util.concurrent.ConcurrentHashMap<>();
     /** What the application does when a component is clicked, e.g. log an error. */
     Runnable onClick = () -> { };
+    /** What the page does when a component is focused, e.g. {@link #moveFocus} to it as a browser does. */
+    java.util.function.Consumer<Map<String, String>> onFocus = c -> { };
     /** The page's path, which a click may change ({@link #onClick}). */
     volatile String path = "people";
     /** Each call to {@code currentPath}, which a browser's view reads with its facts instead (#880). */
@@ -298,7 +300,14 @@ final class FakePage {
             count = messages.isEmpty() ? 0 : messages.split("\\|").length;
         }
         return new ElementFacts.State(s.visible(), s.enabled(), s.value(), s.checked(), s.invalid(), s.errorMessage(),
-                s.readOnly(), s.required(), s.opened(), s.selectedTab(), count, headers).withAria(s.aria());
+                s.readOnly(), s.required(), s.opened(), s.selectedTab(), count, headers).withAria(s.aria())
+                .withFocused(s.focused());
+    }
+
+    /** Moves focus to the component: it has focus, and no other has (#1170). */
+    void moveFocus(Map<String, String> to) {
+        components.forEach(c -> c.remove("focused"));
+        to.put("focused", "true");
     }
 
     /** A component's Flow state node from its {@code "node"} property, {@code "1:7"}; none without one. */
@@ -401,6 +410,9 @@ final class FakePage {
                     }
                     case "click", "focus", "pressKey", "hover", "doubleClick" -> {
                         actions.add(method.getName() + " " + component.get("tag"));
+                        if (method.getName().equals("focus")) {
+                            onFocus.accept(component);
+                        }
                         if (method.getName().equals("click")) {
                             if (clickError != null) {
                                 throw clickError;
