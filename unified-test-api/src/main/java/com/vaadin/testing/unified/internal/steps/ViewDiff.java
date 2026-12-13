@@ -801,8 +801,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      * one.
      */
     private static boolean targets(Phrase action, ViewComponent c, java.util.function.UnaryOperator<String> mask) {
-        return action != null && action.target() != null && action.target().kind().equals(c.kind())
-                && (action.target().name() == null || actsOn(action, c, mask));
+        return action != null && action.target() != null && action.target().name() == null
+                ? action.target().kind().equals(c.kind()) : actsOn(action, c, mask);
     }
 
     /** Whether the action's Step Target is this component: its kind and name, or its id. */

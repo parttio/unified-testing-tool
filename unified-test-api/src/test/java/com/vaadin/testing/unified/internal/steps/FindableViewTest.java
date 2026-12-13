@@ -377,7 +377,7 @@ public class FindableViewTest {
     }
 
     @Test
-    void whereFocusIsIsInAViewDiffsViewButNotPrinted() {
+    void focusIsInAViewDiffsViewButNotPrinted() {
         // a click focuses its button in Playwright but not in Selenium: the same view reads the same (#1170)
         fake.add("vaadin-button", "text", "Add a note").add("vaadin-text-field", "label", "Note", "focused", "true");
 
