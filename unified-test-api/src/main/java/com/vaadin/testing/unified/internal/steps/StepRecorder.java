@@ -726,6 +726,15 @@ public final class StepRecorder {
      */
     public Object wrapperCall(Supplier<Phrase> action, Supplier<Phrase> read, boolean voidAction, String window,
             Body<Object> body) throws Throwable {
+        return wrapperCall(action, read, voidAction, false, window, body);
+    }
+
+    /**
+     * {@code filter}: the call is a custom filter, returning a Wrapper. One that rejects its argument before it read
+     * the page, such as a pattern a browser would read otherwise (#1166), is no User Step: it fails as a plain call.
+     */
+    public Object wrapperCall(Supplier<Phrase> action, Supplier<Phrase> read, boolean voidAction, boolean filter,
+            String window, Body<Object> body) throws Throwable {
         if (frame.get() != null) {
             return body.run();
         }
@@ -764,8 +773,7 @@ public final class StepRecorder {
                 }
             } catch (Throwable t) {
                 failure = t;
-                // an argument rejected before the page was read, such as a custom filter's pattern (#1166): no User Step
-                if (!(t instanceof IllegalArgumentException) || f.acted || f.read || voidAction) {
+                if (!(filter && t instanceof IllegalArgumentException && !f.acted && !f.read)) {
                     failed = add(f, f.acted || voidAction ? action.get() : read.get(), window, t);
                     added = failed;
                 }

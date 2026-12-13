@@ -8,6 +8,4 @@ section: New
   dialog by its message, matched as a whole, as `hasTextMatching(..)` checks them, on every Testing Tool. They take a
   compiled `Pattern` too, and reject at the call what `withTextMatching(..)` rejects
   ([ADR 0051](../adr/0051-a-lookup-finds-by-a-text-pattern-a-browser-matches-it-as-javascript.md)). They read
-  `see message with text matching “…”` and `confirm “Delete orders?” (text matching “…”)` in the User Steps. A
-  custom filter's step code now writes its argument as a Java string, so a backslash or a quote in it runs again,
-  and a call that fails on its argument before it reads the page is no longer a failed User Step.
+  `see message with text matching “…”` and `confirm “Delete orders?” (text matching “…”)` in the User Steps.

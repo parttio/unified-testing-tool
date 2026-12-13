@@ -8,6 +8,7 @@ import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.spi.MessageListAccess;
 import java.time.Duration;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * A {@link MessageList}: the messages of a chat. Each message's text is the text the application gave it (the
@@ -66,11 +67,11 @@ public interface UnifiedMessageList extends UnifiedWrapper, CommonFilters<Unifie
         UnifiedMessage withTextMatching(String regex);
         /**
          * {@link #withTextMatching(String)} with a compiled pattern, whose flags may be
-         * {@link java.util.regex.Pattern#CASE_INSENSITIVE}, {@code MULTILINE}, {@code DOTALL} and {@code LITERAL}.
+         * {@link Pattern#CASE_INSENSITIVE}, {@code MULTILINE}, {@code DOTALL} and {@code LITERAL}.
          *
          * @throws IllegalArgumentException at once, for any other flag
          */
-        UnifiedMessage withTextMatching(java.util.regex.Pattern pattern);
+        UnifiedMessage withTextMatching(Pattern pattern);
         /** The last of the messages matching so far: {@code withUserName("Assistant").last()} is the latest reply. */
         UnifiedMessage last();
         /**

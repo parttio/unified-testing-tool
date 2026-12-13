@@ -239,9 +239,12 @@ public final class Wrappers {
                 if (voidAction) {
                     element.actsInItsTemplates();
                 }
+                boolean filter = method.getReturnType() != void.class
+                        && (method.getReturnType().isAssignableFrom(wrapperType) && method.getReturnType() != Object.class
+                                || method.getGenericReturnType() instanceof java.lang.reflect.TypeVariable<?>);
                 Object result = run.steps().wrapperCall(
                         () -> Phrases.forWrapperCall(wrapperType, element, method, args),
-                        () -> Phrases.read(element), voidAction, run.window(), () -> {
+                        () -> Phrases.read(element), voidAction, filter, run.window(), () -> {
                             try {
                                 return InvocationHandler.invokeDefault(proxy, method, args);
                             } catch (InvocationTargetException e) {

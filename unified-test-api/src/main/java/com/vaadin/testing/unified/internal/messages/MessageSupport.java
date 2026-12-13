@@ -98,7 +98,7 @@ public final class MessageSupport {
         @Override
         public String words() {
             if (filter.kind() == Filter.Kind.TEXT_MATCHING) {
-                return "with text matching “" + filter.value() + "”";
+                return "with " + StepTarget.words(filter); // as a component lookup reads it
             }
             return (filter.exact() ? "with text “" : "containing “") + filter.value() + "”";
         }

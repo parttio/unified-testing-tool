@@ -390,6 +390,11 @@ public class UserStepWordingTest {
                 "confirm “Leave the page?” (text matching “(?i)leave .+”)",
                 "see no confirm dialog (text matching “Leave”)"), texts());
         assertEquals(List.of("press CONFIRM", "press CONFIRM"), fake.actions);
+
+        // a pattern that finds none suggests no lookup: the text it stands for changes (ADR 0051)
+        AssertionError error = assertThrows(AssertionError.class, () -> fake.page.find(UnifiedConfirmDialog.class)
+                .withTimeout(Duration.ofMillis(50)).withTextMatching("Leave").confirm());
+        assertFalse(error.getMessage().contains("Did you mean"), error.getMessage());
     }
 
     @Test
