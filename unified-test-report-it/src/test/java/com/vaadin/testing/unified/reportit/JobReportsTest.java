@@ -107,6 +107,6 @@ class JobReportsTest {
         assertThat(page.find(UnifiedContainer.class).withId("verdict-words")).hasTextContaining("✓ Passes.");
         assertThat(tried.find(UnifiedContainer.class).withClassName("chip")).hasCount(3);
         assertThat(crumbs).hasItemsMatching("To do", checkout + "\\. .+", "Recheck 2, \\d\\d:\\d\\d");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 }

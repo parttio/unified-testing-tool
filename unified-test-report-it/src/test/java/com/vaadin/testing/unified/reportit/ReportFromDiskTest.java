@@ -59,6 +59,6 @@ class ReportFromDiskTest {
         UnifiedContainer tab = page.find(UnifiedContainer.class).withClassName("g-tab");
         tab.find(ReportButton.class).showingItsLine().click();
         assertThat(tab.find(UnifiedContainer.class).withClassName("g-line")).hasTextContaining("-Dvaadin.testing.video=on");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 }

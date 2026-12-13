@@ -71,17 +71,19 @@ final class PlaywrightSession implements AdapterSession {
 
     PlaywrightSession(BrowserContext context, Page page, String baseUrl, double timeoutMillis, TraceMode trace,
             Runnable release) {
-        this(context, page, baseUrl, timeoutMillis, true, trace, release);
+        this(context, page, baseUrl, timeoutMillis, true, trace, release, recordRequests(context));
+    }
+
+    /** A page of its own context ({@code ownsContext}), whose requests it records, or another page of this one's. */
+    private PlaywrightSession(BrowserContext context, Page page, String baseUrl, double timeoutMillis,
+            boolean ownsContext, TraceMode trace, java.util.Set<String> requested) {
+        this(context, page, baseUrl, timeoutMillis, ownsContext, trace, () -> {}, requested);
     }
 
     private PlaywrightSession(BrowserContext context, Page page, String baseUrl, double timeoutMillis,
-            boolean ownsContext, TraceMode trace) {
-        this(context, page, baseUrl, timeoutMillis, ownsContext, trace, () -> {});
-    }
-
-    private PlaywrightSession(BrowserContext context, Page page, String baseUrl, double timeoutMillis,
-            boolean ownsContext, TraceMode trace, Runnable release) {
+            boolean ownsContext, TraceMode trace, Runnable release, java.util.Set<String> requested) {
         this.release = release;
+        this.requested = requested;
         this.context = context;
         this.page = page;
         this.baseUrl = baseUrl;
@@ -140,6 +142,32 @@ final class PlaywrightSession implements AdapterSession {
         return java.util.Map.of();
     }
 
+    /**
+     * The URLs this session's browser context requested, its windows' and workers' included, once each, in order: for
+     * {@code hasNoRequestsOutside(..)} (#1131). Shared by the pages of the context.
+     */
+    private final java.util.Set<String> requested;
+
+    /** Starts recording the URLs {@code context} requests, from its first page on (#1131). */
+    private static java.util.Set<String> recordRequests(BrowserContext context) {
+        java.util.Set<String> requested = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+        context.onRequest(request -> requested.add(request.url()));
+        return requested;
+    }
+
+    @Override
+    public List<String> requestedUrls() {
+        try {
+            // Playwright hands over its events during a call: one round trip, for the requests sent until now
+            page.evaluate("0");
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            // the page is closed: its requests were handed over before
+        }
+        synchronized (requested) {
+            return List.copyOf(requested);
+        }
+    }
+
     /** The network requests of this test's context, for a Replay; null when they aren't recorded. */
     private NetworkLog network;
 
@@ -160,7 +188,7 @@ final class PlaywrightSession implements AdapterSession {
     public AdapterSession openWindow() {
         Page second = context.newPage();
         // the same context, so the same trace
-        return new PlaywrightSession(context, second, baseUrl, timeoutMillis, false, trace);
+        return new PlaywrightSession(context, second, baseUrl, timeoutMillis, false, trace, requested);
     }
 
     /**
@@ -188,7 +216,7 @@ final class PlaywrightSession implements AdapterSession {
                 popup.waitForLoadState();
                 AutoWait.waitForVaadinIdle(popup);
                 // the same context, so the same trace, and closed with it
-                return new PlaywrightSession(context, popup, baseUrl, timeoutMillis, false, trace);
+                return new PlaywrightSession(context, popup, baseUrl, timeoutMillis, false, trace, requested);
             }
 
             @Override
@@ -218,7 +246,7 @@ final class PlaywrightSession implements AdapterSession {
         other.setDefaultTimeout(timeoutMillis);
         // a context of its own: not traced
         PlaywrightSession session = new PlaywrightSession(other, other.newPage(), baseUrl, timeoutMillis, true,
-                TraceMode.OFF);
+                TraceMode.OFF, recordRequests(other));
         children.add(session);
         return session;
     }

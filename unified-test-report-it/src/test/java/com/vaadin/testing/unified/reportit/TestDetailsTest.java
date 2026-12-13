@@ -74,7 +74,7 @@ class TestDetailsTest {
         page.pressKey("Escape");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
         assertThat(page).hasFragment("");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -101,7 +101,7 @@ class TestDetailsTest {
 
         page.pressKey("ArrowDown");
         assertThat(selectedStep(page)).hasTextContaining("click button “Pay”");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -117,7 +117,7 @@ class TestDetailsTest {
         assertThat(evidence(page).find(UnifiedParagraph.class).withText("Location: /people")).exists();
         // a name is never markup: its tags show as text
         assertThat(Report.side(page).find(UnifiedHeading.class).withClassName("side-title")).hasTextContaining("<b>People</b> are edited");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -139,7 +139,7 @@ class TestDetailsTest {
         page.navigate("report.html#scenario=CheckoutTest/pays/");
         assertThat(selectedStep(page)).exists();
         assertThat(page.find(UnifiedContainer.class).withId("run-again")).doesNotExist();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -158,7 +158,7 @@ class TestDetailsTest {
         UnifiedDetails evidence = side.find(UnifiedDetails.class).withClassName("replay-evidence");
         evidence.open();
         assertThat(evidence.find(UnifiedListItem.class).withTextContaining("conversation.json")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -172,7 +172,7 @@ class TestDetailsTest {
         replay.click();
         assertThat(Report.lineToRun(evidence(page)))
                 .hasText("mvn test -Dtest='SignUpTest#typesEmail' -Dvaadin.testing.replay.step=2 -Dvaadin.testing.tool=playwright");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -214,7 +214,7 @@ class TestDetailsTest {
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
         assertThat(Report.crumbs(page)).hasItems("To do", "1. Fix a failing test");
         assertThat(page).hasPath("report.html").hasFragment("todo=1&stage=1");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -243,7 +243,7 @@ class TestDetailsTest {
         assertThat(grid.row().withCellTextContaining("Test", "are edited")).exists();
         assertThat(grid.row().withCellTextContaining("Test", "step 2: click button “Save”")).exists();
         assertThat(page).hasFragment("view=all&q=save");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     /** The step picked in the side's list. */

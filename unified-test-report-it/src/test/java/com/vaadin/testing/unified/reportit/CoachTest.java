@@ -89,7 +89,7 @@ class CoachTest {
 
         page.pressKey("Escape");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -122,7 +122,7 @@ class CoachTest {
         changeTheTest.click();
         assertThat(Report.card(page).find(UnifiedParagraph.class).withTextContaining("ApplyDidYouMean")).exists();
         assertThat(Report.lineToRun(Report.card(page))).hasTextContaining("rewrite.activeRecipes");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -167,7 +167,7 @@ class CoachTest {
         Report.back(page).click();
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(page).hasFragment("view=all");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -222,7 +222,7 @@ class CoachTest {
         steps.element().pressKey("ArrowRight");
         assertThat(Report.tab(page, "view").withAttribute("aria-selected", "true")).exists();
         assertThat(page.find(UnifiedContainer.class).withAttribute("role", "tabpanel").find(UnifiedSpan.class).withClassName("hit")).hasTextContaining("text field “Email”");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -261,7 +261,7 @@ class CoachTest {
         Report.stage(page, 0).click();
         Report.card(page).find(UnifiedLink.class).withText("SignUpTest › typesEmail").click();
         assertThat(page.find(UnifiedSpan.class).withText("SignUpTest › typesEmail · test 1 of 2")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     private static List<String> texts(List<UnifiedSpan> spans) {

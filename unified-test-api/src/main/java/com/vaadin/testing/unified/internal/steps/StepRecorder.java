@@ -1799,6 +1799,38 @@ public final class StepRecorder {
         sessions.put(window == null ? "" : window, session);
     }
 
+    /** The test's Base URL, which {@code hasNoRequestsOutside(..)} lets the pages request (#1131); null: none set. */
+    private volatile String baseUrl;
+
+    /** Sets the test's Base URL, for {@code hasNoRequestsOutside(..)} (#1131). */
+    public void baseUrl(String url) {
+        this.baseUrl = url;
+    }
+
+    /** The test's Base URL, as {@link #baseUrl(String)} set it; null when none was set. */
+    public String baseUrl() {
+        return baseUrl;
+    }
+
+    /**
+     * Every URL the browsers of the test's windows requested since the test started, once each: the first window's
+     * first, in the order it requested them (#1131). A Testing Tool that can't tell throws
+     * {@link UnsupportedOperationException}.
+     */
+    public List<String> requestedUrls() {
+        java.util.Set<String> urls = new java.util.LinkedHashSet<>();
+        AdapterSession first = sessions.get("");
+        if (first != null) {
+            urls.addAll(first.requestedUrls());
+        }
+        sessions.forEach((window, session) -> {
+            if (!window.isEmpty()) {
+                urls.addAll(session.requestedUrls());
+            }
+        });
+        return List.copyOf(urls);
+    }
+
     /** Turns snapshots on: one per User Step, into this directory, up to {@value #MAX_SNAPSHOTS}. */
     public void snapshotsInto(Path directory) {
         this.snapshotDir = directory;

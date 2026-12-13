@@ -428,6 +428,10 @@ public final class TestLifecycle {
                 ? ServerLogs.start(steps, settings.userStepsServerLog().orElse(ServerLogs.Level.WARN),
                         replayEvidence.debugPackages())
                 : settings.userStepsServerLog().map(level -> ServerLogs.start(steps, level)).orElse(null);
+        if (tool.hasRealBrowser()) {
+            // what hasNoRequestsOutside(..) lets the pages request (#1131)
+            steps.baseUrl(context.baseUrl());
+        }
         TestRun run = new TestRun(tool, session, settings.timeout(), steps, null, false, viewport);
         UnifiedPage page = new UnifiedPageImpl(run);
         // on by default; a Replay keeps them for its scenario whatever the setting says (ADR 0027)

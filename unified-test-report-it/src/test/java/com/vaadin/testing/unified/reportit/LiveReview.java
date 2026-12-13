@@ -51,9 +51,10 @@ import org.junit.jupiter.api.extension.ParameterResolver;
  * console page, after {@link Review#realReplay()}.</li>
  * </ul>
  * Each test gets a fresh checkout and server, since its rechecks and changes are its own; they are closed and deleted
- * after it, once no job is running. A test checks the page's console with {@code assertThat(page).hasNoErrors()};
- * that the page sends no request beyond the server waits on #1131. It uses the internal classes directly: they are in this repository and versioned
- * with it, and nobody else needs this setup.
+ * after it, once no job is running. A test checks the page's console with {@code assertThat(page).hasNoErrors()},
+ * and that it sends no request beyond the server and the run's files with {@code hasNoRequestsOutside("file:")}. It
+ * uses the internal classes directly: they are in this repository and versioned with it, and nobody else needs this
+ * setup.
  */
 public final class LiveReview implements BaseUrlProvider, BeforeEachCallback, AfterEachCallback, ParameterResolver {
 

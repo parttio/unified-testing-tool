@@ -82,7 +82,7 @@ class ToDoListTest {
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
         page.find(UnifiedLink.class).withText("Browse all 5 tests →").click();
         assertThat(Report.title(page)).hasText("All tests");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -117,7 +117,7 @@ class ToDoListTest {
         assertThat(Report.title(page)).hasText("Where they are in the app");
         Report.back(page).click();
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -135,7 +135,7 @@ class ToDoListTest {
         // no buttons, so no line on what they do opened from a file
         assertThat(page.find(UnifiedContainer.class).withId("serve")).doesNotExist();
         assertThat(Report.intro(page)).hasTextContaining("What this run asks of you: nothing now.");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -149,7 +149,7 @@ class ToDoListTest {
         page.find(UnifiedNativeButton.class).withText("Next: Fix →").click();
         assertThat(Report.stage(page, 2).withAttribute("aria-current", "step")).exists();
         assertThat(page).hasFragment("todo=2&stage=2");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -173,7 +173,7 @@ class ToDoListTest {
 
         page.find(UnifiedLink.class).withId("all-todos").click();
         assertThat(Report.toDos(page).find(UnifiedListItem.class).withClassName("g-item")).hasCount(2);
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -193,7 +193,7 @@ class ToDoListTest {
         page.navigate("report.html#scenario=CheckoutTest/pays/");
         assertThat(page.find(UnifiedSection.class).withClassName("failure")).hasTextContaining("no receipt");
         assertThat(page.find(UnifiedContainer.class).withClassName("g-in-todos")).doesNotExist();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -205,7 +205,7 @@ class ToDoListTest {
         assertThat(Report.menuCount(page, "all")).hasText("7 tests");
         assertThat(page.find(UnifiedParagraph.class).withId("not-started"))
                 .hasTextContaining("7 tests: the 5 ones below, and 2 tests skipped without starting");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -222,7 +222,7 @@ class ToDoListTest {
         assertThat(Report.title(page)).hasText("Changed in this PR");
         assertThat(Report.crumbs(page)).hasItems("Compare", "Changed in this PR");
         assertThat(Report.current(Report.menu(page, "compare"))).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     private static UnifiedParagraph experimental(UnifiedPage page) {

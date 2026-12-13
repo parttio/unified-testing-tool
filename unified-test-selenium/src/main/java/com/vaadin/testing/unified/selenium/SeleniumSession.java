@@ -46,11 +46,63 @@ final class SeleniumSession implements AdapterSession {
         /** False once the browser refused its log: Firefox's driver has none. */
         private boolean consoleReadable = true;
 
+        /**
+         * The URLs the browser requested since this test took it, once each, in order, for all its windows (#1131).
+         */
+        private final java.util.Set<String> requested = java.util.Collections.synchronizedSet(
+                new java.util.LinkedHashSet<>());
+        /** The BiDi network module that tells the requests; null when the browser has no WebDriver BiDi. */
+        private org.openqa.selenium.bidi.module.Network network;
+        /** Why the browser can't tell its requests, when {@link #network} is null. */
+        private String requestsRefusal;
+
         Browser(TestBenchDriverProxy driver) {
             this.driver = driver;
             this.current = driver.getWindowHandle();
             // a browser shared by the run's tests: what an earlier test left in the console is not this one's
             consoleErrors();
+            recordRequests();
+        }
+
+        /**
+         * Starts recording the URLs the browser requests, through WebDriver BiDi's {@code network.beforeRequestSent},
+         * for every window of the browser (#1131). A browser without BiDi records none, and says why when asked.
+         */
+        private void recordRequests() {
+            Object raw = driver.getWrappedDriver();
+            if (!(raw instanceof org.openqa.selenium.bidi.HasBiDi bidi) || bidi.maybeGetBiDi().isEmpty()) {
+                requestsRefusal = "This browser has no WebDriver BiDi (webSocketUrl) to tell the requests it sends";
+                return;
+            }
+            try {
+                network = new org.openqa.selenium.bidi.module.Network((org.openqa.selenium.WebDriver) raw);
+                network.onBeforeRequestSent(sent -> requested.add(sent.getRequest().getUrl()));
+            } catch (RuntimeException e) {
+                network = null;
+                requestsRefusal = "This browser's WebDriver BiDi can't tell the requests it sends: " + e.getMessage();
+            }
+        }
+
+        List<String> requestedUrls() {
+            if (network == null) {
+                throw new UnsupportedOperationException(requestsRefusal);
+            }
+            synchronized (requested) {
+                return List.copyOf(requested);
+            }
+        }
+
+        /** Stops recording: a browser shared by the run's tests records the next test's requests anew. */
+        void stopRecordingRequests() {
+            if (network != null) {
+                try {
+                    network.close();
+                } catch (RuntimeException e) {
+                    // the browser is gone already
+                }
+                network = null;
+                requestsRefusal = "The test's browser is closed";
+            }
         }
 
         /** The errors among {@link #consoleMessages()}. */
@@ -516,6 +568,12 @@ final class SeleniumSession implements AdapterSession {
         return driver().getCurrentUrl();
     }
 
+    /** What the browser told through WebDriver BiDi, for all its windows (#1131). */
+    @Override
+    public List<String> requestedUrls() {
+        return browser.requestedUrls();
+    }
+
     @Override
     public String title() {
         return driver().getTitle();
@@ -768,6 +826,9 @@ final class SeleniumSession implements AdapterSession {
     public void close() {
         for (SeleniumSession child : children) {
             child.close();
+        }
+        if (ownsDriver) {
+            browser.stopRecordingRequests();
         }
         if (ownsDriver && release != null) {
             release.run(); // a shared browser: cleaned for the next test

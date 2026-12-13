@@ -292,6 +292,24 @@ A click that makes the server throw often shows the user nothing, or a generic e
 
 The lines are also in `user-steps.json` (`logs`) and under each step in the HTML report.
 
+### Requests outside the application
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+An application that must work offline, or keep what its users do to itself, loads nothing from elsewhere: no CDN, no web font, no analytics. `assertThat(page).hasNoRequestsOutside()` fails when the browser requested a URL outside the Base URL since the test started, from any of the test's windows, and lists those URLs. Like `hasNoErrors()`, it looks once: put it after the check that shows the page is done. It needs `@RequiresBrowser`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/RequestsTest.java:noRequestOutsideTheApplication"
+```
+
+Name what else the page may ask for by the start of its URLs, such as a CDN of your own, or `"file:"` for a page opened from disk. End a host with its `/`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/RequestsTest.java:noRequestOutsideTheApplicationAndItsCdn"
+```
+
+A request counts whether or not it was answered; a `data:`, `blob:` or `about:` URL never leaves the browser and doesn't. Selenium needs a browser with WebDriver BiDi, which its local Chrome and Firefox have ([ADR 0048](../adr/0048-a-test-checks-that-no-request-leaves-the-application.md)).
+
 ### What each action changed
 
 Under each action, `user-steps.txt` lists its **View Diff**: what the action changed on the page a user sees, from just before it to just before the next action ([ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)). An assertion gets no lines. The demo's `ViewDiffsFilesTest`, from its second step, the same on Browserless and Playwright:

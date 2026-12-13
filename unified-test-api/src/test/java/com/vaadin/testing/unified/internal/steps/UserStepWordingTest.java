@@ -592,6 +592,63 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void noRequestOutsideTheApplicationReadsAsSeeNoRequests() {
+        // issue #1131: the application's own requests, and the URLs a test lets the page request besides
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.steps.baseUrl("http://localhost:8080");
+        browser.requested.addAll(List.of("http://localhost:8080/people", "http://localhost:8080/VAADIN/build/app.js",
+                "data:image/png;base64,iVBOR", "blob:http://localhost:8080/1f2e", "file:///tmp/run/report.html"));
+
+        assertThat(browser.page).hasNoRequestsOutside("file:")
+                .hasNoRequestsOutside("file:///tmp/run/", "https://cdn.example.com/");
+
+        assertEquals(List.of("see no requests outside the application and “file:”",
+                "see no requests outside the application and “file:///tmp/run/”, “https://cdn.example.com/”"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+    }
+
+    @Test
+    void aRequestOutsideTheApplicationFailsWithItsUrl() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.steps.baseUrl("http://localhost:8080");
+        browser.requested.addAll(List.of("http://localhost:8080/people", "https://fonts.example.com/inter.css",
+                "http://localhost:80801/elsewhere", "https://cdn.example.com/lib.js"));
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(browser.page).hasNoRequestsOutside());
+
+        assertTrue(error.getMessage().contains("no request outside the application (http://localhost:8080)"),
+                error.getMessage());
+        assertTrue(error.getMessage().contains("3: https://fonts.example.com/inter.css; http://localhost:80801/elsewhere;"
+                + " https://cdn.example.com/lib.js"), error.getMessage());
+        assertEquals(List.of("see no requests outside the application"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+    }
+
+    @Test
+    void aRequestUnderAnAllowedPrefixDoesNotCount() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.steps.baseUrl("http://localhost:8080");
+        browser.requested.addAll(List.of("https://cdn.example.com/lib.js", "https://cdn.example.com.evil.test/x.js"));
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(browser.page).hasNoRequestsOutside("https://cdn.example.com/"));
+
+        assertTrue(error.getMessage().contains("no request outside the application (http://localhost:8080) and"
+                + " “https://cdn.example.com/”"), error.getMessage());
+        assertTrue(error.getMessage().contains("1: https://cdn.example.com.evil.test/x.js"), error.getMessage());
+    }
+
+    @Test
+    void theRequestsNeedARealBrowser() {
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+                () -> assertThat(fake.page).hasNoRequestsOutside());
+        assertTrue(e.getMessage().startsWith("hasNoRequestsOutside needs a real browser"), e.getMessage());
+        assertThrows(UnsupportedOperationException.class, () -> assertThat(fake.page).hasNoRequestsOutside("file:"));
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
     void theWholeUrlNeedsARealBrowser() {
         UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
                 () -> assertThat(fake.page).hasFragment("top"));
