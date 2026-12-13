@@ -344,9 +344,12 @@ final class BrowserlessSession implements AdapterSession {
                     }
                 }
             }
-            String label = own.label() != null && !own.label().isBlank() || !(e instanceof BrowserlessElement b2)
-                    ? own.label() : java.util.Objects.requireNonNullElseGet(formItemLabel(b2.component()),
-                            () -> AccessibleNames.nativeLabel(b2.component()));
+            String label = own.label();
+            if ((label == null || label.isBlank()) && e instanceof BrowserlessElement field) {
+                // the FormLayout item's label, else a native form field's <label>s (#1128)
+                String formItem = formItemLabel(field.component());
+                label = formItem != null ? formItem : AccessibleNames.nativeLabel(field.component());
+            }
             java.util.Map<String, String> data = new java.util.HashMap<>();
             String ownId = null;
             if (e instanceof BrowserlessElement b3) {
@@ -355,8 +358,10 @@ final class BrowserlessSession implements AdapterSession {
                         .forEach(n -> data.put(n, el.getAttribute(n)));
                 ownId = idOf(el);
             }
-            String placeholder = own.placeholder() != null || !(e instanceof BrowserlessElement b5) ? own.placeholder()
-                    : placeholderOf(b5.component().getElement());
+            String placeholder = own.placeholder();
+            if (placeholder == null && e instanceof BrowserlessElement field) {
+                placeholder = placeholderOf(field.component().getElement());
+            }
             return new com.vaadin.testing.unified.spi.ElementFacts(label, own.text(), placeholder,
                     own.testId(), own.accessibleName(), testId, testId == null ? id : null,
                     e instanceof BrowserlessElement b4
