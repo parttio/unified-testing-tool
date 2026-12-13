@@ -507,17 +507,17 @@ public final class UnifiedAssertions {
          * element's ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), unless the Wrapper reads its own,
          * as a confirm dialog reads its message.
          */
-        Supplier<?> text() {
+        Supplier<?> shownText() {
             return element::getText;
         }
 
         /** The element's text ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), exactly. */
         public SELF hasText(String expected) {
-            return check("to have text", expected, text(), v -> Objects.equals(v, expected));
+            return check("to have text", expected, shownText(), v -> Objects.equals(v, expected));
         }
 
         public SELF hasTextContaining(String part) {
-            return check("to have text containing", part, text(), v -> v != null && v.toString().contains(part));
+            return check("to have text containing", part, shownText(), v -> v != null && v.toString().contains(part));
         }
 
         /**
@@ -536,7 +536,7 @@ public final class UnifiedAssertions {
          * {@link java.util.regex.Pattern#CASE_INSENSITIVE}. The User Step shows the pattern's text.
          */
         public SELF hasTextMatching(java.util.regex.Pattern pattern) {
-            return check("to have text matching", pattern.pattern(), text(),
+            return check("to have text matching", pattern.pattern(), shownText(),
                     v -> v != null && pattern.matcher(v.toString()).matches());
         }
 
@@ -748,7 +748,7 @@ public final class UnifiedAssertions {
         ButtonAssert(UnifiedButton button) { super(button); this.button = button; }
 
         @Override
-        Supplier<?> text() {
+        Supplier<?> shownText() {
             return button::getText;
         }
     }
@@ -803,7 +803,7 @@ public final class UnifiedAssertions {
         ConfirmDialogAssert(UnifiedConfirmDialog dialog) { super(dialog); this.dialog = dialog; }
 
         @Override
-        Supplier<?> text() {
+        Supplier<?> shownText() {
             return dialog::getText;
         }
     }
@@ -977,7 +977,7 @@ public final class UnifiedAssertions {
         }
 
         @Override
-        Supplier<?> text() {
+        Supplier<?> shownText() {
             return notification::getText;
         }
     }

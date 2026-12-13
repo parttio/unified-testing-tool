@@ -32,6 +32,8 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 
 ## A text the test only partly knows
 
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
 `hasText(..)` needs the whole text. When part of it isn't known in advance, such as a time, a date or a generated id, use `hasTextMatching(..)` with a regular expression that matches the whole text, as `hasPathMatching(..)` does for the path. It retries like `hasText`, and reads `see paragraph (id “showing”) with text matching “Shipment \d+”` in the reports. A compiled `Pattern` takes flags, such as `Pattern.CASE_INSENSITIVE`:
 
 ```java

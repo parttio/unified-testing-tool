@@ -279,7 +279,7 @@ A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or
 --8<-- "unified-test-demo/src/test/java/demo/ConfirmDialogTest.java:confirms"
 ```
 
-`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)`, `hasTextContaining(..)` and `hasTextMatching(..)` check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
+`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)`, `hasTextContaining(..)` and `hasTextMatching(..)` *(unreleased)* check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
 
 While the dialog is open, its buttons are buttons too, on every Testing Tool: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
 
@@ -319,7 +319,7 @@ One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its i
 --8<-- "unified-test-demo/src/test/java/demo/ChatTest.java:checksOneMessage"
 ```
 
-`hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(..)` and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
+`hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(..)` *(unreleased)* and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
 
 ## Keyboard and DOM events
 
