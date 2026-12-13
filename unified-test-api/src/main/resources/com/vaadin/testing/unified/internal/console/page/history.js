@@ -39,8 +39,8 @@ function said(e) {
     const ok = answer && passed(answer);
     const report = !agent && e.via === 'report';
     return html`<vaadin-details class="h-entry ${agent ? 'h-agent' : 'h-person h-report'} ${ok ? 'h-passed' : 'h-failed'}" theme="small"
-      ><vaadin-details-summary slot="summary"><span class="h-line"><span class="h-ic">${ok ? '✓' : '✗'}</span><span
-        class="h-who" title=${report ? 'Sent from the Live Replay panel of the served report' : ''}>${agent ? 'AI agent' : report ? 'You, from the report' : 'You'}</span><code class="h-cmd">${e.text}</code></span></vaadin-details-summary
+      ><vaadin-details-summary slot="summary"><span class="h-line"><span class="h-ic">${ok ? '✓' : '✗'}</span> <span
+        class="h-who" title=${report ? 'Sent from the Live Replay panel of the served report' : ''}>${agent ? 'AI agent' : report ? 'You, from the report' : 'You'}</span> <code class="h-cmd">${e.text}</code></span></vaadin-details-summary
       ><div class="h-body">${!answer ? '' : answer.error ? html`<p class="h-error">${answer.error}</p>`
         : renderAnswer(answer)}</div></vaadin-details>`;
   }
@@ -48,7 +48,7 @@ function said(e) {
     : e.kind === 'driver' ? (e.text === 'agent' ? 'You let the AI agent drive.' : 'You took the drive back.')
     : 'The page was used by hand before step ' + e.text + ': it may no longer be the test’s.';
   return html`<div class="h-said ${agent ? 'h-agent' : 'h-person'} h-${e.kind}"><span class="h-who">${
-    e.kind === 'note' ? who : '·'}</span><span class="h-text">${text}</span></div>`;
+    e.kind === 'note' ? who : '·'}</span> <span class="h-text">${text}</span></div>`;
 }
 
 /** The person's own lines and the conversation's, newest first. */

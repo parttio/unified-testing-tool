@@ -836,7 +836,7 @@
   function todoLine(p) {
     const n = TODOS.indexOf(p) + 1;
     return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-num">${n}.</span>
-      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b> ${kindChip(p)}</span> <span class="small">${esc(p.title)}</span>${sessionChip(p) ? `<span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
+      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b> ${kindChip(p)}</span> <span class="small">${esc(p.title)}</span>${sessionChip(p) ? ` <span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
   /** The To-dos to fix a scenario is in, in their order. */
@@ -860,7 +860,7 @@
     const pr = changedRun && inChanged(p) ? '<span class="g-chip g-pr">In a test this PR changed</span>' : '';
     return `<li class="g-item ${kind(p).cls}${next ? ' next' : ''}" data-item-todo="${n - 1}"><span class="g-num" aria-hidden="true">${n}</span>
       <div class="g-what">
-        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span>' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3> ${kindChip(p)} ${pr} ${sessionChip(p)}</div>
+        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span> ' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3> ${kindChip(p)} ${pr} ${sessionChip(p)}</div>
         <div class="g-where small muted">${todoWhere(p)}</div>
         <div class="g-reason small">${esc(p.title)}</div></div>
       <a class="g-btn${next ? ' pri' : ''} g-go" href="#todo=${n}" data-todo="${n - 1}" aria-label="${next ? 'Start' : 'Open'} to-do ${n}: ${esc(name)}">${next ? 'Start →' : 'Open'}</a></li>`;
@@ -892,7 +892,7 @@
       : total === 1 ? 'The test passed' : `All ${total} tests passed`} ${esc(ranOn)}${LATER.length ? '. Nothing needs you now: see Later, below' : ', with nothing to look at'}.</p></section>`
       : !left.length && !onlyChanged ? `<section class="g-clear" id="nothing-to-do" aria-label="Nothing left to do"><p><b>✓ All ${plural(TO_FIX.length, 'To-do', 'To-dos')} done in this session.</b> Recheck everything, then commit.</p></section>` : '';
     const done = served() ? `<section class="g-done" id="fixed" aria-labelledby="done-title"><h3 id="done-title">Done in this session</h3>
-      ${fixedNow.length ? `<ol class="g-done-list" role="list">${fixedNow.map((p) => `<li>${todoLine(p)}${sessionLines(p)}</li>`).join('')}</ol>`
+      ${fixedNow.length ? `<ol class="g-done-list" role="list">${fixedNow.map((p) => `<li>${todoLine(p)} ${sessionLines(p)}</li>`).join('')}</ol>`
         : '<p class="small muted g-empty">Nothing yet. When you recheck a To-do and it passes after a change, it moves here.</p>'}</section>` : '';
     const later = LATER.map((p) => {
       const tests = todoScenarios(p);
@@ -2482,7 +2482,7 @@
 
   /** The parts of a page as sections, each with what it holds; open as they were left. */
   const sectionsHtml = (list) => `<div class="sections">${list.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
-      <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
+      <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b> <span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
       <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
   /** A section opened draws its part, and is kept open from page to page. */
   function wireSections(pane, list, sc) {
@@ -3208,7 +3208,7 @@
       return line + `<p class="small" role="status"><span class="g-spin" aria-hidden="true"></span>Waiting for the answer in <code>${esc(d.answerFile)}</code>. It shows here as soon as it is written.</p>`
         + `<p class="small muted">The request, <code>${esc(d.requestFile)}</code>, names the test, its evidence and the session’s history, and asks for a cause and a decision, with no file changed. Nothing is started here: the answer comes from your own session.</p>` + error;
     }
-    const head = `<p class="g-agent-head"><span class="g-agent-tag">AI Agent</span><b>Test Diagnosis</b> <span class="small muted">by your AI Agent, from request ${esc(d.request)}: its reading of the code, not the run’s</span></p>`;
+    const head = `<p class="g-agent-head"><span class="g-agent-tag">AI Agent</span> <b>Test Diagnosis</b> <span class="small muted">by your AI Agent, from request ${esc(d.request)}: its reading of the code, not the run’s</span></p>`;
     let body;
     if (d.state === 'answered') {
       const x = d.diagnosis;

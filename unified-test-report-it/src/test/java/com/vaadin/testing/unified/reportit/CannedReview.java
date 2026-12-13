@@ -1,25 +1,16 @@
 package com.vaadin.testing.unified.reportit;
 
 import com.vaadin.testing.unified.BaseUrlProvider;
-import com.vaadin.testing.unified.internal.report.UnifiedReport;
 import com.vaadin.testing.unified.internal.review.ReviewCommands;
 import com.vaadin.testing.unified.internal.review.ReviewJobs;
 import com.vaadin.testing.unified.internal.review.ReviewServer;
-import com.vaadin.testing.unified.internal.steps.RunSummary;
-import com.vaadin.testing.unified.internal.steps.RunSummaryJson;
-import com.vaadin.testing.unified.internal.steps.ScenarioResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
-import java.util.stream.Stream;
 
 /**
  * A Review Server on a canned run, for Unified UI Tests of the Unified Report (ADR 0043): its address is the tests'
@@ -81,11 +72,9 @@ public final class CannedReview implements BaseUrlProvider {
         Files.createDirectories(project.resolve(CHECKOUT_TEST).getParent());
         Files.writeString(project.resolve(CHECKOUT_TEST), "class CheckoutTest {}\n");
         Files.writeString(project.resolve(".gitignore"), "target/\n");
-        git("init", "-q");
-        git("add", ".");
-        git("-c", "user.name=Unified", "-c", "user.email=unified@example.com", "commit", "-q", "-m", "The run's code");
+        String commit = RunEvidence.commitAll(project);
         Path evidence = project.resolve("target/surefire-reports/unified-evidence");
-        write(evidence, SCENARIOS, git("rev-parse", "HEAD").strip());
+        RunEvidence.write(evidence, SCENARIOS, commit);
         server = ReviewServer.start(evidence, project.resolve("target/unified-review"),
                 ReviewCommands.read(evidence, project, project, "1.2.3"), project, this::build, 0,
                 Map.of("version", "1.2.3"));
@@ -128,42 +117,7 @@ public final class CannedReview implements BaseUrlProvider {
 
     private void close() {
         server.close();
-        try (Stream<Path> files = Files.walk(project)) {
-            files.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
-        } catch (IOException e) {
-            // a temporary directory: the system cleans it up
-        }
-    }
-
-    /** Runs git on the checkout, with fixed dates, so a commit's hash is the same on every run. */
-    private String git(String... args) throws IOException, InterruptedException {
-        List<String> words = new ArrayList<>(List.of("git", "-C", project.toString()));
-        words.addAll(List.of(args));
-        ProcessBuilder builder = new ProcessBuilder(words).redirectErrorStream(true);
-        builder.environment().put("GIT_AUTHOR_DATE", "2026-11-20T10:00:00Z");
-        builder.environment().put("GIT_COMMITTER_DATE", "2026-11-20T10:00:00Z");
-        Process p = builder.start();
-        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (p.waitFor() != 0) {
-            throw new IOException(String.join(" ", words) + ": " + out);
-        }
-        return out;
-    }
-
-    /** A run's evidence, as a run writes it: each scenario's user-steps.json, summary.json and report.html. */
-    private static void write(Path dir, Map<String, String> scenarios, String commit) throws IOException {
-        List<ScenarioResult> results = new ArrayList<>();
-        for (Map.Entry<String, String> s : new TreeMap<>(scenarios).entrySet()) {
-            Path scenarioDir = Files.createDirectories(dir.resolve(s.getKey()));
-            Files.writeString(scenarioDir.resolve("user-steps.json"), s.getValue());
-            results.add(ScenarioResult.parse(s.getValue(), scenarioDir.toString().replace('\\', '/') + "/"));
-        }
-        String json = new RunSummaryJson(new RunSummary("Playwright", results, 0, null), s -> List.of()).json();
-        if (commit != null) {
-            json = json.replaceFirst("\\{", "{\"commit\": \"" + commit + "\", ");
-        }
-        Files.writeString(dir.resolve("summary.json"), json);
-        UnifiedReport.write(dir, json, results);
+        RunEvidence.delete(project);
     }
 
     /** The stand-in build: what a run of the job's line writes, into the job's evidence directory. */
@@ -183,16 +137,10 @@ public final class CannedReview implements BaseUrlProvider {
                 continue;
             }
             boolean passes = !s.getKey().startsWith("CheckoutTest") || fixed;
-            wrote.put(s.getKey(), passes ? passing(s.getValue()) : s.getValue());
+            wrote.put(s.getKey(), passes ? RunEvidence.passing(s.getValue()) : s.getValue());
         }
-        write(jobDir, wrote, null);
+        RunEvidence.write(jobDir, wrote, null);
         output.line("[INFO] Tests run: " + wrote.size());
         return wrote.values().stream().anyMatch(j -> j.contains("\"status\": \"failed\"")) ? 1 : 0;
-    }
-
-    /** The scenario as it is when it passes: no failure, every step passed. */
-    private static String passing(String json) {
-        return json.replaceAll("(?s)\"failure\": \\{.*?\"codePath\": \\[\\][^\\n]*\\n", "")
-                .replace("\"status\": \"failed\"", "\"status\": \"passed\"");
     }
 }
