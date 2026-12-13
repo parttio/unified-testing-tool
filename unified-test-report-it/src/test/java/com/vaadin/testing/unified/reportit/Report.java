@@ -37,12 +37,11 @@ final class Report {
     }
 
     /**
-     * The breadcrumb's items, from the run's page to this one, such as {@code [To do, 2. Fix a failing test]}: read
-     * at once, as no assertion retries a list's items yet (#1139).
+     * The breadcrumb's list, from the run's page to this one: {@code assertThat(Report.crumbs(page)).hasItems("To do",
+     * "2. Fix a failing test")}.
      */
-    static List<String> crumbs(UnifiedPage page) {
-        return page.find(UnifiedNav.class).withAccessibleName("Breadcrumb").find(UnifiedList.class).getItems().stream()
-                .map(String::strip).toList();
+    static UnifiedList crumbs(UnifiedPage page) {
+        return page.find(UnifiedNav.class).withAccessibleName("Breadcrumb").find(UnifiedList.class);
     }
 
     /** The breadcrumb's Back: to where the page was opened from. */
@@ -69,6 +68,14 @@ final class Report {
     static ReportLink menu(UnifiedPage page, String item) {
         return page.find(UnifiedNav.class).withAccessibleName("Main menu").find(ReportLink.class)
                 .withAttribute("data-item", item);
+    }
+
+    /**
+     * The main menu's list of the run's pages, each item its label and its count: {@code
+     * assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Videos")}.
+     */
+    static UnifiedList mainMenu(UnifiedPage page) {
+        return page.find(UnifiedNav.class).withAccessibleName("Main menu").find(UnifiedList.class);
     }
 
     /** What the main menu's item counts, such as {@code 2 left}. */

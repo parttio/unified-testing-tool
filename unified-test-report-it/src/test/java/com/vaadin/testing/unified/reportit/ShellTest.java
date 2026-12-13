@@ -65,9 +65,7 @@ class ShellTest {
         assertFalse(words.contains("commit"), "no commit when summary.json has none: " + words);
 
         // To do, All tests and Videos; no Compare without a base or runs compared
-        assertEquals(List.of("To do", "All tests", "Videos"), page.find(UnifiedNav.class).withAccessibleName("Main menu")
-                .find(UnifiedSpan.class).withClassName("label").all().stream().map(UnifiedSpan::getText).toList());
-        assertThat(Report.menu(page, "compare")).doesNotExist();
+        assertThat(Report.mainMenu(page)).hasItemsMatching("To do .+", "All tests .+", "Videos .+");
         assertThat(Report.menuCount(page, "home")).hasText("2 left");
         // as many as the top bar counts
         assertThat(Report.menuCount(page, "all")).hasText("5 tests");
@@ -81,7 +79,7 @@ class ShellTest {
         assertThat(page).hasNoUnnamedComponents();
         // a wide page shows the menu, and no button for it
         assertThat(page.find(UnifiedAppLayout.class)).isNotOverlay();
-        assertEquals(List.of("To do"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do");
         assertThat(page.find(UnifiedNav.class).withAccessibleName("Breadcrumb").find(UnifiedSpan.class)
                 .withAttribute("aria-current", "page")).hasText("To do");
         assertThat(experimental(page)).isVisible();
@@ -89,7 +87,7 @@ class ShellTest {
         Report.menu(page, "all").click();
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(Report.menu(page, "all").current()).exists();
-        assertEquals(List.of("All tests"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("All tests");
         assertThat(page.find(UnifiedSpan.class).withId("count")).hasText("5 of 5");
         // the notice is on every page
         assertThat(experimental(page)).isVisible();
@@ -238,7 +236,7 @@ class ShellTest {
         Report.menu(page, "all").click();
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(app).isDrawerClosed();
-        assertEquals(List.of("All tests"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("All tests");
         assertThat(page).hasNoErrors();
     }
 

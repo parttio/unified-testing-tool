@@ -9,6 +9,7 @@ import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedOverlayDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.internal.grid.GridSupport;
 import com.vaadin.testing.unified.internal.messages.MessageSupport;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
@@ -95,6 +96,7 @@ public final class UnifiedAssertions {
     public static GridColumnAssert assertThat(UnifiedGrid.UnifiedGridColumn column) { return new GridColumnAssert(column); }
     public static MessageListAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList list) { return new MessageListAssert(list); }
     public static MessageAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList.UnifiedMessage message) { return new MessageAssert(message); }
+    public static ListAssert assertThat(UnifiedList list) { return new ListAssert(list); }
     public static GenericAssert assertThat(UnifiedWrapper wrapper) { return new GenericAssert(wrapper); }
 
     // ---------------------------------------------------------------- shared retry
@@ -575,6 +577,70 @@ public final class UnifiedAssertions {
 
     public static final class GenericAssert extends WrapperAssert<GenericAssert> {
         GenericAssert(UnifiedWrapper wrapper) { super(wrapper); }
+    }
+
+    /**
+     * A list, {@code <ol>} or {@code <ul>}: its own items' texts, as {@link UnifiedList#getItems()} reads them, each read as a user reads it, as
+     * {@code withText(..)} compares it: stripped, each run of whitespace one space. Every check is of all its items,
+     * in order, and retries until the timeout, as a breadcrumb or a menu changes after a click.
+     */
+    public static final class ListAssert extends WrapperAssert<ListAssert> {
+        private final UnifiedList list;
+
+        ListAssert(UnifiedList list) { super(list); this.list = list; }
+
+        /**
+         * Exactly these items, in this order, such as a breadcrumb's {@code "To do", "2. Fix a failing test"}; none
+         * for a list without items. The User Step reads {@code see list … with items “To do”, “2. Fix a failing test”}.
+         */
+        public ListAssert hasItems(String... expected) {
+            List<String> items = List.of(expected);
+            if (items.isEmpty()) {
+                return check("to have no items", null, this::items, v -> ((List<?>) v).isEmpty());
+            }
+            return check("to have items", items, this::items, v -> each(v, items, Texts::reads));
+        }
+
+        /**
+         * As many items as parts, in this order, each containing its part, for items the test only partly knows,
+         * such as a main menu's {@code "To do", "All tests"} with their counts after them. A part is read as an item
+         * is, stripped and its whitespace normalised.
+         */
+        public ListAssert hasItemsContaining(String... parts) {
+            List<String> expected = List.of(parts);
+            return check("to have items containing", expected, this::items,
+                    v -> each(v, expected, (item, part) -> item.contains(Texts.asRead(part))));
+        }
+
+        /**
+         * As many items as regular expressions, in this order, each matching its own as a whole, as
+         * {@link #hasTextMatching(String)} does: {@code "To do", "1\\. .+", "Replay before step 2, \\d\\d:\\d\\d"}.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if one is not a regular expression
+         */
+        public ListAssert hasItemsMatching(String... regexes) {
+            List<java.util.regex.Pattern> patterns = java.util.Arrays.stream(regexes).map(java.util.regex.Pattern::compile).toList();
+            return check("to have items matching", List.of(regexes), this::items,
+                    v -> each(v, patterns, (item, pattern) -> pattern.matcher(item).matches()));
+        }
+
+        private List<String> items() {
+            return list.getItems().stream().map(Texts::asRead).toList();
+        }
+
+        /** As many items as expected, each one {@code fits} the expected one at its place. */
+        private static <T> boolean each(Object items, List<T> expected, java.util.function.BiPredicate<String, T> fits) {
+            List<?> read = (List<?>) items;
+            if (read.size() != expected.size()) {
+                return false;
+            }
+            for (int i = 0; i < read.size(); i++) {
+                if (!fits.test((String) read.get(i), expected.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     /** Label and validation checks shared by input fields. */

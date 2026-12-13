@@ -24,6 +24,7 @@ import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedTabs;
+import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.component.UnifiedMenuBar;
 import com.vaadin.testing.unified.component.UnifiedMessageInput;
 import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
@@ -38,6 +39,7 @@ import com.vaadin.testing.unified.internal.steps.StepRecorder.Step;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.query.LabelFilter;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -506,6 +508,73 @@ public class UserStepWordingTest {
                 "see menu bar (test id “menu”) with item “File › Export › CSV”",
                 "see menu bar (test id “menu”) with enabled item “File › Export”",
                 "see menu bar (test id “menu”) with disabled item “File › Print”"), texts());
+    }
+
+    /** A breadcrumb: a list of three items, their text spaced as a page's markup spaces it. */
+    private UnifiedList breadcrumb() {
+        fake.add("ol", "testId", "crumbs");
+        fake.add("li", "in", "crumbs", "text", "\n  To do ");
+        fake.add("li", "in", "crumbs", "text", "1. Fix a  failing test");
+        fake.add("li", "in", "crumbs", "text", "Replay before step 2, 10:42");
+        return fake.page.find(UnifiedList.class).withTestId("crumbs");
+    }
+
+    @Test
+    void aListsItemsReadAsSeeWithItems() {
+        // issue #1139
+        UnifiedList crumbs = breadcrumb();
+
+        assertThat(crumbs).hasItems("To do", "1. Fix a failing test", "Replay before step 2, 10:42")
+                .hasItemsContaining("To do", "1. ", "Replay before step 2, ")
+                .hasItemsMatching("To do", "1\\. .+", "Replay before step 2, \\d\\d:\\d\\d");
+
+        assertEquals(List.of(
+                "see list (test id “crumbs”) with items “To do”, “1. Fix a failing test”, “Replay before step 2, 10:42”",
+                "see list (test id “crumbs”) with items containing “To do”, “1. ”, “Replay before step 2, ”",
+                "see list (test id “crumbs”) with items matching “To do”, “1\\. .+”, “Replay before step 2, \\d\\d:\\d\\d”"),
+                texts());
+    }
+
+    @Test
+    void aListWithoutItemsReadsAsSeeWithNoItems() {
+        fake.add("ul", "testId", "shopping");
+
+        assertThat(fake.page.find(UnifiedList.class).withTestId("shopping")).hasItems();
+
+        assertEquals(List.of("see list (test id “shopping”) with no items"), texts());
+    }
+
+    @Test
+    void aListsItemsCheckEveryItemInOrder() {
+        UnifiedList quick = breadcrumb().withTimeout(Duration.ofMillis(200));
+
+        // another order, one item fewer or more, or a part of an item is not enough
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(quick).hasItems("1. Fix a failing test", "To do", "Replay before step 2, 10:42"));
+        assertTrue(error.getMessage().contains("to have items [“1. Fix a failing test”, “To do”"), error.getMessage());
+        assertTrue(error.getMessage().contains("[“To do”, “1. Fix a failing test”, “Replay before step 2, 10:42”]"),
+                error.getMessage());
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do", "1. Fix a failing test"));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do"));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems());
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("To do", "1. "));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("1. ", "To do", "Replay"));
+        // a part is read as an item is: its whitespace normalised
+        assertThat(quick).hasItemsContaining(" To  do", "Fix a\n failing", "Replay");
+        // a pattern matches the whole item
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsMatching("To", "1\\. .+", "Replay.+"));
+    }
+
+    @Test
+    void anInvalidItemPatternFailsAtTheCallWithoutWaiting() {
+        UnifiedList crumbs = breadcrumb();
+        long start = System.nanoTime();
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> assertThat(crumbs).hasItemsMatching("To do", "1\\. (.+"));
+
+        assertTrue(System.nanoTime() - start < 150_000_000L, "waited for the timeout");
+        assertEquals(List.of(), texts());
     }
 
     @Test

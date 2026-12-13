@@ -351,7 +351,7 @@ A `Div`, `Span` or other plain HTML element with a click listener, such as a nav
 
 `click()` reads as a User Step, `click div “Shop”`. A click on an element without a listener does nothing, as for a user.
 
-Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`:
+Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`. Check its items with `assertThat(list)` *(unreleased)*: `hasItems(..)` all of them, in order, `hasItemsContaining(..)` a part of each, and `hasItemsMatching(..)` a regular expression for each, as `hasTextMatching(..)` takes; each item's text is read as `withText(..)` reads it, its whitespace normalised, and `hasItems()` checks a list without items. They retry, as a breadcrumb or a menu changes after a click, where `getItems()` reads once:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:headingsAndLists"

@@ -304,7 +304,7 @@ List, any Flow component rendered as `<ol, ul>`. Guide: [Working with components
 
 - **Reads:** `getItems() → List<String>`, `isOrdered() → boolean`
 - **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
-- **Checks:** those of every Wrapper
+- **Checks:** those of every Wrapper, and `hasItems(String...)`, `hasItemsContaining(String...)`, `hasItemsMatching(String...)`
 
 ### `UnifiedListItem`
 

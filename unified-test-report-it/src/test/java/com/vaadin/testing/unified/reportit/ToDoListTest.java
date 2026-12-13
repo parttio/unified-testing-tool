@@ -74,7 +74,7 @@ class ToDoListTest {
 
         rows.get(1).find(UnifiedLink.class).withText("Open").click();
         assertThat(Report.card(page)).exists();
-        assertEquals(List.of("To do", "2. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
         assertThat(page.find(UnifiedSpan.class).withClassName("g-chip").withTextContaining("fill text field “E-mail”")).exists();
 
         Report.back(page).click();
@@ -90,7 +90,7 @@ class ToDoListTest {
         page.navigate("report.html");
         page.find(UnifiedLink.class).withText("See where they are in the app →").click();
         assertThat(Report.title(page)).hasText("Where they are in the app");
-        assertEquals(List.of("To do", "Where they are in the app"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "Where they are in the app");
         assertThat(Report.back(page)).hasText("← Back to the To do list");
         assertThat(Report.menu(page, "home").current()).exists();
 
@@ -109,7 +109,7 @@ class ToDoListTest {
         // a To-do opened from the map goes back to the map
         page.find(UnifiedSection.class).withAccessibleName("Sign Up").find(UnifiedLink.class).click();
         assertThat(Report.card(page)).exists();
-        assertEquals(List.of("To do", "Where they are in the app", "2. Fix a failing test"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("To do", "Where they are in the app", "2. Fix a failing test");
         Report.back(page).click();
         assertThat(Report.title(page)).hasText("Where they are in the app");
         Report.back(page).click();
@@ -179,9 +179,7 @@ class ToDoListTest {
         page.navigate("report.html");
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(page.find(UnifiedNav.class).withAccessibleName("Breadcrumb")).isVisible();
-        assertThat(Report.menu(page, "home")).doesNotExist();
-        assertThat(Report.menu(page, "all")).exists();
-        assertThat(Report.menu(page, "video")).exists();
+        assertThat(Report.mainMenu(page)).hasItemsContaining("All tests", "Videos");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).doesNotExist();
         String text = page.find(UnifiedContainer.class).withId("app").element().getText();
         for (String old : List.of("Needs a look", "To look at", "What to look at")) {
@@ -214,10 +212,11 @@ class ToDoListTest {
 
         run.changedCheckoutTest();
         page.reload();
+        assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Videos", "Compare");
         assertThat(Report.menuCount(page, "compare")).hasText("1 changed");
         Report.menu(page, "compare").click();
         assertThat(Report.title(page)).hasText("Changed in this PR");
-        assertEquals(List.of("Compare", "Changed in this PR"), Report.crumbs(page));
+        assertThat(Report.crumbs(page)).hasItems("Compare", "Changed in this PR");
         assertThat(Report.menu(page, "compare").current()).exists();
         assertThat(page).hasNoErrors();
     }
