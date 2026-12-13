@@ -3,6 +3,7 @@ package demo;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.testing.unified.RequiresBrowser;
@@ -11,9 +12,14 @@ import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.component.UnifiedAppLayout;
+import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedDrawerToggle;
+import com.vaadin.testing.unified.internal.UnifiedPageImpl;
+import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.util.List;
 
 /**
  * {@code UnifiedAppLayout} (#493, ADR 0011): whether the drawer is an overlay and whether it is opened, read the same
@@ -108,5 +114,102 @@ class AppLayoutTest {
 
         assertEquals("app layout (overlay; drawer closed)  page.find(UnifiedAppLayout.class)",
                 line.replaceAll("\\s{2,}", "  "));
+    }
+
+    // --8<-- [start:drawerToggle]
+    @Test
+    @Viewport(width = 375, height = 667, name = "phone")
+    @DisplayName("On a phone the drawer toggle is shown and named, and the keyboard opens the drawer with it")
+    void onAPhoneTheKeyboardOpensTheDrawerWithItsToggle(UnifiedPage page) {
+        page.navigate(LayoutAppLayoutView.class);
+        UnifiedAppLayout layout = page.find(UnifiedAppLayout.class);
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Toggle navigation panel");
+
+        assertThat(toggle).isVisible();
+        toggle.element().focus();
+        toggle.element().pressKey("Enter");
+
+        assertThat(layout).isDrawerOpened();
+    }
+    // --8<-- [end:drawerToggle]
+
+    @Test
+    @DisplayName("Clicking the drawer toggle hides the drawer and shows it again, on every Testing Tool")
+    void clickingTheDrawerToggleTogglesTheDrawer(UnifiedPage page) {
+        page.navigate(LayoutAppLayoutView.class);
+        UnifiedAppLayout layout = page.find(UnifiedAppLayout.class);
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class);
+
+        toggle.click();
+        assertThat(layout).isDrawerClosed();
+        toggle.click();
+        assertThat(layout).isDrawerOpened();
+    }
+
+    @Test
+    @DisplayName("Space pressed on the drawer toggle hides the drawer, as a click does")
+    void spaceOnTheDrawerToggleTogglesTheDrawer(UnifiedPage page) {
+        page.navigate(LayoutAppLayoutView.class);
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class);
+
+        toggle.element().focus();
+        toggle.element().pressKey(" ");
+
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerClosed();
+    }
+
+    @Test
+    @DisplayName("The drawer toggle's User Steps name it a drawer toggle, by the name it was found by")
+    void theDrawerTogglesStepsNameIt(UnifiedPage page) {
+        StepRecorder steps = ((UnifiedPageImpl) page).run().steps();
+        page.navigate(LayoutAppLayoutView.class);
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Toggle navigation panel");
+
+        toggle.click();
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerClosed();
+        toggle.element().pressKey("Enter");
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerOpened();
+
+        List<String> texts = steps.entries().stream().filter(StepRecorder.Step.class::isInstance)
+                .map(e -> ((StepRecorder.Step) e).phrase().render()).toList();
+        int click = texts.indexOf("click drawer toggle “Toggle navigation panel”");
+        int press = texts.indexOf("press “Enter” on drawer toggle “Toggle navigation panel”");
+        assertTrue(click >= 0 && press > click, texts.toString());
+    }
+
+    @Test
+    @DisplayName("The Findable View lists the drawer toggle by its name, found by its own Wrapper")
+    void theFindableViewListsTheDrawerToggle(UnifiedPage page) {
+        page.navigate(LayoutAppLayoutView.class);
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerOpened();
+
+        String line = page.describe().lines().filter(l -> l.startsWith("drawer toggle")).findFirst().orElseThrow();
+
+        assertEquals("drawer toggle “Toggle navigation panel”  page.find(UnifiedDrawerToggle.class)"
+                + ".withAccessibleName(\"Toggle navigation panel\")",
+                line.replaceAll("\\s{2,}", "  "));
+    }
+
+    @Test
+    @DisplayName("A drawer toggle is not a button: find(UnifiedButton.class) doesn't find it")
+    void aDrawerToggleIsNotAButton(UnifiedPage page) {
+        page.navigate(LayoutAppLayoutView.class);
+
+        assertThat(page.find(UnifiedDrawerToggle.class)).hasCount(1);
+        assertThat(page.find(UnifiedButton.class)
+                .withAccessibleName("Toggle navigation panel")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("A drawer toggle the application names is found by that name, on every Testing Tool")
+    void aDrawerToggleTheApplicationNamesIsFoundByThatName(UnifiedPage page) {
+        page.navigate(NamedDrawerToggleView.class);
+
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Show or hide the menu");
+        assertThat(toggle).isVisible();
+        assertThat(page.find(UnifiedDrawerToggle.class).withAccessibleName("Toggle navigation panel")).doesNotExist();
+        toggle.click();
+
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerClosed();
     }
 }

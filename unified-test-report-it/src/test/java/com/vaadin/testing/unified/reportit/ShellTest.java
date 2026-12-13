@@ -12,6 +12,7 @@ import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedUITest;
 import com.vaadin.testing.unified.component.UnifiedAppLayout;
+import com.vaadin.testing.unified.component.UnifiedDrawerToggle;
 import com.vaadin.testing.unified.component.UnifiedContainer;
 import com.vaadin.testing.unified.component.UnifiedDiv;
 import com.vaadin.testing.unified.component.UnifiedGrid;
@@ -79,6 +80,7 @@ class ShellTest {
         assertThat(page).hasNoUnnamedComponents();
         // a wide page shows the menu, and no button for it
         assertThat(page.find(UnifiedAppLayout.class)).isNotOverlay();
+        assertThat(page.find(UnifiedDrawerToggle.class)).isHidden();
         assertThat(Report.crumbs(page)).hasItems("To do");
         assertThat(page.find(UnifiedNav.class).withAccessibleName("Breadcrumb").find(UnifiedSpan.class)
                 .withAttribute("aria-current", "page")).hasText("To do");
@@ -227,9 +229,11 @@ class ShellTest {
         assertThat(app).isOverlay();
         // the menu is folded away
         assertThat(Report.menu(page, "all")).isHidden();
-        DrawerToggle toggle = page.find(DrawerToggle.class);
+        // a button, named, opens the main menu, and the keyboard reaches it
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Show or hide the main menu");
         assertThat(toggle).isVisible();
-        toggle.pressEnter();
+        toggle.element().focus();
+        toggle.element().pressKey("Enter");
         assertThat(app).isDrawerOpened();
         // the drawer slides in
         assertThat(Report.menu(page, "all")).isInViewport();
