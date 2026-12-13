@@ -51,12 +51,10 @@ public record ElementFacts(String label, String text, String placeholder, String
      * The tags of the controls whose name a screen reader reads out for what is inside them, so that a nameless
      * element inside one that has a name is {@link #decorative()}: a button and a link, the HTML and the Vaadin ones.
      */
-    public static final java.util.Set<String> CONTROL_TAGS = java.util.Set.of("button", "vaadin-button", "a",
-            "vaadin-tab", "vaadin-side-nav-item", "vaadin-menu-bar-button");
+    public static final java.util.Set<String> CONTROL_TAGS = java.util.Set.of("button", "vaadin-button", "a");
 
     /** The roles that make an element such a control, as {@link #CONTROL_TAGS}' tags do. */
-    public static final java.util.Set<String> CONTROL_ROLES = java.util.Set.of("button", "link", "tab", "menuitem",
-            "menuitemcheckbox", "menuitemradio", "option");
+    public static final java.util.Set<String> CONTROL_ROLES = java.util.Set.of("button", "link");
 
     /** Facts that don't say whether the element is decorative. */
     public ElementFacts(String label, String text, String placeholder, String testId, String accessibleName,

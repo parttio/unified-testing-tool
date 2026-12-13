@@ -202,7 +202,7 @@ public class FindableViewTest {
     }
 
     @Test
-    void aDecorationAScreenReaderSkipsSaysNoNameAndIsNoUnnamedControl() {
+    void aDecorationAScreenReaderSkipsIsNoUnnamedControl() {
         fake.add("vaadin-button", "data-testid", "marker", "decorative", "true")
                 .add("vaadin-button", "data-testid", "close");
 

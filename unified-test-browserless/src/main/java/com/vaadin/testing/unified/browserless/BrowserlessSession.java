@@ -318,7 +318,7 @@ final class BrowserlessSession implements AdapterSession {
     /**
      * Whether a screen reader skips the component as a control of its own, as a browser reads it (#1132): it, or a
      * component around it, has {@code aria-hidden="true"}; or a component around it is a control, by its tag
-     * ({@code <a>} with an {@code href} only) or role, that has a name, its {@code aria-label} or its text.
+     * ({@code <a>} with an {@code href} only) or role, that has a name: its {@code aria-label}, {@code aria-labelledby} or text.
      */
     static boolean decorative(Component component) {
         for (Component c = component; c != null; c = c.getParent().orElse(null)) {
@@ -337,7 +337,9 @@ final class BrowserlessSession implements AdapterSession {
                     : com.vaadin.testing.unified.spi.ElementFacts.CONTROL_TAGS.contains(el.getTag())
                             && (!el.getTag().equals("a") || el.hasAttribute("href"));
             String label = el.getAttribute("aria-label");
-            if (control && (label != null && !label.isBlank() || !el.getTextRecursively().isBlank())) {
+            String labelledBy = el.getAttribute("aria-labelledby");
+            if (control && (label != null && !label.isBlank() || labelledBy != null && !labelledBy.isBlank()
+                    || !el.getTextRecursively().isBlank())) {
                 return true;
             }
         }
