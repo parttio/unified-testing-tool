@@ -76,6 +76,19 @@ public interface AdapterSession extends AutoCloseable {
     void navigate(String path);
     void reload();
 
+    /**
+     * The browser's Back in this window, waiting as {@link #navigate(String)} does; nothing when there is nothing to go
+     * back to. The default can't, so that an adapter outside this repository keeps compiling.
+     */
+    default void goBack() {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " can't go back in the history");
+    }
+
+    /** The browser's Forward in this window, as {@link #goBack()}. */
+    default void goForward() {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " can't go forward in the history");
+    }
+
     boolean isAt(Class<? extends Component> view);
     /** Current path relative to the base URL, without leading slash or query string. */
     String currentPath();

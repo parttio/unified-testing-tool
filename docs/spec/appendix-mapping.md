@@ -10,6 +10,7 @@ How each Unified API call maps onto the three Testing Tools: Browserless Test 25
 | `@UnifiedSpringBootTest` | `SpringBrowserlessApplicationContext.create(springCtx, …)` | `SpringPlaywrightIT` base URL from the port | `@SpringBootTest(RANDOM_PORT)` + port |
 | `page.navigate(View.class)` | `navigate(View.class)` | `RouteNavigation` / `navigate(View.class)` | `getDriver().get(baseUrl + path)` |
 | `page.reload()` | page reload simulation | `page.reload()` | `navigate().refresh()` |
+| `page.goBack()`, `page.goForward()` *(unreleased)* | a history kept by the adapter | `page.goBack()`, `page.goForward()` | `navigate().back()`, `navigate().forward()` |
 | `assertThat(page).isAt(View.class)` | `getCurrentView()` | `assertAt(View.class)` | URL vs resolved path (adapter) |
 | `assertThat(page).hasTitle(s)` | `UI.getInternals().getTitle()` (adapter) | `page.title()` | `getDriver().getTitle()` |
 

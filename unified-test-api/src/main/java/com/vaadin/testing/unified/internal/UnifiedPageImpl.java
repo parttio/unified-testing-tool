@@ -147,6 +147,24 @@ public final class UnifiedPageImpl implements UnifiedPage {
         });
     }
 
+    @Override
+    public void goBack() {
+        record(() -> Phrases.page("go back", "go back"), () -> {
+            run.session().goBack();
+            run.session().settle();
+            LayoutChecks.measure(run);
+        });
+    }
+
+    @Override
+    public void goForward() {
+        record(() -> Phrases.page("go forward", "go forward"), () -> {
+            run.session().goForward();
+            run.session().settle();
+            LayoutChecks.measure(run);
+        });
+    }
+
     /** A condition the User Steps can't read: recorded as a gap, whatever it calls while polling. */
     @Override
     public void waitUntil(BooleanSupplier condition) {

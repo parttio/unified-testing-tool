@@ -287,6 +287,22 @@ class AssertionStatusTest {
     }
 
     @Test
+    void goingBackHasTheViewDiffOfWhatTheHistoryBroughtBack() {
+        // issue #1142: the browser's Back is an action, with its View Diff
+        fake.onHistory = () -> {
+            fake.components.remove(component("Save"));
+            fake.add("vaadin-dialog", "headerTitle", "Edit person", "node", "1:30");
+        };
+
+        page.goBack();
+        assertThat(page.find(UnifiedDialog.class).withHeaderTitle("Edit person")).exists();
+        fake.steps.testReturned();
+
+        assertEquals(List.of("+ dialog “Edit person”", "- button “Save”"),
+                step(1).viewDiff().changes().stream().map(ViewDiff.ViewChange::text).toList());
+    }
+
+    @Test
     void anAssertionOnAComponentInsideADialogThatAppearedReadsTheDialog() {
         fake.onClick = () -> {
             fake.add("vaadin-dialog", "headerTitle", "Edit person", "node", "1:30");

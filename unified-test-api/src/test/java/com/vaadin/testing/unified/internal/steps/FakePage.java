@@ -65,6 +65,8 @@ final class FakePage {
     final Map<String, List<String>> reaches = new java.util.concurrent.ConcurrentHashMap<>();
     /** The subject's Reach when the layout script is asked about one: {@code "behind:the AppLayout drawer"}. */
     volatile String subjectReach;
+    /** What going back or forward in the browser's history does to the page; null for nothing. */
+    volatile Runnable onHistory;
     /** What a click throws, e.g. a browser's "intercepts pointer events"; null for none. */
     volatile RuntimeException clickError;
     /**
@@ -111,6 +113,13 @@ final class FakePage {
                     case "unwrap", "queryParameter", "heardViewport" -> Optional.empty();
                     case "navigate" -> {
                         actions.add("navigate " + args[0]);
+                        yield null;
+                    }
+                    case "goBack", "goForward" -> {
+                        actions.add(method.getName());
+                        if (onHistory != null) {
+                            onHistory.run();
+                        }
                         yield null;
                     }
                     case "openWindow", "openAsUser", "openNewSession" -> proxy;

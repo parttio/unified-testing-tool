@@ -20,6 +20,18 @@ Spec: [3. Navigation](../spec/03-navigation.md), [11. Users](../spec/11-users.md
 --8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:followingALinkKeepsTheDialogOfTheUi"
 ```
 
+## Back and forward
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+`page.goBack()` and `page.goForward()` press the browser's Back and Forward, on every Testing Tool, and wait as `navigate` does. Their User Steps read `go back` and `go forward`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:goesBackAndForward"
+```
+
+Back to a view the user reached by a link or a button stays in the same UI, so a dialog attached to the UI is still open. Back from a page that `navigate` opened loads the page before it anew, as a browser does. Browserless keeps a history of its own the same way.
+
 ## Checking where the page is
 
 ```java

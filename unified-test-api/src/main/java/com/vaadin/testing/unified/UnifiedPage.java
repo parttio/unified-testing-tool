@@ -28,6 +28,15 @@ public interface UnifiedPage extends Scope, HasEscapeHatch {
      */
     void navigate(String path);
     void reload();
+    /**
+     * Goes back in this window's history, as the browser's Back does, as the User Step "go back", and Auto-Waits as
+     * {@code navigate} does. Back from a view the user reached inside the application (a link, a button that
+     * navigates) stays in its UI; back from a page that was opened, by {@code navigate} or a link that loads a page,
+     * loads the page before it anew. Browserless keeps a history of its own, the same way (ADR 0046).
+     */
+    void goBack();
+    /** Goes forward in this window's history, as the browser's Forward does, after {@link #goBack()}: "go forward". */
+    void goForward();
 
     /** Polls the condition until true or the timeout; on Browserless flushes UI.access tasks and signals between polls. */
     void waitUntil(BooleanSupplier condition);
