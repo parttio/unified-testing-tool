@@ -53,16 +53,16 @@ Browserless has no browser focus: it checks what it last focused itself, by `foc
 
 > **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
-`assertThat(wrapper).isBefore(other)` checks that the component comes before another in the page's order, the order a screen reader and the keyboard follow, neither inside the other. It works on every Testing Tool: Browserless reads the order of the server-side components, where a dialog comes after the rest. The User Step reads `see paragraph (id “ingredients”) before paragraph (id “method”)`:
+`assertThat(wrapper).isBefore(other)` checks that the component comes before another in the page's document order, neither inside the other. It works on every Testing Tool: Browserless reads the order of the server-side components. The User Step reads `see paragraph (id “ingredients”) before paragraph (id “method”)`:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/WhereItIsTest.java:isBefore"
 ```
 
-`isAt(other, left, top, width, height)` checks that the component's box is at these fractions of another's, give or take a pixel and a half: a box drawn over a picture, a map or a video, which must land where it means at any size. `element().getBox()` reads where a component is drawn, in CSS pixels from the top left of the Viewport, once: to compare a size before and after, or a shape. Both need a real browser (`@RequiresBrowser`): Browserless lays nothing out.
+`isPlacedAt(other, left, top, width, height)` checks that the component's box is at these fractions of another's, each edge and size give or take a pixel and a half: a box drawn over a picture, a map or a video, which must land where it means at any size. `element().getBox()` reads where a component is drawn, in CSS pixels from the top left of the Viewport, once: to compare a size before and after, or a shape. Both need a real browser (`@RequiresBrowser`): Browserless lays nothing out.
 
 ```java
---8<-- "unified-test-demo/src/test/java/demo/WhereItIsTest.java:isAt"
+--8<-- "unified-test-demo/src/test/java/demo/WhereItIsTest.java:isPlacedAt"
 ```
 
 ## Text fields

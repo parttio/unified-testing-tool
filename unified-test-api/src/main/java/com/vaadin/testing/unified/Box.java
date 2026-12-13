@@ -14,7 +14,7 @@ public record Box(double x, double y, double width, double height) {
 
     /**
      * This box as fractions of {@code outer}: {@code 0.25} for a left edge a quarter of the way across it,
-     * {@code 0.5} for a width of half of it. What {@code assertThat(wrapper).isAt(..)} compares.
+     * {@code 0.5} for a width of half of it. What {@code assertThat(wrapper).isPlacedAt(..)} compares.
      *
      * @throws IllegalArgumentException if {@code outer} is empty, so nothing is a fraction of it
      */

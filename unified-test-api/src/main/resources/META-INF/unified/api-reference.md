@@ -22,7 +22,7 @@ Guide: [Navigation, users and windows](https://parttio.github.io/unified-testing
 
 - **Filters:** `all()`, `visible()`, `where(Predicate<UnifiedElement>)`, `withAccessibleName(String)`, `withAccessibleNameContaining(String)`, `withAttribute(String, String)`, `withClassName(String)`, `withClassNames(String...)`, `withId(String)`, `withProperty(String, Object)`, `withTestId(String)`, `withTheme(String)`
 - **Methods:** `doubleClick()`, `element() → UnifiedElement`, `focus()`, `hover()`, `isEnabled() → boolean`, `isVisible() → boolean`, `tryUnwrap(Class<T>) → Optional<T>`, `unwrap(Class<T>) → T`, `withTimeout(Duration) → UnifiedWrapper`
-- **Checks, `assertThat(UnifiedWrapper)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasCssValue(String, String)`, `hasFocus()`, `hasProperty(String, Object)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `isAt(UnifiedWrapper, double, double, double, double)`, `isBefore(UnifiedWrapper)`, `isDisabled()`, `isEnabled()`, `isFullScreen()`, `isHidden()`, `isInViewport()`, `isNotClipped()`, `isNotFullScreen()`, `isVisible()`
+- **Checks, `assertThat(UnifiedWrapper)`:** `doesNotExist()`, `exists()`, `hasCount(int)`, `hasCssValue(String, String)`, `hasFocus()`, `hasProperty(String, Object)`, `hasText(String)`, `hasTextContaining(String)`, `hasTextMatching(Pattern)`, `hasTextMatching(String)`, `isBefore(UnifiedWrapper)`, `isDisabled()`, `isEnabled()`, `isFullScreen()`, `isHidden()`, `isInViewport()`, `isNotClipped()`, `isNotFullScreen()`, `isPlacedAt(UnifiedWrapper, double, double, double, double)`, `isVisible()`
 
 ## Wrappers
 

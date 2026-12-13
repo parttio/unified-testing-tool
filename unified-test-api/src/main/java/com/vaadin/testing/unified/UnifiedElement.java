@@ -87,10 +87,11 @@ public interface UnifiedElement extends HasEscapeHatch {
     Box getBox();
 
     /**
-     * Whether the element comes before {@code other} in the page's order, the order a screen reader and the
-     * keyboard follow: it starts earlier, and neither is inside the other. A web component's own parts are inside
-     * it. The same on every Testing Tool: Browserless reads the order of the server-side elements, where a component
-     * attached as an overlay ({@code addVirtualChild}) comes after its parent's other children.
+     * Whether the element comes before {@code other} in the page's document order: it starts earlier, and neither
+     * is inside the other. A web component's own parts are inside it. In a browser, elements in different shadow
+     * trees compare as the hosts they lie in. Browserless reads the order of the server-side elements, which is the
+     * browser's for components added as children; a virtual child ({@code appendVirtualChild}), which a browser
+     * places where its client-side code puts it, comes after its parent's children there.
      *
      * @param other an element of the same Testing Tool
      */

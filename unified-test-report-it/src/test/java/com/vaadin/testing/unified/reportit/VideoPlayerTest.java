@@ -62,7 +62,7 @@ class VideoPlayerTest {
         assertThat(page).hasUrlContaining("&step=2");
         assertThat(caption(player)).hasTextContaining("click button “Go”");
         UnifiedSpan target = Report.stepTarget(player);
-        assertThat(target).isAt(video, 0.25, 0.5, 0.5, 0.25);
+        assertThat(target).isVisible().isPlacedAt(video, 0.25, 0.5, 0.5, 0.25);
 
         // h hides the Step Target
         page.pressKey("h");
@@ -170,7 +170,7 @@ class VideoPlayerTest {
         chapters.find(UnifiedNativeButton.class).withTextContaining("fill text field").click();
         page.waitUntil(() -> !video.isSeeking() && Math.abs(video.getCurrentTime() - 0.6) < 0.05);
         // the Step Target is in the full screen, on the video, which is bigger, and its stage has the video's shape
-        assertThat(Report.stepTarget(player)).isAt(video, 0.25, 0.5, 0.5, 0.25);
+        assertThat(Report.stepTarget(player)).isVisible().isPlacedAt(video, 0.25, 0.5, 0.5, 0.25);
         Box big = video.element().getBox();
         assertTrue(big.width() > small.width(), big + " is bigger than " + small);
         assertEquals(16.0 / 9, big.width() / big.height(), 0.02, "no letterbox: " + big);

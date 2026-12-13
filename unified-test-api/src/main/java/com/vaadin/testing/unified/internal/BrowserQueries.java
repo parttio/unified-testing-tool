@@ -241,8 +241,8 @@ public final class BrowserQueries {
             el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }""";
 
     /**
-     * Whether {@code a} comes before {@code b} in the page's order
-     * ({@link com.vaadin.testing.unified.UnifiedElement#isBefore}), neither inside the other. Each is followed up
+     * Whether {@code a} comes before {@code b} in the page's document order
+     * ({@link com.vaadin.testing.unified.UnifiedElement#isBefore}), neither inside the other nor apart from the page. Each is followed up
      * to the document through shadow roots to their hosts, so that elements in different shadow trees compare as
      * the hosts they lie in; where the two ways meet, a shadow root, the host's own parts, comes before its light
      * DOM children.
@@ -253,7 +253,7 @@ public final class BrowserQueries {
               const pa = path(a), pb = path(b);
               let i = 0;
               while (i < pa.length && i < pb.length && pa[i] === pb[i]) i++;
-              if (i === pa.length || i === pb.length) return false;
+              if (i === 0 || i === pa.length || i === pb.length) return false;
               const x = pa[i], y = pb[i];
               if (x instanceof ShadowRoot || y instanceof ShadowRoot) return x instanceof ShadowRoot;
               return !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);

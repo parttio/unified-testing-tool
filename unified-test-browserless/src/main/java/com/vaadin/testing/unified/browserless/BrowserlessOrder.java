@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.browserless;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.dom.Node;
 import com.vaadin.flow.dom.ShadowRoot;
+import com.vaadin.flow.internal.nodefeature.VirtualChildrenList;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,7 +50,7 @@ final class BrowserlessOrder {
         if (index >= 0) {
             return index;
         }
-        // a virtual child: after every child, in the order its state node was attached
-        return Integer.MAX_VALUE + (long) child.getNode().getId();
+        // a virtual child: after every child, in the order it was attached
+        return (long) Integer.MAX_VALUE + parent.getNode().getFeature(VirtualChildrenList.class).indexOf(child.getNode());
     }
 }

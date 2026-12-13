@@ -196,7 +196,8 @@ public class UserStepWordingTest {
                 () -> assertThat(fake.page.find(UnifiedDiv.class).withId("changed-filter").withTimeout(Duration.ZERO))
                         .isBefore(fake.page.find(UnifiedList.class).withId("todos")));
 
-        assertTrue(e.getMessage().contains("to be before") && e.getMessage().contains("after"), e.getMessage());
+        assertEquals("after", e.getFound());
+        assertTrue(e.getMessage().contains("to be before"), e.getMessage());
     }
 
     @Test
@@ -205,7 +206,7 @@ public class UserStepWordingTest {
         browser.add("video", "box", "100,50,640,360").add("span", "className", "target", "box", "260,230,320,90");
 
         assertThat(browser.page.find(UnifiedSpan.class).withClassName("target"))
-                .isAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25);
+                .isPlacedAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25);
 
         assertEquals(List.of("see span (class name “target”) at left 25%, top 50%, 50% × 25% of video"),
                 browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
@@ -219,9 +220,9 @@ public class UserStepWordingTest {
         com.vaadin.testing.unified.UnifiedAssertionError e = assertThrows(
                 com.vaadin.testing.unified.UnifiedAssertionError.class,
                 () -> assertThat(browser.page.find(UnifiedSpan.class).withClassName("target").withTimeout(Duration.ZERO))
-                        .isAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
+                        .isPlacedAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
 
-        assertTrue(e.getMessage().contains("left 0%, top 0%, 50% × 25%"), e.getMessage());
+        assertTrue(e.getFound().startsWith("left 0%, top 0%, 50% × 25%"), e.getFound());
     }
 
     @Test
@@ -230,8 +231,8 @@ public class UserStepWordingTest {
 
         UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
                 () -> assertThat(fake.page.find(UnifiedSpan.class).withClassName("target"))
-                        .isAt(fake.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
-        assertTrue(e.getMessage().startsWith("isAt needs a real browser"), e.getMessage());
+                        .isPlacedAt(fake.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
+        assertTrue(e.getMessage().startsWith("isPlacedAt needs a real browser"), e.getMessage());
     }
 
     /** A video, as a test's own Custom Wrapper finds one. */

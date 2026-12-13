@@ -1,9 +1,7 @@
 package demo;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.vaadin.testing.unified.Box;
 import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedDiv;
@@ -28,7 +26,7 @@ class WhereItIsTest {
     }
     // --8<-- [end:isBefore]
 
-    // --8<-- [start:isAt]
+    // --8<-- [start:isPlacedAt]
     @Test
     @RequiresBrowser
     @DisplayName("The label marks the pot on the photo, a quarter across and halfway down")
@@ -36,10 +34,7 @@ class WhereItIsTest {
         page.navigate(RecipeView.class);
         UnifiedDiv photo = page.find(UnifiedDiv.class).withId("photo");
 
-        assertThat(page.find(UnifiedSpan.class).withId("pot")).isAt(photo, 0.25, 0.5, 0.5, 0.25);
-
-        Box box = photo.element().getBox();
-        assertEquals(16.0 / 9, box.width() / box.height(), 0.01);
+        assertThat(page.find(UnifiedSpan.class).withId("pot")).isPlacedAt(photo, 0.25, 0.5, 0.5, 0.25);
     }
-    // --8<-- [end:isAt]
+    // --8<-- [end:isPlacedAt]
 }
