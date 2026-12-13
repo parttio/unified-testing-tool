@@ -211,7 +211,7 @@ drawer already is so, and a layout without a `DrawerToggle` fails them:
 ```
 
 To check the toggle itself, that a user sees it, that it is named and that the keyboard reaches it, find it as a
-`UnifiedDrawerToggle`, a Wrapper of its own: a `<vaadin-drawer-toggle>` is not a `UnifiedButton`. Its accessible name
+`UnifiedDrawerToggle` *(unreleased)*, a Wrapper of its own: a `<vaadin-drawer-toggle>` is not a `UnifiedButton`. Its accessible name
 is the web component's, "Toggle navigation panel", unless the application gives it an `aria-label`. A click, or Enter
 or Space pressed on it, opens or closes the drawer, and reads as a User Step, `press “Enter” on drawer toggle “Toggle
 navigation panel”`:
@@ -222,7 +222,7 @@ navigation panel”`:
 
 Browserless reads the drawer as the server has it, and opens and closes it as the browser would tell the server.
 Whether it is an overlay is up to the browser: on Browserless, `isOverlay()` fails asking for `@RequiresBrowser`. The
-[Findable View](finding-components.md) lists the layout with `(overlay)` and `(drawer closed)`, and its drawer toggle by its name.
+[Findable View](finding-components.md) lists the layout with `(overlay)` and `(drawer closed)`, and *(unreleased)* its drawer toggle by its name.
 
 ## Side navigation
 

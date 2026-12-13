@@ -42,6 +42,7 @@ final class BrowserlessAppLayout {
             if (!PRESSING_KEYS.contains(key)) {
                 return false;
             }
+            BrowserlessKeys.press(component, key); // the keydown bubbles, as in a browser, then presses the button
             press(component, window);
             return true;
         }
@@ -56,7 +57,7 @@ final class BrowserlessAppLayout {
     /** The drawer of the AppLayout the component is in, opened or closed; none, nothing, as in a browser. */
     private static void toggleEnclosing(Component c) {
         if (c instanceof AppLayout layout) {
-            layout.setDrawerOpened(!layout.isDrawerOpened());
+            flip(layout);
         } else {
             c.getParent().ifPresent(BrowserlessAppLayout::toggleEnclosing);
         }
@@ -78,7 +79,12 @@ final class BrowserlessAppLayout {
             if (!hasToggle) {
                 throw new IllegalStateException("The app layout has no DrawerToggle to open or close its drawer with");
             }
-            layout.setDrawerOpened(!layout.isDrawerOpened());
+            flip(layout);
         }
+    }
+
+    /** The drawer opened when closed, closed when opened. */
+    private static void flip(AppLayout layout) {
+        layout.setDrawerOpened(!layout.isDrawerOpened());
     }
 }

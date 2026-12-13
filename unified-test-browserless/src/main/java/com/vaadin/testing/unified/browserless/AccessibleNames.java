@@ -29,6 +29,9 @@ final class AccessibleNames {
     private static final Set<String> NAMED_HOST_FIELDS = Set.of("vaadin-checkbox-group", "vaadin-radio-group",
             "vaadin-custom-field", "vaadin-date-time-picker");
 
+    /** The {@code aria-label} a {@code <vaadin-drawer-toggle>} renders when the application sets none (#1140). */
+    private static final String DRAWER_TOGGLE_LABEL = "Toggle navigation panel";
+
     /** Tags whose element is labelable by a native {@code <label>}, as in Playwright's computation. */
     private static final Set<String> LABELABLE = Set.of("button", "meter", "output", "progress", "select", "textarea",
             "input");
@@ -99,17 +102,11 @@ final class AccessibleNames {
         String rendered = switch (e.getTag()) {
             case "vaadin-dialog" -> e.getProperty("headerTitle");
             case "vaadin-confirm-dialog" -> e.getProperty("header");
+            case "vaadin-drawer-toggle" -> e.hasAttribute("aria-label") ? null : DRAWER_TOGGLE_LABEL;
             default -> null;
         };
-        if (rendered != null && !rendered.isEmpty()) {
-            return rendered;
-        }
-        String own = e.getAttribute("aria-label");
-        return own == null && "vaadin-drawer-toggle".equals(e.getTag()) ? DRAWER_TOGGLE_LABEL : own;
+        return rendered != null && !rendered.isEmpty() ? rendered : e.getAttribute("aria-label");
     }
-
-    /** The {@code aria-label} a {@code <vaadin-drawer-toggle>} renders when the application sets none. */
-    static final String DRAWER_TOGGLE_LABEL = "Toggle navigation panel";
 
     /** The name a web component renders from its properties, when the application put none on the host. */
     private static String rendered(Component c, Element e) {

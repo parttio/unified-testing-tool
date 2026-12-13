@@ -12,6 +12,7 @@ import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.Viewport;
 import com.vaadin.testing.unified.component.UnifiedAppLayout;
+import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedDrawerToggle;
 import com.vaadin.testing.unified.internal.UnifiedPageImpl;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
@@ -195,7 +196,20 @@ class AppLayoutTest {
         page.navigate(LayoutAppLayoutView.class);
 
         assertThat(page.find(UnifiedDrawerToggle.class)).hasCount(1);
-        assertThat(page.find(com.vaadin.testing.unified.component.UnifiedButton.class)
+        assertThat(page.find(UnifiedButton.class)
                 .withAccessibleName("Toggle navigation panel")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("A drawer toggle the application names is found by that name, on every Testing Tool")
+    void aDrawerToggleTheApplicationNamesIsFoundByThatName(UnifiedPage page) {
+        page.navigate(NamedDrawerToggleView.class);
+
+        UnifiedDrawerToggle toggle = page.find(UnifiedDrawerToggle.class).withAccessibleName("Show or hide the menu");
+        assertThat(toggle).isVisible();
+        assertThat(page.find(UnifiedDrawerToggle.class).withAccessibleName("Toggle navigation panel")).doesNotExist();
+        toggle.click();
+
+        assertThat(page.find(UnifiedAppLayout.class)).isDrawerClosed();
     }
 }

@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.browserless.BrowserlessUIContext;
+import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.browserless.ComponentTester;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -350,7 +351,7 @@ final class BrowserlessComponents {
             }
         });
         // a DrawerToggle opens or closes the drawer of the AppLayout it is in, as in a browser (#1140)
-        register(com.vaadin.flow.component.applayout.DrawerToggle.class, BrowserlessAppLayout.TOGGLE);
+        register(DrawerToggle.class, BrowserlessAppLayout.TOGGLE);
         register(Grid.class, new Support() {
             @Override
             public Optional<Object> unwrap(Class<?> type, Component component, BrowserlessSession session) {
