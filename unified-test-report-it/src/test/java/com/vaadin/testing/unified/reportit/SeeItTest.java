@@ -49,7 +49,7 @@ class SeeItTest {
         page.waitUntil(() -> video.isLoaded() && video.getDuration() > 0.5);
         assertThat(page.find(UnifiedNativeButton.class).withAttribute("data-tab", "video")
                 .withAttribute("aria-selected", "true")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -83,7 +83,7 @@ class SeeItTest {
         assertThat(page.find(UnifiedParagraph.class).withTextContaining("The Replay ended")).exists();
         page.backendStep("the Replay heard step, find and end", () -> assertEquals(
                 List.of("step", "find page.find(UnifiedButton.class).withText(\"Pay\")", "end"), review.heard()));
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -104,7 +104,7 @@ class SeeItTest {
         assertThat(live.withTimeout(Report.JOB)).doesNotExist();
         assertThat(step.find(UnifiedParagraph.class).withTextContaining("The Replay ended")).exists();
         page.backendStep("the Replay heard end", () -> assertEquals(List.of("end"), review.heard()));
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -154,7 +154,10 @@ class SeeItTest {
         live.find(UnifiedNativeButton.class).withText("End Replay").click();
         assertThat(live.withTimeout(Report.JOB)).doesNotExist();
         assertThat(page.find(UnifiedParagraph.class).withTextContaining("The Replay ended")).exists();
-        assertThat(page).hasNoErrors();
+        // the requests of both tabs, of one browser: the console page asks the Replay's own port, on loopback, whose
+        // number the test doesn't know (it isn't the Review Server's, as the URL check above says); nothing leaves the
+        // machine
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:", "http://127.0.0.1:");
         assertThat(consolePage).hasNoErrors();
     }
 }

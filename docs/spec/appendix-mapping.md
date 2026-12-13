@@ -13,6 +13,7 @@ How each Unified API call maps onto the three Testing Tools: Browserless Test 25
 | `page.goBack()`, `page.goForward()` *(unreleased)* | a history kept by the adapter | `page.goBack()`, `page.goForward()` | `navigate().back()`, `navigate().forward()` |
 | `assertThat(page).isAt(View.class)` | `getCurrentView()` | `assertAt(View.class)` | URL vs resolved path (adapter) |
 | `assertThat(page).hasTitle(s)` | `UI.getInternals().getTitle()` (adapter) | `page.title()` | `getDriver().getTitle()` |
+| `assertThat(page).hasNoRequestsOutside(..)` *(unreleased)* | needs a browser | `context.onRequest(..)` | WebDriver BiDi `network.beforeRequestSent` |
 | `assertThat(page).hasUrl(..)`, `hasFragment(..)` *(unreleased)* | needs a browser | `page.url()` | `getDriver().getCurrentUrl()` |
 | `page.windowOpenedBy(action)` *(unreleased)* | a `target` link opens `user.newWindow()` | `page.onPopup(..)` | new window handle |
 

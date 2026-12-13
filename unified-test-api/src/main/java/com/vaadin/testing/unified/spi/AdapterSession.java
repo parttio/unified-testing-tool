@@ -104,6 +104,17 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * Every URL this page's browser requested since the test started, once each, in the order they were first
+     * requested: its documents, scripts, styles, images, fonts and fetches, also those of the other windows of the
+     * same browser, and also a request that failed (#1131). What {@code hasNoRequestsOutside(..)} checks. The default
+     * can't tell and throws, as a Testing Tool without a browser does, so that an adapter outside this repository
+     * keeps compiling.
+     */
+    default List<String> requestedUrls() {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " can't tell which requests the page sent");
+    }
+
+    /**
      * The page's title as it is now: what the browser shows on the tab ({@code document.title}), or on Browserless
      * the title the UI last set ({@code @PageTitle}, {@code HasDynamicTitle}, {@code Page.setTitle(..)}). The
      * default can't read it and throws, so that an adapter outside this repository keeps compiling.

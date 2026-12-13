@@ -67,6 +67,8 @@ final class FakePage {
     volatile String subjectReach;
     /** The page's whole URL, as a browser shows it. */
     volatile String url = "http://localhost:8080/people";
+    /** Every URL the page's browser requested, as a browser tells them. */
+    final List<String> requested = new CopyOnWriteArrayList<>();
     /**
      * Whether the page opened a window since the window watch started, e.g. set by {@link #onClick}; the window it
      * opened is this same fake page.
@@ -120,6 +122,7 @@ final class FakePage {
                     }
                     case "title" -> "People";
                     case "currentUrl" -> url;
+                    case "requestedUrls" -> List.copyOf(requested);
                     case "watchWindows" -> {
                         watches.add("watch");
                         windowOpened = false;

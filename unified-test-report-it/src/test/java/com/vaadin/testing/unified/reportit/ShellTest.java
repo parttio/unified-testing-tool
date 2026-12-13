@@ -101,7 +101,7 @@ class ShellTest {
         assertThat(help.withAttribute("aria-expanded", "true")).exists();
         page.find(UnifiedNativeButton.class).withId("help-close").click();
         assertThat(panel).isHidden();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -147,7 +147,7 @@ class ShellTest {
         assertThat(toggle).hasFocus();
         assertThat(toggle.withAttribute("aria-expanded", "false")).exists();
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).isVisible();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -180,7 +180,7 @@ class ShellTest {
         assertThat(tip).hasText(glossary.get("Test"));
         Report.runWords(page).hover();
         assertThat(tip).isHidden();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -220,7 +220,7 @@ class ShellTest {
         // the Videos page is named as the menu names it
         page.navigate("report.html#view=video");
         assertThat(Report.title(page)).hasText("Videos");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -245,7 +245,7 @@ class ShellTest {
         assertThat(Report.title(page)).hasText("All tests");
         assertThat(app).isDrawerClosed();
         assertThat(Report.crumbs(page)).hasItems("All tests");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -274,7 +274,7 @@ class ShellTest {
             assertFalse(lower.contains("problem"), text);
             assertFalse(lower.contains("scenario"), text);
         }
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     /** What the page shows a person: the app's visible text. */

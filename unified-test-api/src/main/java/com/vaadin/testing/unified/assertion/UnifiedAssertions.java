@@ -476,6 +476,66 @@ public final class UnifiedAssertions {
             return this;
         }
 
+        /**
+         * No request left the application so far in this test: every URL the browsers of the test's windows requested
+         * since the test started is under the Base URL. For an application that must work offline, or keep what its
+         * users do to itself: no CDN, no web font, no analytics. The URLs requested elsewhere are in the failure. It
+         * doesn't wait: put it after the check that shows the page is done. A request counts whether or not it was
+         * answered. A {@code data:}, {@code blob:} or {@code about:} URL never leaves the browser and doesn't count.
+         * Needs {@link com.vaadin.testing.unified.RequiresBrowser}: Browserless has no browser to request anything.
+         */
+        public PageAssert hasNoRequestsOutside() {
+            return noRequestsOutside(List.of());
+        }
+
+        /**
+         * {@link #hasNoRequestsOutside()}, where the pages may also request the URLs that start with one of these, such
+         * as {@code "file:"} for a page opened from disk, or {@code "https://cdn.example.com/"} for a CDN of the
+         * application's own. A prefix is compared as it is written, so end a host with its {@code /}.
+         */
+        public PageAssert hasNoRequestsOutside(String urlPrefix, String... moreUrlPrefixes) {
+            List<String> prefixes = new java.util.ArrayList<>();
+            prefixes.add(Objects.requireNonNull(urlPrefix, "urlPrefix"));
+            for (String more : moreUrlPrefixes) {
+                prefixes.add(Objects.requireNonNull(more, "moreUrlPrefixes"));
+            }
+            return noRequestsOutside(List.copyOf(prefixes));
+        }
+
+        private PageAssert noRequestsOutside(List<String> prefixes) {
+            run.requireBrowser("hasNoRequestsOutside");
+            String words = prefixes.isEmpty() ? "see no requests outside the application"
+                    : "see no requests outside the application and {value}";
+            // checked once, as hasNoErrors(): a request that was sent doesn't go away by waiting
+            run.steps().check(() -> Phrase.template("see no", words, null, prefixes), run.window(), () -> {
+                String baseUrl = run.steps().baseUrl();
+                List<String> allowed = new java.util.ArrayList<>(prefixes);
+                if (baseUrl != null) {
+                    allowed.add(baseUrl.endsWith("/") ? baseUrl : baseUrl + "/");
+                }
+                List<String> outside = run.steps().requestedUrls().stream()
+                        .filter(url -> !requestedInside(url, baseUrl, allowed)).toList();
+                if (!outside.isEmpty()) {
+                    String application = baseUrl == null ? "the application" : "the application (" + baseUrl + ")";
+                    String expected = "no request outside " + application + (prefixes.isEmpty() ? ""
+                            : " and " + prefixes.stream().map(p -> "“" + p + "”")
+                                    .collect(java.util.stream.Collectors.joining(", ")));
+                    throw run.failure(com.vaadin.testing.unified.internal.failures.FailureParts.of(expected,
+                            outside.size() + ": " + String.join("; ", outside)), null);
+                }
+                return null;
+            });
+            return this;
+        }
+
+        /** Whether {@code url} stays in the browser, is the Base URL itself, or starts with one of {@code allowed}. */
+        static boolean requestedInside(String url, String baseUrl, List<String> allowed) {
+            if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("about:") || url.equals(baseUrl)) {
+                return true;
+            }
+            return allowed.stream().anyMatch(url::startsWith);
+        }
+
         public PageAssert hasQueryParameter(String name, String value) {
             check(run, () -> Phrase.template("see", "see query parameter “" + name + "” with {value}", null,
                             value == null ? List.of() : List.of(value)), () -> "query parameter “" + name + "”", "to be", value,

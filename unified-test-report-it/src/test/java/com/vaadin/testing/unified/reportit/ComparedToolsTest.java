@@ -101,7 +101,7 @@ class ComparedToolsTest {
         assertThat(evidence(page).find(UnifiedLink.class).withText("steps/001.tree.txt")).exists();
         assertThat(evidence(page).find(UnifiedContainer.class).withAttribute("role", "treeitem").withClassName("target"))
                 .hasTextContaining("Button");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -172,7 +172,7 @@ class ComparedToolsTest {
         assertThat(line).hasTextContaining("-Dvaadin.testing.tool=vaadin8 -Dvaadin.testing.evidence-dir=target/unified-recheck/vaadin8; ");
         assertTrue(line.getText().endsWith("-Dvaadin.testing.user-steps.compare-dir=target/unified-recheck/vaadin8"), line.getText());
         assertThat(Report.card(page)).hasTextContaining("target/unified-recheck/playwright/report.html");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -266,7 +266,7 @@ class ComparedToolsTest {
         assertThat(Report.back(page)).hasText("← Back to Compare");
         Report.back(page).click();
         assertThat(page.find(NativeTable.class)).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     /** A run's panel in See it's Both runs. */

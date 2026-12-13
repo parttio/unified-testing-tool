@@ -41,7 +41,7 @@ class FixTest {
         assertThat(Report.card(page)).hasTextContaining("Nothing is applied until you click");
         apply.click();
         assertThat(Report.result(Report.job(page, "apply"), "Applied to the working tree, not committed")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -88,7 +88,7 @@ class FixTest {
         page.find(UnifiedNativeButton.class).withText("4. Recheck Run it again").click();
         page.find(UnifiedNativeButton.class).withText("Recheck now").click();
         assertThat(Report.fixedNote(page)).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -103,7 +103,7 @@ class FixTest {
         assertThat(agent).hasTextContaining("Not in the Test Diagnosis format, so it has no options: not JSON");
         assertThat(agent.find(UnifiedNativeButton.class).withClassName("g-option")).doesNotExist();
         assertThat(page.find(UnifiedNativeButton.class).withText("Apply this change")).doesNotExist();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -123,7 +123,7 @@ class FixTest {
         assertThat(diff).hasTextContaining("-class CheckoutTest {}");
         assertThat(diff).hasTextContaining("+class CheckoutTest { /* wait */ }");
         assertThat(page.find(UnifiedContainer.class).withClassName("g-agent")).isVisible();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     /** Opens Fix of the checkout's To-do, which the run offers no decision for, and asks the AI Agent. */

@@ -116,7 +116,7 @@ class ComparedViewportsTest {
         assertThat(widest.find(UnifiedListItem.class).withClassName("part")).hasTextContaining("click side nav item “Plan”");
         Report.back(page).click();
         assertThat(page.find(NativeTable.class)).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -199,7 +199,7 @@ class ComparedViewportsTest {
         assertThat(all.get(0).find(UnifiedListItem.class).withClassName("explained")).hasTextContaining("button “Menu”");
         assertThat(sizes.find(UnifiedParagraph.class).withClassName("vp-fork")).hasTextContaining("at step 3: open the drawer");
         assertThat(all.get(2)).hasTextContaining("not compared");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -244,7 +244,7 @@ class ComparedViewportsTest {
         LineToRun line = Report.lineToRun(Report.card(page));
         assertThat(line).hasTextContaining("-Dvaadin.testing.viewport=phone:375x667");
         assertThat(line).hasTextContaining("CompareRuns");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     private static List<String> terms(List<UnifiedSpan> words) {

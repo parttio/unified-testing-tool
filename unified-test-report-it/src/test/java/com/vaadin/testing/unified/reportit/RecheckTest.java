@@ -74,7 +74,7 @@ class RecheckTest {
         UnifiedSection everything = page.find(UnifiedSection.class).withAccessibleName("Recheck everything");
         everything.find(UnifiedNativeButton.class).withText("Recheck everything").click();
         assertThat(Report.result(everything, "4 passed, 1 failed")).exists();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -125,6 +125,6 @@ class RecheckTest {
         assertThat(Report.toDos(page).find(UnifiedListItem.class).withTextContaining("click button “Save”")).doesNotExist();
         assertThat(Report.toDos(page).find(UnifiedListItem.class).withTextContaining("2 controls have no name"))
                 .doesNotExist();
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 }

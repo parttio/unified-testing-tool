@@ -74,7 +74,7 @@ class VideoPlayerTest {
         // it holds on the step it reached
         assertThat(player.find(UnifiedSpan.class).withClassName("hold")).isVisible();
         assertThat(selectedStep(page).withTimeout(Duration.ofSeconds(5))).hasTextContaining("see text “Gone”");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -111,7 +111,7 @@ class VideoPlayerTest {
         // Play goes on from the step picked
         play(player).click();
         assertThat(selectedStep(page)).hasTextContaining("see text “Gone”");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -139,7 +139,7 @@ class VideoPlayerTest {
             assertThat(play(player)).hasText("Play");
             assertThat(player.find(UnifiedSpan.class).withClassName("hold")).isHidden();
         }
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -188,7 +188,7 @@ class VideoPlayerTest {
         assertThat(screen).isFullScreen();
         assertThat(player.withClassName("fs")).exists();
         assertThat(fullScreen.withAttribute("aria-pressed", "true")).hasText("⛶ Exit full screen");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     @Test
@@ -219,7 +219,7 @@ class VideoPlayerTest {
         assertThat(screen).isNotFullScreen();
         assertThat(page.find(UnifiedSection.class).withAccessibleName("The step’s evidence").find(UnifiedHeading.class).withLevel(2))
                 .hasTextContaining("step 2 of 3");
-        assertThat(page).hasNoErrors();
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
     }
 
     private static UnifiedDiv player(UnifiedPage page) {
