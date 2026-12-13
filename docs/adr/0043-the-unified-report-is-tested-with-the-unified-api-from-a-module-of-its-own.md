@@ -46,3 +46,24 @@ The prototype drove the report's "fix a failing test" flow on Playwright, with 1
 - The report's tests and its videos are the same code. A change to the report that breaks a video breaks a test.
 - A bug in the Unified API could hide a bug in the report. The raw tests keep catching it until each is ported.
 - The library gains `UnifiedNativeButton`, heading and list Wrappers, and `navigate(Secret)`. They have users outside the report.
+- _Amended 2026-12-13 in [#1119](https://github.com/parttio/unified-testing-tool/issues/1119), [#1120](https://github.com/parttio/unified-testing-tool/issues/1120), [#1121](https://github.com/parttio/unified-testing-tool/issues/1121):_ the ports are done. `ReviewPageTest`, `UnifiedReportPageTest` and `ComparedRunsPageTest` are removed, and the Unified Report has no raw Playwright tests left. `unified-test-report-it` tests it in three setups:
+  - a Review Server on a canned run (`CannedReview`, `LiveReview`);
+  - a report opened from disk (`DiskReport`);
+  - runs compared by `CompareRuns` (`ComparedRuns`).
+
+  None uses the Escape Hatch. Report-specific gaps have Custom Wrappers in the module. Some of these stand in for native elements the library doesn't wrap yet: `NativeTable`, `NativeTableRow`, `NativeDetails`, `NativeImage`, `NativeSelect`, `NativeTextInput` and `NativeVideo` (#1115, #1128). `DrawerToggle` stands in for a Vaadin component (#1140). Each is replaced when its ticket lands.
+
+  Unlike the rule above, a general gap didn't block its port. The port landed with the check expressed another way, or dropped, and the gap was filed as a ticket under [#1111](https://github.com/parttio/unified-testing-tool/issues/1111) that names the check it would restore:
+  - the page's URL, and a link that opens a new window (#1129);
+  - a text matching a pattern (#1130);
+  - no request leaving the application (#1131);
+  - an `aria-hidden` decoration flagged as an Unnamed Control (#1132);
+  - looking inside a link (#1134);
+  - a View Diff that misses a change of pressed, selected or current state, so the assertion after it reads as Misplaced (#1135);
+  - geometry and element order (#1136);
+  - hover and double-click (#1137);
+  - focus and full screen (#1138);
+  - a retried assertion on a list's items (#1139);
+  - the browser's Back and Forward (#1142).
+
+  Blocking the ports would have kept the raw tests, and kept the API's gaps unlisted, for as long as the slowest ticket. So the Consequence above, "the raw tests keep catching it", no longer holds: until those tickets land, those checks are weaker than the raw tests were. Product Videos from these tests (#1110) are still to come.
