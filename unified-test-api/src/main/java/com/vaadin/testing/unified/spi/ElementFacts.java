@@ -258,7 +258,7 @@ public record ElementFacts(String label, String text, String placeholder, String
     public String value(Filter.Kind kind) {
         return switch (kind) {
             case LABEL -> label;
-            case TEXT -> text;
+            case TEXT, TEXT_MATCHING -> text;
             case PLACEHOLDER -> placeholder;
             case TEST_ID -> testId;
             case ACCESSIBLE_NAME -> accessibleName;

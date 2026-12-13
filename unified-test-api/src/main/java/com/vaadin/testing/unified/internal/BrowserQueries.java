@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -125,10 +126,56 @@ public final class BrowserQueries {
                 m.put("name", f.name() == null ? "" : f.name());
                 m.put("value", f.value());
                 m.put("exact", f.exact());
+                if (f.kind() == Filter.Kind.TEXT_MATCHING) {
+                    List<String> regex = jsRegex(f.value());
+                    m.put("value", regex.get(0));
+                    m.put("flags", regex.get(1));
+                }
                 rest.add(m);
             }
         }
         return rest;
+    }
+
+    private static final Pattern INLINE_FLAGS = Pattern.compile("^\\(\\?([ims]+)\\)");
+
+    /**
+     * A {@link Filter.Kind#TEXT_MATCHING} filter's regular expression as {@code new RegExp(source, flags)} takes it,
+     * matching the whole text as {@link java.util.regex.Matcher#matches()} does: {@code [source, flags]}. Its leading
+     * inline flags ({@link Filter#textMatching}) become the flags; {@code \Q..\E} (from {@link Pattern#quote}) a
+     * text escaped character by character; {@code \A}, {@code \z} and {@code \Z} the anchors {@code ^} and
+     * {@code $}, as the text has no line breaks. Any other syntax is passed as it is (#1149).
+     */
+    public static List<String> jsRegex(String regex) {
+        String flags = "";
+        Matcher inline = INLINE_FLAGS.matcher(regex);
+        if (inline.find()) {
+            flags = inline.group(1);
+            regex = regex.substring(inline.end());
+        }
+        StringBuilder js = new StringBuilder();
+        for (int i = 0; i < regex.length(); i++) {
+            char c = regex.charAt(i);
+            if (c != '\\' || i + 1 == regex.length()) {
+                js.append(c);
+                continue;
+            }
+            char next = regex.charAt(++i);
+            switch (next) {
+                case 'Q' -> {
+                    int end = regex.indexOf("\\E", i + 1);
+                    String quoted = end < 0 ? regex.substring(i + 1) : regex.substring(i + 1, end);
+                    for (char q : quoted.toCharArray()) {
+                        js.append("\\^$.|?*+()[]{}/-".indexOf(q) >= 0 ? "\\" + q : String.valueOf(q));
+                    }
+                    i = end < 0 ? regex.length() : end + 1;
+                }
+                case 'A' -> js.append('^');
+                case 'z', 'Z' -> js.append('$');
+                default -> js.append(c).append(next);
+            }
+        }
+        return List.of("^(?:" + js + ")$", flags);
     }
 
     /**
@@ -1208,9 +1255,15 @@ public final class BrowserQueries {
                 if (a == null) return false;
                 return f.exact ? a === f.value : a.toLowerCase().includes(f.value.toLowerCase());
               };
+              const patterns = new Map();
+              const pattern = f => {
+                if (!patterns.has(f)) patterns.set(f, new RegExp(f.value, f.flags));
+                return patterns.get(f);
+              };
               const check = (e, f) => {
                 switch (f.kind) {
                   case 'TEXT': return matches(text(e), f);
+                  case 'TEXT_MATCHING': { const a = norm(text(e)); return a != null && pattern(f).test(a); }
                   // its own label, or the label of the FormLayout item holding it
                   // or a native form field's <label>s (#1128)
                   case 'LABEL': return matches(e.label, f) || matches(formItemLabel(e), f) || matches(nativeLabel(e), f);

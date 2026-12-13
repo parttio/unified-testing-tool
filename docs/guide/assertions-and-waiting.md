@@ -41,6 +41,12 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 --8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:hasTextMatching"
 ```
 
+A lookup finds a component the same way with `withTextMatching(..)`, a filter of every Wrapper with a text. In a browser the page matches the pattern as a JavaScript regular expression: write what both read alike, `\d`, `\w`, `\s`, classes, groups, alternation, quantifiers and `Pattern.quote(..)`, with the flags `CASE_INSENSITIVE`, `MULTILINE`, `DOTALL` or `LITERAL` ([ADR 0051](../adr/0051-a-lookup-finds-by-a-text-pattern-a-browser-matches-it-as-javascript.md)). A lookup that finds none lists the texts nearby, without a "Did you mean": a pattern stands for a text that changes.
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:withTextMatching"
+```
+
 ## Layout
 
 In a browser, four assertions check the layout at the current [Viewport](configuration.md#viewports), as a user sees it ([ADR 0011](../adr/0011-responsive-testing-viewports-layout-findings-viewport-comparison.md)):

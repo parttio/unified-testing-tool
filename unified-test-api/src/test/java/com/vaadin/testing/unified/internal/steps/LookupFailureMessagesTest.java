@@ -70,6 +70,31 @@ class LookupFailureMessagesTest {
     }
 
     @Test
+    void aTextPatternThatMatchesNoneListsTheTextsWithoutASuggestion() {
+        // issue #1149
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42").add("vaadin-button", "text", "Recheck 2, 10:4");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> page.find(UnifiedButton.class).withTextMatching("Recheck \\d+, \\d:\\d\\d").click());
+
+        assertEquals("exactly one button with text matching “Recheck \\d+, \\d:\\d\\d”", e.getExpected());
+        assertEquals("none", e.getFound());
+        assertTrue(e.getNearMisses().contains("button “Recheck 2, 10:42”"), e.getMessage());
+        assertEquals(Optional.empty(), e.getSuggestion(), "a near text is no pattern to swap in");
+    }
+
+    @Test
+    void severalMatchesOfATextPatternListTheirTexts() {
+        fake.add("vaadin-button", "text", "Recheck 1").add("vaadin-button", "text", "Recheck 2");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class,
+                () -> page.find(UnifiedButton.class).withTextMatching("Recheck \\d").click());
+
+        assertEquals("exactly one button with text matching “Recheck \\d”", e.getExpected());
+        assertEquals("2: button “Recheck 1”, button “Recheck 2”", e.getFound());
+    }
+
+    @Test
     void severalMatchesAreListedWithoutASuggestion() {
         fake.add("vaadin-button", "text", "Save").add("vaadin-button", "text", "Save");
 

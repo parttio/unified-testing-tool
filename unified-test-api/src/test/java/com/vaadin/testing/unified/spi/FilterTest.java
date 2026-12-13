@@ -2,9 +2,11 @@ package com.vaadin.testing.unified.spi;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** Text matching: the text is stripped and its whitespace runs are one space, as before #443's fast path. */
@@ -28,5 +30,34 @@ class FilterTest {
         Filter containing = new Filter(Filter.Kind.TEXT, null, "SON 25", false);
         assertTrue(containing.matches("Person  250"));
         assertFalse(containing.matches("Person 260"));
+    }
+
+    @Test
+    void aPatternMatchesTheWholeNormalizedText() {
+        Filter recheck = Filter.textMatching(Pattern.compile("Recheck \\d+, \\d\\d:\\d\\d"));
+        assertEquals("withTextMatching(\"Recheck \\d+, \\d\\d:\\d\\d\")", recheck.toString());
+        assertTrue(recheck.matches(" Recheck 2,\n 10:42 "));
+        assertFalse(recheck.matches("Recheck 2, 10:42 again"), "the whole text, not a part of it");
+        assertFalse(recheck.matches("recheck 2, 10:42"));
+        assertFalse(recheck.matches(null));
+    }
+
+    @Test
+    void aPatternsFlagsLeadItAsAnInlineGroup() {
+        Filter any = Filter.textMatching(Pattern.compile("recheck \\d.*", Pattern.CASE_INSENSITIVE | Pattern.DOTALL));
+        assertEquals("(?is)recheck \\d.*", any.value());
+        assertTrue(any.matches("RECHECK 2, 10:42"));
+
+        Filter literal = Filter.textMatching(Pattern.compile("1. Fix (it)", Pattern.LITERAL));
+        assertEquals("\\Q1. Fix (it)\\E", literal.value());
+        assertTrue(literal.matches("1. Fix (it)"));
+        assertFalse(literal.matches("1x Fix it"));
+    }
+
+    @Test
+    void aFlagABrowserHasNotFailsAtOnce() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> Filter.textMatching(Pattern.compile("a b", Pattern.COMMENTS)));
+        assertTrue(e.getMessage().contains("CASE_INSENSITIVE, MULTILINE, DOTALL and LITERAL"), e.getMessage());
     }
 }

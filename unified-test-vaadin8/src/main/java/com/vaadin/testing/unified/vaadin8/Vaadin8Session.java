@@ -274,7 +274,7 @@ final class Vaadin8Session implements AdapterSession {
                     }
                     ok = filter.matches(name.name());
                 }
-                case TEXT -> ok = filter.matches((String) facts.get("text"));
+                case TEXT, TEXT_MATCHING -> ok = filter.matches((String) facts.get("text"));
                 case PLACEHOLDER -> ok = filter.matches((String) facts.get("placeholder"));
                 // Vaadin 8 has no test id: the component's id (Component.setId) stands in for it (ADR 0031)
                 case TEST_ID, ID -> ok = filter.matches((String) facts.get("id"));

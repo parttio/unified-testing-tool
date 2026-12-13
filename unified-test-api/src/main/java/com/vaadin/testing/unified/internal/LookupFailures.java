@@ -55,7 +55,7 @@ public final class LookupFailures {
 
     /** The naming filters, in the order a lookup's main one is picked. */
     private static final List<Filter.Kind> NAMING = List.of(Filter.Kind.LABEL, Filter.Kind.TEXT,
-            Filter.Kind.ACCESSIBLE_NAME, Filter.Kind.PLACEHOLDER, Filter.Kind.TEST_ID);
+            Filter.Kind.TEXT_MATCHING, Filter.Kind.ACCESSIBLE_NAME, Filter.Kind.PLACEHOLDER, Filter.Kind.TEST_ID);
 
     /** At most this many candidates are read for Near Misses. */
     private static final int MAX_CANDIDATES = 200;
@@ -166,6 +166,7 @@ public final class LookupFailures {
         return switch (f.kind()) {
             case LABEL -> f.exact() ? "labelled " + value : "with a label containing " + value;
             case TEXT -> f.exact() ? "with text " + value : "with text containing " + value;
+            case TEXT_MATCHING -> "with text matching " + value;
             case ACCESSIBLE_NAME -> f.exact() ? "named " + value : "with an accessible name containing " + value;
             default -> "with " + StepTarget.words(f);
         };
@@ -246,7 +247,8 @@ public final class LookupFailures {
                         // a stand-in name the Testing Tool gave a nameless control: where it came from (ADR 0034)
                         + StandInNameSource.describe(c.payload().element()).map(from -> " (" + from + ")").orElse(""))
                 .toList());
-        if (result.suggestion() != null) {
+        // a pattern is no name to swap for a Near Miss's: the time or id it stands for changes (#1149)
+        if (result.suggestion() != null && misses.probe().kind() != Filter.Kind.TEXT_MATCHING) {
             parts.suggestion(suggestion(source, misses.probe(), result.suggestion()));
             parts.lookup(lookup(source, misses.probe(), misses.probe().wanted()));
         }
@@ -404,7 +406,7 @@ public final class LookupFailures {
         List<String> values = new ArrayList<>();
         if (probe.kind() != null) {
             boolean text = probe.kind() == Filter.Kind.LABEL || probe.kind() == Filter.Kind.TEXT
-                    || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
+                    || probe.kind() == Filter.Kind.TEXT_MATCHING || probe.kind() == Filter.Kind.ACCESSIBLE_NAME || probe.kind() == Filter.Kind.PLACEHOLDER;
             // a text as the filter compares it, so the suggestion matches (#707)
             facts.forEach(f -> values.add(f == null ? null
                     : text ? Texts.asRead(f.value(probe.kind())) : f.value(probe.kind())));

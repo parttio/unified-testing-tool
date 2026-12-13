@@ -19,6 +19,7 @@ import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedVideo;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,12 @@ class NativeHtmlTest {
                 .hasItemsContaining("Rinse", "Simmer")
                 .hasItemsMatching("Rinse .+", "Simmer for \\d+ minutes");
         assertThat(steps.find(UnifiedListItem.class).withTextContaining("Simmer")).exists();
+        // or by a pattern for its whole text: a number the test doesn't know, a case, a text quoted as it is
+        assertThat(steps.find(UnifiedListItem.class).withTextMatching("Simmer for \\d+ minutes")).exists();
+        assertThat(steps.find(UnifiedListItem.class)
+                .withTextMatching(Pattern.compile("rinse THE \\w+", Pattern.CASE_INSENSITIVE))).exists();
+        assertThat(steps.find(UnifiedListItem.class).withTextMatching(Pattern.quote("Simmer for") + ".*")).exists();
+        assertThat(steps.find(UnifiedListItem.class).withTextMatching("\\w+")).doesNotExist();
     }
     // --8<-- [end:headingsAndLists]
 

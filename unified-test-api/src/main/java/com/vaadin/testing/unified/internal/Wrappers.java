@@ -304,6 +304,8 @@ public final class Wrappers {
                 case "withAccessibleNameContaining" -> source.with(new Filter(Filter.Kind.ACCESSIBLE_NAME, null, (String) args[0], false));
                 case "withText" -> source.with(new Filter(Filter.Kind.TEXT, null, (String) args[0], true));
                 case "withTextContaining" -> source.with(new Filter(Filter.Kind.TEXT, null, (String) args[0], false));
+                case "withTextMatching" -> source.with(Filter.textMatching(args[0] instanceof java.util.regex.Pattern p
+                        ? p : java.util.regex.Pattern.compile((String) args[0])));
                 case "withPlaceholder" -> source.with(new Filter(Filter.Kind.PLACEHOLDER, null, (String) args[0], true));
                 case "withTestId" -> source.with(new Filter(Filter.Kind.TEST_ID, null, (String) args[0], true));
                 case "withId" -> source.with(new Filter(Filter.Kind.ID, null, (String) args[0], true));

@@ -9,17 +9,49 @@ import java.util.regex.Pattern;
  * {@link Kind#WITHOUT_ATTRIBUTE} matches an element that doesn't have the attribute {@code name}: the core adds it to
  * tell apart component classes that share a tag (an {@code Anchor} is an {@code <a>} without {@code router-link}).
  * With a {@code value}, it matches an element whose attribute {@code name} is not that value, or that hasn't it: a
- * Wrapper's {@code :not([type="checkbox"])} (#1128).
+ * Wrapper's {@code :not([type="checkbox"])} (#1128). {@link Kind#TEXT_MATCHING} matches the text {@link Kind#TEXT}
+ * reads, normalized, against the regular expression {@code value} as a whole; its flags lead it as an inline group,
+ * {@code (?i)}: see {@link #textMatching(Pattern)} (#1149).
  */
 public record Filter(Kind kind, String name, String value, boolean exact) {
 
-    public enum Kind { LABEL, ACCESSIBLE_NAME, TEXT, PLACEHOLDER, TEST_ID, ID, CLASS_NAME, THEME, ATTRIBUTE, WITHOUT_ATTRIBUTE }
+    public enum Kind { LABEL, ACCESSIBLE_NAME, TEXT, PLACEHOLDER, TEST_ID, ID, CLASS_NAME, THEME, ATTRIBUTE, WITHOUT_ATTRIBUTE,
+        TEXT_MATCHING }
+
+    /** The flags a pattern may have, as its inline group spells them: the ones a browser's regular expression has. */
+    private static final int PORTABLE_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL;
+
+    /**
+     * A {@link Kind#TEXT_MATCHING} filter: {@code pattern}'s text, its flags first as an inline group, {@code (?i)}
+     * for {@link Pattern#CASE_INSENSITIVE}. A browser matches it as a JavaScript regular expression, which has only
+     * the flags {@code i}, {@code m} and {@code s}; {@link Pattern#LITERAL} is spelled {@code \Q..\E}.
+     *
+     * @throws IllegalArgumentException for any other flag
+     */
+    public static Filter textMatching(Pattern pattern) {
+        int flags = pattern.flags();
+        String regex = pattern.pattern();
+        if ((flags & Pattern.LITERAL) != 0) {
+            flags &= ~Pattern.LITERAL;
+            regex = Pattern.quote(regex);
+        }
+        if ((flags & ~PORTABLE_FLAGS) != 0) {
+            throw new IllegalArgumentException("withTextMatching(..) takes the flags CASE_INSENSITIVE, MULTILINE,"
+                    + " DOTALL and LITERAL, which match alike on every Testing Tool: not those of " + pattern);
+        }
+        String inline = ((flags & Pattern.CASE_INSENSITIVE) != 0 ? "i" : "")
+                + ((flags & Pattern.MULTILINE) != 0 ? "m" : "") + ((flags & Pattern.DOTALL) != 0 ? "s" : "");
+        return new Filter(Kind.TEXT_MATCHING, null, inline.isEmpty() ? regex : "(?" + inline + ")" + regex, true);
+    }
 
     public boolean matches(String actual) {
         if (actual == null) {
             return false;
         }
         String normalized = normalize(actual);
+        if (kind == Kind.TEXT_MATCHING) {
+            return Pattern.compile(value).matcher(normalized).matches();
+        }
         return exact ? normalized.equals(value)
                 : normalized.toLowerCase(java.util.Locale.ROOT).contains(value.toLowerCase(java.util.Locale.ROOT));
     }
@@ -60,6 +92,7 @@ public record Filter(Kind kind, String name, String value, boolean exact) {
             case THEME -> "withTheme";
             case ATTRIBUTE -> "withAttribute";
             case WITHOUT_ATTRIBUTE -> "withoutAttribute";
+            case TEXT_MATCHING -> "withTextMatching";
         };
         if (kind == Kind.WITHOUT_ATTRIBUTE) {
             return method + "(\"" + name + "\"" + (value == null ? "" : ", \"" + value + "\"") + ")";

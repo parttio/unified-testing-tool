@@ -317,7 +317,7 @@ final class FakePage {
     private static String property(Filter f) {
         return switch (f.kind()) {
             case LABEL, ACCESSIBLE_NAME -> "label";
-            case TEXT -> "text";
+            case TEXT, TEXT_MATCHING -> "text";
             case TEST_ID -> "testId";
             case PLACEHOLDER -> "placeholder";
             case ID -> "id";

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vaadin.testing.unified.spi.Filter;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class BrowserQueriesTest {
@@ -101,5 +102,25 @@ class BrowserQueriesTest {
         result.put("href", href);
         result.put("lookups", lookups);
         return result;
+    }
+
+    @Test
+    void givesThePageAPatternAsAJavaScriptRegularExpression() {
+        Map<String, Object> f = BrowserQueries.remaining(List.of(
+                Filter.textMatching(java.util.regex.Pattern.compile("recheck \\d+", java.util.regex.Pattern.CASE_INSENSITIVE))))
+                .get(0);
+        assertEquals("TEXT_MATCHING", f.get("kind"));
+        assertEquals("^(?:recheck \\d+)$", f.get("value"));
+        assertEquals("i", f.get("flags"));
+    }
+
+    @Test
+    void spellsJavasOwnRegexSyntaxAsJavaScriptHasIt() {
+        assertEquals(List.of("^(?:1\\. Fix \\(it\\) \\d+)$", ""),
+                BrowserQueries.jsRegex(java.util.regex.Pattern.quote("1. Fix (it)") + " \\d+"));
+        assertEquals(List.of("^(?:^To do$)$", "ms"), BrowserQueries.jsRegex("(?ms)\\ATo do\\z"));
+        // an escaped backslash before a Q is no quote
+        assertEquals(List.of("^(?:a\\\\Qb)$", ""), BrowserQueries.jsRegex("a\\\\Qb"));
+        assertEquals(List.of("^(?:\\$5\\.00 \\/ month)$", ""), BrowserQueries.jsRegex("\\Q$5.00 / month"));
     }
 }
