@@ -131,6 +131,22 @@ public interface UnifiedPage extends Scope, HasEscapeHatch {
     UnifiedPage openWindow();
 
     /**
+     * The window {@code action} opens, such as a click on a link with {@code target="_blank"}: the window a user then
+     * works in, of the same user and session, once its page has loaded. The action's own User Steps come first, then
+     * the check {@code see window 2 open}, which waits for the window as long as a check does, and fails if none
+     * opens (#1129).
+     *
+     * <pre>{@code
+     * UnifiedPage help = page.windowOpenedBy(() -> page.find(UnifiedLink.class).withText("Help").click());
+     * assertThat(help).isAt(HelpView.class);
+     * }</pre>
+     *
+     * Browserless follows a link with a {@code target} to a route of the application into a new window of the same
+     * user. A window that the application's code opens, such as with {@code Page.open(..)}, is seen in a browser only.
+     */
+    UnifiedPage windowOpenedBy(Runnable action);
+
+    /**
      * A window of another user, in a session of its own, logged in with these roles (Spring Security,
      * {@code ROLE_} prefix added). Starts on no view: navigate first.
      */

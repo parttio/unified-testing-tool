@@ -88,6 +88,7 @@ class ShellTest {
 
         Report.menu(page, "all").click();
         assertThat(Report.title(page)).hasText("All tests");
+        assertThat(page).hasFragment("view=all");
         assertThat(Report.current(Report.menu(page, "all"))).exists();
         assertThat(Report.crumbs(page)).hasItems("All tests");
         assertThat(page.find(UnifiedSpan.class).withId("count")).hasText("5 of 5");

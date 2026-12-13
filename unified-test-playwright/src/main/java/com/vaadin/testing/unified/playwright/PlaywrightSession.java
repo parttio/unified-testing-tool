@@ -163,6 +163,41 @@ final class PlaywrightSession implements AdapterSession {
         return new PlaywrightSession(context, second, baseUrl, timeoutMillis, false, trace);
     }
 
+    /**
+     * The pages this page opens, by its {@code popup} event: also one opened with {@code noopener}, which has no
+     * opener to tell (#1129). The context's other pages, such as another window's, aren't this page's.
+     */
+    @Override
+    public com.vaadin.testing.unified.spi.WindowWatch watchWindows() {
+        List<Page> popups = java.util.Collections.synchronizedList(new ArrayList<>());
+        java.util.function.Consumer<Page> listener = popups::add;
+        page.onPopup(listener);
+        return new com.vaadin.testing.unified.spi.WindowWatch() {
+            @Override
+            public AdapterSession opened() {
+                if (popups.isEmpty()) {
+                    try {
+                        // lets Playwright deliver the page's events meanwhile
+                        page.waitForCondition(() -> !popups.isEmpty(),
+                                new Page.WaitForConditionOptions().setTimeout(200));
+                    } catch (com.microsoft.playwright.TimeoutError e) {
+                        return null;
+                    }
+                }
+                Page popup = popups.get(0);
+                popup.waitForLoadState();
+                AutoWait.waitForVaadinIdle(popup);
+                // the same context, so the same trace, and closed with it
+                return new PlaywrightSession(context, popup, baseUrl, timeoutMillis, false, trace);
+            }
+
+            @Override
+            public void close() {
+                page.offPopup(listener);
+            }
+        };
+    }
+
     /** A new browser context (own cookies, own session), logged in through the test-only endpoint. */
     @Override
     public AdapterSession openAsUser(String username, String... roles) {
@@ -662,6 +697,11 @@ final class PlaywrightSession implements AdapterSession {
     @Override
     public Optional<String> queryParameter(String name) {
         return RouteNavigation.queryParameter(page, name);
+    }
+
+    @Override
+    public String currentUrl() {
+        return page.url();
     }
 
     @Override

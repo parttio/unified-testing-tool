@@ -131,10 +131,11 @@ class SeeItTest {
         assertThat(open).hasProperty("target", "_blank");
         assertThat(open).hasProperty("rel", "noopener noreferrer");
         assertThat(open).hasHref("/replay/console");
-        // the Replay's own page: the server sends the new tab on to the Replay's endpoint, with its token; that the
-        // click opens it, at the Replay's own port, waits on #1129
-        UnifiedPage consolePage = page.openWindow();
-        consolePage.navigate("replay/console");
+        // the Replay's own page, in the tab the click opens: the server sends it on to the Replay's endpoint, at the
+        // Replay's own port, not the Review Server's, with its token
+        UnifiedPage consolePage = page.windowOpenedBy(open::click);
+        assertThat(consolePage).hasUrlMatching(
+                "http://127\\.0\\.0\\.1:(?!" + review.port() + "/)[0-9]+/\\?token=[0-9a-f]+");
 
         // its Conversation has what the panel sent, as the person's own lines from the report
         consolePage.find(UnifiedTabs.class).selectTab("Conversation 2");

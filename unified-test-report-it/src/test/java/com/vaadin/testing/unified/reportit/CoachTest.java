@@ -56,6 +56,7 @@ class CoachTest {
 
         card.find(UnifiedNativeButton.class).withText("Next: See it →").click();
         assertThat(Report.stage(page, 1).withAttribute("aria-current", "step")).exists();
+        assertThat(page).hasFragment("todo=1&stage=1");
         assertThat(Report.stage(page, 0).withClassName("seen")).exists();
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
         assertThat(Report.stage(page, 2).withClassName("seen")).doesNotExist();
@@ -84,6 +85,7 @@ class CoachTest {
         card.find(UnifiedNativeButton.class).withText("Next To-do: Fix a failing test →").click();
         assertThat(Report.stage(page, 0).withAttribute("aria-current", "step")).exists();
         assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
+        assertThat(page).hasFragment("todo=2");
 
         page.pressKey("Escape");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
@@ -139,6 +141,9 @@ class CoachTest {
         UnifiedAside side = Report.side(page);
         assertThat(side.find(UnifiedHeading.class).withClassName("side-title")).hasTextContaining("A visitor signs up");
         assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test", "Test details");
+        // the coach it came from, in its link
+        assertThat(page).hasUrlContaining("scenario=SignUpTest%2FtypesEmail%2F")
+                .hasUrlContaining("todo=2&stage=1&tab=steps");
         assertThat(Report.back(page)).hasText("← Back to the to-do");
         assertThat(Report.current(Report.menu(page, "home"))).exists();
 
@@ -146,6 +151,7 @@ class CoachTest {
         // back to the stage and the tab it was opened from
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
         assertThat(Report.tab(page, "steps").withAttribute("aria-selected", "true")).exists();
+        assertThat(page).hasFragment("todo=2&stage=1&tab=steps");
 
         // so does Escape, and a test's page opened from a list goes back to that list
         details.click();
@@ -153,12 +159,14 @@ class CoachTest {
         page.pressKey("Escape");
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
         assertThat(Report.tab(page, "steps").withAttribute("aria-selected", "true")).exists();
+        assertThat(page).hasFragment("todo=2&stage=1&tab=steps");
 
         page.navigate("report.html#view=all&scenario=PeopleTest/edits/");
         assertThat(Report.back(page)).hasText("← Back to All tests");
         assertThat(Report.crumbs(page)).hasItems("All tests", "Test details");
         Report.back(page).click();
         assertThat(Report.title(page)).hasText("All tests");
+        assertThat(page).hasFragment("view=all");
         assertThat(page).hasNoErrors();
     }
 
@@ -235,14 +243,18 @@ class CoachTest {
         assertThat(go.withAccessibleName("Continue this to-do: " + n + ". Fix 2 failing tests")).exists();
         go.click();
         assertThat(page.find(UnifiedSpan.class).withText("SignUpTest › typesEmailAgain · test 2 of 2")).exists();
+        assertThat(page).hasUrlContaining("#todo=" + n + "&test=SignUpTest%2FtypesEmailAgain%2F");
         assertThat(Report.card(page)).hasTextContaining("checks that A visitor signs up again");
 
         // See it shows that test, and its full details are that test's, whose Back returns to the coach on it
         Report.card(page).find(UnifiedNativeButton.class).withText("Next: See it →").click();
+        assertThat(page).hasUrlContaining("#todo=" + n + "&stage=1&test=SignUpTest%2FtypesEmailAgain%2F");
         page.find(UnifiedLink.class).withId("open-details").click();
         assertThat(Report.side(page).find(UnifiedHeading.class).withClassName("side-title")).hasTextContaining("A visitor signs up again");
+        assertThat(page).hasUrlContaining("scenario=SignUpTest%2FtypesEmailAgain%2F");
         Report.back(page).click();
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
+        assertThat(page).hasUrlContaining("#todo=" + n + "&stage=1&test=SignUpTest%2FtypesEmailAgain%2F");
         assertThat(page.find(UnifiedSpan.class).withText("SignUpTest › typesEmailAgain · test 2 of 2")).exists();
 
         // the coach links the To-do's other test, and opens on it

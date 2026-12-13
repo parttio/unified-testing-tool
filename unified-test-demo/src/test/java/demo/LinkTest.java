@@ -11,6 +11,7 @@ import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedLink;
+import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
@@ -77,6 +78,63 @@ class LinkTest {
         page.navigate(LinksView.class);
 
         assertThat(page.find(UnifiedLink.class).withText("Vaadin")).hasHref("https://vaadin.com");
+    }
+
+    // issue #1129: a link into the window it opens, and the page's whole URL
+
+    // --8<-- [start:followsALinkIntoTheWindowItOpens]
+    @Test
+    @DisplayName("The user opens the profile in a new tab, and the links stay where they were")
+    void followsALinkIntoTheWindowItOpens(UnifiedPage page) {
+        page.navigate(LinksView.class);
+
+        UnifiedPage profile = page.windowOpenedBy(
+                () -> page.find(UnifiedLink.class).withText("Profile in a new tab").click());
+
+        assertThat(profile).isAt(ProfileView.class).hasQueryParameter("tab", "2");
+        profile.find(UnifiedTextField.class).withLabel("Name").setValue("Ada");
+        assertThat(page).isAt(LinksView.class);
+    }
+    // --8<-- [end:followsALinkIntoTheWindowItOpens]
+
+    @Test
+    @RequiresTestingTool(TestingTool.BROWSERLESS)
+    @DisplayName("A click on a link that opens a new tab fails on Browserless outside windowOpenedBy")
+    void aLinkIntoAnotherWindowFailsOutsideWindowOpenedBy(UnifiedPage page) {
+        page.navigate(LinksView.class);
+        UnifiedLink newTab = page.find(UnifiedLink.class).withText("Profile in a new tab");
+
+        UnifiedAssertionError e = assertThrows(UnifiedAssertionError.class, newTab::click);
+
+        assertTrue(e.getMessage().contains("opens another window (target=“_blank”)"), e.getMessage());
+        assertThat(page).isAt(LinksView.class);
+    }
+
+    // --8<-- [start:checksTheWholeUrl]
+    @Test
+    @RequiresBrowser
+    @DisplayName("The page's whole URL holds the address the user opened, with its fragment")
+    void checksTheWholeUrl(UnifiedPage page) {
+        page.navigate("profile?tab=2#contact");
+
+        assertThat(page).hasPath("profile")
+                .hasUrlMatching("https?://[^/]+/profile\\?tab=2#contact")
+                .hasUrlContaining("/profile?tab=2")
+                .hasFragment("contact");
+    }
+    // --8<-- [end:checksTheWholeUrl]
+
+    @Test
+    @RequiresBrowser
+    @DisplayName("The window a link opens has the link's whole URL")
+    void theWindowALinkOpensHasItsUrl(UnifiedPage page) {
+        page.navigate(LinksView.class);
+
+        UnifiedPage profile = page.windowOpenedBy(
+                () -> page.find(UnifiedLink.class).withText("Profile in a new tab").click());
+
+        assertThat(profile).hasUrlMatching("https?://[^/]+/profile\\?tab=2").hasFragment("");
+        assertThat(page).hasUrlMatching("https?://[^/]+/links");
     }
 
     @Test

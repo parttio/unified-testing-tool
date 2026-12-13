@@ -50,6 +50,16 @@ Back to a view the user reached by a link or a button stays in the same UI, so a
 --8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:hasPathMatching"
 ```
 
+### The whole URL
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+`hasPath(..)` sees the path under the Base URL. To check what else the address holds, such as the fragment where a page keeps its state, or a page at another host or port, check the whole URL with `hasUrl(..)`, `hasUrlContaining(..)`, `hasUrlMatching(..)` or `hasFragment(..)`. They read the address as the browser shows it, so they need `@RequiresBrowser`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/LinkTest.java:checksTheWholeUrl"
+```
+
 ## Running as a user
 
 With Spring Security, put Spring's own `@WithMockUser` or `@WithUserDetails` on the test or the class. On Browserless it sets the security context; on Playwright and Selenium the browser logs in through a test-only endpoint. The test is the same:
@@ -85,6 +95,18 @@ With Spring Security, put Spring's own `@WithMockUser` or `@WithUserDetails` on 
 ```
 
 Each page is used on its own; there is no switching. All windows close at the end of the test.
+
+### The window a link opens
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+A link with `target="_blank"` opens a window of its own. `page.windowOpenedBy(..)` runs the click and returns that window, once its page has loaded, on Browserless, Playwright and Selenium:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/LinkTest.java:followsALinkIntoTheWindowItOpens"
+```
+
+The click is a User Step as usual, followed by the check `see window 2 open`, which fails if no window opens. Browserless follows a link with a `target` to a route of the application into a new window of the same user. A window the application's own code opens, such as with `Page.open(..)`, is seen in a browser only.
 
 ### A second user without Spring Security
 

@@ -66,12 +66,14 @@ class TestDetailsTest {
         go.click();
         assertThat(Report.card(page)).exists();
         assertThat(Report.crumbs(page)).hasItems("To do", "1. Fix a failing test");
+        assertThat(page).hasFragment("todo=1");
 
         // back where the run opens: its To-dos
         page.navigate("report.html#scenario=CheckoutTest/pays/");
         assertThat(selectedStep(page)).exists();
         page.pressKey("Escape");
         assertThat(page.find(UnifiedParagraph.class).withId("headline")).exists();
+        assertThat(page).hasFragment("");
         assertThat(page).hasNoErrors();
     }
 
@@ -82,6 +84,7 @@ class TestDetailsTest {
         assertThat(selectedStep(page)).hasTextContaining("click button “Pay”");
         page.pressKey("ArrowUp");
         assertThat(selectedStep(page)).hasTextContaining("open Checkout");
+        assertThat(page).hasFragment("scenario=CheckoutTest%2Fpays%2F&step=1");
         assertEquals(List.of("50%", "12.5%", "25%", "6.25%"), Report.shot(evidence(page)).find(StepTarget.class).withClassName("target").getBox());
 
         UnifiedDetails changes = evidence(page).find(UnifiedDetails.class).withAttribute("data-id", "changes");
@@ -210,7 +213,7 @@ class TestDetailsTest {
         Report.back(page).click();
         assertThat(Report.stage(page, 1).withClassName("on")).exists();
         assertThat(Report.crumbs(page)).hasItems("To do", "1. Fix a failing test");
-        assertThat(page).hasPath("report.html");
+        assertThat(page).hasPath("report.html").hasFragment("todo=1&stage=1");
         assertThat(page).hasNoErrors();
     }
 
@@ -239,6 +242,7 @@ class TestDetailsTest {
         assertThat(grid).hasRowCount(1);
         assertThat(grid.row().withCellTextContaining("Test", "are edited")).exists();
         assertThat(grid.row().withCellTextContaining("Test", "step 2: click button “Save”")).exists();
+        assertThat(page).hasFragment("view=all&q=save");
         assertThat(page).hasNoErrors();
     }
 

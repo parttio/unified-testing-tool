@@ -16,7 +16,8 @@ import java.util.Optional;
 /**
  * Following a link on Browserless, which has no browser to do it: a link to a route of the application navigates to
  * that route, as Browserless Test's {@code RouterLinkTester} and {@code AnchorTester} do. A link that leaves the
- * application or opens another window can't be followed. The one place the adapter follows a link: a Wrapper whose
+ * application can't be followed, nor one that opens another window, unless the test follows it into that window
+ * ({@code windowOpenedBy}, #1129). The one place the adapter follows a link: a Wrapper whose
  * component holds a link reaches it through {@link LinkAccess} on the link.
  */
 record BrowserlessLinks(BrowserlessSession session, Component link) implements LinkAccess {
@@ -36,10 +37,17 @@ record BrowserlessLinks(BrowserlessSession session, Component link) implements L
         return href == null ? "" : href;
     }
 
+    /** The link's {@code target}, when it opens another window: {@code _blank}, or a window's name; else null. */
+    private String newWindowTarget() {
+        String target = link instanceof SideNavItem item ? item.getTarget() : link.getElement().getAttribute("target");
+        return target != null && !target.isBlank() && !List.of("_self", "_top", "_parent").contains(target) ? target
+                : null;
+    }
+
     @Override
     public Optional<String> unfollowable() {
-        String target = link instanceof SideNavItem item ? item.getTarget() : link.getElement().getAttribute("target");
-        if (target != null && !target.isBlank() && !java.util.List.of("_self", "_top", "_parent").contains(target)) {
+        String target = newWindowTarget();
+        if (target != null && !session.opensWindows()) {
             return Optional.of("opens another window (target=“" + target + "”)");
         }
         String href = href();
@@ -62,6 +70,12 @@ record BrowserlessLinks(BrowserlessSession session, Component link) implements L
     @Override
     public void follow() {
         URI uri = URI.create(href());
+        if (newWindowTarget() != null) {
+            // the opener stays where it is; the new window loads the route, as navigate(..) opens it (#1129)
+            session.act(link, () -> session.openFromLink(
+                    path(uri) + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())));
+            return;
+        }
         session.act(link, () -> {
             // what RouterLinkTester.navigate() and AnchorTester.navigate() do, with an absolute path ("/users") too
             session.window().getUI().navigate(path(uri), QueryParameters.fromString(uri.getRawQuery()));

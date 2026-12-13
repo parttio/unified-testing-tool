@@ -74,6 +74,7 @@ class ToDoListTest {
 
         rows.get(1).find(UnifiedLink.class).withText("Open").click();
         assertThat(Report.card(page)).exists();
+        assertThat(page).hasFragment("todo=2");
         assertThat(Report.crumbs(page)).hasItems("To do", "2. Fix a failing test");
         assertThat(page.find(UnifiedSpan.class).withClassName("g-chip").withTextContaining("fill text field “E-mail”")).exists();
 
@@ -90,6 +91,7 @@ class ToDoListTest {
         page.navigate("report.html");
         page.find(UnifiedLink.class).withText("See where they are in the app →").click();
         assertThat(Report.title(page)).hasText("Where they are in the app");
+        assertThat(page).hasFragment("view=map");
         assertThat(Report.crumbs(page)).hasItems("To do", "Where they are in the app");
         assertThat(Report.back(page)).hasText("← Back to the To do list");
         assertThat(Report.current(Report.menu(page, "home"))).exists();
@@ -109,6 +111,7 @@ class ToDoListTest {
         // a To-do opened from the map goes back to the map
         page.find(UnifiedSection.class).withAccessibleName("Sign Up").find(UnifiedLink.class).click();
         assertThat(Report.card(page)).exists();
+        assertThat(page).hasFragment("todo=2&view=map");
         assertThat(Report.crumbs(page)).hasItems("To do", "Where they are in the app", "2. Fix a failing test");
         Report.back(page).click();
         assertThat(Report.title(page)).hasText("Where they are in the app");
@@ -145,6 +148,7 @@ class ToDoListTest {
 
         page.find(UnifiedNativeButton.class).withText("Next: Fix →").click();
         assertThat(Report.stage(page, 2).withAttribute("aria-current", "step")).exists();
+        assertThat(page).hasFragment("todo=2&stage=2");
         assertThat(page).hasNoErrors();
     }
 

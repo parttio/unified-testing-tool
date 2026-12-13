@@ -97,6 +97,7 @@ class ComparedViewportsTest {
         // a cell opens that test at that Viewport, Back returns to the Compare page as it was
         diff.find(UnifiedLink.class).withTextContaining("failed at step 2").click();
         assertThat(Report.side(page)).hasTextContaining("phone 375 × 667");
+        assertThat(page).hasUrlContaining("unified-evidence-phone");
         assertThat(Report.crumbs(page)).hasItems("Compare", "Test details");
         Report.back(page).click();
         assertThat(table.find(NativeTableRow.class).withClassName("same")).exists();
