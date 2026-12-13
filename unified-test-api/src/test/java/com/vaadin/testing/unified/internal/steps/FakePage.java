@@ -352,6 +352,14 @@ final class FakePage {
                     case "isEnabled" -> !"false".equals(component.get("enabled"));
                     case "hasFocus" -> "true".equals(component.get("focused"));
                     case "isFullScreen" -> "true".equals(component.get("fullScreen"));
+                    // its box from its "box" property, "x,y,width,height"; empty without one
+                    case "getBox" -> {
+                        String[] b = component.getOrDefault("box", "0,0,0,0").split(",");
+                        yield new com.vaadin.testing.unified.Box(Double.parseDouble(b[0]), Double.parseDouble(b[1]),
+                                Double.parseDouble(b[2]), Double.parseDouble(b[3]));
+                    }
+                    // the page's order is the order the components were added
+                    case "isBefore" -> components.indexOf(component) < components.indexOf(componentOf.get(args[0]));
                     case "getText" -> component.getOrDefault("text", "");
                     case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);

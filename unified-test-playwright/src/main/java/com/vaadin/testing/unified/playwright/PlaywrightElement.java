@@ -305,6 +305,24 @@ final class PlaywrightElement implements UnifiedElement, com.vaadin.testing.unif
     }
 
     @Override
+    public com.vaadin.testing.unified.Box getBox() {
+        return BrowserQueries.box(locator.evaluate(BrowserQueries.BOX));
+    }
+
+    @Override
+    public boolean isBefore(UnifiedElement other) {
+        if (!(other instanceof PlaywrightElement o)) {
+            throw new IllegalArgumentException("Not an element of Playwright: " + other);
+        }
+        com.microsoft.playwright.ElementHandle handle = o.locator.elementHandle();
+        try {
+            return Boolean.TRUE.equals(locator.evaluate(BrowserQueries.IS_BEFORE, handle));
+        } finally {
+            handle.dispose();
+        }
+    }
+
+    @Override
     public List<UnifiedElement> findChildren(String tag) {
         return wrap(generic.getLightDomChildren(tag));
     }

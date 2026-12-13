@@ -14,7 +14,8 @@ import com.vaadin.flow.server.auth.AnonymousAllowed;
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
  * marks as a favourite, both heard by the application's own listeners. Focus and full screen (#1138): a note the
  * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
- * another leaves it.
+ * another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
+ * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
  */
 @AnonymousAllowed
 @Route("recipe")
@@ -48,6 +49,19 @@ public class RecipeView extends VerticalLayout {
                 this.addEventListener('dblclick', () => document.fullscreenElement
                     ? document.exitFullscreen() : this.requestFullscreen())""");
 
-        add(title, favourite, method, glossary, new Paragraph("Serves four."), addNote, note);
+        Paragraph ingredients = new Paragraph("Red lentils, an onion, a litre of stock.");
+        ingredients.setId("ingredients");
+
+        // the photo of the dish, with the pot marked at fractions of it, as a box drawn over a picture is
+        Span pot = new Span("the pot");
+        pot.setId("pot");
+        pot.getStyle().set("position", "absolute").set("left", "25%").set("top", "50%").set("width", "50%")
+                .set("height", "25%").set("outline", "2px solid orange");
+        Div photo = new Div(pot);
+        photo.setId("photo");
+        photo.getStyle().set("position", "relative").set("width", "320px").set("height", "180px")
+                .set("background", "linear-gradient(#d9a066, #8a4b2a)");
+
+        add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), addNote, note);
     }
 }

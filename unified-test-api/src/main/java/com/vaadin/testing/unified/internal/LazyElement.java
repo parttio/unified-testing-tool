@@ -305,6 +305,17 @@ public final class LazyElement implements UnifiedElement {
         run.requireBrowser("isFullScreen");
         return read(UnifiedElement::isFullScreen);
     }
+    @Override public com.vaadin.testing.unified.Box getBox() {
+        run.requireBrowser("getBox");
+        return read(UnifiedElement::getBox);
+    }
+    /** {@inheritDoc} {@code other} is found again too, if it went stale meanwhile. */
+    @Override public boolean isBefore(UnifiedElement other) { return read(e -> e.isBefore(concreteOf(other))); }
+
+    /** The adapter's element behind {@code other}, waiting until it can be singled out. */
+    static UnifiedElement concreteOf(UnifiedElement other) {
+        return other instanceof LazyElement lazy ? lazy.concrete() : other;
+    }
     @Override public List<UnifiedElement> findChildren(String tag) { return read(e -> e.findChildren(tag)); }
     @Override public List<UnifiedElement> findDescendants(String tag) { return read(e -> e.findDescendants(tag)); }
 

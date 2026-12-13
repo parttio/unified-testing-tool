@@ -178,6 +178,69 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void whatComesBeforeAnotherReadsAsTheUserSeesIt() {
+        fake.add("div", "id", "changed-filter").add("ul", "id", "todos");
+
+        assertThat(fake.page.find(UnifiedDiv.class).withId("changed-filter"))
+                .isBefore(fake.page.find(UnifiedList.class).withId("todos"));
+
+        assertEquals(List.of("see div (id “changed-filter”) before list (id “todos”)"), texts());
+    }
+
+    @Test
+    void aComponentAfterTheOtherFailsSayingItIsAfter() {
+        fake.add("ul", "id", "todos").add("div", "id", "changed-filter");
+
+        com.vaadin.testing.unified.UnifiedAssertionError e = assertThrows(
+                com.vaadin.testing.unified.UnifiedAssertionError.class,
+                () -> assertThat(fake.page.find(UnifiedDiv.class).withId("changed-filter").withTimeout(Duration.ZERO))
+                        .isBefore(fake.page.find(UnifiedList.class).withId("todos")));
+
+        assertEquals("after", e.getFound());
+        assertTrue(e.getMessage().contains("to be before"), e.getMessage());
+    }
+
+    @Test
+    void aBoxOverAnotherReadsWhereItIsAsFractionsOfIt() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.add("video", "box", "100,50,640,360").add("span", "className", "target", "box", "260,230,320,90");
+
+        assertThat(browser.page.find(UnifiedSpan.class).withClassName("target"))
+                .isPlacedAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25);
+
+        assertEquals(List.of("see span (class name “target”) at left 25%, top 50%, 50% × 25% of video"),
+                browser.steps.entries().stream().map(e -> ((Step) e).phrase().render()).toList());
+    }
+
+    @Test
+    void aBoxElsewhereFailsWithWhereItIs() {
+        FakePage browser = new FakePage(TestingTool.PLAYWRIGHT, null);
+        browser.add("video", "box", "100,50,640,360").add("span", "className", "target", "box", "100,50,320,90");
+
+        com.vaadin.testing.unified.UnifiedAssertionError e = assertThrows(
+                com.vaadin.testing.unified.UnifiedAssertionError.class,
+                () -> assertThat(browser.page.find(UnifiedSpan.class).withClassName("target").withTimeout(Duration.ZERO))
+                        .isPlacedAt(browser.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
+
+        assertTrue(e.getFound().startsWith("left 0%, top 0%, 50% × 25%"), e.getFound());
+    }
+
+    @Test
+    void aBoxNeedsARealBrowser() {
+        fake.add("video").add("span", "className", "target");
+
+        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+                () -> assertThat(fake.page.find(UnifiedSpan.class).withClassName("target"))
+                        .isPlacedAt(fake.page.find(UnifiedVideoStandIn.class), 0.25, 0.5, 0.5, 0.25));
+        assertTrue(e.getMessage().startsWith("isPlacedAt needs a real browser"), e.getMessage());
+    }
+
+    /** A video, as a test's own Custom Wrapper finds one. */
+    @UnifiedComponent(value = com.vaadin.flow.component.Component.class, tag = "video", kind = "video")
+    public interface UnifiedVideoStandIn extends UnifiedWrapper, CommonFilters<UnifiedVideoStandIn> {
+    }
+
+    @Test
     void aLinkClickThatNavigatesIsFollowedByTheOpenStep() {
         fake.add("a", "text", "Top", "href", "#top").add("a", "text", "Users", "href", "users");
 

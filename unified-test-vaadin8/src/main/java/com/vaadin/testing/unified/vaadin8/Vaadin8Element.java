@@ -371,6 +371,20 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     }
 
     @Override
+    public com.vaadin.testing.unified.Box getBox() {
+        return BrowserQueries.box(js("return (" + BrowserQueries.BOX + ")(arguments[0]);", element.getWrappedElement()));
+    }
+
+    @Override
+    public boolean isBefore(UnifiedElement other) {
+        if (!(other instanceof Vaadin8Element v8)) {
+            throw new IllegalArgumentException("Not an element of the Vaadin 8 Testing Tool: " + other);
+        }
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.IS_BEFORE + ")(arguments[0], arguments[1]);",
+                element.getWrappedElement(), v8.element.getWrappedElement()));
+    }
+
+    @Override
     public List<UnifiedElement> findChildren(String tag) {
         return on(() -> element.findElements(By.xpath("./*")).stream()
                 .filter(e -> "*".equals(tag) || e.getTagName().equalsIgnoreCase(tag))

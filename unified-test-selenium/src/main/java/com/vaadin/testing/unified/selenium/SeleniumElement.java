@@ -202,6 +202,20 @@ final class SeleniumElement implements UnifiedElement, com.vaadin.testing.unifie
     }
 
     @Override
+    public com.vaadin.testing.unified.Box getBox() {
+        return BrowserQueries.box(js("return (" + BrowserQueries.BOX + ")(arguments[0]);"));
+    }
+
+    @Override
+    public boolean isBefore(UnifiedElement other) {
+        if (!(other instanceof SeleniumElement o)) {
+            throw new IllegalArgumentException("Not an element of Selenium: " + other);
+        }
+        return Boolean.TRUE.equals(js("return (" + BrowserQueries.IS_BEFORE + ")(arguments[0], arguments[1]);",
+                o.element));
+    }
+
+    @Override
     public List<UnifiedElement> findChildren(String tag) {
         return lightDom(BrowserQueries.lightDomXPath(tag, false));
     }

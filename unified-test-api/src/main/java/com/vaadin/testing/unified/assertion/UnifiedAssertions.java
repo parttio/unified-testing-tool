@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.assertion;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.testing.unified.Box;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.component.UnifiedButton;
@@ -664,6 +665,103 @@ public final class UnifiedAssertions {
         public SELF isNotFullScreen() {
             run.requireBrowser("isNotFullScreen");
             return check("not to be full screen", null, element::isFullScreen, Boolean.FALSE::equals);
+        }
+
+        /**
+         * The component comes before {@code other} in the page's document order: it starts earlier, and neither is
+         * inside the other. Retries until the timeout. The User Step reads
+         * "see paragraph (id “changed-filter”) before list (id “todos”)". On every Testing Tool: Browserless reads the order
+         * of the server-side elements ({@link com.vaadin.testing.unified.UnifiedElement#isBefore}).
+         */
+        public SELF isBefore(UnifiedWrapper other) {
+            com.vaadin.testing.unified.UnifiedElement them = Objects.requireNonNull(other, "other").element();
+            return check("to be before", otherTarget(them), () -> order(them), v -> v == Order.BEFORE);
+        }
+
+        /**
+         * The component's box is at these fractions of {@code other}'s, its left and top edges, its width and its
+         * height each give or take a pixel and a half for rounding:
+         * {@code isPlacedAt(video, 0.25, 0.5, 0.5, 0.25)} for a box whose left edge is a quarter of the way across the video,
+         * its top halfway down, half as wide and a quarter as high. For a box drawn over a picture, a map or a video,
+         * which must land where it means, at any size. Retries until the timeout. The User Step reads
+         * "see span (class name “target”) at left 25%, top 50%, 50% × 25% of video". Needs
+         * {@link com.vaadin.testing.unified.RequiresBrowser}: Browserless lays nothing out.
+         *
+         * @param left the left edge's distance from {@code other}'s, as a fraction of its width
+         * @param top the top edge's distance from {@code other}'s, as a fraction of its height
+         * @param width a fraction of {@code other}'s width
+         * @param height a fraction of {@code other}'s height
+         */
+        public SELF isPlacedAt(UnifiedWrapper other, double left, double top, double width, double height) {
+            run.requireBrowser("isPlacedAt");
+            com.vaadin.testing.unified.UnifiedElement them = Objects.requireNonNull(other, "other").element();
+            Box fractions = new Box(left, top, width, height);
+            return check("to be at", percents(fractions) + " of " + otherTarget(them),
+                    () -> new Placed(element.getBox(), them.getBox()), v -> ((Placed) v).isAt(fractions));
+        }
+
+        /** How {@code other} reads in the User Step: {@code list (id “todos”)}. */
+        private static String otherTarget(com.vaadin.testing.unified.UnifiedElement other) {
+            try {
+                return other instanceof LazyElement lazy ? StepTarget.of(lazy).render(false) : other.getTag();
+            } catch (RuntimeException e) {
+                return "the other component";
+            }
+        }
+
+        /** Where the component is next to {@code other}. */
+        private Order order(com.vaadin.testing.unified.UnifiedElement other) {
+            if (element.isBefore(other)) {
+                return Order.BEFORE;
+            }
+            return other.isBefore(element) ? Order.AFTER : Order.NEITHER;
+        }
+
+        /** Where a component is next to another, as a failure says it: {@code after}. */
+        private enum Order {
+            BEFORE("before"), AFTER("after"), NEITHER("inside or around it, or apart from it");
+
+            private final String words;
+
+            Order(String words) {
+                this.words = words;
+            }
+
+            @Override
+            public String toString() {
+                return words;
+            }
+        }
+
+        /** {@code left 25%, top 50%, 50% × 25%}. */
+        private static String percents(Box fractions) {
+            return "left " + percent(fractions.x()) + ", top " + percent(fractions.y()) + ", "
+                    + percent(fractions.width()) + " × " + percent(fractions.height());
+        }
+
+        private static String percent(double fraction) {
+            return java.math.BigDecimal.valueOf(Math.round(fraction * 10000) / 100.0).stripTrailingZeros().toPlainString()
+                    + "%";
+        }
+
+        /** A box and the box it is placed in, read together; a failure shows where it is, in fractions. */
+        private record Placed(Box box, Box outer) {
+            /** A pixel and a half: browsers round a box's edges to device pixels. */
+            static final double TOLERANCE = 1.5;
+
+            boolean isAt(Box f) {
+                return outer.width() > 0 && outer.height() > 0
+                        && Math.abs(box.x() - (outer.x() + f.x() * outer.width())) <= TOLERANCE
+                        && Math.abs(box.y() - (outer.y() + f.y() * outer.height())) <= TOLERANCE
+                        && Math.abs(box.width() - f.width() * outer.width()) <= TOLERANCE
+                        && Math.abs(box.height() - f.height() * outer.height()) <= TOLERANCE;
+            }
+
+            @Override
+            public String toString() {
+                return outer.width() > 0 && outer.height() > 0 ? percents(box.within(outer)) + " (" + box + " in " + outer + ")"
+                        : box + ", in an empty box";
+            }
         }
 
         /**

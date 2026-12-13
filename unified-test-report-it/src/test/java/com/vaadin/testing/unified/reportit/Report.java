@@ -75,6 +75,11 @@ final class Report {
         return where.find(UnifiedLink.class).withClassName("shot");
     }
 
+    /** The Step Target's box, drawn over a screenshot or the video, at fractions of it. */
+    static UnifiedSpan stepTarget(Scope where) {
+        return where.find(UnifiedSpan.class).withClassName("target");
+    }
+
     /** The one of these links marked as the page shown, {@code aria-current="page"}. */
     static UnifiedLink current(UnifiedLink links) {
         return links.withAttribute("aria-current", "page");

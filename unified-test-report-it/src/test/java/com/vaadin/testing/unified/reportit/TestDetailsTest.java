@@ -49,10 +49,10 @@ class TestDetailsTest {
         UnifiedSection step = evidence(page);
         // the screenshot and its box are inside the link that opens it
         UnifiedLink shot = Report.shot(step);
-        assertThat(shot.find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png")).exists();
-        StepTarget box = shot.find(StepTarget.class).withClassName("target");
-        assertThat(box).isVisible();
-        assertEquals(List.of("10%", "25%", "30%", "5%"), box.getBox());
+        NativeImage screenshot = shot.find(NativeImage.class).withAttribute("src", "CheckoutTest/pays/failure.png");
+        assertThat(screenshot).exists();
+        // the box lands on the step's component in the screenshot, at the fractions of it the run measured
+        assertThat(Report.stepTarget(shot)).isVisible().isPlacedAt(screenshot, 0.1, 0.25, 0.3, 0.05);
 
         // its To-do, continued in its coach: Understand says what the badges said
         assertThat(side).isVisible();
@@ -85,7 +85,8 @@ class TestDetailsTest {
         page.pressKey("ArrowUp");
         assertThat(selectedStep(page)).hasTextContaining("open Checkout");
         assertThat(page).hasFragment("scenario=CheckoutTest%2Fpays%2F&step=1");
-        assertEquals(List.of("50%", "12.5%", "25%", "6.25%"), Report.shot(evidence(page)).find(StepTarget.class).withClassName("target").getBox());
+        UnifiedLink shot = Report.shot(evidence(page));
+        assertThat(Report.stepTarget(shot)).isPlacedAt(shot.find(NativeImage.class), 0.5, 0.125, 0.25, 0.0625);
 
         UnifiedDetails changes = evidence(page).find(UnifiedDetails.class).withAttribute("data-id", "changes");
         assertThat(changes).hasTextContaining("12 changes · ⚠ Partly asserted (10/12)");
