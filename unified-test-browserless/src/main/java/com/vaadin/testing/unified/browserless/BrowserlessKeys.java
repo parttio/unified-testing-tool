@@ -91,7 +91,8 @@ final class BrowserlessKeys {
         }
     }
 
-    private static List<Component> path(Component target) {
+    /** The component and its ancestors, innermost first: the way an event bubbles. */
+    static List<Component> path(Component target) {
         List<Component> path = new ArrayList<>();
         for (Component c = target; c != null; c = c.getParent().orElse(null)) {
             path.add(c);

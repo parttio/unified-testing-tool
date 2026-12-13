@@ -3,7 +3,6 @@ package com.vaadin.testing.unified.browserless;
 import com.vaadin.browserless.internal.BasicUtilsKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.internal.JacksonUtils;
-import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -29,8 +28,8 @@ final class BrowserlessPointer {
         if (from == target) {
             return;
         }
-        List<Component> left = from == null ? List.of() : path(from);
-        List<Component> entered = path(target);
+        List<Component> left = from == null ? List.of() : BrowserlessKeys.path(from);
+        List<Component> entered = BrowserlessKeys.path(target);
         for (Component c : left) {
             BasicUtilsKt._fireDomEvent(c, "mouseout");
         }
@@ -55,13 +54,13 @@ final class BrowserlessPointer {
      * {@code addDoubleClickListener}) are evaluated here, as the browser would for Flow.
      */
     static void doubleClick(Component target) {
-        for (Component c : path(target)) {
+        for (Component c : BrowserlessKeys.path(target)) {
             BasicUtilsKt._fireDomEvent(c, "click", clickData(1));
         }
-        for (Component c : path(target)) {
+        for (Component c : BrowserlessKeys.path(target)) {
             BasicUtilsKt._fireDomEvent(c, "click", clickData(2));
         }
-        for (Component c : path(target)) {
+        for (Component c : BrowserlessKeys.path(target)) {
             BasicUtilsKt._fireDomEvent(c, "dblclick", clickData(2));
         }
     }
@@ -73,14 +72,5 @@ final class BrowserlessPointer {
         data.put("event.detail <= 1", detail <= 1);
         data.put("event.detail == 2", detail == 2);
         return data;
-    }
-
-    /** The component and its ancestors, innermost first: the way an event bubbles. */
-    private static List<Component> path(Component target) {
-        List<Component> path = new ArrayList<>();
-        for (Component c = target; c != null; c = c.getParent().orElse(null)) {
-            path.add(c);
-        }
-        return path;
     }
 }

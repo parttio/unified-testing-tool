@@ -115,17 +115,17 @@ final class BrowserlessSession implements AdapterSession {
         return this;
     }
 
+    /** This session's pointer: where a hover rests. */
+    BrowserlessPointer pointer() {
+        return pointer;
+    }
+
     /**
      * Runs a user action. In a browser, an exception thrown by an app listener goes to the session's
      * ErrorHandler (the app's error UI); Browserless Test throws it into the test. With
      * {@code route-errors-to-session}, it goes to the ErrorHandler as in a browser. Exceptions of Browserless
      * Test itself (a component that isn't usable) are always thrown.
      */
-    /** This session's pointer: where a hover rests. */
-    BrowserlessPointer pointer() {
-        return pointer;
-    }
-
     void act(Runnable action) {
         act(null, action);
     }
