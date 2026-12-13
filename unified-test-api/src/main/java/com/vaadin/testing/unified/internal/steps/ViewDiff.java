@@ -136,15 +136,26 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      *        Template ({@link #comparable}): a view taken before the first step in it didn't.
      * @param notRead each Template a User Step acted in that this view couldn't read, by its lookup, with why:
      *        {@code 2 match} when its lookup matches several and none is the one it found before (#1014)
+     * @param containers each plain container a User Step named so far, by its Step Target with its scope,
+     *        {@code container (class name “g-answer”) in container (class name “g-live”)}, as this view read it
+     *        (#1162); not one whose lookup matched several, nor one that couldn't be read. Compared only when both
+     *        views read it ({@link #comparable}).
      */
     public record View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates,
-            Map<String, String> notRead) {
+            Map<String, String> notRead, Map<String, Container> containers) {
         public View {
             components = List.copyOf(components);
             Map<String, List<ViewComponent>> copy = new LinkedHashMap<>();
             templates.forEach((k, v) -> copy.put(k, List.copyOf(v)));
             templates = java.util.Collections.unmodifiableMap(copy);
             notRead = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(notRead));
+            containers = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(containers));
+        }
+
+        /** A view that read no container a User Step named. */
+        public View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates,
+                Map<String, String> notRead) {
+            this(path, components, templates, notRead, Map.of());
         }
 
         public View(String path, List<ViewComponent> components, Map<String, List<ViewComponent>> templates) {
@@ -191,9 +202,19 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
          * components, so that a Template read by only one, before the first User Step in it, is no change (#943).
          */
         public static List<View> comparable(View before, View after) {
-            if (before.templates.isEmpty() && after.templates.isEmpty()) {
+            if (before.templates.isEmpty() && after.templates.isEmpty() && before.containers.isEmpty()
+                    && after.containers.isEmpty()) {
                 return List.of(before, after);
             }
+            // a container is compared when both views read it: a view before the first step that named it didn't
+            Map<String, Container> namedBefore = new LinkedHashMap<>();
+            Map<String, Container> namedAfter = new LinkedHashMap<>();
+            after.containers.forEach((words, read) -> {
+                if (before.containers.containsKey(words)) {
+                    namedBefore.put(words, before.containers.get(words));
+                    namedAfter.put(words, read);
+                }
+            });
             List<ViewComponent> was = new ArrayList<>(before.components);
             List<ViewComponent> is = new ArrayList<>(after.components);
             after.templates.forEach((template, inside) -> {
@@ -203,8 +224,8 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                     addNew(is, inside);
                 }
             });
-            return List.of(new View(before.path, was, Map.of(), before.notRead),
-                    new View(after.path, is, Map.of(), after.notRead));
+            return List.of(new View(before.path, was, Map.of(), before.notRead, namedBefore),
+                    new View(after.path, is, Map.of(), after.notRead, namedAfter));
         }
 
         /**
@@ -216,7 +237,10 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
             templates.forEach((k, v) -> inside.put(k, masked(v, mask)));
             Map<String, String> unread = new LinkedHashMap<>();
             notRead.forEach((k, v) -> unread.put(mask.apply(k), v));
-            return new View(path == null ? null : mask.apply(path), masked(components, mask), inside, unread);
+            Map<String, Container> named = new LinkedHashMap<>();
+            containers.forEach((k, v) -> named.put(mask.apply(k), v.text() == null ? v
+                    : new Container(v.kind(), v.found(), v.visible(), mask.apply(v.text()))));
+            return new View(path == null ? null : mask.apply(path), masked(components, mask), inside, unread, named);
         }
 
         private static List<ViewComponent> masked(List<ViewComponent> components,
@@ -297,6 +321,34 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
     }
 
     /**
+     * A plain container a User Step named, as one view read it (#1162): a {@code div} or {@code p} the Findable View
+     * doesn't list, read for the text a user sees in it, as {@code innerText} has it, so that an action whose only
+     * effect is text appearing, changing or showing in it is a View Change.
+     *
+     * @param kind its kind, as its Step Target says it: {@code container}, {@code div}
+     * @param found whether its lookup found it
+     * @param visible whether it is shown
+     * @param text the text a user sees in it, whitespace collapsed; null when it isn't found or shown
+     */
+    public record Container(String kind, boolean found, boolean visible, String text) {
+
+        /** Its lookup found nothing. */
+        public static Container absent(String kind) {
+            return new Container(kind, false, false, null);
+        }
+
+        /** Found, but hidden: its text isn't read. */
+        public static Container hidden(String kind) {
+            return new Container(kind, true, false, null);
+        }
+
+        /** Shown, with this text. */
+        public static Container shown(String kind, String text) {
+            return new Container(kind, true, true, text);
+        }
+    }
+
+    /**
      * One View Change.
      *
      * @param change appeared, vanished or changed
@@ -309,11 +361,19 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      * @param contents the components that appeared or vanished in it, a container; for a new path, the new view's
      *        components; 0 otherwise
      * @param text the line: {@code ~ button “Save”: enabled → disabled}
+     * @param container for a plain container a User Step named (#1162), its Step Target with its scope, which an
+     *        assertion's Step Target is matched with: the same, or one inside it; null for anything else
      */
     public record ViewChange(Change change, ElementFacts.Node key, String kind, String name,
-            List<StateChange> states, int contents, String text) {
+            List<StateChange> states, int contents, String text, String container) {
         public ViewChange {
             states = List.copyOf(states);
+        }
+
+        /** A View Change of a component of the view, not of a container a User Step named. */
+        public ViewChange(Change change, ElementFacts.Node key, String kind, String name, List<StateChange> states,
+                int contents, String text) {
+            this(change, key, kind, name, states, contents, text, null);
         }
     }
 
@@ -372,7 +432,118 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                 changes.add(appearedOrVanished(Change.VANISHED, c, inVanished.get(c)));
             }
         }
+        changes.addAll(containerChanges(before.containers(), after.containers()));
         return new ViewDiff(changes, stated, notRead);
+    }
+
+    // ---------------------------------------------------------------- containers a User Step named (#1162)
+
+    /**
+     * The changes of the containers a User Step named that both views read. The same words added or lost in two of
+     * them, one inside the other, are one line, the inner one's, which has less text: {@code g-agent} in
+     * {@code g-diagnosis}.
+     */
+    private static List<ViewChange> containerChanges(Map<String, Container> before, Map<String, Container> after) {
+        List<ViewChange> changes = new ArrayList<>();
+        Map<List<StateChange>, Integer> textChanges = new HashMap<>();
+        Map<List<StateChange>, Integer> textLength = new HashMap<>();
+        after.forEach((words, is) -> {
+            Container was = before.get(words);
+            ViewChange change = was == null ? null : containerChange(words, was, is);
+            if (change == null) {
+                return;
+            }
+            boolean text = change.change() == Change.CHANGED && change.states().get(0).state().equals("text");
+            Integer same = text ? textChanges.get(change.states()) : null;
+            if (same == null) {
+                if (text) {
+                    textChanges.put(change.states(), changes.size());
+                    textLength.put(change.states(), is.text().length());
+                }
+                changes.add(change);
+            } else if (is.text().length() < textLength.get(change.states())) {
+                changes.set(same, change);
+                textLength.put(change.states(), is.text().length());
+            }
+        });
+        return changes;
+    }
+
+    // ---------------------------------------------------------------- containers a User Step named (#1162)
+
+    /**
+     * How a container a User Step named changed: {@code + container (class name “g-answer”): text “Card declined”},
+     * {@code - …}, {@code ~ …: visible → hidden}, {@code ~ …: text adds “Card declined”}; null when it didn't.
+     */
+    private static ViewChange containerChange(String words, Container was, Container is) {
+        if (!was.found() && !is.found()) {
+            return null;
+        }
+        if (!was.found() || !is.found()) {
+            Change change = is.found() ? Change.APPEARED : Change.VANISHED;
+            String text = change.sign() + " " + words
+                    + (change == Change.APPEARED && is.visible() && !is.text().isEmpty()
+                            ? ": text " + quote(Phrase.cut(is.text()))
+                            : change == Change.APPEARED && !is.visible() ? " (hidden)" : "");
+            return new ViewChange(change, null, is.found() ? is.kind() : was.kind(), null, List.of(), 0, text, words);
+        }
+        StateChange state;
+        if (was.visible() != is.visible()) {
+            state = new StateChange("hidden", was.visible() ? "visible" : "hidden", is.visible() ? "visible" : "hidden");
+        } else if (is.visible() && !Objects.equals(was.text(), is.text())) {
+            state = textChange(was.text(), is.text());
+        } else {
+            return null;
+        }
+        String part = state.state().equals("text") ? textPart(state) : state.from() + " → " + state.to();
+        return new ViewChange(Change.CHANGED, null, is.kind(), null, List.of(state), 0,
+                "~ " + words + ": " + part, words);
+    }
+
+    /**
+     * The words of a container's text that changed, without what both texts start and end with, whole words only,
+     * each quoted and cut: from {@code “3”} to {@code “13”}; {@code “”} for none.
+     */
+    static StateChange textChange(String from, String to) {
+        int start = 0;
+        int max = Math.min(from.length(), to.length());
+        while (start < max && from.charAt(start) == to.charAt(start)) {
+            start++;
+        }
+        while (start > 0 && !(Character.isWhitespace(from.charAt(start - 1))
+                || wordEnds(from, start) && wordEnds(to, start))) {
+            start--;
+        }
+        int end = 0;
+        int maxEnd = Math.min(from.length(), to.length()) - start;
+        while (end < maxEnd && from.charAt(from.length() - 1 - end) == to.charAt(to.length() - 1 - end)) {
+            end++;
+        }
+        while (end > 0 && !(Character.isWhitespace(from.charAt(from.length() - end))
+                || wordStarts(from, from.length() - end) && wordStarts(to, to.length() - end))) {
+            end--;
+        }
+        String lost = from.substring(start, from.length() - end).strip();
+        String added = to.substring(start, to.length() - end).strip();
+        return new StateChange("text", quote(Phrase.cut(lost)), quote(Phrase.cut(added)));
+    }
+
+    /** {@code text adds “Card declined”}, {@code text loses “…”}, {@code text “3” → “13”}. */
+    private static String textPart(StateChange text) {
+        String none = quote("");
+        return text.from().equals(none) ? "text adds " + text.to()
+                : text.to().equals(none) ? "text loses " + text.from()
+                : "text " + text.from() + " → " + text.to();
+    }
+
+    /** Whether a word ends just before {@code at}: the text ends there, or a space follows. */
+    private static boolean wordEnds(String text, int at) {
+        return at == text.length() || Character.isWhitespace(text.charAt(at));
+    }
+
+    /** Whether a word starts at {@code at}: the text starts there, or a space precedes it. */
+    private static boolean wordStarts(String text, int at) {
+        return at == 0 || Character.isWhitespace(text.charAt(at - 1));
     }
 
     /**

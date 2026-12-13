@@ -22,6 +22,8 @@ import java.util.function.UnaryOperator;
  * <li>It reads it until the component changes again: a later read reads the newer View Change. A change a later
  * action states itself, such as the value {@code fill} typed, is no View Change but ends the reading too (#884).</li>
  * <li>An action on a component reads its appearance.</li>
+ * <li>A change of a plain container a User Step named (#1162) is read by a read of that container, or of a component
+ * inside it, told by its Step Target with its scope.</li>
  * </ul>
  * A Step Target is resolved in a view by its kind and name, narrowed by its scope and position; a row, which is no
  * component of the view, by its scope, such as its grid. The keys then come from the view, so a renamed component is
@@ -261,6 +263,9 @@ final class AssertionReads {
         if (r.pageLevel()) {
             return false;
         }
+        if (change.container() != null) {
+            return insideOrSame(r.lookup(), change.container());
+        }
         if (change.key() == null) {
             return r.found().stream().anyMatch(c -> c.kind().equals(change.kind())
                     && Objects.equals(c.name(), change.name()));
@@ -273,8 +278,20 @@ final class AssertionReads {
                         || r.kind().equals(change.kind()) && Objects.equals(r.name(), change.name()));
     }
 
+    /**
+     * Whether a Step Target with its scope, {@code container (class name “g-answer”) in container (class name
+     * “g-live”)}, is a container a User Step named, or inside it (#1162).
+     */
+    static boolean insideOrSame(String lookup, String container) {
+        return lookup != null && (lookup.equals(container) || lookup.endsWith(" in " + container)
+                || lookup.contains(" in " + container + " in "));
+    }
+
     /** Whether two View Changes are of the same component. */
     private static boolean same(ViewDiff.ViewChange a, ViewDiff.ViewChange b) {
+        if (a.container() != null || b.container() != null) {
+            return Objects.equals(a.container(), b.container());
+        }
         return a.key() != null ? a.key().equals(b.key())
                 : b.key() == null && a.kind().equals(b.kind()) && Objects.equals(a.name(), b.name());
     }

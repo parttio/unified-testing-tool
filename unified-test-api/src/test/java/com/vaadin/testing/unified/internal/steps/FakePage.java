@@ -361,6 +361,8 @@ final class FakePage {
                     // the page's order is the order the components were added
                     case "isBefore" -> components.indexOf(component) < components.indexOf(componentOf.get(args[0]));
                     case "getText" -> component.getOrDefault("text", "");
+                    case "getVisibleText" -> "false".equals(component.get("visible")) ? ""
+                            : component.getOrDefault("text", "");
                     case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);
                     case "getTag" -> component.get("tag");

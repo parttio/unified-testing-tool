@@ -295,4 +295,72 @@ class ViewDiffTest {
                         view(c(null, "button", "Remove", null, "disabled"),
                                 c(null, "button", "Remove", null, "disabled"))));
     }
+
+    // ---------------------------------------------------------------- a container a User Step named (#1162)
+
+    private static final String LIVE = "container (class name “g-live”)";
+
+    /** A view that read the container {@link #LIVE}, as a User Step named it. */
+    private static ViewDiff.View named(ViewDiff.Container live) {
+        return new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(),
+                java.util.Map.of(LIVE, live));
+    }
+
+    private static ViewDiff.Container shown(String text) {
+        return ViewDiff.Container.shown("container", text);
+    }
+
+    @Test
+    void textAddedToAContainerAStepNamedIsAChangedLineThatSaysWhatWasAdded() {
+        List<ViewDiff.ViewChange> changes = ViewDiff.between(named(shown("Live: held before step 2")),
+                named(shown("Live: held before step 2 Card declined: the card was refused")), null).changes();
+
+        assertEquals(List.of("~ container (class name “g-live”): text adds “Card declined: the card was refused”"),
+                changes.stream().map(ViewDiff.ViewChange::text).toList());
+        assertEquals(LIVE, changes.get(0).container());
+    }
+
+    @Test
+    void aChangedWordInAContainerIsShownWholeNotAsTheCharactersThatDiffer() {
+        assertEquals(List.of("~ container (class name “g-live”): text “3” → “13”"),
+                lines(named(shown("Saved 3 orders")), named(shown("Saved 13 orders"))));
+        assertEquals(List.of("~ container (class name “g-live”): text loses “No change to apply”"),
+                lines(named(shown("Pick one No change to apply")), named(shown("Pick one"))));
+    }
+
+    @Test
+    void aContainerThatAppearsVanishesOrHidesIsALineOfItsOwn() {
+        ViewDiff.Container absent = ViewDiff.Container.absent("container");
+        assertEquals(List.of("+ container (class name “g-live”): text “Card declined”"),
+                lines(named(absent), named(shown("Card declined"))));
+        assertEquals(List.of("- container (class name “g-live”)"), lines(named(shown("Card declined")), named(absent)));
+        assertEquals(List.of("~ container (class name “g-live”): visible → hidden"),
+                lines(named(shown("Card declined")), named(ViewDiff.Container.hidden("container"))));
+        assertEquals(List.of("~ container (class name “g-live”): hidden → visible"),
+                lines(named(ViewDiff.Container.hidden("container")), named(shown("Card declined"))));
+    }
+
+    @Test
+    void aContainerOnlyOneViewReadOrThatDidNotChangeIsNoChange() {
+        assertEquals(List.of(), lines(view(), named(shown("Card declined"))));
+        assertEquals(List.of(), lines(named(shown("Card declined")), named(shown("Card declined"))));
+        assertEquals(List.of(), lines(named(ViewDiff.Container.hidden("container")),
+                named(ViewDiff.Container.hidden("container"))));
+    }
+
+    @Test
+    void theSameWordsAddedToTwoContainersOneInsideTheOtherAreTheInnerOnesLine() {
+        String agent = "container (class name “g-agent”)";
+        ViewDiff.View before = new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(),
+                new java.util.LinkedHashMap<>(java.util.Map.of(LIVE, shown("Diagnosis Agent: pick one"))));
+        java.util.Map<String, ViewDiff.Container> afterRead = new java.util.LinkedHashMap<>();
+        afterRead.put(LIVE, shown("Diagnosis Agent: pick one No change to apply"));
+        java.util.Map<String, ViewDiff.Container> beforeRead = new java.util.LinkedHashMap<>(before.containers());
+        beforeRead.put(agent, shown("Agent: pick one"));
+        afterRead.put(agent, shown("Agent: pick one No change to apply"));
+
+        assertEquals(List.of("~ container (class name “g-agent”): text adds “No change to apply”"),
+                lines(new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(), beforeRead),
+                        new ViewDiff.View("people", List.of(), java.util.Map.of(), java.util.Map.of(), afterRead)));
+    }
 }

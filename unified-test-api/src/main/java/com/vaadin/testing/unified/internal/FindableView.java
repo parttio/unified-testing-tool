@@ -661,8 +661,59 @@ public final class FindableView {
             Map<String, List<ViewComponent>> inside = insideTemplates(run, notRead);
             return new com.vaadin.testing.unified.internal.steps.ViewDiff.View(
                     read.path() == null ? null : run.steps().mask(read.path()), batched(run, read.types()),
-                    inside, notRead);
+                    inside, notRead, namedContainers(run));
         });
+    }
+
+    /**
+     * Each plain container a User Step named so far in the run's window (#1162), a {@code div} or {@code p} the view
+     * doesn't list: whether its lookup finds it, whether it is shown, and the text a user sees in it, whitespace
+     * collapsed, as {@code innerText} has it, or on Browserless without its hidden components' text. A few round
+     * trips each, outside the page's one, so a test that names none pays nothing. One whose lookup matches several,
+     * or that can't be read, is left out: what is in it is no change. Reads only.
+     */
+    private static Map<String, com.vaadin.testing.unified.internal.steps.ViewDiff.Container> namedContainers(
+            TestRun run) {
+        Map<String, LazyElement> named = run.steps().namedContainers(run.window());
+        Map<String, com.vaadin.testing.unified.internal.steps.ViewDiff.Container> read =
+                new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, LazyElement> c : named.entrySet()) {
+            try {
+                String kind = StepTarget.of(c.getValue()).kind();
+                LazyElement.Now now = c.getValue().concreteNow((lookup, several) -> null);
+                if (now.ambiguous()) {
+                    continue;
+                }
+                UnifiedElement element = now.element();
+                read.put(c.getKey(), element == null
+                        ? com.vaadin.testing.unified.internal.steps.ViewDiff.Container.absent(kind)
+                        : !element.isVisible()
+                                ? com.vaadin.testing.unified.internal.steps.ViewDiff.Container.hidden(kind)
+                                : com.vaadin.testing.unified.internal.steps.ViewDiff.Container.shown(kind,
+                                        visibleText(element)));
+            } catch (RuntimeException | AssertionError e) {
+                // not read: what is in it is no change
+            }
+        }
+        return read;
+    }
+
+    /**
+     * The text a user sees in the element, whitespace collapsed: its {@code innerText}, or on a Testing Tool without
+     * rendering its {@link com.vaadin.testing.unified.spi.ShownText}, else its text.
+     */
+    private static String visibleText(UnifiedElement element) {
+        String text;
+        if (element instanceof com.vaadin.testing.unified.spi.ShownText shown) {
+            text = shown.shownText();
+        } else {
+            try {
+                text = element.getVisibleText();
+            } catch (UnsupportedOperationException e) {
+                text = element.getText();
+            }
+        }
+        return text == null ? "" : text.strip().replaceAll("\\s+", " ");
     }
 
     /**

@@ -47,6 +47,9 @@ final class SuggestedAssertions {
      */
     static String of(ViewDiff.ViewChange change, ViewDiff.View before, ViewDiff.View after,
             UnaryOperator<String> mask) {
+        if (change.container() != null) {
+            return null; // a container a User Step named is no component of the view, with no lookup kept (#1162)
+        }
         if (change.kind().equals("row")) {
             return row(change, before, after, mask);
         }

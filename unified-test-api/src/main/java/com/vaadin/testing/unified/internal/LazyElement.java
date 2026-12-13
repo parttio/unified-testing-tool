@@ -104,11 +104,42 @@ public final class LazyElement implements UnifiedElement {
      */
     public void aim() {
         run.steps().aim(this::candidatesNow);
+        namesItsContainers();
     }
 
     /** {@link #aim()}, with the step's own call as Java the Unified Console reads ({@link StepCode}). */
     public void aim(java.util.function.Supplier<String> code) {
         run.steps().aim(this::candidatesNow, code);
+        namesItsContainers();
+    }
+
+    /**
+     * The User Step about to start names this element and the containers around it: each that is a plain container,
+     * a {@code div} or {@code p} the Findable View doesn't list, the View Diffs read the text of from the next view
+     * on (#1162).
+     */
+    private void namesItsContainers() {
+        if (!run.steps().viewDiffs()) {
+            return;
+        }
+        for (LazyElement at = this; at != null; at = at.source instanceof ElementSource s ? s.parent() : null) {
+            if (at.source instanceof ElementSource s && !s.template() && plainContainer(s.wrapperType())) {
+                try {
+                    run.steps().named(run.window(), com.vaadin.testing.unified.internal.steps.StepTarget.of(at).renderWithScope(), at);
+                } catch (RuntimeException e) {
+                    // the View Diff is a help, never a reason to fail the test
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a Wrapper type is a plain container (#1162): {@link com.vaadin.testing.unified.component.UnifiedContainer},
+     * or a plain HTML one, whose components the Findable View lists only when they say they are clickable.
+     */
+    private static boolean plainContainer(Class<?> wrapperType) {
+        return wrapperType == com.vaadin.testing.unified.component.UnifiedContainer.class
+                || FindableView.CLICKABLE_PLAIN.contains(wrapperType);
     }
 
     /** What a read of this element reads, for the Assertion Statuses (#830): its lookup as a Step Target. */

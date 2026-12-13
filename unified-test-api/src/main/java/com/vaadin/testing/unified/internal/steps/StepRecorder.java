@@ -2150,6 +2150,53 @@ public final class StepRecorder {
         templates.forEach(t -> own.putIfAbsent(t.describe(), t));
     }
 
+    /**
+     * At most this many plain containers a User Step named are read in one view (#1162), the ones named last: each
+     * costs a few round trips in a browser.
+     */
+    public static final int MAX_CONTAINERS = 5;
+
+    /**
+     * The plain containers a User Step named, per window ("" for the first), each by its Step Target with its scope,
+     * the one named last last: the View Diffs read their text from the view before the next action on (#1162).
+     */
+    private final Map<String, LinkedHashMap<String, com.vaadin.testing.unified.internal.LazyElement>> named =
+            new ConcurrentHashMap<>();
+
+    /**
+     * The User Step about to start names this plain container, a {@code div} or {@code p} the Findable View doesn't
+     * list, as its Step Target or its scope, in {@code window}: from the next view on, the View Diffs read the text
+     * a user sees in it (#1162). At most {@value #MAX_CONTAINERS}, those named last. Only when View Diffs are on.
+     *
+     * @param words its Step Target with its scope, {@code container (class name “g-live”)}
+     */
+    public void named(String window, String words, com.vaadin.testing.unified.internal.LazyElement container) {
+        if (viewer == null || frame.get() != null) {
+            return;
+        }
+        LinkedHashMap<String, com.vaadin.testing.unified.internal.LazyElement> own = named.computeIfAbsent(
+                window == null ? "" : window, w -> new LinkedHashMap<>());
+        synchronized (own) {
+            own.remove(words);
+            own.put(words, container);
+            while (own.size() > MAX_CONTAINERS) {
+                own.remove(own.keySet().iterator().next());
+            }
+        }
+    }
+
+    /** The plain containers a User Step named in {@code window}, by their Step Targets, the one named last last. */
+    public Map<String, com.vaadin.testing.unified.internal.LazyElement> namedContainers(String window) {
+        LinkedHashMap<String, com.vaadin.testing.unified.internal.LazyElement> own = named.get(
+                window == null ? "" : window);
+        if (own == null) {
+            return Map.of();
+        }
+        synchronized (own) {
+            return new LinkedHashMap<>(own);
+        }
+    }
+
     /** The Templates a User Step acted in so far in {@code window}, by their lookups' descriptions, in order. */
     public Map<String, com.vaadin.testing.unified.internal.LazyElement> templatesActedIn(String window) {
         Map<String, com.vaadin.testing.unified.internal.LazyElement> own = actedIn.get(window == null ? "" : window);

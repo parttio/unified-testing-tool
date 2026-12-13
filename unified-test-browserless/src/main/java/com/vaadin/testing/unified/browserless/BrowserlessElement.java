@@ -19,7 +19,8 @@ import java.util.Optional;
  * Unified Element on Browserless: reads the server-side element and component; user actions go through
  * the component's tester (events fire as from the browser), then a round-trip.
  */
-final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.unified.spi.ElementIdentity {
+final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.unified.spi.ElementIdentity,
+        com.vaadin.testing.unified.spi.ShownText {
 
     private final BrowserlessSession session;
     private final Component component;
@@ -97,6 +98,16 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
     public String getText() {
         return BrowserQueries.normalize(
                 support.text(component, session.window()).orElseGet(() -> ElementText.of(element())));
+    }
+
+    /**
+     * The text without that of the components the server hides, nor of elements hidden by the {@code hidden}
+     * attribute or an inline {@code display: none}, as a browser's {@code innerText} leaves it out, elements apart:
+     * for the View Diffs (#1162). A style sheet that hides an element is not seen.
+     */
+    @Override
+    public String shownText() {
+        return BrowserQueries.normalize(ElementText.shown(element()));
     }
 
     @Override

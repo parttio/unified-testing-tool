@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedContainer;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import java.util.List;
@@ -78,6 +80,65 @@ class AssertionStatusTest {
         StepRecorder.Step click = (StepRecorder.Step) chapters.steps.entries().get(0);
         assertEquals("Asserted (2/2)", click.assertionStatus().text());
         assertNull(((StepRecorder.Step) chapters.steps.entries().get(1)).misplacedAfter());
+    }
+
+    /**
+     * A plain page, as the Unified Report is (#1162): a live panel, a container the Findable View doesn't list, whose
+     * Run button adds an answer div with no role to it. Plain HTML has no Flow node.
+     */
+    private static FakePage livePanel() {
+        FakePage live = new FakePage()
+                .add("div", "testId", "live", "text", "Live: held before step 2")
+                .add("button", "in", "live", "text", "Run step 2");
+        live.steps.viewDiffs(ViewDiff.viewer(live.page.run()));
+        live.onClick = () -> {
+            live.components.get(0).put("text", "Live: held before step 2 Card declined");
+            live.add("div", "in", "live", "className", "g-answer", "text", "Card declined");
+        };
+        return live;
+    }
+
+    @Test
+    void aClickThatOnlyAddsTextToAContainerAStepNamedIsAssertedByTheAssertionInsideIt() {
+        FakePage live = livePanel();
+        UnifiedContainer panel = live.page.find(UnifiedContainer.class).withTestId("live");
+
+        assertThat(panel).hasTextContaining("Live");
+        panel.find(UnifiedNativeButton.class).withText("Run step 2").click();
+        assertThat(panel.find(UnifiedContainer.class).withClassName("g-answer")).hasTextContaining("Card declined");
+        live.steps.testReturned();
+
+        StepRecorder.Step click = (StepRecorder.Step) live.steps.entries().get(1);
+        assertEquals(List.of("~ container (test id “live”): text adds “Card declined”"),
+                click.viewDiff().changes().stream().map(ViewDiff.ViewChange::text).toList());
+        assertEquals("Asserted (1/1)", click.assertionStatus().text());
+        assertNull(((StepRecorder.Step) live.steps.entries().get(2)).misplacedAfter());
+    }
+
+    @Test
+    void aContainerNoStepNamedBeforeTheActionIsNotReadForIt() {
+        FakePage live = livePanel();
+
+        live.page.find(UnifiedNativeButton.class).withText("Run step 2").click();
+        assertThat(live.page.find(UnifiedContainer.class).withClassName("g-answer")).hasTextContaining("Card");
+        live.steps.testReturned();
+
+        StepRecorder.Step click = (StepRecorder.Step) live.steps.entries().get(0);
+        assertEquals("Changed nothing", click.assertionStatus().text());
+    }
+
+    @Test
+    void aContainerTextChangeNoAssertionReadsHasNoAssertionAndNoSuggestion() {
+        FakePage live = livePanel();
+        UnifiedContainer panel = live.page.find(UnifiedContainer.class).withTestId("live");
+
+        assertThat(panel).exists();
+        panel.find(UnifiedNativeButton.class).withText("Run step 2").click();
+        live.steps.testReturned();
+
+        StepRecorder.Step click = (StepRecorder.Step) live.steps.entries().get(1);
+        assertEquals("Not asserted (0/1)", click.assertionStatus().text());
+        assertEquals(List.of("~ container (test id “live”): text adds “Card declined”"), noAssertion(click));
     }
 
     @Test
