@@ -88,8 +88,10 @@ public final class RunSummaryListener implements TestExecutionListener {
             return;
         }
         try {
+            // the report's link on every run, and the next To-do (ADR 0041, #1086)
             RunSummaryWriter.of(settings, Path.of("").toAbsolutePath(), runStart(), System.getenv())
-                    .write(SKIPPED, String.valueOf(ProcessHandle.current().pid()));
+                    .writeForTheLog(SKIPPED, String.valueOf(ProcessHandle.current().pid()))
+                    .forEach(com.vaadin.testing.unified.internal.BuildOutput.stdout()::println);
         } catch (Exception | LinkageError e) {
             // a summary that can't be written never fails the run
             System.err.println("Unified UI Tests: the run summary could not be written: " + e);

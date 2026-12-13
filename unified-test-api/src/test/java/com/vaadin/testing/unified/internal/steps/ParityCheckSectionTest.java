@@ -116,7 +116,7 @@ class ParityCheckSectionTest {
     void theVerdictLineCountsOnlyTheMarkedScenarios() {
         ParityCheckSection p = section();
 
-        assertEquals("Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8"
+        assertEquals("Parity: 2 of 5 tests pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8"
                 + " only", p.verdict());
         assertTrue(p.scenarios().stream().noneMatch(d -> d.here().testMethod().equals("unmarked")),
                 "an unmarked scenario ran on Vaadin 25 only, and is not compared");
@@ -148,7 +148,7 @@ class ParityCheckSectionTest {
 
                 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-                Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8 only
+                Parity: 2 of 5 tests pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8 only
 
                 Whether both runs are of the same commit is not known: neither run recorded one.
 
@@ -194,7 +194,7 @@ class ParityCheckSectionTest {
 
                 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-                Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8 only
+                Parity: 2 of 5 tests pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8 only
                 """), md);
         assertTrue(md.contains("**regresses (RegressesTest)** · failed on Playwright, passed on Vaadin 8"), md);
         assertTrue(md.contains("- Parts at step 2: `see grid with 3 rows` on Playwright, `see grid with 4 rows` on"
@@ -212,7 +212,7 @@ class ParityCheckSectionTest {
         Map<String, Object> compared = ((List<Map<String, Object>>) json.get("comparedWith")).get(0);
         Map<String, Object> parity = (Map<String, Object>) compared.get("parityCheck");
         assertEquals("Parity Check: Playwright (migrated app) compared with Vaadin 8", parity.get("title"));
-        assertEquals("Parity: 2 of 5 scenarios pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8"
+        assertEquals("Parity: 2 of 5 tests pass on both apps; 1 fails on the migrated app only; 1 fails on Vaadin 8"
                 + " only", parity.get("verdict"));
         List<Map<String, Object>> groups = (List<Map<String, Object>>) parity.get("groups");
         assertEquals(List.of("Fails on the migrated app only", "Fails on both", "Fails on Vaadin 8 only",

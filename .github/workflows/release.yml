@@ -28,7 +28,7 @@ jobs:
           server-password: CENTRAL_T
       # The demo is not published; release:prepare already ran its tests.
       - name: Publish
-        run: mvn -B -ntp -Prelease deploy -pl '!unified-test-demo'
+        run: mvn -B -ntp -Prelease deploy -pl '!unified-test-demo,!unified-test-report-it'
         env:
           CENTRAL_T: ${{ secrets.CENTRAL_TOKEN }}
           CENTRAL_U: ${{ secrets.CENTRAL_USER }}

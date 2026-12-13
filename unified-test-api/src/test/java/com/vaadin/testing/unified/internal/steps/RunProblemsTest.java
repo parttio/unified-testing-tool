@@ -243,11 +243,12 @@ class RunProblemsTest {
     }
 
     @Test
-    void theHeadlineSaysWhatFailsAndHowManyThingsToFix() {
-        assertEquals("3 tests fail. 5 things to fix, most important first.", RunProblems.headline(3, problems()));
-        assertEquals("No test fails. 2 things are worth a look, most important first.",
-                RunProblems.headline(0, RunProblems.of(List.of(givesStars()))));
-        assertEquals("No test fails, and nothing needs a look.", RunProblems.headline(0, List.of()));
+    void theHeadlineSaysWhatTheRunFoundInWordsAndHowManyThingsToDo() {
+        assertEquals("3 tests fail, 1 test may not check what it should and 3 tests show controls without a name. "
+                + "5 things to do, in this order.", RunProblems.headline(3, problems()));
+        assertEquals("No test fails, but 1 test may not check what it should and 1 test shows controls without a "
+                + "name. 2 things to do, in this order.", RunProblems.headline(0, RunProblems.of(List.of(givesStars()))));
+        assertEquals("No test fails, and there is nothing to do.", RunProblems.headline(0, List.of()));
     }
 
     @Test
@@ -256,7 +257,8 @@ class RunProblemsTest {
         String json = new RunSummaryJson(new RunSummary("Browserless", run(), 0, null), s -> List.of()).json();
         Map<String, Object> summary = (Map<String, Object>) JsonReader.parse(json);
 
-        assertEquals("3 tests fail. 5 things to fix, most important first.", summary.get("headline"));
+        assertEquals("3 tests fail, 1 test may not check what it should and 3 tests show controls without a name. "
+                + "5 things to do, in this order.", summary.get("headline"));
         List<Map<String, Object>> problems = (List<Map<String, Object>>) summary.get("todos");
         assertEquals(6, problems.size());
         Map<String, Object> first = problems.get(0);
@@ -267,5 +269,37 @@ class RunProblemsTest {
         assertEquals("2", ((Map<String, Object>) first.get("step")).get("index"));
         assertEquals("Which is right, “E-mail” or “Email”?", ((Map<String, Object>) first.get("decision")).get("question"));
         assertEquals(true, problems.get(3).get("everyView"));
+    }
+
+    @Test
+    void eachToDoIsNamedOnceInWordsForTheReportTheSummaryAndTheLog() {
+        ScenarioResult a = scenario("ATest", "a", "failed", null, null, step("1", "open Home", "open", "passed", null));
+        ScenarioResult b = scenario("BTest", "b", "failed", null, null, step("1", "open Home", "open", "passed", null));
+        java.util.function.BiFunction<String, String, RunProblems.Problem> one = (kind, title) -> new RunProblems.Problem(
+                kind, title, "", List.of(), false, List.of(a), null, null);
+        java.util.function.BiFunction<String, String, RunProblems.Problem> two = (kind, title) -> new RunProblems.Problem(
+                kind, title, "", List.of(), false, List.of(a, b), null, null);
+        Map<String, Object> sides = Map.of("compared", Map.of("sides", List.of(Map.of("tool", "selenium"),
+                Map.of("tool", "playwright", "here", true))));
+        Map<String, Object> lost = Map.of("viewport", Map.of("size", "375x667", "line", "button “Pay”"));
+        Map<String, Object> finding = Map.of("viewport", Map.of("size", "375x667", "finding", "x overflows"));
+
+        assertEquals("Fix a failing test", one.apply("fails", "Step 2 fails: click").name());
+        assertEquals("Fix 2 failing tests", two.apply("fails", "Step 2 fails: click").name());
+        assertEquals("Make a test check something", one.apply("proves-nothing", "A step changes nothing").name());
+        assertEquals("Make 2 tests check something", two.apply("proves-nothing", "A step changes nothing").name());
+        assertEquals("Name a control", one.apply("finding", "A control has no name, on Home").name());
+        assertEquals("Name 3 controls", two.apply("finding", "3 controls have no name, in every view").name());
+        assertEquals("Make a test end the same on Selenium", new RunProblems.Problem("compared", "Passes on", "",
+                List.of(), false, List.of(a), null, null, sides).name());
+        assertEquals("Make 2 tests end the same on both Testing Tools", two.apply("compared", "Passes on").name());
+        assertEquals("Keep a component within reach at 375x667", new RunProblems.Problem("viewport", "t", "", List.of(),
+                false, List.of(a), null, null, lost).name());
+        assertEquals("Fix a Layout Finding at 375x667", new RunProblems.Problem("viewport", "t", "", List.of(), false,
+                List.of(a), null, null, finding).name());
+        assertEquals("A test ends without a check", one.apply("later", "A test ends without a check").name());
+        // summary.json carries the name, which the report reads rather than words again
+        assertEquals("Fix 2 failing tests", two.apply("fails", "t").json(s -> s.testMethod()).get("name"));
+        assertEquals("ATest › a and 1 other test", two.apply("fails", "t").testInWords());
     }
 }

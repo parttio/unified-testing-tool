@@ -7,6 +7,7 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.nio.file.Files;
@@ -60,6 +61,23 @@ class UnnamedControlsTest {
         }
     }
 
+    /**
+     * Looks up the decorations, so the Findable View lists every span; tagged so Surefire doesn't run it on its own.
+     */
+    @UnifiedSpringBootTest
+    @Tag("launched-only")
+    static class OnTheDecorations {
+        @Test
+        @DisplayName("Seeing the decorations a screen reader skips")
+        void seesTheDecorations(UnifiedPage page) {
+            page.navigate(DecorationsView.class);
+            assertThat(page.find(UnifiedSpan.class).withId("help-marker")).isVisible();
+            assertThat(page.find(UnifiedSpan.class).withId("save-icon")).isVisible();
+            assertThat(page.find(UnifiedSpan.class).withId("hidden-badge")).isVisible();
+            assertThat(page.find(UnifiedSpan.class).withId("shot-target")).isVisible();
+        }
+    }
+
     private static TestingTool tool() {
         return TestingTool.parse(System.getProperty("vaadin.testing.tool", "browserless"));
     }
@@ -103,6 +121,18 @@ class UnnamedControlsTest {
         assertEquals(List.of(NICKNAME), unnamed(json.get("steps")), json.toString());
         String text = Files.readString(test.resolve("user-steps.txt"));
         assertTrue(text.contains("⚠ unnamed: " + NICKNAME), text);
+    }
+
+    @Test
+    @DisplayName("A decoration hidden from assistive technology or inside a named button is no Unnamed Control (#1132)")
+    void aDecorationIsNoUnnamedControl(@TempDir Path dir) throws Exception {
+        TestExecutionSummary summary = run(OnTheDecorations.class, dir, Map.of());
+        assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
+
+        Path test = dir.resolve("UnnamedControlsTest$OnTheDecorations").resolve("seesTheDecorations");
+        JsonNode json = new ObjectMapper().readTree(Files.readString(test.resolve("user-steps.json")));
+        assertEquals(List.of("button (no name; test id “close”)"), unnamed(json.get("steps")),
+                json.toString());
     }
 
     @Test

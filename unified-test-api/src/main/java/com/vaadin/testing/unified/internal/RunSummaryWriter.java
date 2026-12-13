@@ -98,6 +98,15 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
     }
 
     /**
+     * Writes as {@link #write(Collection, String)} does, and returns what the build log says after the run (ADR
+     * 0041, #1086): the report's link, on every run, then the next To-do with the link to its page, or that there is
+     * nothing to do. Empty when the run has no Unified UI Test.
+     */
+    public List<String> writeForTheLog(Collection<String> skippedHere, String processId) throws IOException {
+        return write(skippedHere, processId, null).map(Written::log).orElse(List.of());
+    }
+
+    /**
      * Writes a Replay's own {@code summary.md}, {@code report.html} and {@code summary.json}, its evidence directory
      * being this writer's: each opens with what the Replay says about itself.
      *
@@ -108,7 +117,37 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         return write(List.of(), "replay", replay).map(Written::replay);
     }
 
-    private record Written(Path summary, ReplayReport replay) {
+    private record Written(Path summary, ReplayReport replay, List<String> log) {
+    }
+
+    /** At most this many characters of a To-do's why are in the build log's line. */
+    static final int WHY_IN_LOG = 120;
+
+    /**
+     * The build log's lines after a run: {@code Unified Report: file://…/report.html   (open it in a browser)}, then
+     * {@code Next to do: 1. Fix a failing test — CheckoutTest › pays: Step 2 fails: … → file://…/report.html#todo=1},
+     * or {@code Nothing to do.}
+     */
+    static List<String> logLines(Path evidenceDir, RunSummary summary) {
+        String page = evidenceDir.resolve(UnifiedReport.FILE).toAbsolutePath().normalize().toUri().toString();
+        List<String> lines = new ArrayList<>();
+        lines.add("Unified Report: " + page + "   (open it in a browser)");
+        List<com.vaadin.testing.unified.internal.steps.RunProblems.Problem> all = summary.todos();
+        Optional<com.vaadin.testing.unified.internal.steps.RunProblems.Problem> later = all.stream()
+                .filter(p -> p.kind().equals("later")).findFirst();
+        Optional<com.vaadin.testing.unified.internal.steps.RunProblems.Problem> next = all.stream()
+                .filter(p -> !p.kind().equals("later")).findFirst();
+        if (next.isPresent()) {
+            com.vaadin.testing.unified.internal.steps.RunProblems.Problem p = next.get();
+            String why = p.title().replaceAll("\\s*\\R\\s*", " ");
+            why = why.length() > WHY_IN_LOG ? why.substring(0, WHY_IN_LOG - 1) + "…" : why;
+            lines.add("Next to do: 1. " + p.name() + " — " + p.testInWords() + ": " + why + " → " + page
+                    + "#todo=1");
+        } else {
+            lines.add(later.map(p -> "Nothing to do now. Later: " + Character.toLowerCase(p.title().charAt(0))
+                    + p.title().substring(1) + ".").orElse("Nothing to do."));
+        }
+        return lines;
     }
 
     private Optional<Written> write(Collection<String> skippedHere, String processId,
@@ -137,7 +176,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
                 : maven(scenarios) ? ReviewLine.line(ReviewLine.version(), runUrl)
                 : gradle(scenarios) ? ReviewLine.gradleLine(runUrl) : null;
         String markdown = (replay == null ? "" : "```\n" + String.join("\n", replay.header()) + "\n```\n\n")
-                + summary.markdown() + (reviewLine == null ? ""
+                + summary.markdown(replay == null) + (reviewLine == null ? ""
                         : "\n#### Review this run in your checkout\n\n```\n" + reviewLine + "\n```\n"
                                 + (reviewLine.startsWith("./gradlew ") ? "\n" + ReviewLine.gradleNote(ReviewLine.version()) + "\n" : ""));
         Path file = evidenceDir.resolve(RunSummary.FILE);
@@ -157,7 +196,7 @@ public record RunSummaryWriter(Settings settings, Path workDir, Instant runStart
         if (reviewLine != null) {
             log.accept("review this run in your checkout: " + reviewLine);
         }
-        return Optional.of(new Written(file, replay));
+        return Optional.of(new Written(file, replay, replay == null ? logLines(evidenceDir, summary) : List.of()));
     }
 
     /** Whether the run's tests ran with Maven: their Replay lines say so. */

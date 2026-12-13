@@ -14,21 +14,32 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 
 | Wrapper | Assertions (besides the common ones) |
 |---|---|
-| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)) |
+| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` *(unreleased)* ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)) |
 | fields | `hasValue(..)`, `isEmpty()`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`, `hasLabel(..)` |
 | `UnifiedCheckbox` | `isChecked()`, `isNotChecked()`, `isIndeterminate()`, `hasLabel(..)` |
 | `UnifiedComboBox`, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |
 | `UnifiedMultiSelectComboBox` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 | `UnifiedLink` | `hasHref(..)` |
 | `UnifiedDialog`, `UnifiedConfirmDialog` | `isOpen()`, `isClosed()`, `hasHeaderTitle(..)` ([closed](#check-that-a-dialog-or-notification-closed)) |
-| `UnifiedNotification` | `isOpen()`, `isClosed()`, `hasText(..)` |
+| `UnifiedNotification` | `isOpen()`, `isClosed()`, `hasText(..)`, `hasTextMatching(regex)` *(unreleased)* |
 | `UnifiedTabSheet`, `UnifiedTabs` | `hasSelectedTab(..)`, `hasTabs(..)` |
 | `UnifiedDetails` | `isOpen()`, `isClosed()`, `hasSummaryText(..)` |
 | `UnifiedMenuBar` | `hasItems(..)`, `hasItems(path, ..)`, `hasItem(..)`, `hasItemEnabled(..)`, `hasItemDisabled(..)` |
+| `UnifiedList` | `hasItems(..)`, `hasItemsContaining(..)`, `hasItemsMatching(..)` *(unreleased)* ([plain HTML](components.md#plain-html-and-text)) |
 | `UnifiedGrid` | `hasRowCount(..)`, `isEmpty()`, `hasColumn(..)`, `doesNotHaveColumn(..)`, `hasColumnHeaders(..)` |
 | grid row | `exists()`, `doesNotExist()`, `hasCount(n)`, `hasCellText(column, text)`, `isSelected()`, `isNotSelected()`, `hasDetailsOpen()`, `hasDetailsClosed()` |
 | grid column | `hasCellTexts(..)`, `isSortedAscending()`, `isSortedDescending()` |
 | `UnifiedPage` | `isAt(View.class)`, `hasPath(..)`, `hasPathMatching(regex)`, `hasQueryParameter(..)`, `hasTitle(..)`, `hasNoErrors()` ([what the application logged](reports-and-failures.md#what-the-application-logged)), `hasNoUnnamedComponents()` *(unreleased)* ([Unnamed controls](reports-and-failures.md#unnamed-controls)), `hasNoHorizontalScroll()`, `hasNoLayoutFindings()` (browser only, [Layout](#layout)) |
+
+## A text the test only partly knows
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
+
+`hasText(..)` needs the whole text. When part of it isn't known in advance, such as a time, a date or a generated id, use `hasTextMatching(..)` with a regular expression that matches the whole text, as `hasPathMatching(..)` does for the path. It retries like `hasText`, and reads `see paragraph (id “showing”) with text matching “Shipment \d+”` in the reports. A compiled `Pattern` takes flags, such as `Pattern.CASE_INSENSITIVE`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:hasTextMatching"
+```
 
 ## Layout
 
@@ -77,7 +88,7 @@ The condition is retried as a whole. A lookup or a read inside it doesn't wait o
 
 ## Checking outside the UI
 
-Some checks are not about what the user sees: an order stored in the database, a file written, a mail sent. Put them in a Backend Step, so the reports show them among the User Steps and the run summary counts them as a check ([Scenarios without a check](reports-and-failures.md#scenarios-without-a-check)):
+Some checks are not about what the user sees: an order stored in the database, a file written, a mail sent. Put them in a Backend Step, so the reports show them among the User Steps and the run summary counts them as a check ([Tests without a check](reports-and-failures.md#tests-without-a-check)):
 
 ```java
 page.find(UnifiedButton.class).withText("Place order").click();
@@ -101,7 +112,7 @@ The report shows it as `backend: order is stored`. Its work runs once, with plai
 
 ## Checking that something is there, or gone
 
-Whether a component is there, and how many are, are assertions too: they retry like the others. There is no boolean `exists()`, and `all().isEmpty()` or `all().size()` reads once, without waiting, so a check built on it races the server ([A pause before a read](common-mistakes.md#waiting-with-a-sleep)).
+Whether a component is there, and how many are, are assertions too: they retry like the others. There is no boolean `exists()`, and `all().isEmpty()` or `all().size()` reads once, without waiting, so a check built on it races the server ([A pause before a read](common-mistakes.md#waiting-with-a-sleep)). `exists()` passes with one or more matches, and `hasCount(n)` checks an exact number:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:counting"

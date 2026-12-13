@@ -18,8 +18,8 @@ import java.util.Set;
  * The Unified Report (ADR 0039): one page, {@code report.html}, that shows a run's evidence to a person, opened from
  * disk. The run writes it into its evidence directory with what it reads:
  * <ul>
- * <li>{@value #ASSETS_DIR}/: the page's script and stylesheet, and the Vaadin web components and Aura it is built
- * from, a bundle committed to this jar ({@code report-bundle/README.md});</li>
+ * <li>{@value #ASSETS_DIR}/: the page's script and stylesheet, its glossary, and the Vaadin web components and Aura
+ * it is built from, a bundle committed to this jar ({@code report-bundle/README.md});</li>
  * <li>{@value #DATA_FILE}: the run's {@code summary.json} and each scenario's {@code user-steps.json}, as they are,
  * which the page reads with a {@code <script>}, since a page opened from a file can't {@code fetch()} them;</li>
  * <li>{@value #TEXTS_FILE} in each scenario's directory: the text evidence its steps and failure name (component
@@ -44,7 +44,8 @@ public final class UnifiedReport {
     public static final String TREE_TARGET_MARK = "  ← this step";
 
     /** The page's files in {@value #ASSETS_DIR}/, from this package's resources. */
-    static final List<String> ASSETS = List.of("vaadin-components.js", "aura.css", "report.js", "report.css");
+    static final List<String> ASSETS = List.of("vaadin-components.js", "aura.css", "glossary.js", "report.js",
+            "report.css");
 
     /** A text evidence file larger than this is linked, not loaded into the page. */
     static final long MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -97,9 +98,33 @@ public final class UnifiedReport {
             first = false;
             texts(dir, s);
         }
-        data.append("\n}").append(more).append("};\n");
+        data.append("\n}").append(conversation(evidenceDir)).append(more).append("};\n");
         Files.writeString(evidenceDir.resolve(DATA_FILE), data, StandardCharsets.UTF_8);
         Files.write(evidenceDir.resolve(FILE), resource(FILE));
+    }
+
+    /** The conversation a Replay saved in its directory, with its answers ({@value #CONVERSATION_FILE}). */
+    public static final String CONVERSATION_FILE = "conversation.json";
+
+    /**
+     * A Replay's {@value #CONVERSATION_FILE}, the commands with their answers (#1085), as {@code conversation} of
+     * {@code window.unifiedReport}: what was tried on the page, for its report. Empty when the directory has none, or
+     * one that isn't a JSON object.
+     */
+    private static String conversation(Path evidenceDir) throws IOException {
+        Path file = evidenceDir.resolve(CONVERSATION_FILE);
+        if (!Files.isRegularFile(file)) {
+            return "";
+        }
+        String json = Files.readString(file, StandardCharsets.UTF_8).strip();
+        try {
+            if (!(com.vaadin.testing.unified.internal.steps.JsonReader.parse(json) instanceof Map<?, ?>)) {
+                return "";
+            }
+        } catch (RuntimeException e) {
+            return "";
+        }
+        return ",\nconversation: " + json;
     }
 
     /** Writes the scenario's {@value #TEXTS_FILE}: each text file its steps and failure name, by its path there. */
@@ -191,7 +216,7 @@ public final class UnifiedReport {
             boolean recorded = files.anyMatch(f -> f.getFileName().toString()
                     .equals(com.vaadin.testing.unified.spi.AdapterSession.VIDEO_FILE)
                     && !evidenceDir.relativize(f).startsWith("replay"));
-            return recorded ? java.util.Optional.of("Video Walkthroughs: " + page.toUri() + "#view=video"
+            return recorded ? java.util.Optional.of("Videos: " + page.toUri() + "#view=video"
                     + "   (open it in a browser)") : java.util.Optional.empty();
         } catch (IOException | RuntimeException e) {
             return java.util.Optional.empty();

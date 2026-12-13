@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /**
  * The run's {@code summary.md} (spec chapter 12, "Reports"), built from the {@code user-steps.json} of the run's
- * tests: a header with the counts, "Changed in this PR" when a base ref is known, the failed scenarios, then the
- * passing scenarios without a check. A changed scenario's User Steps are diffed against the {@link BaseRun} when
+ * tests: a header with the counts, then what the report's To do list says, in the same order (ADR 0041, #1086),
+ * then "Changed in this PR" when a base ref is known, the failed tests, then the passing tests without a check. A changed scenario's User Steps are diffed against the {@link BaseRun} when
  * there is one.
  * Passing scenarios count in the header only: a run's list of them is long to scroll past on the job summary,
  * and each one's User Steps are in its own {@code user-steps.txt}.
@@ -64,22 +64,72 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         return disabled + scenarios.stream().filter(ScenarioResult::aborted).count();
     }
 
+    /**
+     * The run's To-dos, in the order to do them, as {@code summary.json} and the report have them (ADR 0041), Later
+     * last.
+     */
+    public List<RunProblems.Problem> todos() {
+        return RunProblems.of(scenarios, tool, comparisons);
+    }
+
+    /** {@code summary.md}: what the report's To do list says, in the same order, then the run in detail. */
     public String markdown() {
+        return markdown(true);
+    }
+
+    /**
+     * {@code summary.md}: the header; with {@code todos}, what the report's home page says, in the same order (ADR
+     * 0041): the sentence, the To-dos, each linked to its page in {@code report.html}, and Later in a line; then the
+     * run in detail. A Replay's summary has no To-dos, as its report has none.
+     */
+    public String markdown(boolean todos) {
         StringBuilder md = new StringBuilder();
         md.append("### Unified UI Tests · ").append(tool).append(" · ").append(passed()).append(" passed, ")
                 .append(failed()).append(" failed, ").append(skipped()).append(" skipped\n");
+        if (todos) {
+            todoList(md);
+        }
         if (changes != null) {
             changed(md);
         }
         List<ScenarioResult> failed = scenarios.stream().filter(ScenarioResult::failed).toList();
         if (!failed.isEmpty()) {
-            md.append("\n#### Failed scenarios\n");
+            md.append("\n#### Failed tests\n");
             failed.forEach(s -> failed(md, s));
         }
         comparisons.forEach(c -> compared(md, c));
         unchecked(md);
         unnamed(md);
         return md.toString();
+    }
+
+    /**
+     * The To do list, as the report's home page opens with it: the sentence, then each To-do in order, {@code N.
+     * <what to do>: <test> — <why>}, linked to its page ({@code report.html#todo=N}, next to {@code summary.md}),
+     * then Later in a line.
+     */
+    private void todoList(StringBuilder md) {
+        List<RunProblems.Problem> all = todos();
+        List<RunProblems.Problem> todo = all.stream().filter(p -> !p.kind().equals("later")).toList();
+        md.append('\n').append(markdown(RunProblems.headline(failed(), all))).append('\n');
+        if (!todo.isEmpty()) {
+            md.append('\n');
+            for (int i = 0; i < todo.size(); i++) {
+                RunProblems.Problem p = todo.get(i);
+                md.append(i + 1).append(". [").append(markdown(p.name())).append("](")
+                        .append(todoLink(i + 1)).append("): ").append(markdown(p.testInWords())).append(" — ")
+                        .append(markdown(p.title())).append('\n');
+            }
+        }
+        all.stream().filter(p -> p.kind().equals("later")).findFirst().ifPresent(p -> md.append("\n**Later:** ")
+                .append(markdown(Character.toLowerCase(p.title().charAt(0)) + p.title().substring(1)))
+                .append(", listed under *Tests without a check* below.")
+                .append('\n'));
+    }
+
+    /** A To-do's page in the report, as a link from a file next to it: {@code report.html#todo=2}. */
+    public static String todoLink(int number) {
+        return com.vaadin.testing.unified.internal.report.UnifiedReport.FILE + "#todo=" + number;
     }
 
     /**
@@ -132,7 +182,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         md.append('\n').append(p.comparison().sameCode(revision).orElse(true) ? "" : "**Not the same code.** ")
                 .append(sameCodeLine(p.comparison(), RunSummary::code)).append('\n');
         if (p.scenarios().isEmpty()) {
-            md.append("\nNo scenario that ran on both apps is marked `@ParityCheck`.\n");
+            md.append("\nNo test that ran on both apps is marked `@ParityCheck`.\n");
         }
         paritySide(md, p, "Fails on the migrated app only", p.failedMigratedOnly(), true);
         paritySide(md, p, "Fails on both", p.failedBoth(), false);
@@ -186,10 +236,10 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         return s.failure() == null ? Map.of() : s.failure();
     }
 
-    /** {@code 118 scenarios ran on both Testing Tools: 1 ends differently, …}, then those that ran on one only. */
+    /** {@code 118 tests ran on both Testing Tools: 1 ends differently, …}, then those that ran on one only. */
     String comparedLead(RunComparison c) {
         StringBuilder lead = new StringBuilder();
-        lead.append(c.both()).append(c.both() == 1 ? " scenario ran" : " scenarios ran")
+        lead.append(c.both()).append(c.both() == 1 ? " test ran" : " tests ran")
                 .append(" on both Testing Tools: ");
         if (c.differences().isEmpty()) {
             lead.append("same result and same User Steps on each.");
@@ -270,10 +320,10 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         if (unchecked.isEmpty() && escapeHatch.isEmpty()) {
             return;
         }
-        md.append("\n#### Scenarios without a check\n\n");
+        md.append("\n#### Tests without a check\n\n");
         if (!unchecked.isEmpty()) {
             md.append(unchecked.size())
-                    .append(unchecked.size() == 1 ? " passing scenario ends" : " passing scenarios end")
+                    .append(unchecked.size() == 1 ? " passing test ends" : " passing tests end")
                     .append(" on User Steps that nothing checks: no `see` step follows them, and the test reads no")
                     .append(" value after them.\n\n");
             for (ScenarioResult s : unchecked.subList(0, Math.min(UNCHECKED_LISTED, unchecked.size()))) {
@@ -311,7 +361,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
      * passing scenarios used ..} when no other scenario is listed before them.
      */
     static String escapeHatchLead(int count, boolean afterOthers) {
-        return count + (afterOthers ? " more" : count == 1 ? " passing scenario" : " passing scenarios")
+        return count + (afterOthers ? " more" : count == 1 ? " passing test" : " passing tests")
                 + " used the Escape Hatch and " + (count == 1 ? "ends" : "end")
                 + " on User Steps the report sees no check for";
     }
@@ -342,7 +392,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         }
         md.append("\n#### Unnamed controls\n\n");
         if (!unnamed.isEmpty()) {
-            md.append(unnamed.size()).append(unnamed.size() == 1 ? " scenario shows" : " scenarios show")
+            md.append(unnamed.size()).append(unnamed.size() == 1 ? " test shows" : " tests show")
                     .append(" fields, buttons or dialogs with no label, text or accessible name, which users of a")
                     .append(" screen reader can't name either.\n\n");
             for (ScenarioResult s : unnamed.subList(0, Math.min(UNNAMED_LISTED, unnamed.size()))) {
@@ -361,7 +411,7 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         }
         if (notLookedFor > 0) {
             md.append(unnamed.isEmpty() ? "" : "\n").append("Not looked for in ").append(notLookedFor)
-                    .append(notLookedFor == 1 ? " scenario" : " scenarios")
+                    .append(notLookedFor == 1 ? " test" : " tests")
                     .append(": View Diffs are off (`vaadin.testing.view-diffs=off`), and the Unnamed Controls are read")
                     .append(" from their views.\n");
         }
@@ -371,10 +421,10 @@ public record RunSummary(String tool, List<ScenarioResult> scenarios, int disabl
         md.append("\n#### Changed in this PR\n\n");
         List<ScenarioResult> touched = scenarios.stream().filter(changes::touches).toList();
         if (touched.isEmpty()) {
-            md.append("No scenario calls code changed since ").append(code(changes.baseRef())).append(".\n");
+            md.append("No test calls code changed since ").append(code(changes.baseRef())).append(".\n");
             return;
         }
-        md.append(touched.size()).append(touched.size() == 1 ? " scenario calls" : " scenarios call")
+        md.append(touched.size()).append(touched.size() == 1 ? " test calls" : " tests call")
                 .append(" code changed since ").append(code(changes.baseRef())).append(".\n");
         if (base != null && base.isEmpty()) {
             md.append("No base run found to compare their User Steps with.\n");

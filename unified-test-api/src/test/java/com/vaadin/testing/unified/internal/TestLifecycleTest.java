@@ -48,6 +48,8 @@ class TestLifecycleTest {
         /** The Testing Tool's evidence files; null for a screenshot named as asked, in the directory asked. */
         List<Path> evidence;
         IOException evidenceFailure;
+        /** A text the Testing Tool writes as its failure evidence, failure.tree.txt, as Browserless does; null for none. */
+        String evidenceText;
         boolean traces;
         /** What find returns: nothing by default. */
         List<com.vaadin.testing.unified.UnifiedElement> found = List.of();
@@ -82,6 +84,12 @@ class TestLifecycleTest {
                             case "writeFailureEvidence" -> {
                                 if (evidenceFailure != null) {
                                     throw evidenceFailure;
+                                }
+                                if (evidenceText != null) {
+                                    Path tree = ((Path) args[0]).resolve(args[1] + ".tree.txt");
+                                    Files.createDirectories(tree.getParent());
+                                    Files.writeString(tree, evidenceText);
+                                    yield com.vaadin.testing.unified.spi.Evidence.of(List.of(tree));
                                 }
                                 yield com.vaadin.testing.unified.spi.Evidence.of(evidence != null ? evidence
                                         : List.of(((Path) args[0]).resolve(args[1] + ".png")));
@@ -1164,6 +1172,22 @@ class TestLifecycleTest {
             assertTrue(failure.getMessage().contains(shown), failure.getMessage());
             assertTrue(failure.getMessage().contains("“••••” signed in"), failure.getMessage());
         }
+    }
+
+    @Test
+    void theTestingToolsTextEvidenceHidesTheSecretsAsTheReportsDo() throws Exception {
+        session.evidenceText = "Location: /review?token=60b4c2\n└── MockedUI[]\n";
+        TestLifecycle.OpenTest test = lifecycle("browserless").open(new PlainContext(Plain.class, null),
+                new StepRecorder(), SAVES);
+        test.page().navigate("review?token=" + test.page().secret("60b4c2"));
+
+        test.close(new AssertionError("expected 'Saved'"), SAVES);
+
+        Path dir = lifecycle("browserless").testEvidenceDir(SAVES);
+        assertEquals("Location: /review?token=••••\n└── MockedUI[]\n",
+                Files.readString(dir.resolve("failure.tree.txt")));
+        assertTrue(Files.readString(dir.resolve("user-steps.txt")).contains("open “review?token=••••”"),
+                Files.readString(dir.resolve("user-steps.txt")));
     }
 
     @Test

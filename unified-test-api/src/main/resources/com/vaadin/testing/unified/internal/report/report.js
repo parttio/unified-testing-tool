@@ -3,16 +3,22 @@
  *
  * It reads window.unifiedReport, which data.js sets: the run's summary.json and each scenario's user-steps.json as
  * they are. Views, in the URL's hash so that a link or the Back button can return to them:
- *  - a run's own report opens on its To-dos (#1050): the headline, then each To-do by the application's views it
- *    shows in; a To-do opens a coach for one test (#1051): Understand, See it, Fix, Recheck. Its side panel keeps
- *    only ways to browse (#1056): All tests, Video Walkthroughs, Changed in this PR, each a searchable grid that names
- *    each scenario's To-do;
- *  - a report without To-dos, a Replay's, has the lists instead: Failed, Needs a look, Passed, …, with what to look at;
- *  - a scenario: the side panel becomes it (why it failed, its To-dos, then its User Steps), the main area the
- *    selected step's evidence, in sections that stay open from step to step.
+ *  - a run's own report opens on its To do list (#1050, #1082): the headline, how many are done in this session, then
+ *    the To-dos in order, Start on the next; the map of its views is a page of its own (#view=map); a To-do opens a
+ *    coach for one test (#1051): Understand, See it, Fix, Recheck. Its main menu keeps only ways to browse (#1056):
+ *    All tests, Videos, Changed in this PR, each a searchable grid that names each scenario's To-do;
+ *  - a report written before To-dos (ADR 0041) opens on All tests;
+ *  - a Replay's report, and a recheck job's, is a page of the To-do it was run for (#1085): a verdict, the steps,
+ *    what was tried on the page or what changed since the run, the page and the video;
+ *  - a scenario, Test details: a page of two columns, the test and its User Steps, then the selected step's evidence,
+ *    in sections that stay open from step to step.
+ * Every page is in one shell (#1081): a top bar naming the run in words, a main menu on the left (To do, All tests,
+ * Videos, Compare, Help) that folds into a drawer, and a breadcrumb whose Back returns to where the page was opened
+ * from. A Replay's and a recheck's shell are the run's they were run on: its words, its menu, its To-do.
  * CompareRuns writes the same page for runs compared (#1035): summary.runs lists them, each scenario has its tool.
  * Its To-dos (#1057) are a scenario that differs on another Testing Tool, and what a Viewport loses, whose coach
- * shows both sides; the Viewports views keep each Viewport Comparison as a table.
+ * shows both runs side by side; its Compare page (#1094, #view=compare) is a table of tests × runs for each
+ * comparison, Testing Tools, a Parity Check or Viewports, each cell opening that test on that run.
  * A scenario's text evidence (component trees, Findable Views, network requests) is in its report-texts.js,
  * loaded by a <script> when the scenario is opened. Screenshots and videos are linked files.
  */
@@ -28,8 +34,10 @@
   /** Runs compared by CompareRuns, rather than one run. */
   const COMPARED = Array.isArray(SUM.runs);
   const app = document.getElementById('app');
-  const drawer = document.getElementById('side');
-  const main = document.getElementById('main');
+  /** The test page's own left column (#1081), once a test is open. */
+  let drawer = null;
+  /** Where a view draws: the page under the shell's breadcrumb. */
+  let main = document.getElementById('main');
 
   // ---------------------------------------------------------------------------------------------- words and marks
 
@@ -40,16 +48,73 @@
   const TOOLS = { browserless: 'Browserless', playwright: 'Playwright', selenium: 'Selenium', vaadin8: 'Vaadin 8' };
   const toolName = (id) => TOOLS[id] || id || '';
 
+  // ---------------------------------------------------------------------------------------------- help in place (#1084)
+
+  /** The report's glossary, glossary.js: each word's definition in plain words, for its underlined words and Help. */
+  const GLOSSARY = Array.isArray(window.unifiedGlossary) ? window.unifiedGlossary : [];
+  const GLOSS = new Map(GLOSSARY.map((g) => [g.term, g]));
+  const termId = (t) => 'def-' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  /**
+   * A word of the glossary where the report's own text uses it, never in the run's (a step's text): underlined, its
+   * definition its description, shown on hover and on focus. Only in text, never inside a link or a button.
+   */
+  const term = (t, shown) => `<span class="term" tabindex="0" data-term="${esc(t)}" aria-describedby="${termId(t)}">${esc(shown || t)}</span>`;
+  /** What a page is for and what to do next, in one line at its top (ADR 0041): on a run's own report's pages. */
+  const intro = (html) => `<p class="intro" id="intro"><span class="q" aria-hidden="true"></span><span>${html}</span></p>`;
+
+  /** The definitions the underlined words point to, and the one tooltip that shows them. */
+  function initTerms() {
+    const defs = document.createElement('div');
+    defs.id = 'glossary-defs';
+    defs.hidden = true;
+    defs.innerHTML = GLOSSARY.map((g) => `<span id="${termId(g.term)}">${esc(g.def)}</span>`).join('');
+    const tip = document.createElement('div');
+    tip.id = 'term-tip';
+    tip.className = 'term-tip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    document.body.append(defs, tip);
+    let shown = null;
+    const show = (el) => {
+      const g = GLOSS.get(el.dataset.term);
+      shown = el;
+      tip.textContent = g ? g.def : '';
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const below = r.bottom + 6 + h <= innerHeight || r.top - 6 - h < 0;
+      tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      tip.style.top = (below ? r.bottom + 6 : r.top - 6 - h) + 'px';
+    };
+    const hide = (el) => {
+      if (el && el !== shown) return;
+      shown = null;
+      tip.hidden = true;
+    };
+    document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('.term'); if (el) show(el); });
+    document.addEventListener('mouseout', (e) => {
+      const el = e.target.closest && e.target.closest('.term');
+      if (el && !(e.relatedTarget && el.contains(e.relatedTarget)) && document.activeElement !== el) hide(el);
+    });
+    document.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('term')) show(e.target); });
+    document.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('term')) hide(e.target); });
+    addEventListener('scroll', () => hide(), true);
+    // Esc closes the definition first, then the Help panel, before it means Back on the page
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!tip.hidden) { hide(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (S.help && e.target.closest && !e.target.closest('vaadin-text-field, input, textarea, select')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeHelp();
+      }
+    }, true);
+  }
+
   function duration(ms) {
     if (ms == null) return '';
     if (ms < 1000) return `${ms} ms`;
     if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
     return `${Math.floor(ms / 60000)} min ${Math.floor((ms % 60000) / 1000)} s`;
-  }
-
-  function when(iso) {
-    const d = new Date(iso);
-    return isNaN(d) || d.getTime() <= 0 ? '' : d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
   }
 
   function statusMark(status) {
@@ -148,122 +213,388 @@
     return sc._search;
   }
 
-  /** What a reviewer should look at in a scenario: a line per kind, never one per step. */
-  function attention(sc) {
-    const out = [];
-    const kinds = {};
-    for (const f of sc.findings || []) kinds[f.kind] = (kinds[f.kind] || 0) + 1;
-    const words = {
-      'not-asserted': ['action not asserted', 'actions not asserted'], 'partly-asserted': ['action partly asserted', 'actions partly asserted'],
-      'changed-nothing': ['action changed nothing', 'actions changed nothing'], 'misplaced-assertion': ['misplaced assertion', 'misplaced assertions'],
-    };
-    for (const [k, n] of Object.entries(kinds)) out.push({ level: 'warning', text: plural(n, ...(words[k] || [k, k])) });
-    const layout = layoutFindingCount(sc);
-    if (layout) out.push({ level: 'warning', text: plural(layout, 'Layout Finding', 'Layout Findings') });
-    if ((sc.unnamed || []).length) out.push({ level: 'warning', text: plural(sc.unnamed.length, 'Unnamed Control', 'Unnamed Controls') });
-    if (sc.unchecked) out.push(uncheckedBadge(sc));
-    for (const d of sc.differsOn || []) {
-      out.push({ level: 'info', text: d.status !== sc.status ? `${d.status} on ${toolName(d.tool)}` : `different steps on ${toolName(d.tool)}` });
-    }
-    return out;
-  }
   const uncheckedBadge = (sc) => ({ level: 'warning', text: sc.escapeHatch ? 'Escape Hatch, no check seen' : sc.unchecked === 'all' ? 'no check' : 'ends without a check' });
-  function layoutFindingCount(sc) {
-    if (sc._layout == null) {
-      sc._layout = 0;
-      for (const r of stepRows(sc)) sc._layout += (r.e.layout && r.e.layout.findings || []).length;
-    }
-    return sc._layout;
-  }
   const badges = (list) => list.map((a) => `<span class="badge ${a.level}">${esc(a.text)}</span>`).join(' ');
 
   // ---------------------------------------------------------------------------------------------- the views' state
 
   const changedRun = SUM.changedSince != null;
   const VIEWS = [];
-  /** A run's own report, which summary.json gives its To-dos (#1049): it opens on them; a Replay's keeps the lists. */
-  const GUIDED = !SUM.replay && typeof SUM.headline === 'string';
-  const TODOS = GUIDED ? (SUM.todos || []) : [];
+  /** A Replay's report (ADR 0026): its summary.json says what it replayed, and how it ended. */
+  const REPLAY = SUM.replay || null;
+  /**
+   * A job's report in the Review Session (#1085): where the page is, from the session's directory, as the job's
+   * directory names it; null for any other page. A recheck's is its job's report.html, a Replay's its job's
+   * replay/<Class>.<method>/report.html.
+   */
+  const JOB_PAGE = (() => {
+    const m = /\/session\/(\d+)-(recheck|replay)-[^/]*\/(replay\/[^/]+\/)?report\.html$/.exec(decodeURIComponent(location.pathname));
+    if (!m || (m[2] === 'replay') !== !!m[3] || (m[2] === 'replay') !== !!REPLAY) return null;
+    return { id: Number(m[1]), action: m[2], up: m[3] ? '../../../' : '../' };
+  })();
+  /** A recheck's report: a page of the To-do it rechecked, not a run's report with its own To do list. */
+  const RECHECK = !!JOB_PAGE && JOB_PAGE.action === 'recheck';
+  /** A page of a To-do of another run (#1085): a Replay's report, or a recheck's. */
+  const AWAY = !!REPLAY || RECHECK;
+  /** A job's report served by the Review Server: the base's report is at its root. */
+  const SERVED_SESSION = /^https?:$/.test(location.protocol) && /^\/session\//.test(location.pathname);
+  /** The run a Replay's or a recheck's page is of, once read (#1085); null when it isn't on this machine. */
+  let ORIGIN = null;
+  /** The Review Session, from session.js, on a job's page; null elsewhere. */
+  let SESSION = null;
+  /** A run's own report, which summary.json gives its To-dos (#1049): it opens on them; one written before, on All tests. */
+  const HAS_TODOS = !AWAY && typeof SUM.headline === 'string';
+  const TODOS = HAS_TODOS ? (SUM.todos || []) : [];
   const unchecked = SCENARIOS.filter((s) => s.unchecked);
-  const changedView = () => changedRun && VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change), cls: '' });
-  if (GUIDED) {
+  // a Replay's or a recheck's page first (#1085), else the To do list, else All tests
+  if (AWAY) VIEWS.push({ id: REPLAY ? 'replay' : 'recheck', label: REPLAY ? 'Replay' : 'Recheck', list: SCENARIOS });
+  if (HAS_TODOS) {
     const dirs = new Set(TODOS.flatMap((p) => p.scenarios || []));
-    VIEWS.push({ id: 'home', label: 'To do', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)), count: TODOS.filter((p) => p.kind !== 'later').length,
-      cls: SUM.failed ? 'error' : 'warning' });
-    changedView();
-    // the tests that end without a check, which the To-dos list under Later, open from there
-    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '', hidden: true });
-  } else {
-    VIEWS.push({ id: 'failed', label: 'Failed', list: SCENARIOS.filter((s) => s.status === 'failed'), cls: 'error' });
-    changedView();
-    VIEWS.push({ id: 'look', label: 'Needs a look', list: SCENARIOS.filter((s) => s.status === 'failed' || attention(s).length > 0), cls: 'warning' });
-    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked, cls: '' });
+    VIEWS.push({ id: 'home', label: 'To do', list: SCENARIOS.filter((s) => dirs.has(s.evidenceDir)) });
   }
-  // the Viewport Comparisons of runs compared: each a table of scenarios against Viewports, which no To-do replaces
-  (R.viewportComparisons || []).forEach((vc, i) => {
-    const runs = new Set(vc.scenarios.flatMap((x) => Object.values(x.evidenceDirs || {})));
-    const fails = vc.scenarios.filter((x) => Object.values(x.status).some((st) => st !== 'passed')).length;
-    VIEWS.push({ id: 'viewports-' + vc.tool, label: `Viewports on ${toolName(vc.tool)}`, list: SCENARIOS.filter((s) => runs.has(s.evidenceDir)),
-      viewports: vc, index: i, count: vc.scenarios.length, cls: fails ? 'error' : '', compare: true });
-  });
+  if (changedRun) VIEWS.push({ id: 'changed', label: 'Changed in this PR', list: SCENARIOS.filter((s) => s.change) });
+  if (HAS_TODOS) {
+    // the tests that end without a check, which the To-dos list under Later, open from there
+    if (unchecked.length) VIEWS.push({ id: 'unchecked', label: 'Without a check', list: unchecked });
+    // the map of views, a page of its own from the To do list (#1082)
+    VIEWS.push({ id: 'map', label: 'Where they are in the app', list: [] });
+  }
+  // runs compared, Testing Tools, a Parity Check or Viewports: one Compare page of tests × runs (#1094)
+  const COMPARISONS = comparisons();
+  if (COMPARISONS.length) {
+    VIEWS.push({ id: 'compare', label: 'Compare', list: [...new Set(COMPARISONS.flatMap((c) => c.rows.flatMap((r) => r.cells.map((x) => x.sc).filter(Boolean))))] });
+  }
   const recorded = SCENARIOS.filter((s) => s.us.video && s.us.video.file);
-  if (recorded.length) VIEWS.push({ id: 'video', label: 'Video Walkthroughs', list: recorded, cls: '' });
-  if (!GUIDED) VIEWS.push({ id: 'passed', label: 'Passed', list: SCENARIOS.filter((s) => s.status === 'passed'), cls: '' });
-  VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS, cls: '' });
+  if (recorded.length) VIEWS.push({ id: 'video', label: 'Videos', list: recorded });
+  VIEWS.push({ id: 'all', label: 'All tests', list: SCENARIOS });
   const view = (id) => VIEWS.find((v) => v.id === id);
-  const firstView = view('home') || (changedRun && view('changed').list.length ? view('changed') : null)
-    || (view('failed').list.length ? view('failed') : null) || (view('look').list.length ? view('look') : view('all'));
+  const firstView = AWAY || HAS_TODOS ? VIEWS[0] : view('all');
 
   // open: which evidence sections are open, kept from step to step and scenario to scenario
-  const S = { view: firstView.id, query: '', open: { video: true, page: true, changes: true, failure: true } };
+  const S = { view: firstView.id, query: '', open: { video: true, page: true, view: true, changes: true, failure: true, tried: true, ended: true, since: true } };
+  initShell();
+  initTerms();
 
   /** The state in the URL's hash: #view=failed&q=save, or #scenario=<evidence dir>&step=3&view=failed. */
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
     const v = p.get('view');
-    S.view = v && view(v) ? v : firstView.id;
+    // the Viewports table of before #1094, #view=viewports-playwright, is the Compare page now
+    S.view = v && view(v) ? v : v && /^viewports-/.test(v) && view('compare') ? 'compare' : firstView.id;
     S.query = (p.get('q') || '').trim().toLowerCase();
     S.scenario = p.get('scenario') ? byDir.get(p.get('scenario')) || null : null;
     S.step = p.get('step');
     // a To-do's coach: #todo=2&stage=1&tab=video, its number counted from 1 as the home page shows it; an old
     // #problem=2 (before #1080) still opens its To-do
     const n = Number(p.get('todo') ?? p.get('problem'));
-    S.todo = GUIDED && !S.scenario && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
+    const todo = HAS_TODOS && Number.isInteger(n) && TODOS[n - 1] && TODOS[n - 1].kind !== 'later' ? n - 1 : null;
     S.stage = Math.min(3, Math.max(0, Number(p.get('stage')) || 0));
     S.tab = p.get('tab');
+    S.todo = S.scenario ? null : todo;
+    // the test a To-do's coach shows: the one it was opened from (#1083), else the To-do's first
+    S.test = S.scenario ? null : p.get('test');
+    // a test's page opened from a To-do's coach keeps where it came from, for its breadcrumb and Back (#1081): the
+    // coach of that To-do on this test
+    S.from = S.scenario && todo != null ? { todo, stage: S.stage, tab: S.tab, test: S.scenario.evidenceDir } : null;
     // the home page's filter: only the To-dos in tests this PR changed
     S.changed = p.get('changed') === '1';
-    // a Viewport Comparison's cell: its scenario's row and the Viewport
-    S.cell = p.get('row') != null && p.get('size') ? { row: Number(p.get('row')), size: p.get('size') } : null;
+    // the Compare page's filter: every test, not only those that differ
+    S.all = p.get('all') === '1';
   }
   function writeHash(push) {
     const p = new URLSearchParams();
     if (S.scenario) p.set('scenario', S.scenario.evidenceDir);
     if (S.scenario && S.step) p.set('step', S.step);
+    if (S.scenario && S.from) {
+      p.set('todo', S.from.todo + 1);
+      if (S.from.stage) p.set('stage', S.from.stage);
+      if (S.from.tab && S.from.stage === 1) p.set('tab', S.from.tab);
+    }
     if (!S.scenario && S.todo != null) {
       p.set('todo', S.todo + 1);
       if (S.stage) p.set('stage', S.stage);
       if (S.tab && S.stage === 1) p.set('tab', S.tab);
+      if (testParam(S.todo, S.test)) p.set('test', S.test);
     }
     if (S.view !== firstView.id) p.set('view', S.view);
     if (!S.scenario && S.todo == null && S.changed && S.view === 'home') p.set('changed', '1');
     if (S.query) p.set('q', S.query);
-    if (!S.scenario && S.cell && view(S.view).viewports) {
-      p.set('row', S.cell.row);
-      p.set('size', S.cell.size);
-    }
+    if (S.all && S.view === 'compare') p.set('all', '1');
     const hash = '#' + p.toString();
     if (hash === location.hash || (hash === '#' && !location.hash)) return;
     if (push) history.pushState(null, '', hash);
     else history.replaceState(null, '', hash);
   }
+  /** The test of a To-do's coach, in its hash only when it isn't the To-do's first. */
+  const testParam = (todo, test) => !!test && ((TODOS[todo] || {}).scenarios || []).indexOf(test) > 0;
   function render() {
-    if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.todo == null)) { PLAYER.stop(); PLAYER = null; }
+    if (PLAYER && (S.scenario ? PLAYER.sc !== S.scenario : S.todo == null && !awayPage())) { PLAYER.stop(); PLAYER = null; }
     if (S.scenario) scenarioView();
     else if (S.todo != null) coachView();
     else runView();
   }
+  /** A Replay's or a recheck's own page, not its Test details. */
+  const awayPage = () => AWAY && !S.scenario && S.view === firstView.id;
   addEventListener('popstate', () => { readHash(); render(); });
+
+  // ---------------------------------------------------------------------------------------------- the shell (#1081)
+
+  /*
+   * The guided report's shell, on every one of its pages (ADR 0041): a top bar naming the run in words, a main menu
+   * as a rail on the left (a drawer below about 50rem), and under the top bar the Experimental notice and a
+   * breadcrumb that says where you are and the way back.
+   */
+  function initShell() {
+    app.classList.add('guided');
+    const brand = document.getElementById('brand');
+    const top = document.createElement('header');
+    top.className = 'topbar';
+    top.slot = 'navbar';
+    brand.removeAttribute('slot');
+    top.append(brand);
+    top.insertAdjacentHTML('beforeend', '<p class="run-words" id="run-words"></p>');
+    app.append(top);
+    app.querySelector('vaadin-drawer-toggle').setAttribute('aria-label', 'Show or hide the main menu');
+    const rail = document.getElementById('side');
+    rail.id = 'rail';
+    rail.className = 'rail';
+    const shellMain = main;
+    shellMain.removeAttribute('id');
+    shellMain.className = 'shell';
+    shellMain.innerHTML = `<div class="shell-top"><div id="notice"></div><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <section class="help" id="help" aria-labelledby="help-title" hidden></section></div><div class="content page" id="main"></div>`;
+    main = shellMain.querySelector('#main');
+    rail.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-view]');
+      if (a) {
+        e.preventDefault();
+        go({ view: a.dataset.view });
+        return;
+      }
+      if (e.target.closest('#help-toggle')) toggleHelp();
+    });
+    shellMain.querySelector('#crumbs').addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-crumb]');
+      if (!a) return;
+      const k = a.dataset.crumb;
+      const c = k === 'back' ? CRUMBS.back : CRUMBS.list[Number(k)];
+      // a crumb of the run a Replay or a recheck is a page of is a link to its report
+      if (!c || !c.go) return;
+      e.preventDefault();
+      c.go();
+    });
+  }
+
+  /**
+   * The run in words, as the top bar names it: its Testing Tool, when, its commit, and its counts. A Replay's and a
+   * recheck's top bar names the run they were run on, once it is read; a Replay of a run not on this machine names
+   * itself.
+   */
+  function runWords() {
+    const sum = AWAY && ORIGIN ? ORIGIN.sum : SUM, compared = Array.isArray(sum.runs);
+    const parts = [];
+    if (compared) parts.push(`<b>Runs compared</b> on ${esc(andList([...new Set(sum.runs.map((r) => toolName(r.tool)))]))}`);
+    else parts.push(`<b>${esc(toolName(sum.tool))} ${REPLAY && !ORIGIN ? 'Replay' : 'run'}</b>`);
+    const at = shortWhen(REPLAY && !ORIGIN ? (SCENARIOS[0] || {}).startedAt : sum.startedAt);
+    if (at) parts.push(esc(at));
+    if (!compared && sum.commit) parts.push(`commit <code>${esc(sum.commit.slice(0, 7))}</code>${sum.uncommittedChanges ? ' with uncommitted changes' : ''}`);
+    const total = sum.passed + sum.failed + sum.skipped;
+    if (!(REPLAY && !ORIGIN)) parts.push(`<span class="ok">${sum.passed} of ${plural(total, 'test', 'tests')} passed</span>${sum.failed ? `, <span class="ko">${sum.failed} failed</span>` : ''}${sum.skipped ? `, ${sum.skipped} skipped` : ''}`);
+    return parts.join('<span class="sep" aria-hidden="true"> · </span>');
+  }
+  const andList = (xs) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  /** When the run started, in the reader's time: “3 Dec 17:25”, with its year when it isn't this one. */
+  function shortWhen(iso) {
+    const d = new Date(iso || '');
+    if (isNaN(d) || d.getTime() <= 0) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /** Every test of the run, as the top bar counts them: those it skipped without starting are in no list. */
+  const testCount = () => SUM.passed + SUM.failed + SUM.skipped;
+  /** The views runs are compared in: the Compare page of runs compared (#1094), Changed in this PR against the base. */
+  const compareViews = () => VIEWS.filter((v) => v.id === 'compare' || v.id === 'changed');
+  const todosLeft = () => TO_FIX.filter((p) => rechecked(p) !== 'fixed').length;
+  /** The main menu's item the page is under. */
+  function menuItem() {
+    if (AWAY) return ORIGIN && ORIGIN.todo != null ? 'home' : ORIGIN ? 'all' : 'here';
+    if (S.scenario && S.from) return 'home';
+    // a To-do opened from the Compare page is under Compare (#1094)
+    if (!S.scenario && S.todo != null) return S.view === 'compare' ? 'compare' : 'home';
+    if (S.view === 'unchecked' || S.view === 'map') return 'home';
+    return compareViews().some((v) => v.id === S.view) ? 'compare' : S.view;
+  }
+
+  function railHtml() {
+    if (AWAY) return awayRail();
+    const current = menuItem();
+    const item = (id, label, count, view = id) => `<li><a href="#${view === firstView.id ? '' : 'view=' + encodeURIComponent(view)}" data-view="${esc(view)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
+      <span class="label">${esc(label)}</span> <span class="count">${esc(count)}</span></a></li>`;
+    let items = (HAS_TODOS ? item('home', 'To do', `${todosLeft()} left`) : '')
+      + item('all', 'All tests', plural(testCount(), 'test', 'tests'));
+    const video = view('video');
+    if (video) items += item('video', 'Videos', plural(video.list.length, 'video', 'videos'));
+    const compares = compareViews();
+    if (compares.length) {
+      const words = (v) => v.id === 'compare' ? differenceWords() : `${v.list.length} changed`;
+      items += item('compare', 'Compare', compares.length === 1 ? words(compares[0]) : `${compares.length} ways`, compares[0].id);
+      if (compares.length > 1) {
+        items = items.replace(/<\/li>$/, `<ul class="sub">${compares.map((v) => `<li><a href="#view=${encodeURIComponent(v.id)}" data-view="${esc(v.id)}"${S.view === v.id && !S.scenario ? ' aria-current="page"' : ''}>
+          <span class="label">${esc(v.label)}</span><span class="count">${esc(words(v))}</span></a></li>`).join('')}</ul></li>`);
+      }
+    }
+    const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
+      + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
+    return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${COMPARED ? 'These runs' : 'This run'}</p><ul>${items}</ul></nav>
+      ${railFoot(files)}`;
+  }
+  const railFoot = (files) => `<div class="rail-foot"><button type="button" class="rail-help" id="help-toggle" aria-expanded="${!!S.help}" aria-controls="help"><span class="rail-help-q" aria-hidden="true"></span> Help</button>
+      ${COMPARED ? comparedHead() : ''}<p class="small muted files">The same results as text: ${files}</p></div>`;
+
+  /**
+   * The main menu of a Replay's or a recheck's page (#1085): the run's it was run on, each item a link to that run's
+   * report, To do current when it is a page of a To-do; this page's own files below. Without the run, this page.
+   */
+  function awayRail() {
+    const files = '<a href="summary.md">summary.md</a> · <a href="summary.json">summary.json</a>';
+    const current = menuItem(), o = ORIGIN;
+    const item = (id, label, count, to) => `<li><a href="${esc(to)}" data-item="${esc(id)}"${current === id ? ' aria-current="page"' : ''}>
+      <span class="label">${esc(label)}</span> <span class="count">${esc(count)}</span></a></li>`;
+    let items;
+    if (o) {
+      items = (o.todos.length || o.sum.headline != null ? item('home', 'To do', `${o.left()} left`, o.href + '#') : '')
+        + item('all', 'All tests', plural(o.sum.passed + o.sum.failed + o.sum.skipped, 'test', 'tests'), o.href + '#view=all')
+        + (o.videos ? item('video', 'Videos', plural(o.videos, 'video', 'videos'), o.href + '#view=video') : '');
+    } else {
+      items = item('here', REPLAY ? 'This Replay' : 'This recheck', plural(SCENARIOS.length, 'test', 'tests'), '#');
+    }
+    return `<nav class="menu" aria-label="Main menu"><p class="rail-head">${o ? (REPLAY ? 'The run it replayed' : 'The run it rechecked') : 'This run'}</p><ul>${items}</ul></nav>
+      ${railFoot(files)}`;
+  }
+
+  /** The guide's page on reports, which Help links. */
+  const GUIDE = 'https://parttio.github.io/unified-testing-tool/guide/reports-and-failures/';
+  /**
+   * Help (#1084): how to use the report in four lines, the glossary, the same definitions as under its underlined
+   * words, and a link to the guide. A panel beside the page, which Close or Esc closes, back to the Help button.
+   */
+  function toggleHelp() {
+    S.help = !S.help;
+    const help = document.getElementById('help');
+    help.hidden = !S.help;
+    help.innerHTML = S.help ? `<div class="help-head"><h2 id="help-title" tabindex="-1">Help</h2>
+        <button type="button" class="g-btn" id="help-close">Close <span aria-hidden="true">✕</span></button></div>
+      <h3>How to use this report</h3>
+      <ol class="help-how" id="help-how">
+        <li><b>To do</b> lists what this run asks of you, in the order to do it.</li>
+        <li>Press <b>Start</b> on the next To-do: it walks you through it in four stages, Understand, See it, Fix and Recheck.</li>
+        <li>Change the code, then recheck: from a file each button copies its line to run in the project; the Review Server runs it for you.</li>
+        <li><b>All tests</b> and <b>Videos</b> show every test of the run, with a To-do or not. An underlined word says what it means when you point at it or tab to it.</li>
+      </ol>
+      <h3>Words used in this report</h3>
+      <dl class="help-words" id="help-words">${GLOSSARY.map((g) => `<div><dt>${esc(g.term)}${g.also ? ` <span class="small muted">(${esc(g.also)})</span>` : ''}</dt><dd>${esc(g.def)}</dd></div>`).join('')}</dl>
+      <p class="small">More in the guide: <a href="${GUIDE}" target="_blank" rel="noopener" id="help-guide">Reports and failures</a>.</p>` : '';
+    const close = help.querySelector('#help-close');
+    if (close) close.onclick = closeHelp;
+    if (S.help) help.querySelector('#help-title').focus();
+    document.getElementById('help-toggle').setAttribute('aria-expanded', String(!!S.help));
+  }
+  function closeHelp() {
+    if (!S.help) return;
+    toggleHelp();
+    document.getElementById('help-toggle').focus();
+  }
+
+  /** Goes to a view of the run, or to a To-do's coach where its stage and tab were: a new entry in the history. */
+  function go(to) {
+    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
+    S.scenario = null;
+    S.step = null;
+    S.from = null;
+    if (to.todo != null) {
+      S.todo = to.todo;
+      S.stage = to.stage || 0;
+      S.tab = to.tab || null;
+      S.test = to.test || null;
+    } else {
+      S.todo = null;
+      S.view = to.view;
+    }
+    if (app.overlay) app.drawerOpened = false;
+    writeHash(true);
+    render();
+  }
+
+  const todoHash = (f) => `#todo=${f.todo + 1}${f.stage ? '&stage=' + f.stage : ''}${f.tab && f.stage === 1 ? '&tab=' + encodeURIComponent(f.tab) : ''}${testParam(f.todo, f.test) ? '&test=' + encodeURIComponent(f.test) : ''}`;
+  const viewHash = (id) => id === firstView.id && id !== 'compare' ? '#' : '#view=' + encodeURIComponent(id);
+  /** A view's own crumbs: its place under the main menu. */
+  function viewCrumbs(id) {
+    const home = { label: 'To do', href: '#', go: () => go({ view: 'home' }) };
+    const v = view(id);
+    if (id === 'home' || !v) return [home];
+    if (id === 'unchecked') return [home, { label: 'Later: tests without a check', href: viewHash(id), go: () => go({ view: id }) }];
+    if (id === 'map') return [home, { label: 'Where they are in the app', href: viewHash(id), go: () => go({ view: id }) }];
+    const label = { all: 'All tests' }[id] || v.label;
+    const here = { label, href: viewHash(id), go: () => go({ view: id }) };
+    if (id === 'compare') return [here];
+    if (compareViews().includes(v)) return [{ label: 'Compare', href: viewHash(compareViews()[0].id), go: () => go({ view: compareViews()[0].id }) }, here];
+    return [here];
+  }
+  let CRUMBS = { list: [], back: null };
+  /** Where the page is, and the way back: to where the person came from, never home by default. */
+  function crumbs() {
+    let list, back = null;
+    if (AWAY) {
+      list = awayCrumbs();
+      if (S.scenario) {
+        const here = list[list.length - 1];
+        here.href = '#';
+        here.go = () => go({ view: firstView.id });
+        list = list.concat([{ label: 'Test details' }]);
+        back = { label: `← Back to the ${REPLAY ? 'Replay' : 'recheck'}`, href: '#', go: here.go };
+      } else {
+        back = ORIGIN && ORIGIN.back;
+      }
+    } else if (S.scenario) {
+      const f = S.from;
+      if (f) {
+        const p = TODOS[f.todo];
+        list = [viewCrumbs(S.view === 'compare' ? 'compare' : 'home')[0], { label: `${f.todo + 1}. ${todoName(p)}`, href: todoHash(f), go: () => go(f) }];
+        back = { label: '← Back to the to-do', href: todoHash(f), go: () => go(f) };
+      } else {
+        list = viewCrumbs(S.view);
+        const to = list[list.length - 1];
+        back = { label: S.view === 'home' ? '← Back to the To do list' : `← Back to ${to.label}`, href: to.href, go: to.go };
+      }
+      list = list.concat([{ label: 'Test details' }]);
+    } else if (S.todo != null) {
+      // a To-do opened from the map of views goes back there (#1082), one opened from the Compare page to it (#1094)
+      const map = S.view === 'map', cmp = S.view === 'compare' && !!view('compare');
+      list = (map || cmp ? viewCrumbs(S.view) : [viewCrumbs('home')[0]]).concat([{ label: `${S.todo + 1}. ${todoName(TODOS[S.todo])}` }]);
+      back = map ? { label: '← Back to where they are in the app', href: viewHash('map'), go: () => go({ view: 'map' }) }
+        : cmp ? { label: '← Back to Compare', href: viewHash('compare'), go: () => go({ view: 'compare' }) }
+        : { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+    } else {
+      list = viewCrumbs(S.view);
+      if (S.view === 'unchecked' || S.view === 'map') back = { label: '← Back to the To do list', href: '#', go: () => go({ view: 'home' }) };
+    }
+    CRUMBS = { list, back };
+    const last = list.length - 1;
+    return `<ol>${list.map((c, k) => k === last ? `<li><span aria-current="page">${esc(c.label)}</span></li>`
+      : `<li><a href="${esc(c.href)}" data-crumb="${k}">${esc(c.label)}</a></li>`).join('')}</ol>
+      ${back ? `<a class="crumb-back" id="crumb-back" href="${esc(back.href)}" data-crumb="back">${esc(back.label)}</a>` : ''}`;
+  }
+
+  /** Draws the shell around the page: the run's words, the main menu, the notice and the breadcrumb. */
+  function drawShell() {
+    document.getElementById('run-words').innerHTML = runWords();
+    document.getElementById('rail').innerHTML = railHtml();
+    document.getElementById('notice').innerHTML = experimentalBanner();
+    document.getElementById('crumbs').innerHTML = crumbs();
+    main.classList.toggle('split', !!S.scenario);
+  }
 
   // ---------------------------------------------------------------------------------------------- the run
 
@@ -277,16 +608,6 @@
     return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
   }
 
-  function runHead() {
-    if (COMPARED) return comparedHead();
-    const tool = toolName(SUM.tool) + (SUM.browser ? ` (${SUM.browser})` : '');
-    const started = SUM.startedAt ? `started ${when(SUM.startedAt)}, ${duration(SUM.durationMs)}` : '';
-    const commit = SUM.commit ? `commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
-    return `<div class="runhead"><div class="tool">${SUM.replay ? 'Replay on ' : 'Run on '}${esc(tool)}</div>
-      <div class="counts"><span class="ok">${SUM.passed} passed</span><span class="ko">${SUM.failed} failed</span><span class="muted">${SUM.skipped} skipped</span></div>
-      <div class="muted small">${[started, commit].filter(Boolean).join(' · ')}</div></div>`;
-  }
-
   /** Runs compared: each run, the reference first, with its counts and what it tested. */
   function comparedHead() {
     const runs = SUM.runs.map((r) => {
@@ -295,17 +616,6 @@
         <div class="small"><span class="ok">${r.passed} passed</span> · <span class="ko">${r.failed} failed</span> · <span class="muted">${r.skipped} skipped</span>${commit}</div></li>`;
     }).join('');
     return `<div class="runhead"><div class="tool">Runs compared</div><ul class="runs">${runs}</ul></div>`;
-  }
-
-  function replayHeader() {
-    const r = SUM.replay;
-    if (!r || !r.header) return '';
-    const lines = r.header.map((line) => {
-      const shown = esc(line);
-      return r.reportPage && line.startsWith('  Original run: ' + r.reportPage)
-        ? shown.replace(esc(r.reportPage), `<a href="${href(r.reportPage)}">${esc(r.reportPage)}</a>`) : shown;
-    });
-    return `<pre class="replay-header">${lines.join('\n')}</pre>`;
   }
 
   /** What the view is about, above its grid. */
@@ -319,29 +629,26 @@
       return `<p class="lead">Passing tests that end on User Steps nothing checks: no <code>see</code> step follows them, and the test reads no value after them.`
         + (hatch ? ` ${plural(hatch, 'of them uses', 'of them use')} the Escape Hatch: their checks may be assertions the report can't see. Move checks of the UI to <code>assertThat(..)</code>, and declare the others with <code>page.backendStep(..)</code>.` : '') + '</p>';
     }
-    if (v.viewports) {
-      const vc = v.viewports;
-      return `<p class="lead">The same tests on ${esc(toolName(vc.tool))} at ${plural(vc.sizes.length, 'Viewport', 'Viewports')}, each compared with the widest, ${esc(vc.reference)}, at every measurement point: its Layout Findings (⚠) and the components the widest reaches and it doesn’t (lost). Pick a cell to see both screenshots.</p>`;
+    if (v.id === 'all' && testCount() > SCENARIOS.length) {
+      // the top bar counts every test of the run: those skipped without starting left no evidence to list (#1081)
+      const gone = testCount() - SCENARIOS.length;
+      return `<p class="lead" id="not-started">${testCount()} tests: the ${plural(SCENARIOS.length, 'one', 'ones')} below, and ${plural(gone, 'test', 'tests')} skipped without starting, which left no evidence. The build's own test report names ${gone === 1 ? 'it' : 'them'}.</p>`;
     }
-    if (v.id === 'video') return '<p class="lead">The tests recorded on video (<code>vaadin.testing.video=on</code>): open one to play it with its User Steps as chapters.</p>';
-    if (v.id === 'look') return '<p class="lead">Failed tests, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks, another result on another Testing Tool.</p>';
     return '';
   }
 
-  /** The grid's third column: what to look at in the row, for its view. */
+  /**
+   * The grid's third column: each scenario's To-dos, as the To do list numbers them; in a report written before
+   * To-dos, where a failed one failed.
+   */
   function lookCell(sc, v) {
     const parts = [];
     if (v.id === 'changed' || (changedRun && sc.change)) {
       parts.push(`<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)}</span>`);
       if (sc.stepsDiff) parts.push(sc.stepsDiff.added || sc.stepsDiff.removed ? `<span class="small"><span class="ok">+${sc.stepsDiff.added}</span> <span class="ko">−${sc.stepsDiff.removed}</span> against the base run</span>` : '<span class="small muted">same User Steps as the base run</span>');
     }
-    if (GUIDED) {
-      // a run's own report names each scenario's To-do, as the To-dos page numbers it, rather than what to look at
-      parts.push(todosOf(sc).map((p) => todoTag(p, false)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
-      return parts.join(' ');
-    }
-    if (sc.status === 'failed') parts.push(`at <code>${esc(sc.failedStep || 'no User Step')}</code>`);
-    parts.push(badges(attention(sc)));
+    if (!HAS_TODOS && sc.status === 'failed') parts.push(`<span class="small">Failed at <code>${esc(sc.failedStep || 'no User Step')}</code></span>`);
+    parts.push(todosOf(sc).map((p) => todoTag(p)).join(' ') || (sc.unchecked ? badges([uncheckedBadge(sc)]) : ''));
     return parts.join(' ');
   }
   /** `code` in a hint, as summary.json phrases it, shown as code. */
@@ -351,59 +658,53 @@
     S.scenario = null;
     S.step = null;
     S.todo = null;
+    S.from = null;
     document.title = COMPARED ? 'Unified UI Tests · Runs compared' : `Unified UI Tests · ${toolName(SUM.tool)}`;
     const v = view(S.view);
-    sideNav();
+    drawShell();
+    if (v.id === 'replay') {
+      replayView();
+      return;
+    }
+    if (v.id === 'recheck') {
+      recheckView();
+      return;
+    }
     if (v.id === 'home') {
       homeView();
       return;
     }
-    if (v.viewports) {
-      viewportsView(v);
+    if (v.id === 'map') {
+      mapView();
+      return;
+    }
+    if (v.id === 'compare') {
+      compareView();
       return;
     }
     runGrid(v);
   }
 
-  /** The side panel of the run: its counts, then its views. */
-  function sideNav() {
-    const item = (x, slot) => `<vaadin-side-nav-item data-view="${esc(x.id)}"${slot ? ' slot="children"' : ''}>${esc(x.label)}<span class="badge ${(x.count ?? x.list.length) ? x.cls : ''}" slot="suffix">${x.count ?? x.list.length}</span></vaadin-side-nav-item>`;
-    // the Compare views under one item, opened: where the runs are side by side
-    const compares = VIEWS.filter((x) => x.compare);
-    let items = '', grouped = false;
-    for (const x of VIEWS) {
-      if (x.hidden) continue;
-      if (!x.compare) items += item(x);
-      else if (!grouped) {
-        grouped = true;
-        items += `<vaadin-side-nav-item id="compare-group" expanded>Compare${compares.map((c) => item(c, true)).join('')}</vaadin-side-nav-item>`;
-      }
-    }
-    const files = (COMPARED ? '' : '<a href="summary.md">summary.md</a> · ') + '<a href="summary.json">summary.json</a>'
-      + ((R.viewportComparisons || []).length ? ' · <a href="viewport-comparison.json">viewport-comparison.json</a>' : '');
-    drawer.innerHTML = runHead() + `<vaadin-side-nav id="nav" aria-label="Tests">${items}</vaadin-side-nav><p class="small muted files">Also: ${files}</p>`;
-    const nav = drawer.querySelector('#nav');
-    nav.querySelectorAll('vaadin-side-nav-item').forEach((item) => setCurrent(item, item.dataset.view === S.view));
-    nav.addEventListener('click', (e) => {
-      const item = e.target.closest('vaadin-side-nav-item[data-view]');
-      if (item) {
-        S.view = item.dataset.view;
-        S.cell = null;
-        S.todo = null;
-        writeHash(true);
-        render();
-      }
-    });
+  /** A list's line of what it is for and what to do next, on a run's own report (#1084). */
+  function gridIntro(v) {
+    const line = {
+      all: HAS_TODOS ? `Every ${term('Test', 'test')} of this run, passing or not. <b>Next:</b> pick one to open its details; the To-do column says which ${term('To-do')} it is in.`
+        : `Every ${term('Test', 'test')} of this run, passing or not. This report was written before reports had a To do list. <b>Next:</b> pick a test to open its details.`,
+      video: `The ${term('Test', 'tests')} recorded on ${term('Video', 'video')}. <b>Next:</b> pick one to play it, its ${term('Step', 'steps')} as chapters.`,
+      changed: `The ${term('Test', 'tests')} that call code this PR changed. <b>Next:</b> pick one to open its details; the To-do column says what to do about it.`,
+      unchecked: `${term('Later')}: passing ${term('Test', 'tests')} whose last ${term('Step', 'steps')} nothing checks. Nothing breaks now. <b>Next:</b> when you next change one, end it with a check.`,
+    }[v.id];
+    return line ? intro(line) : '';
   }
 
   function runGrid(v) {
-    main.innerHTML = replayHeader() + `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
+    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${gridIntro(v)}${lead(v)}
       <div class="listbar"><vaadin-text-field id="search" placeholder="Search tests, test classes and steps, e.g. “Save” or “combo box”" clear-button-visible aria-label="Search tests, test classes and steps">
         <vaadin-icon icon="vaadin:search" slot="prefix"></vaadin-icon></vaadin-text-field><span class="muted" id="count" role="status"></span></div>
       <vaadin-grid id="grid" theme="row-stripes wrap-cell-content" aria-label="${esc(v.label)}">
         <vaadin-grid-column id="c-st" width="3rem" flex-grow="0" header=""></vaadin-grid-column>
         <vaadin-grid-column id="c-name" header="Test" flex-grow="3"></vaadin-grid-column>
-        <vaadin-grid-column id="c-look" header="${GUIDED ? 'To-do' : 'What to look at'}" flex-grow="2"></vaadin-grid-column>
+        <vaadin-grid-column id="c-look" header="${HAS_TODOS ? 'To-do' : 'Result'}" flex-grow="2"></vaadin-grid-column>
         <vaadin-grid-column id="c-time" header="Time" width="5.5rem" flex-grow="0" text-align="end"></vaadin-grid-column>
       </vaadin-grid>
       <p class="muted" id="empty" hidden></p>`;
@@ -429,7 +730,7 @@
       const empty = main.querySelector('#empty');
       empty.hidden = items.length > 0;
       grid.hidden = items.length === 0;
-      empty.textContent = v.list.length ? 'No test matches.' : { failed: 'No test failed.', look: 'Nothing to look at.', changed: '' }[v.id] ?? 'None.';
+      empty.textContent = v.list.length ? 'No test matches.' : { changed: '' }[v.id] ?? 'None.';
     };
     search.value = S.query;
     search.addEventListener('value-changed', (e) => {
@@ -442,7 +743,6 @@
     grid.addEventListener('active-item-changed', (e) => {
       if (e.detail.value) open(e.detail.value);
     });
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
     if (!S.query) requestAnimationFrame(() => search.focus());
   }
 
@@ -513,76 +813,107 @@
     return words ? `<span class="g-chip ${kind(p).cls}">${esc(words)}</span>` : '';
   }
 
+  /**
+   * A To-do as what to do, in a few words (ADR 0041): “Fix a failing test”, “Make a test check something”, “Name 2
+   * controls”. The run words it once, in summary.json's name, as summary.md and the build log say it (#1086). Its
+   * title, what the run found, is the line of why under it.
+   */
+  function todoName(p) {
+    return p.name || p.title;
+  }
+  /** Where a To-do is, in words: its first test, how many more, and the views it shows in. */
+  function todoWhere(p) {
+    const list = todoScenarios(p), sc = list[0];
+    const test = sc ? `${shortClass(sc)} › ${sc.testMethod}${COMPARED && sc.tool ? ` on ${toolName(sc.tool)}` : ''}` : '';
+    const more = list.length > 1 ? ` and ${plural(list.length - 1, 'other test', 'other tests')}` : '';
+    const views = p.everyView ? 'in every view' : (p.views || []).length ? `on the ${andList(p.views)} ${p.views.length > 1 ? 'views' : 'view'}` : '';
+    return [test + more, views].filter(Boolean).map(esc).join('<span class="sep" aria-hidden="true"> · </span>');
+  }
+  /** A To-do's kind as a word, in its colour: never the colour alone. */
+  const kindChip = (p) => `<span class="g-chip ${kind(p).cls} g-kind">${esc(kind(p).word)}</span>`;
+
+  /** A To-do in one line, for the map of views: its number in grey, what to do, its kind as a word. */
   function todoLine(p) {
-    const n = TODOS.indexOf(p) + 1, sc = todoScenarios(p)[0];
-    const count = (p.scenarios || []).length;
-    return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-pin ${kind(p).cls}">${n}</span>
-      <span class="g-what"><span class="g-kind small muted">${esc(kind(p).word)}</span><b>${esc(p.title)}</b>${count > 1 ? ` <span class="small muted">${count} tests</span>` : ''}${saysStep(p, sc) ? '' : `<span class="g-step">${stepChip(p, sc)}</span>`}${sessionChip(p) ? `<span class="g-step">${sessionChip(p)}</span>` : ''}</span></a>`;
+    const n = TODOS.indexOf(p) + 1;
+    return `<a class="g-todo" href="#todo=${n}" data-todo="${n - 1}"><span class="g-num">${n}.</span>
+      <span class="g-what"><span class="g-line1"><b>${esc(todoName(p))}</b> ${kindChip(p)}</span> <span class="small">${esc(p.title)}</span>${sessionChip(p) ? ` <span class="g-line1">${sessionChip(p)}</span>` : ''}</span></a>`;
   }
 
   /** The To-dos to fix a scenario is in, in their order. */
   const todosOf = (sc) => TO_FIX.filter((p) => (p.scenarios || []).includes(sc.evidenceDir));
-  /** A To-do in one line, its number and title: a link to its coach, or plain where its row opens the scenario. */
-  function todoTag(p, link) {
+  /** A To-do in one line: its number, what to do, and why. */
+  function todoTag(p) {
     const n = TODOS.indexOf(p) + 1;
-    const inner = `<span class="g-pin ${kind(p).cls}" title="${esc(kind(p).word)}">${n}</span><span>${esc(p.title)}</span>`;
-    return link ? `<a class="g-tag" href="#todo=${n}" data-todo="${n - 1}">${inner}</a>` : `<span class="g-tag">${inner}</span>`;
+    return `<span class="g-tag"><span class="g-num">${n}.</span> <span>${esc(todoName(p))}</span> <span class="small muted">${esc(p.title)}</span></span>`;
   }
 
-  /** The home page: the headline, the To-dos seen in every view, a tile per view with its To-dos in order. */
+  /** Changed in this PR is a filter, not a To-do (#1057): whether a To-do is in a test the PR changed. */
+  const changedTests = new Set(SCENARIOS.filter((s) => s.change).map((s) => s.evidenceDir));
+  const inChanged = (p) => (p.scenarios || []).some((d) => changedTests.has(d));
+
+  /**
+   * One To-do as a row of the To do list: its number in grey, what to do, its kind as a word, its test and views,
+   * one line of why; Start on the next, Open on the others.
+   */
+  function todoItem(p, next) {
+    const n = TODOS.indexOf(p) + 1, name = todoName(p);
+    const pr = changedRun && inChanged(p) ? '<span class="g-chip g-pr">In a test this PR changed</span>' : '';
+    return `<li class="g-item ${kind(p).cls}${next ? ' next' : ''}" data-item-todo="${n - 1}"><span class="g-num" aria-hidden="true">${n}</span>
+      <div class="g-what">
+        <div class="g-line1">${next ? '<span class="g-next" id="next-label">Next</span> ' : ''}<h3 class="g-name" id="todo-name-${n}"><span class="sr-only">${n}. </span>${esc(name)}</h3> ${kindChip(p)} ${pr} ${sessionChip(p)}</div>
+        <div class="g-where small muted">${todoWhere(p)}</div>
+        <div class="g-reason small">${esc(p.title)}</div></div>
+      <a class="g-btn${next ? ' pri' : ''} g-go" href="#todo=${n}" data-todo="${n - 1}" aria-label="${next ? 'Start' : 'Open'} to-do ${n}: ${esc(name)}">${next ? 'Start →' : 'Open'}</a></li>`;
+  }
+
+  /**
+   * The home page, the To do list (ADR 0041): a sentence of what the run found, how many are done in this session,
+   * then the To-dos in order, each a row with Start on the next; below them those done in this session, Later folded,
+   * and links to the map of views and to every test.
+   */
   function homeView() {
-    const reached = reachedViews();
-    // a To-do rechecked and fixed in this session leaves the views, for the list of those fixed (#1047)
+    // a To-do rechecked and fixed in this session leaves the list, for those done in this session (#1047)
     const fixedNow = TO_FIX.filter((p) => rechecked(p) === 'fixed');
-    // Changed in this PR is a filter, not a To-do (#1057): the To-dos in tests the PR changed
-    const changedTests = new Set(SCENARIOS.filter((s) => s.change).map((s) => s.evidenceDir));
-    const inChanged = (p) => (p.scenarios || []).some((d) => changedTests.has(d));
     const changedCount = TO_FIX.filter(inChanged).length;
     const onlyChanged = changedRun && S.changed && changedCount > 0;
-    const left = TO_FIX.filter((p) => !fixedNow.includes(p) && (!onlyChanged || inChanged(p)));
-    const shared = left.filter((p) => p.everyView);
-    const byView = new Map();
-    const nowhere = [];
-    for (const p of left) {
-      if (p.everyView) continue;
-      if (!(p.views || []).length) { nowhere.push(p); continue; }
-      for (const v of p.views) {
-        if (!byView.has(v)) byView.set(v, []);
-        byView.get(v).push(p);
-      }
-    }
-    // a view is passing when no To-do shows in it, filtered out or not
-    const withTodos = new Set(TO_FIX.filter((p) => !fixedNow.includes(p)).flatMap((p) => p.views || []));
-    const passing = reached.filter((v) => !byView.has(v) && !withTodos.has(v));
-    const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)}</h3>${list.map(todoLine).join('')}</section>`;
-    const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
-    if (nowhere.length) tiles.push(tile('Other places', nowhere));
-    if (passing.length) {
-      tiles.push(`<section class="g-view ok" aria-label="Views whose tests pass"><h3>${plural(passing.length, 'other view', 'other views')}</h3>
-        <p class="small ok">✓ Their tests pass</p><p class="small muted">${passing.map(esc).join(', ')}</p></section>`);
-    }
-    const total = SUM.passed + SUM.failed + SUM.skipped;
-    const later = LATER.map((p) => `<p class="small muted g-later">Later: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))}. ${esc(p.detail)}
-      ${view('unchecked') ? '<a href="#view=unchecked" data-view-link="unchecked">List them</a>' : ''}</p>`).join('');
-    const fixedList = fixedNow.length ? `<details class="g-fixed" id="fixed" open><summary>✓ ${plural(fixedNow.length, 'To-do', 'To-dos')} fixed in this session</summary>
-      ${fixedNow.map((p) => todoLine(p) + sessionLines(p)).join('')}</details>` : '';
-    const session = served() && fixedNow.length ? `<p class="g-session" id="session">In this session: ${fixedNow.length} fixed, ${left.length} left${left.length ? '' : '. Recheck everything, then commit'}.</p>` : '';
-    const everything = COMPARED ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !left.length });
+    const open = TO_FIX.filter((p) => !fixedNow.includes(p));
+    const left = open.filter((p) => !onlyChanged || inChanged(p));
+    const total = testCount();
     const ranOn = COMPARED ? ranOnWords() : 'on ' + toolName(SUM.tool);
-    const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
+    const progress = !TO_FIX.length ? '' : served()
+      ? `<p class="g-progress" id="progress"><span class="g-bar" aria-hidden="true"><b style="width:${Math.round(100 * fixedNow.length / TO_FIX.length)}%"></b></span><span><b>${fixedNow.length} of ${TO_FIX.length} done</b> in this session${open.length ? '' : '. Recheck everything, then commit'}</span></p>`
+      : `<p class="g-progress" id="progress"><span><b>0 of ${TO_FIX.length} done.</b> <span class="muted">Opened from a file, this page can’t tell what you fixed: the ${term('Review Server')} keeps track.</span></span></p>`;
+    const filter = changedRun && TO_FIX.length ? `<p class="g-filter" id="changed-filter"><span class="small muted">Changed in this PR:</span> <button type="button" class="g-btn${onlyChanged ? ' on' : ''}" id="only-changed" aria-pressed="${onlyChanged}"${changedCount ? '' : ' disabled'}>
         ${changedCount ? `${changedCount === 1 ? '1 of these To-dos is' : `${changedCount} of these To-dos are`} in tests this PR changed` : 'None of these To-dos is in a test this PR changed'}</button>
         ${onlyChanged ? `<span class="small muted">Showing only those. <a href="#" id="all-todos">Show all ${plural(TO_FIX.length, 'To-do', 'To-dos')}</a></span>` : ''}</p>` : '';
-    main.innerHTML = replayHeader() + experimentalBanner() + `<div class="g-home">
-      <p class="muted g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>
-      <h2 class="g-headline" id="headline">${esc(SUM.headline)}</h2>${session}${filter}${comparedLines()}
-      ${left.length ? '<p class="muted">Where in the application each To-do shows. Numbers are the order to do them in.</p>' : ''}
-      ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view</h3>${shared.map(todoLine).join('')}</section>` : ''}
-      ${tiles.length && left.length ? `<div class="g-views">${tiles.join('')}</div>` : ''}
-      ${fixedList}
-      ${later}
+    const list = left.length ? `<ol class="g-list" id="todos" role="list" aria-label="To-dos, in the order to do them">${left.map((p, k) => todoItem(p, k === 0)).join('')}</ol>` : '';
+    const clear = !TO_FIX.length ? `<section class="g-clear" id="nothing-to-do" aria-label="Nothing to do"><p><b>✓ Nothing to do.</b> ${SUM.failed ? '' : SUM.skipped
+      ? `${SUM.passed} of ${plural(total, 'test', 'tests')} passed, and ${SUM.skipped} ${SUM.skipped === 1 ? 'was' : 'were'} skipped`
+      : total === 1 ? 'The test passed' : `All ${total} tests passed`} ${esc(ranOn)}${LATER.length ? '. Nothing needs you now: see Later, below' : ', with nothing to look at'}.</p></section>`
+      : !left.length && !onlyChanged ? `<section class="g-clear" id="nothing-to-do" aria-label="Nothing left to do"><p><b>✓ All ${plural(TO_FIX.length, 'To-do', 'To-dos')} done in this session.</b> Recheck everything, then commit.</p></section>` : '';
+    const done = served() ? `<section class="g-done" id="fixed" aria-labelledby="done-title"><h3 id="done-title">Done in this session</h3>
+      ${fixedNow.length ? `<ol class="g-done-list" role="list">${fixedNow.map((p) => `<li>${todoLine(p)} ${sessionLines(p)}</li>`).join('')}</ol>`
+        : '<p class="small muted g-empty">Nothing yet. When you recheck a To-do and it passes after a change, it moves here.</p>'}</section>` : '';
+    const later = LATER.map((p) => {
+      const tests = todoScenarios(p);
+      return `<details class="g-later" id="later"><summary><b>Later</b>: ${esc(p.title.charAt(0).toLowerCase() + p.title.slice(1))} <span class="muted">· not urgent</span></summary>
+        <p class="small">${esc(p.detail)}</p><ul class="small">${tests.slice(0, 10).map((sc) => `<li>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</li>`).join('')}</ul>
+        ${view('unchecked') ? `<p class="small"><a href="#view=unchecked" data-view-link="unchecked">Open the list of ${plural(tests.length, 'test', 'tests')} without a check</a></p>` : ''}</details>`;
+    }).join('');
+    const everything = COMPARED || !TO_FIX.length ? '' : act({ action: 'recheck-all', scenarios: [], label: 'Recheck everything', line: wholeRunLine(), pri: served() && !open.length });
+    const links = [TO_FIX.length && view('map') ? '<a href="#view=map" data-view-link="map" id="map-link">See where they are in the app →</a>' : '',
+      view('compare') ? `<a href="#view=compare" data-view-link="compare" id="compare-link">Compare the runs, test by test: ${esc(differenceWords())} →</a>` : '',
+      `<a href="#view=all" data-view-link="all">${total === 1 ? 'Browse the test' : `Browse all ${total} tests`} →</a>`].filter(Boolean).join(' ');
+    main.innerHTML = `<div class="g-home">
+      <h2 class="view-title">To do</h2>
+      ${intro(TO_FIX.length ? `What this run asks of you, in the order to do it. <b>Next:</b> press <b>Start</b> on the first ${term('To-do')}; it walks you through it.`
+        : `What this run asks of you: nothing now. Browse the ${term('Test', 'tests')} in <b>All tests</b>${view('video') ? `, or watch a ${term('Video', 'video')} in <b>Videos</b>` : ''}.`)}
+      <p class="g-summary" id="headline">${esc(SUM.headline)}</p>
+      ${TO_FIX.length ? `<p class="muted small g-sub">${SUM.passed} of ${plural(total, 'test', 'tests')} passed ${esc(ranOn)}.</p>` : ''}
+      ${progress}${filter}${comparedLines()}${clear}${list}${done}${later}
       ${everything ? `<section class="g-everything" aria-label="Recheck everything"><p class="small muted">Once the To-dos are done, run every test of the module again: a fix can break another test, and this is the run to commit with.</p>${everything}</section>` : ''}
-      ${serverLine()}
-      <p class="small"><a href="#view=all" data-view-link="all">Browse all ${plural(total, 'test', 'tests')}</a></p></div>`;
+      <p class="g-links">${links}</p>
+      ${TO_FIX.length ? serverLine() : ''}</div>`;
     main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       openTodo(Number(a.dataset.todo));
@@ -598,13 +929,53 @@
     const all = main.querySelector('#all-todos');
     if (all) all.onclick = toggle(false);
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
+    viewLinks();
+  }
+  /** Links to another view of the run, as a new entry in the history. */
+  function viewLinks() {
     main.querySelectorAll('[data-view-link]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
-      S.view = a.dataset.viewLink;
-      writeHash(true);
-      render();
+      go({ view: a.dataset.viewLink });
     }));
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
+  }
+
+  /**
+   * Where the To-dos are in the app (ADR 0041): a tile per view of the application with its To-dos in order, those
+   * seen in every view first, and the views whose tests pass folded into one tile. A page of its own, from the To do
+   * list.
+   */
+  function mapView() {
+    const reached = reachedViews();
+    const left = TO_FIX.filter((p) => rechecked(p) !== 'fixed');
+    const shared = left.filter((p) => p.everyView);
+    const byView = new Map();
+    const nowhere = [];
+    for (const p of left) {
+      if (p.everyView) continue;
+      if (!(p.views || []).length) { nowhere.push(p); continue; }
+      for (const v of p.views) {
+        if (!byView.has(v)) byView.set(v, []);
+        byView.get(v).push(p);
+      }
+    }
+    const passing = reached.filter((v) => !byView.has(v));
+    const tile = (name, list) => `<section class="g-view" aria-label="${esc(name)}"><h3>${esc(name)} <span class="small muted">${plural(list.length, 'To-do', 'To-dos')}</span></h3>
+      <ul class="g-view-list" role="list">${list.map((p) => `<li>${todoLine(p)}</li>`).join('')}</ul></section>`;
+    const tiles = [...byView.entries()].map(([v, list]) => tile(v, list));
+    if (nowhere.length) tiles.push(tile('Other places', nowhere));
+    if (passing.length) {
+      tiles.push(`<section class="g-view ok" aria-label="Views whose tests pass"><h3>${plural(passing.length, 'other view', 'other views')}</h3>
+        <p class="small ok">✓ Their tests pass</p><p class="small muted">${passing.map(esc).join(', ')}</p></section>`);
+    }
+    main.innerHTML = `<div class="g-home g-map">
+      <h2 class="view-title">Where they are in the app</h2>
+      ${intro(`Each view of the app the run reached, with the ${term('To-do', 'To-dos')} that show in it, numbered in the order to do them. <b>Next:</b> pick one to open it.`)}
+      ${shared.length ? `<section class="g-every" aria-label="In every view"><h3>In every view <span class="small muted">${plural(shared.length, 'To-do', 'To-dos')}</span></h3><ul class="g-view-list" role="list">${shared.map((p) => `<li>${todoLine(p)}</li>`).join('')}</ul></section>` : ''}
+      ${tiles.length ? `<div class="g-views">${tiles.join('')}</div>` : '<p class="muted">No To-do is left.</p>'}</div>`;
+    main.querySelectorAll('[data-todo]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openTodo(Number(a.dataset.todo));
+    }));
   }
 
   /** Each comparison with another Testing Tool as a whole, its differences being To-dos (#1057): counts, and whether it is the same code. */
@@ -619,10 +990,11 @@
     return `on ${list}${sizes ? `, at ${plural(sizes, 'Viewport', 'Viewports')}` : ''}`;
   }
 
-  function openTodo(i) {
+  function openTodo(i, test) {
     S.todo = i;
     S.stage = 0;
     S.tab = null;
+    S.test = test || null;
     writeHash(true);
     render();
   }
@@ -639,27 +1011,37 @@
       Tell us what helps and what doesn’t in <a href="https://github.com/parttio/unified-testing-tool/issues" target="_blank" rel="noopener">the project’s issues</a>.</p>`;
   }
 
-  /** One To-do, on its first test, in four stages; the failing step stays in the top bar through all of them. */
+  /** The test a To-do's coach shows: the one it was opened from (#1083), else the To-do's first. */
+  function coachTest(p) {
+    const list = todoScenarios(p);
+    return (S.todo != null && TODOS[S.todo] === p && list.find((x) => x.evidenceDir === S.test)) || list[0] || null;
+  }
+
+  /**
+   * One To-do, on the test it was opened from, in four stages; the failing step stays in the top bar through all of
+   * them, and the test's full details are a link away.
+   */
   function coachView() {
-    const p = TODOS[S.todo], sc = todoScenarios(p)[0];
+    const p = TODOS[S.todo], sc = coachTest(p);
     if (!sc) { S.todo = null; runView(); return; }
-    sideNav();
-    app.drawerOpened = false;
-    document.title = `${p.title} · Unified UI Tests`;
+    drawShell();
+    document.title = `${todoName(p)} · Unified UI Tests`;
     const g = S.stage, r = todoRow(p, sc);
     const body = [understand, seeIt, fix, recheck][g](p, sc, r);
     const next = TO_FIX[TO_FIX.indexOf(p) + 1];
-    main.innerHTML = `<div class="g-coach">${experimentalBanner()}
-      <div class="g-top"><a href="#" id="home">← All To-dos</a><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}</span><span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
+    const tests = todoScenarios(p), k = tests.indexOf(sc);
+    main.innerHTML = `<div class="g-coach">${intro(coachIntro(p, g))}
+      <div class="g-top"><span class="small muted">${esc(shortClass(sc))} › ${esc(sc.testMethod)}${tests.length > 1 ? ` · test ${k + 1} of ${tests.length}` : ''}</span>
+        <a class="small" id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a>
+        <span class="spacer"></span>${stepChip(p, sc)}${sessionChip(p)}</div>
       <ol class="g-stages" aria-label="Stages">${STAGES.map((s, k) => `<li><button type="button" data-stage="${k}" class="${k === g ? 'on' : k < g ? 'seen' : ''}" ${k === g ? 'aria-current="step"' : ''}>
-        <span class="g-stage-name">${k + 1}. ${s}</span><span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
+        <span class="g-stage-name">${k + 1}. ${s}</span> <span class="g-stage-hint">${STAGE_HINTS[k]}</span></button></li>`).join('')}</ol>
       <div class="g-card">${body}
         <div class="g-nav"><button type="button" class="g-btn" data-stage="${g - 1}" ${g ? '' : 'disabled'}>← Back</button>
           ${g < 3 ? `<button type="button" class="g-btn pri" data-stage="${g + 1}">Next: ${STAGES[g + 1]} →</button>`
-            : next ? `<button type="button" class="g-btn pri" data-next="${TODOS.indexOf(next)}">Next To-do: ${esc(next.title)} →</button>`
+            : next ? `<button type="button" class="g-btn pri" data-next="${TODOS.indexOf(next)}">Next To-do: ${esc(todoName(next))} →</button>`
             : '<button type="button" class="g-btn pri" id="done">Back to all To-dos</button>'}</div></div>${serverLine()}</div>`;
     main.scrollTop = 0;
-    main.querySelector('#home').onclick = (e) => { e.preventDefault(); goHome(); };
     const done = main.querySelector('#done');
     if (done) done.onclick = goHome;
     main.querySelectorAll('[data-stage]').forEach((b) => (b.onclick = () => {
@@ -673,6 +1055,17 @@
       S.tab = b.dataset.tab;
       writeHash(false);
       render();
+      const on = main.querySelector('[data-tab][aria-selected=true]');
+      if (on) on.focus();
+    }));
+    const tabs = main.querySelector('.g-tabs');
+    if (tabs) tabs.addEventListener('keydown', tabKeys);
+    // another test of the To-do: the coach on it
+    main.querySelectorAll('[data-coach-test]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      S.test = a.dataset.coachTest;
+      writeHash(true);
+      render();
     }));
     main.querySelectorAll('[data-option]').forEach((b) => (b.onclick = () => {
       S.option = { todo: S.todo, k: Number(b.dataset.option) };
@@ -681,34 +1074,74 @@
     main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
     main.querySelectorAll('[data-scenario]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
+      // the test's page keeps the coach it came from: its breadcrumb and Back return to this stage, on this test (#1081)
+      const from = { todo: S.todo, stage: S.stage, tab: S.tab, test: sc.evidenceDir };
       S.todo = null;
-      open(byDir.get(a.dataset.scenario));
+      open(byDir.get(a.dataset.scenario), r && a.dataset.scenario === sc.evidenceDir ? r.e.index : null, from);
     }));
     const slot = main.querySelector('.player-slot');
-    if (slot) coachPlayer(slot, videoOf(sc), r);
+    if (slot) {
+      const pl = player(sc);
+      slot.append(pl.wrap);
+      if (r && pl.current == null) pl.seek(r.e.index);
+    }
     main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
-    if (g === 1 && seeTab(p, sc) === 'page') loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
+    viewLinks();
+    if (g === 1 && !textsLoaded(sc)) loadTexts(sc, () => S.todo != null && S.stage === 1 && render());
+  }
+
+  /** A To-do's kind in words, its glossary word underlined. */
+  function kindWords(p) {
+    if (p.kind === 'proves-nothing') return `a test that ${term('Proves nothing', 'may prove nothing')}`;
+    if (p.kind === 'finding') return `${term('Unnamed controls', 'unnamed controls')} on the page`;
+    if (p.kind === 'compared') return `a test that ends otherwise on another ${term('Testing Tool')}`;
+    if (p.kind === 'viewport') return `a component lost at a ${term('Viewport')}`;
+    return `a failing ${term('Test', 'test')}`;
+  }
+  /** The coach's line, for its stage: what this stage is for, and what comes next. */
+  function coachIntro(p, g) {
+    return [
+      `One ${term('To-do')}, ${kindWords(p)}, in four stages. <b>Here:</b> read what the run found. <b>Next:</b> See it.`,
+      `<b>Here:</b> look at the ${term('Step', 'steps')}, the page with the ${term('Step Target', 'step’s target')} outlined, ${term('What the test could find', 'what the test could find')} and the ${term('Video', 'video')}. <b>Next:</b> Fix.`,
+      `<b>Here:</b> change the code, in the test or in the app. <b>Next:</b> ${term('Recheck')}, to see that it worked.`,
+      `<b>Here:</b> run the test again, a ${term('Recheck', 'recheck')}, and see whether the To-do is done. <b>Next:</b> the next To-do.`,
+    ][g];
+  }
+
+  /** The tabs' keys, as a tab list has them: ← → Home End move to a tab and show it. */
+  function tabKeys(e) {
+    const list = [...e.currentTarget.querySelectorAll('[role=tab]')], k = list.indexOf(document.activeElement);
+    if (k < 0) return;
+    const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    list[(to + list.length) % list.length].click();
   }
 
   function goHome() {
     S.todo = null;
-    S.view = 'home';
+    S.view = S.view === 'map' ? 'map' : 'home';
     writeHash(true);
     render();
   }
 
-  /** The step at a glance: what kind of To-do, at which step, and what the run says about it. */
+  /** The step at a glance: what kind of To-do, at which step, and what the run says about it; a failure is the failure. */
   function stepCard(p, sc, r) {
+    if (p.kind === 'fails') return failurePart(sc);
     const all = stepRows(sc);
     const at = r ? `${atWords(p, sc)} ${r.e.number ?? r.e.index}${countsSteps(p) ? ` of ${all.length}` : ''}`
-      : p.kind === 'fails' ? 'Failed outside its User Steps' : kind(p).at.replace(/ at step$/, '');
+      : kind(p).at.replace(/ at step$/, '');
     return `<div class="g-step-card ${kind(p).cls}"><div class="k">${esc(at)}</div>${r ? `<div class="s">${esc(r.text)}</div>` : ''}
       <div class="small">${esc(p.detail)}</div></div>`;
   }
 
+  /** The To-do's other tests, each a link to the coach on it. */
+  const otherTests = (p, sc) => todoScenarios(p).filter((o) => o !== sc)
+    .map((o) => `<a href="#todo=${TODOS.indexOf(p) + 1}&test=${encodeURIComponent(o.evidenceDir)}" data-coach-test="${esc(o.evidenceDir)}">${esc(shortClass(o))} › ${esc(o.testMethod)}</a>`).join(', ');
+
   function understand(p, sc, r) {
     if (p.compared || p.viewport) return understandBoth(p, sc, r);
-    const others = todoScenarios(p).slice(1);
+    const others = otherTests(p, sc);
     const tool = toolName(sc.tool || SUM.tool);
     return `<h2>What’s going on</h2>
       <p class="g-big"><b>${esc(shortClass(sc))} › ${esc(sc.testMethod)}</b> checks that <i>${esc(sc.displayName)}</i>. It ran on ${esc(tool)} and
@@ -716,22 +1149,15 @@
       ${stepCard(p, sc, r)}
       ${saysStep(p, sc) ? '' : `<p class="g-explain">${esc(p.title)}.</p>`}
       ${p.decision ? `<p>The run offers a decision on it: <b>${esc(p.decision.question)}</b> See Fix.</p>` : ''}
-      ${(sc.changedByLines || []).length ? `<p class="small">Changed by ${esc(sc.changedByLines[0])}</p>` : ''}
-      ${others.length ? `<p class="small muted">The same ${p.kind === 'fails' ? 'failure' : 'To-do'} is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}. Fix it here, and recheck them together.</p>` : ''}`;
+      ${p.kind !== 'fails' && (sc.changedByLines || []).length ? `<p class="small">Changed by ${esc(sc.changedByLines[0])}</p>` : ''}
+      ${others ? `<p class="small muted">The same ${p.kind === 'fails' ? 'failure' : 'To-do'} is in ${others}. Fix it here, and recheck them together.</p>` : ''}`;
   }
 
   /** The tab See it opens on: the one picked, else the video when it explains what the steps and the page can’t. */
-  function seeTab(p, sc) {
-    if (seeTabs(p).some(([k]) => k === S.tab)) return S.tab;
-    if (p.compared || p.viewport) return seeTabs(p)[0][0];
+  function seeTab(p, sc, tabs) {
+    if (tabs.some(([k]) => k === S.tab)) return S.tab;
+    if (p.compared || p.viewport) return tabs[0][0];
     return videoIsNext(p, sc) && videoOf(sc) ? 'video' : 'steps';
-  }
-  /** See it's tabs: both runs, or both sizes, first for runs compared (#1057). */
-  function seeTabs(p) {
-    const page = ['page', p.kind === 'fails' ? 'The page when it failed' : 'The page at this step'];
-    if (p.compared) return [['both', 'Both runs'], ['steps', 'Steps'], page, ['video', 'Video']];
-    if (p.viewport) return [['sizes', 'Both sizes'], ['steps', 'Steps'], ['video', 'Video']];
-    return [['steps', 'Steps'], page, ['video', 'Video']];
   }
   /** A failure the steps and the page don’t explain: no Did you mean, nothing nearby, nothing it changed. */
   const videoIsNext = (p, sc) => {
@@ -739,57 +1165,25 @@
     return p.kind === 'fails' && !p.decision && !(f.nearMisses || []).length && !(sc.changedByLines || []).length;
   };
 
+  /**
+   * See it: the To-do's card, then the test's parts as tabs, the same parts as Test details has for the step and in its
+   * order (#1083): the steps list, the page, what the test could find, what the step changed, the video. Runs compared
+   * show both runs, or both sizes, first (#1057).
+   */
   function seeIt(p, sc, r) {
-    const tab = seeTab(p, sc), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
-    const tabs = seeTabs(p);
-    let b = '';
-    if (tab === 'both') b = bothRuns(p, sc);
-    if (tab === 'sizes') b = bothSizes(p, sc);
-    if (tab === 'steps') b = stepsList(p, sc, r);
-    if (tab === 'page') b = pageAt(p, sc, r);
-    if (tab === 'video') b = recorded ? '<div class="player-slot"></div>' : recordVideo(sc);
-    const replay = r ? replayLine(sc, r) : null;
+    const parts = stepParts(sc, r, markWords(sc, p, r));
+    const tabs = [['steps', 'Steps']].concat(parts.map((x) => [x.id, x.title]));
+    if (p.compared) tabs.unshift(['both', 'Both runs']);
+    if (p.viewport) tabs.unshift(['sizes', 'Both sizes'], ['both', 'Both runs']);
+    const tab = seeTab(p, sc, tabs), recorded = !!videoOf(sc), next = videoIsNext(p, sc) && !recorded;
+    const b = tab === 'both' ? bothRuns(p, sc) : tab === 'sizes' ? bothSizes(p, sc)
+      : tab === 'steps' ? stepsPart(sc, { mark: r && { index: r.e.index, cls: kind(p).cls, why: p.kind === 'fails' ? failureLine(sc) : p.detail } })
+      : parts.find((x) => x.id === tab).body();
     return `<h2>See it</h2>${stepCard(p, sc, r)}
       ${next ? '<p class="g-explain">The steps and the page don’t say why this failed: the video is the next thing to look at.</p>' : ''}
-      <div class="g-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${n}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted">○</span>' : ''}</button>`).join('')}</div>
-      <div class="g-tab" role="tabpanel">${b}</div>
-      ${replay ? `<div class="small muted g-replay"><p>Still not sure? Replay it, held before step ${esc(r.e.number ?? r.e.index)}: the test runs again up to it and waits, so you can try things on the real page.</p>
-        ${act({ action: 'replay', scenarios: [sc.evidenceDir], step: r.e.index, label: `Replay before step ${r.e.number ?? r.e.index}`, line: replay })}</div>${livePanel(sc, r)}` : ''}`;
-  }
-
-  /** The test’s steps, the failing or doubtful one marked with what the run says about it. */
-  function stepsList(p, sc, r) {
-    const all = stepRows(sc);
-    return `<ol class="g-steps">${all.map((x) => {
-      const bad = r && x.e.index === r.e.index;
-      return `<li class="${bad ? kind(p).cls : x.e.status === 'failed' ? 'fails' : ''}"><span class="num">${esc(x.e.number ?? x.e.index)}</span><div>${esc(x.text)}
-        ${bad ? `<div class="g-why ${kind(p).cls}">${esc(p.detail)}</div>` : ''}${bad && p.kind === 'fails' && x === all[all.length - 1] ? '<div class="small muted">The test stopped here: no step after it ran.</div>' : ''}</div></li>`;
-    }).join('')}</ol>${all.length ? '' : '<p class="muted">The test recorded no User Step.</p>'}
-      <p class="small"><a href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">All of this test’s evidence, step by step</a></p>`;
-  }
-
-  /** What the test could find on the page there: the Findable View, the lines that matter marked; else its tree. */
-  function pageAt(p, sc, r) {
-    const failed = p.kind === 'fails';
-    // the failure's files: as its user-steps.json names them, else as summary.json lists them
-    const files = !failed ? [] : ((sc.us.failure || {}).evidence || []).length ? sc.us.failure.evidence
-      : (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length));
-    const viewFile = failed ? files.find((x) => x.endsWith('.view.txt')) : r && r.e.view;
-    const tree = failed ? files.find((x) => x.endsWith('.tree.txt')) : r && r.e.snapshot && r.e.snapshot.endsWith('.tree.txt') ? r.e.snapshot : null;
-    const png = failed ? files.find((x) => x.endsWith('.png')) : r && r.e.snapshot && r.e.snapshot.endsWith('.png') ? r.e.snapshot : null;
-    const intro = `<p class="small muted">The components on the page ${failed ? 'when the test gave up' : 'at this step'}, as the test finds them: good for names and labels. For what happened over time, see the video.</p>`;
-    if (viewFile) {
-      const t = text(sc, viewFile);
-      if (t == null) return intro + textBlock(sc, viewFile, 'findable');
-      const words = markWords(sc, p, r);
-      const lines = t.replace(/\n+$/, '').split('\n').map((l) => words.some((w) => l.includes(w)) ? `<span class="hit">${esc(l)}</span>` : esc(l));
-      return intro + `<pre class="text findable g-findable">${lines.join('\n')}</pre><p class="small"><a href="${href(sc.evidenceDir + viewFile)}">${esc(viewFile)}</a></p>`;
-    }
-    if (tree) return intro + treeView(sc, tree);
-    // a screenshot only where there is no video: the video shows the page
-    if (png && !(sc.us.video && sc.us.video.file)) return shot(sc.evidenceDir + png, failed ? (sc.us.failure || {}).highlight : r.e.highlight, `The page of ${sc.displayName}`);
-    return sc.us.video && sc.us.video.file ? '<p class="muted">The run kept no picture of the page here: see the video.</p>'
-      : '<p class="muted">The run kept no picture of the page here. Record a video, or Replay it.</p>';
+      <div class="g-tabs" role="tablist" aria-label="See it">${tabs.map(([k, n]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="tab-panel" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}" class="${k === tab ? 'on' : ''}">${esc(n)}${k === 'video' && next ? ' <small>next</small>' : ''}${k === 'video' && !recorded ? ' <span class="muted" aria-label="not recorded">○</span>' : ''}</button>`).join('')}</div>
+      <div class="g-tab" role="tabpanel" id="tab-panel" aria-labelledby="tab-${esc(tab)}">${b}</div>
+      ${r ? replayPart(sc, r) : ''}`;
   }
 
   /** The names a failure is about: what Did you mean and Nearby name, quoted as the Findable View quotes them. */
@@ -797,9 +1191,11 @@
     const f = sc.us.failure || sc.failure || {};
     const out = new Set();
     const quoted = (s) => { for (const m of String(s || '').matchAll(/“([^”]+)”|"((?:[^"\\]|\\.)*)"/g)) out.add('“' + (m[1] ?? m[2]) + '”'); };
-    if (p.kind === 'fails') {
-      quoted(f.suggestion);
-      (f.nearMisses || []).forEach(quoted);
+    if (!p || p.kind === 'fails') {
+      if (!r || r.e.status === 'failed') {
+        quoted(f.suggestion);
+        (f.nearMisses || []).forEach(quoted);
+      }
     } else if (p.kind === 'finding' && r) {
       (r.e.unnamed || []).forEach((u) => out.add(String(u)));
     }
@@ -814,52 +1210,6 @@
     if (!recordable) return '<p>This run kept no video. Run the test again on Playwright with <code>-Dvaadin.testing.video=on</code> to record one, its steps as chapters.</p>';
     return `<p>This run kept no video. Recording runs this one test again${o && o.hint ? `: ${esc(o.hint)}` : '.'}</p>
       ${act({ action: 'video', scenarios: [sc.evidenceDir], label: 'Record a video', line: o && o.line, pri: true })}`;
-  }
-
-  /** The scenario’s video in the coach, its steps as chapters beside it in their own words, the failing one red. */
-  function coachPlayer(slot, sc, r) {
-    const pl = player(sc);
-    const steps = stepRows(sc).filter((x) => x.e.video && x.e.video.startMs != null);
-    const bad = r ? r.e.index : null;
-    const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-    const wrap = document.createElement('div');
-    wrap.className = 'g-player';
-    wrap.innerHTML = `<div class="g-film"></div><ol class="g-chapters" aria-label="Chapters">${steps.map((x) => `<li><button type="button" data-ch="${esc(x.e.index)}" class="${x.e.index === bad ? 'bad' : ''}">
-      <span class="num ${x.e.index === bad ? 'ko' : ''}">${esc(x.e.number ?? x.e.index)}</span><span>${esc(x.text)}${x.e.index === bad ? '<br><span class="small">✘ failed here</span>' : ''}</span><span class="t">${time(x.e.video.startMs)}</span></button></li>`).join('')}</ol>`;
-    slot.append(wrap);
-    wrap.querySelector('.g-film').append(pl.el);
-    // the timeline under the video, a tick where each step starts, the failing one red: made once for the player
-    if (pl.timeline) {
-      chapters(wrap, pl);
-      return;
-    }
-    const line = document.createElement('div');
-    pl.timeline = line;
-    line.className = 'g-timeline';
-    line.innerHTML = '<b></b>';
-    pl.el.querySelector('.stage').after(line);
-    const marks = () => {
-      const d = pl.video.duration;
-      if (!isFinite(d) || d <= 0) return;
-      line.querySelectorAll('i').forEach((i) => i.remove());
-      for (const x of steps) line.insertAdjacentHTML('beforeend', `<i class="${x.e.index === bad ? 'bad' : ''}" style="left:${Math.min(100, x.e.video.startMs / 10 / d)}%" title="${esc(x.text)}"></i>`);
-    };
-    pl.video.addEventListener('loadedmetadata', marks);
-    pl.video.addEventListener('durationchange', marks);
-    marks();
-    pl.video.addEventListener('timeupdate', () => {
-      const d = pl.video.duration;
-      if (isFinite(d) && d > 0) line.querySelector('b').style.width = Math.min(100, pl.video.currentTime / d * 100) + '%';
-    });
-    if (bad && pl.current == null) pl.seek(bad);
-    chapters(wrap, pl);
-  }
-  /** The chapters follow the video, and a chapter picked seeks it. */
-  function chapters(wrap, pl) {
-    const mark = (index) => wrap.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === index));
-    pl.onStep = mark;
-    wrap.querySelectorAll('[data-ch]').forEach((b) => (b.onclick = () => { pl.seek(b.dataset.ch); mark(b.dataset.ch); }));
-    mark(pl.current);
   }
 
   function fix(p, sc, r) {
@@ -922,6 +1272,445 @@
     if (box) copyInto(box, button.dataset.line, button.textContent.includes('AI Agent') ? 'Paste it to your AI Agent, in the project:' : 'Run it in the project:', 'replay-line g-cmd');
   }
 
+  // ---------------------------------------------------------------------------------------------- a Replay's and a recheck's page (#1085)
+
+  /*
+   * A Replay's report and a recheck job's report are pages of the To-do they were run for (ADR 0041): in the shell of
+   * the run they were run on, its words in the top bar, its menu, and a breadcrumb back to the To-do. That run is
+   * read from its own data.js beside its report.html: a Replay's summary.json names it (replay.reportPage), a job of
+   * the Review Session finds it from the session (session.js, beside session.json). Opened alone, with neither on
+   * this machine, the page is the Replay's or the recheck's own.
+   */
+
+  /** Reads a classic script; done(true) once it ran, done(false) when it isn't there. */
+  function loadScript(src, done) {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => done(true);
+    script.onerror = () => done(false);
+    document.head.append(script);
+  }
+
+  /**
+   * Reads another run's data.js, which sets window.unifiedReport: this page's own stays, a scenario's report-texts.js
+   * still finds it there, and the other run's is handed to done; null when it isn't there.
+   */
+  function loadRun(src, done) {
+    let got = null;
+    Object.defineProperty(window, 'unifiedReport', { configurable: true, get: () => R, set: (v) => { got = v; } });
+    loadScript(src, () => done(got && got.summary ? got : null));
+  }
+
+  /** Reads the run this page is of, then draws. */
+  function loadOrigin(then) {
+    if (!AWAY) { then(); return; }
+    const withRun = (page) => {
+      if (!page) { then(); return; }
+      loadRun(page.replace(/[^/]*$/, '') + 'data.js', (run) => {
+        if (run) ORIGIN = origin(run, page);
+        then();
+      });
+    };
+    if (JOB_PAGE) {
+      loadScript(JOB_PAGE.up + 'session.js', () => {
+        SESSION = window.unifiedSession || null;
+        const page = SESSION && SESSION.baseReport;
+        withRun(SERVED_SESSION ? '/report.html' : !page ? null : /^[a-z]+:/.test(page) ? page : JOB_PAGE.up + page);
+      });
+      return;
+    }
+    const page = REPLAY.reportPage;
+    withRun(page && /(^|\/)report\.html$/.test(page) && !(REPLAY.origin || {}).ci ? page : null);
+  }
+
+  /** This page's job in the Review Session; null for a Replay run on its own, or without the session. */
+  const awayJob = () => JOB_PAGE && SESSION ? (SESSION.jobs || []).find((j) => j.id === JOB_PAGE.id) || null : null;
+
+  /**
+   * The run this page is of: its summary, its report's address, its To-dos, the test this page is about in it, and
+   * the To-do it was run for: the one the page asked from, else the first To-do of the test.
+   */
+  function origin(run, page) {
+    const sum = run.summary;
+    const todos = typeof sum.headline === 'string' && !sum.replay ? sum.todos || [] : [];
+    const job = awayJob(), mine = SCENARIOS[0] || {};
+    const dir = job && job.scenarios[0] ? job.scenarios[0] : mine.evidenceDir;
+    const row = (sum.scenarios || []).find((s) => s.evidenceDir === dir) || (sum.scenarios || []).find((s) => s.testClass === mine.testClass
+      && s.testMethod === mine.testMethod && String(s.invocation || '') === String(mine.invocation || ''));
+    const us = row ? (run.userSteps || {})[row.evidenceDir] || {} : null;
+    const test = row ? Object.assign({}, row, { us, steps: us.steps || [] }) : null;
+    const inTodo = (i) => !!todos[i] && todos[i].kind !== 'later' && !!test && (todos[i].scenarios || []).includes(test.evidenceDir);
+    let todo = job && job.todo && inTodo(job.todo - 1) ? job.todo - 1 : null;
+    if (todo == null && test) {
+      const i = todos.findIndex((p, k) => inTodo(k));
+      todo = i >= 0 ? i : null;
+    }
+    const o = { sum, href: page, todos, todo, test, videos: Object.values(run.userSteps || {}).filter((x) => x.video && x.video.file).length };
+    o.left = () => todos.filter((p, i) => p.kind !== 'later' && todoState(i) !== 'fixed').length;
+    const p = todo != null ? todos[todo] : null;
+    // back to the To-do's coach on this test, at See it for a Replay, at Recheck for a recheck
+    const coach = p ? `#todo=${todo + 1}&stage=${REPLAY ? 1 : 3}${(p.scenarios || []).indexOf(test.evidenceDir) > 0 ? '&test=' + encodeURIComponent(test.evidenceDir) : ''}` : null;
+    o.todoHref = coach && page + coach;
+    o.back = p ? { label: '← Back to the to-do', href: o.todoHref }
+      : test ? { label: '← Back to the test', href: page + '#scenario=' + encodeURIComponent(test.evidenceDir) }
+      : { label: '← Back to the run', href: page };
+    return o;
+  }
+
+  /** What the Review Session says of a To-do of the run: fixed, flaky or still; null when no recheck told. */
+  function todoState(i) {
+    const told = served() ? LIVE.review.todos : SESSION && SESSION.todos;
+    const x = (told || []).find((t) => t.index === i);
+    return x ? x.state || null : null;
+  }
+
+  /** 17:40: when the Replay or the recheck ran, in the reader's time. */
+  function hhmm(iso) {
+    const d = new Date(iso || '');
+    return isNaN(d) || d.getTime() <= 0 ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  /** When this page's Replay or recheck started: its job's start, else its test's. */
+  const awayAt = () => { const j = awayJob(); return (j && (j.startedAt || j.queuedAt)) || (SCENARIOS[0] || {}).startedAt; };
+
+  /** The Replays and rechecks of this page's To-do in the session, in the order they ran; [] without the session. */
+  function triedJobs() {
+    if (!SESSION || !ORIGIN) return [];
+    const o = ORIGIN, p = o.todo != null ? o.todos[o.todo] : null;
+    const dirs = p ? p.scenarios || [] : o.test ? [o.test.evidenceDir] : [];
+    return (SESSION.jobs || []).filter((j) => (j.action === 'replay' || j.action === 'recheck')
+      && (j.todo && p ? j.todo === o.todo + 1 : j.scenarios.some((d) => dirs.includes(d))));
+  }
+  /** A step of the run by its index, as it numbers it. */
+  const stepNumber = (index) => {
+    const r = ORIGIN && ORIGIN.test ? stepRows(ORIGIN.test).find((x) => x.e.index === String(index)) : null;
+    return r ? r.e.number ?? r.e.index : index;
+  };
+
+  /** Where the page is, as the breadcrumb's last crumb says it: “Replay before step 7, 17:40”, “Recheck 2, 18:03”. */
+  function awayLabel() {
+    const at = hhmm(awayAt());
+    if (REPLAY) return `Replay before step ${stepNumber(REPLAY.heldBefore)}${at ? ', ' + at : ''}`;
+    const job = awayJob(), k = job ? triedJobs().filter((j) => j.action === 'recheck' && j.id <= job.id).length : 0;
+    return `Recheck${k ? ' ' + k : ''}${at ? ', ' + at : ''}`;
+  }
+
+  /** The breadcrumb of a Replay's or a recheck's page: To do › the To-do › this page, each a link to the run's report. */
+  function awayCrumbs() {
+    const here = { label: awayLabel() }, o = ORIGIN;
+    if (!o) return [here];
+    if (o.todo != null) {
+      const p = o.todos[o.todo];
+      return [{ label: 'To do', href: o.href + '#' }, { label: `${o.todo + 1}. ${todoName(p)}`, href: o.todoHref }, here];
+    }
+    const all = { label: 'All tests', href: o.href + '#view=all' };
+    return o.test ? [all, { label: `${shortClass(o.test)} › ${o.test.testMethod}`, href: o.back.href }, here] : [all, here];
+  }
+
+  /** The code a Replay or a recheck ran on: the job's working tree, else the commit its summary names. */
+  function codeWords() {
+    const t = (awayJob() || {}).workingTree;
+    if (t && t.commit) {
+      const files = Object.keys(t.files || {});
+      const names = files.map((f) => f.replace(/^.*\//, ''));
+      return `on commit <code>${esc(t.commit.slice(0, 7))}</code>${files.length ? ` + ${plural(files.length, 'changed file', 'changed files')}: ${esc(names.length > 3 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', '))}` : ''}`;
+    }
+    return SUM.commit ? `on commit <code>${esc(SUM.commit.slice(0, 7))}</code>${SUM.uncommittedChanges ? ' with uncommitted changes' : ''}` : '';
+  }
+
+  /** Where a Replay ran, in words: “Playwright (chromium)”. */
+  const ranOn = (tool, browser) => toolName(tool) + (browser ? ` (${browser})` : '');
+
+  /** A page's verdict: what happened in a few words, what it ran on, and its one button. */
+  function verdictBox(cls, big, meta, more, acts) {
+    return `<section class="verdict ${cls}" id="verdict" aria-label="Verdict"><div class="grow"><p class="big" id="verdict-words">${big}</p>
+      <p class="small muted">${meta.filter(Boolean).join('<span class="sep" aria-hidden="true"> · </span>')}</p>${more}</div>${acts ? `<div class="verdict-acts">${acts}</div>` : ''}</section>`;
+  }
+
+  /** The step list's “ran”, “held before”, “not run” and “was ✘”, on a Replay's and a recheck's page. */
+  const ranMark = (words, cls = 'muted') => `<span class="st ${cls}">${words}</span>`;
+
+  /** A Replay's page, its To-do's: where it held and how it ended, its steps, what was tried on the page, the page, the video. */
+  function replayView() {
+    const sc = SCENARIOS[0], r = REPLAY;
+    if (!sc) { main.innerHTML = '<p class="muted">The Replay recorded no test.</p>'; return; }
+    document.title = `Replay of ${sc.displayName} · Unified UI Tests`;
+    const end = replayEnd(sc, r), job = awayJob();
+    const start = new Date(sc.startedAt || ''), span = isNaN(start) ? '' : `${hhmm(sc.startedAt)} – ${hhmm(new Date(start.getTime() + (sc.durationMs || 0)).toISOString())}`;
+    const verdict = (r.header || []).find((l) => /^\s*Verdict: /.test(l));
+    const words = verdict ? verdict.replace(/^\s*Verdict: (?:[a-z-]+|none) — /, '') : '';
+    const base = job ? job.scenarios[0] : ORIGIN && ORIGIN.test ? ORIGIN.test.evidenceDir : sc.evidenceDir;
+    const again = served() ? act({ action: 'replay', scenarios: [base], step: r.heldBefore, label: 'Replay again' })
+      : againLine(sc) ? `<button type="button" class="g-btn" data-line="${esc(againLine(sc))}">Replay again</button><div class="g-line" hidden></div>` : '';
+    const parts = replayParts(sc);
+    main.innerHTML = `<div class="a-page">
+      <h2 class="view-title">${term('Replay')} of ${esc(shortClass(sc))} › ${esc(sc.displayName)}</h2>
+      ${intro(`What happened in a ${term('Replay')} you ran: where it held, what you tried on the page, and how it ended. <b>Next:</b> ${ORIGIN && ORIGIN.todo != null ? 'back to the to-do, to fix the code' : 'back to the test'}.`)}
+      ${verdictBox(end.cls, esc(end.words), [esc(ranOn(r.tool, r.browser)), span, codeWords()], words ? `<p class="small" id="verdict-line">Verdict: ${esc(words)}</p>` : '', again)}
+      ${served() ? livePanel({ evidenceDir: base }) : ''}
+      <div class="a-layout"><section class="a-panel" aria-labelledby="a-steps"><h3 id="a-steps">Steps</h3>${replaySteps(sc, r)}
+        <p class="small"><a id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a></p></section>
+        <div class="a-parts">${sectionsHtml(parts)}</div></div></div>`;
+    awayWire(sc, parts);
+  }
+
+  /** Where a Replay held and how it ended, in words: “Held before step 7, then ended by you”. */
+  function replayEnd(sc, r) {
+    const n = stepNumber(r.heldBefore);
+    const start = r.heldBefore == null ? 'Held nowhere' : String((r.header || [])[0] || '').includes('which it never reached')
+      ? `Never reached step ${n}` : `Held before step ${n}`;
+    const f = sc.us.failure || sc.failure || {};
+    const ended = /Replay\$Ended$/.test(f.type || '') ? String(f.message || '').replace(/^Replay ended: /, '') : null;
+    const said = (((sc.us.replayEvidence || {}).conversation) || []).filter((c) => c.kind === 'command' && /^end( all)?$/.test(c.text || '')).pop();
+    let then, cls = '';
+    if (r.takenOverAt) then = `taken over by you before step ${stepNumber(r.takenOverAt)}`;
+    else if (ended != null) then = /by the end (all )?command/.test(ended) ? `ended by ${said && said.from === 'agent' ? 'the AI Agent' : 'you'}` : `ended: ${ended}`;
+    else if (sc.status === 'passed') {
+      then = r.verdict === 'passed-with-changes' ? 'passed, only with the changes made while held' : 'passed';
+      cls = r.verdict === 'passed-with-changes' ? 'warn' : 'ok';
+    } else if (sc.status === 'failed') {
+      const at = failedRow(sc);
+      then = at ? `failed at step ${at.e.number ?? at.e.index}` : 'failed';
+      cls = 'ko';
+    } else then = `ended ${sc.status || 'without a result'}`;
+    return { words: `${start}, then ${then}`, cls };
+  }
+
+  /** The Replay's line, held before the same step: Replay again from a file copies it. */
+  function againLine(sc) {
+    const t = ORIGIN && ORIGIN.test;
+    const line = sc.us.replay || (sc.us.failure && sc.us.failure.replay) || (t && (t.us.replay || (t.us.failure && t.us.failure.replay)));
+    if (!line || REPLAY.heldBefore == null) return null;
+    const step = ' -Dvaadin.testing.replay.step=' + shell(REPLAY.heldBefore);
+    return / -Dvaadin\.testing\.replay\.step=\S+/.test(line) ? line.replace(/ -Dvaadin\.testing\.replay\.step=\S+/, step) : line + step;
+  }
+
+  /**
+   * The Replay's steps: those it ran, the step it held before, and the run's steps after it, which it didn't run. A
+   * step it never ran is the run's, when the run is here.
+   */
+  function replaySteps(sc, r) {
+    const ran = stepRows(sc), held = r.heldBefore, base = ORIGIN && ORIGIN.test ? stepRows(ORIGIN.test) : [];
+    const heldRan = ran.some((x) => x.e.index === held);
+    const more = [];
+    if (held != null && !heldRan) {
+      const b = base.find((x) => x.e.index === held);
+      more.push({ num: b ? b.e.number ?? b.e.index : held, text: b ? b.text : `step ${held}`, cls: 'held', st: ranMark('held before', 'held') });
+    }
+    const last = heldRan || held == null ? (ran[ran.length - 1] || {}).e : { index: held };
+    const k = last ? base.findIndex((x) => x.e.index === last.index) : -1;
+    if (k >= 0) base.slice(k + 1).forEach((b) => more.push({ num: b.e.number ?? b.e.index, text: b.text, cls: 'notrun', st: ranMark('not run') }));
+    return stepsPart(sc, {
+      st: (x) => x.e.status === 'failed' ? null : x.e.index === held ? ranMark('held before, then ran', 'held') : ranMark('ran'),
+      mark: failedRow(sc) && { index: failedRow(sc).e.index, cls: 'fails', why: failureLine(sc) }, more,
+    });
+  }
+
+  /** The parts of a Replay's page: what was tried on the page, the page when it ended, the video. */
+  function replayParts(sc) {
+    const out = [];
+    const saved = R.conversation && Array.isArray(R.conversation.entries) ? R.conversation.entries : null;
+    const said = (saved || ((sc.us.replayEvidence || {}).conversation) || []).filter((c) => c.kind === 'command' || c.kind === 'hands' || c.kind === 'note');
+    if (said.length) {
+      const n = said.filter((c) => c.kind === 'command').length;
+      out.push({ id: 'tried', title: 'What you tried on the page', hint: plural(n, 'command', 'commands'), body: () => triedHtml(said, !!saved) });
+    }
+    const shotAt = endedShot(sc);
+    out.push({ id: 'ended', title: `The page when the Replay ended: ${shotAt && shotAt.tree ? 'component tree' : 'screenshot'}`, hint: shotAt ? shotAt.hint : 'not kept',
+      body: () => !shotAt ? '<p class="muted">The Replay kept no picture of the page when it ended.</p>'
+        : shotAt.tree ? treeView(sc, shotAt.tree) : shot(shotAt.file, shotAt.box, `The page when the Replay of ${sc.displayName} ended`) });
+    out.push(awayVideo(sc, 'This Replay'));
+    return out;
+  }
+
+  /** The commands of a Replay, in order, each with its answer when its conversation.json kept it. */
+  function triedHtml(said, answers) {
+    const who = (c) => c.from === 'agent' ? 'AI Agent' : 'You';
+    const line = (c) => c.kind === 'note' ? `<span class="muted">note:</span> ${esc(c.text || '')}`
+      : c.kind === 'hands' ? `<span class="muted">used the page by hand before step ${esc(stepNumber(c.text || ''))}</span>`
+      : `<code>${esc(c.text || '')}</code>${c.via === 'report' ? ' <span class="small muted">from the report</span>' : ''}`;
+    const answer = (c) => {
+      if (c.kind !== 'command' || c.answer == null) return '';
+      const a = typeof c.answer === 'string' ? (() => { try { return JSON.parse(c.answer); } catch (e) { return { answer: c.answer }; } })() : c.answer;
+      // “ok: true” says nothing; an answer of one line reads as that line
+      const rest = a && typeof a === 'object' && !Array.isArray(a) ? Object.fromEntries(Object.entries(a).filter(([k, v]) => !(k === 'ok' && v === true))) : a;
+      const one = rest && typeof rest === 'object' ? Object.values(rest) : [];
+      const body = rest && typeof rest === 'object' ? (one.length === 1 && typeof one[0] === 'string' && !rest.error ? esc(one[0]) : answerHtml(rest)) : esc(String(rest));
+      return `<div class="a"><span aria-hidden="true">→</span><div>${body}</div></div>`;
+    };
+    return `<ol class="cmdlog" id="tried">${said.map((c) => `<li><span class="at small muted">${esc(c.at ? hhmm(c.at) : '')}</span> <b>${who(c)}</b> ${line(c)}${answer(c)}</li>`).join('')}</ol>
+      <p class="small muted">Kept: the commands that act on the test, those sent from this report, and the AI Agent’s. A lookup tried on the console page itself isn’t.${answers ? '' : ' Their answers weren’t kept with this report.'}</p>`;
+  }
+
+  /**
+   * The page when the Replay ended: the last moment of a Replay taken over, else its failure's screenshot, else the
+   * snapshot after the last step it ran; null when it kept none.
+   */
+  function endedShot(sc) {
+    const taken = ((sc.us.replayEvidence || {}).takenOver || {}).moments || [];
+    const moment = taken.filter((m) => m.screenshot).pop();
+    if (moment) return { file: sc.evidenceDir + moment.screenshot, hint: 'the last moment you explored by hand' };
+    const png = (sc.us.failure ? failureFiles(sc) : []).find((x) => x.endsWith('.png'));
+    if (png) return { file: sc.evidenceDir + png, box: sc.us.failure.highlight, hint: 'as it failed' };
+    const last = stepRows(sc).filter((x) => x.e.snapshot).pop();
+    if (!last) return null;
+    const n = last.e.number ?? last.e.index;
+    return last.e.snapshot.endsWith('.png') ? { file: sc.evidenceDir + last.e.snapshot, box: last.e.highlight, hint: `after step ${n}, the last it ran` }
+      : { tree: last.e.snapshot, hint: `after step ${n}, the last it ran` };
+  }
+
+  /** The video of a Replay's or a recheck's page: its own Video Walkthrough, else that it recorded none. */
+  const awayVideo = (sc, what) => ({ id: 'video', title: 'Video', hint: videoOf(sc) ? 'the Video Walkthrough' : 'not recorded',
+    body: () => videoOf(sc) ? '<div class="player-slot"></div>' : `<p class="muted">${what} recorded no video. A To-do’s See it records one.</p>` });
+
+  /** A recheck's page, its To-do's: passes or still fails, what it was tried with, the steps, what changed since the run. */
+  function recheckView() {
+    const job = awayJob(), o = ORIGIN;
+    const sc = (job && byDir.get(job.scenarios[0])) || SCENARIOS[0];
+    if (!sc) { main.innerHTML = '<p class="muted">The recheck recorded no test.</p>'; return; }
+    document.title = `Recheck of ${sc.displayName} · Unified UI Tests`;
+    const n = o && o.todo != null ? o.todo + 1 : null, base = o && o.test;
+    const rechecks = triedJobs().filter((j) => j.action === 'recheck' && j.scenarios.includes(sc.evidenceDir));
+    const latest = !job || !rechecks.length || rechecks[rechecks.length - 1].id === job.id;
+    const state = latest && n ? todoState(n - 1) : null;
+    let cls, big, next = '';
+    if (sc.status === 'passed') {
+      [cls, big] = state === 'fixed' ? ['ok', `✓ Passes. To-do ${n} is done.`] : state === 'flaky' ? ['warn', 'Passes now, with nothing changed: flaky, not fixed.']
+        : state === 'still' ? ['warn', 'Passes, but its evidence still has the To-do.'] : ['ok', '✓ Passes.'];
+      if (state === 'fixed') {
+        const after = o.todos.findIndex((p, i) => i > o.todo && p.kind !== 'later' && todoState(i) !== 'fixed');
+        next = after >= 0 ? `<a class="g-btn pri" id="next-todo" href="${esc(o.href + '#todo=' + (after + 1))}">Next to-do →</a>`
+          : `<a class="g-btn pri" id="next-todo" href="${esc(o.href + '#')}">Back to the To do list</a>`;
+      }
+    } else if (sc.status === 'failed') {
+      const at = failedRow(sc);
+      cls = 'ko';
+      big = `✘ ${base && base.status === 'failed' ? 'Still fails' : 'Fails'}${at ? ` at step ${at.e.number ?? at.e.index}` : ''}`;
+    } else {
+      cls = '';
+      big = `The test didn’t end: ${sc.status || 'no result'}`;
+    }
+    const all = stepRows(sc);
+    const r = failedRow(sc) || (base && failedRow(base) && all.find((x) => x.e.index === failedRow(base).e.index)) || all[all.length - 1] || null;
+    const parts = recheckParts(sc, base, r);
+    const nextLine = sc.status === 'passed' ? (state === 'fixed' ? 'it passes, so this To-do is done: go to the next one' : 'look at what changed since the run')
+      : 'back to the to-do, to change the code again';
+    main.innerHTML = `<div class="a-page">
+      <h2 class="view-title">${term('Recheck')}${n ? ` of to-do ${n}` : ''}: ${esc(shortClass(sc))} › ${esc(sc.displayName)}</h2>
+      ${intro(`The result of running the ${term('Test', 'test')} again, a ${term('Recheck', 'recheck')}, on your code as it was then. <b>Next:</b> ${nextLine}.`)}
+      ${verdictBox(cls, esc(big), [esc(toolName(SUM.tool)), esc(hhmm(awayAt())), plural(all.length, 'step', 'steps'), codeWords()], '', next)}
+      ${triedChips(job)}
+      <div class="a-layout"><section class="a-panel" aria-labelledby="a-steps"><h3 id="a-steps">Steps</h3>${recheckSteps(sc, base)}
+        <p class="small"><a id="open-details" href="#scenario=${encodeURIComponent(sc.evidenceDir)}" data-scenario="${esc(sc.evidenceDir)}">Open the full test details</a></p></section>
+        <div class="a-parts">${sectionsHtml(parts)}</div></div></div>`;
+    awayWire(sc, parts);
+  }
+
+  /** Every Replay and recheck of the To-do, in the order they ran, each a link to its page; this one marked. */
+  function triedChips(job) {
+    const list = triedJobs();
+    if (!list.length) return '';
+    let k = 0;
+    const chip = (j) => {
+      const at = hhmm(j.startedAt || j.queuedAt), dir = j.scenarios[0], result = (j.results || {})[dir];
+      let words, cls;
+      if (j.action === 'replay') {
+        words = `Replay before step ${stepNumber(j.step)}`;
+        cls = 'rp';
+      } else {
+        k++;
+        words = `Recheck ${k}: ${result === 'passed' ? 'passes' : result === 'failed' ? 'still fails' : j.state === 'queued' || j.state === 'running' ? 'running' : 'no result'}`;
+        cls = result === 'passed' ? 'ok' : result === 'failed' ? 'ko' : '';
+      }
+      const text = `${at ? at + ' ' : ''}${words}`, here = job && j.id === job.id;
+      return j.report && !here ? `<a class="chip ${cls}" href="${esc(href(JOB_PAGE.up + j.dir + '/' + j.report))}">${esc(text)}</a>`
+        : `<span class="chip ${cls}"${here ? ' aria-current="page"' : ''}>${esc(text)}</span>`;
+    };
+    return `<nav class="tried" id="tried-chips" aria-label="Tried on this to-do"><span class="small">Tried on this to-do:</span> ${list.map(chip).join(' ')}</nav>`;
+  }
+
+  /** A recheck's steps: each as it ended, a step that ended otherwise in the run marked with how it was. */
+  function recheckSteps(sc, base) {
+    const was = new Map(base ? stepRows(base).map((x) => [x.e.index, x]) : []);
+    const bad = failedRow(sc);
+    return stepsPart(sc, {
+      st: (x) => {
+        const b = was.get(x.e.index);
+        if (!b || b.e.status === x.e.status || x.e.status === 'failed') return null;
+        return b.e.status === 'failed' ? ranMark('✓ passed, was ✘', 'ok') : null;
+      },
+      mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) },
+    });
+  }
+
+  /** The parts of a recheck's page: what changed since the run, the page at its step, the video. */
+  function recheckParts(sc, base, r) {
+    const since = sinceRun(sc, base);
+    const out = [{ id: 'since', title: 'What changed since the run', hint: since.hint, body: () => since.body }];
+    const page = r ? stepParts(sc, r, []).find((x) => x.id === 'page') : null;
+    if (page) out.push(page);
+    out.push(awayVideo(sc, 'This recheck'));
+    return out;
+  }
+
+  /** The recheck's steps against the run's: what reads otherwise, what ends otherwise, what is the same. */
+  function sinceRun(sc, base) {
+    const s = sessionWord(sc);
+    const history = s ? `<p class="small g-history" id="history">${inlineCode(s.line)}</p>` : '';
+    if (!base) return { hint: 'the run isn’t on this machine', body: history + '<p class="muted">The run’s steps aren’t here, so this page can’t compare them.</p>' };
+    const now = stepRows(sc), then = stepRows(base), lines = [], same = [];
+    let first = null;
+    const num = (x) => x.e.number ?? x.e.index;
+    for (let k = 0; k < Math.max(now.length, then.length); k++) {
+      const a = then[k], b = now[k];
+      if (!a) { lines.push(`Step ${num(b)} is new: “${esc(b.text)}”.`); continue; }
+      if (!b) {
+        lines.push(sc.status === 'failed' ? `Steps ${num(a)}–${num(then[then.length - 1])} didn’t run: the test stopped before them.` : `Steps ${num(a)}–${num(then[then.length - 1])} are gone.`);
+        break;
+      }
+      const ended = a.e.status !== b.e.status ? (b.e.status === 'passed' ? `passes now (it ${a.e.status} in the run)` : b.e.status === 'failed' ? `fails now (it ${a.e.status} in the run)` : `${b.e.status} now`) : '';
+      if (a.text !== b.text) lines.push(`Step ${num(b)} now reads “${esc(b.text)}” (was “${esc(a.text)}”)${ended ? ', and ' + ended : ''}.`);
+      else if (ended) lines.push(`Step ${num(b)} ${ended}.`);
+      else { same.push(num(b)); continue; }
+      first = first || `step ${num(b)} ${ended ? ended.replace(/ \(.*\)$/, '') : 'reads otherwise'}`;
+    }
+    if (same.length && lines.length) lines.push(same.length === 1 ? `Step ${same[0]} is the same.` : `Steps ${ranges(same)} are the same.`);
+    const body = lines.length ? `<ul class="small" id="since">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
+      : `<p class="small" id="since">The same ${plural(now.length, 'step', 'steps')} as in the run, ending the same.</p>`;
+    return { hint: first || 'the same steps', body: history + body };
+  }
+
+  /** Step numbers as ranges: “1–6”, “1–3 and 5”. */
+  function ranges(nums) {
+    const out = [];
+    for (const n of nums) {
+      const last = out[out.length - 1], k = Number(n);
+      if (last && Number.isInteger(k) && k === last[1] + 1) last[1] = k;
+      else out.push([k, k, n]);
+    }
+    return andList(out.map(([a, b, n]) => Number.isInteger(a) ? (a === b ? String(a) : `${a}–${b}`) : String(n)));
+  }
+
+  /** The Review Session's word on the recheck's test: its history since the run; null without the session. */
+  function sessionWord(sc) {
+    const dir = (awayJob() || { scenarios: [sc.evidenceDir] }).scenarios[0];
+    const list = served() ? LIVE.review.scenarios : SESSION && SESSION.scenarios;
+    const s = (list || []).find((x) => x.evidenceDir === dir);
+    return s && (s.history || []).length > 1 ? s : null;
+  }
+
+  /** A Replay's or a recheck's page, once drawn: its sections, its links, and Replay again from a file. */
+  function awayWire(sc, parts) {
+    wireSections(main, parts, sc);
+    main.querySelectorAll('[data-line]').forEach((b) => (b.onclick = () => showLine(b)));
+    main.querySelectorAll('a[data-scenario]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      open(byDir.get(a.dataset.scenario));
+    }));
+    main.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
+    // a component tree waits for the test's texts
+    if (!textsLoaded(sc) && main.querySelector('.a-parts').textContent.includes('Loading…')) loadTexts(sc, () => !S.scenario && S.todo == null && render());
+  }
+
   // ---------------------------------------------------------------------------------------------- runs compared (#1057)
 
   /** “passed on Browserless, failed on Playwright”, or “passed on both”: a comparison's sides in its order. */
@@ -953,48 +1742,109 @@
       ${others.length ? `<p class="small muted">The same is in ${others.map((o) => `${esc(shortClass(o))} › ${esc(o.testMethod)}`).join(', ')}.</p>` : ''}`;
   }
 
-  /** Both runs side by side, parting at the step where they differ: the same steps before it folded, failures marked. */
+  /**
+   * Both runs side by side (#1094): each run a panel with its result, in the shared steps list (#1083), the steps both
+   * take, the step where they part marked, the failed step, and the steps it didn't run; each links to that test on
+   * that run. A difference on another Testing Tool's, and a Viewport's, the widest and that size.
+   */
   function bothRuns(p, sc) {
-    const c = p.compared, part = c.partsAt ? c.partsAt.step : null;
-    const from = part ? Math.max(1, part - 3) : 1;
-    const column = (x) => {
-      const steps = x.steps || [];
-      const run = x.here ? sc : inReport(x.evidenceDir);
-      const rowsHtml = steps.map((t, k) => {
-        const n = k + 1;
-        if (n < from) return '';
-        const cls = [n === x.failedAt ? 'fails' : '', part && n === part ? 'part' : '', part && n < part ? 'same' : ''].filter(Boolean).join(' ');
-        return `<li class="${cls}"><span class="num">${n}</span><div>${esc(t)}${n === x.failedAt ? '<div class="small ko">✘ failed here</div>' : ''}${part && n === part ? '<div class="small g-parts">⑂ the runs part here</div>' : ''}</div></li>`;
-      }).join('');
-      const ended = part && steps.length < part ? `<li class="part"><span class="num">${part}</span><div class="muted">no more steps<div class="small g-parts">⑂ the runs part here</div></div></li>` : '';
-      return `<section class="g-side" aria-label="On ${esc(toolName(x.tool))}"><h3>${statusMark(x.status)} ${esc(toolName(x.tool))} <span class="small muted">${esc(x.status)}</span></h3>
-        ${from > 1 ? `<p class="small muted">${plural(from - 1, 'step', 'steps')} the same before</p>` : ''}<ol class="g-steps">${rowsHtml}${ended}</ol>
-        <p class="small">${evidenceLink(run, 'This run’s evidence, step by step')}</p></section>`;
+    let sides, part;
+    if (p.compared) {
+      const c = p.compared;
+      part = c.partsAt ? c.partsAt.step : null;
+      sides = c.sides.map((x) => ({ name: toolName(x.tool), reference: COMPARED && x.tool === SUM.reference, sc: x.here ? sc : inReport(x.evidenceDir) || linesRun(x) }));
+      // the reference first, as the Compare page has it
+      sides.sort((a, b) => b.reference - a.reference);
+    } else {
+      const v = p.viewport, row = vcRow(sc);
+      part = row && row.x.partings[v.size] ? row.x.partings[v.size].position : null;
+      sides = v.shots.map((x) => ({ name: x.size, reference: x.size === v.reference && v.shots.length > 1, sc: inReport(x.evidenceDir) || (x.size === v.size ? sc : null) }))
+        .filter((x) => x.sc);
+    }
+    const panel = (x, k) => {
+      const other = sides[1 - k] && sides[1 - k].sc;
+      return `<section class="g-side" aria-label="On ${esc(x.name)}"><h3>${statusMark(x.sc.status)} ${esc(x.name)} <span class="small muted">${x.reference ? `${term('Reference', 'reference')} · ` : ''}${esc(endedWords(x.sc))}</span></h3>
+        ${runSteps(x.sc, part, other)}
+        ${x.sc.evidenceDir ? `<p class="small">${evidenceLink(x.sc, `This test on ${x.name} →`)}</p>` : ''}</section>`;
     };
-    return `<p class="small muted">${part ? `The runs take the same User Steps up to step ${part - 1}, then part at step ${part}.` : 'Both runs take the same User Steps, and end differently.'}</p>
-      <div class="g-sides">${c.sides.map(column).join('')}</div>${c.hint ? hintHtml(c) : ''}`;
+    const line = part ? `The runs take the same ${term('Step', 'steps')} up to step ${part - 1}, then part at step ${part}.`
+      : `Both runs take the same ${term('Step', 'steps')}${p.compared ? ', and end differently' : ''}.`;
+    return `<p class="small">${line}</p><div class="g-sides">${sides.map(panel).join('')}</div>${p.compared && p.compared.hint ? hintHtml(p.compared) : ''}`;
+  }
+  /** A run compared with this one whose evidence this report doesn't hold: its steps, from the comparison's lines. */
+  const linesRun = (x) => ({ status: x.status, us: {}, steps: (x.steps || []).map((t, k) => ({ type: 'step', index: String(k + 1), number: k + 1, text: t, status: k + 1 === x.failedAt ? 'failed' : 'passed' })) });
+  /** How a test ended, in words: passed, or failed at step N. */
+  function endedWords(sc) {
+    if (sc.status !== 'failed') return sc.status || 'not run';
+    const r = failedRow(sc);
+    return r ? `failed at step ${r.e.number ?? r.e.index}` : 'failed';
+  }
+  /**
+   * One run's steps in the shared steps list: where the runs part (part, 1-based among its entries as the comparison
+   * counts them) marked, its failure marked, and the steps the other run took that this one never reached.
+   */
+  function runSteps(sc, part, other) {
+    const all = rows(sc), at = part ? all[part - 1] : null, bad = failedRow(sc);
+    const more = part && !at ? [{ cls: 'part', num: part, text: 'no more steps', st: '', parts: true }] : [];
+    const last = (x) => { const r = stepRows(x); return r.length ? Number(r[r.length - 1].e.number ?? r.length) : 0; };
+    const mine = last(sc), theirs = other ? last(other) : 0;
+    const skipped = sc.status === 'failed' && theirs > mine ? `<p class="small muted">${theirs > mine + 1 ? `Steps ${mine + 1}–${theirs}` : `Step ${theirs}`} didn’t run.</p>` : '';
+    return stepsPart(sc, { part: at && at.e, more, quiet: true, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } }) + skipped;
   }
 
-  /** The widest's screenshot and that size's side by side, at the point where the size loses something. */
+  /** A Viewport's To-do, Both sizes: the widest and that size at each point, the point the To-do is about open (#1097). */
   function bothSizes(p, sc) {
-    const v = p.viewport;
-    const figure = (x) => {
-      const label = x.size + (x.size === v.reference ? ' (widest)' : '');
-      return `<figure>${x.screenshot ? `<a href="${href(x.screenshot)}"><img src="${href(x.screenshot)}" alt="${esc(label)}, point ${v.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}
-        <figcaption>${esc(label)}${inReport(x.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDir), 'its run') : ''}</figcaption></figure>`;
-    };
-    const cell = viewportCell(sc, v.size);
-    return `<p class="small muted">Point ${esc(v.point)}, after <code>${esc(v.step)}</code>${v.shots.length > 1 ? ': the widest, then ' + esc(v.size) : ''}.</p>
-      <div class="vp-shots g-shots">${v.shots.map(figure).join('')}</div>
-      ${v.line ? `<div class="lost">− ${esc(v.line)} <small>${esc(v.why)} at ${esc(v.size)}, needs review</small></div>` : `<div class="finding">⚠ ${esc(v.finding)}</div>`}
-      ${cell ? `<p class="small"><a href="${cell}">Every point of this test, at every Viewport</a></p>` : ''}`;
+    const v = p.viewport, row = vcRow(sc);
+    return `${row ? atEachViewport(row, sc, [v.reference, v.size].filter((s, k, a) => a.indexOf(s) === k), { focus: v.point }) : `<p class="muted">The Viewport Comparison of this test isn’t in this report.</p>`}
+      ${view('compare') ? '<p class="small"><a href="#view=compare" data-view-link="compare">Every test at every Viewport, in Compare</a></p>' : ''}`;
   }
-  /** The Viewport Comparison's cell of this run at this size, as a link; null when it has none. */
-  function viewportCell(sc, size) {
-    for (const v of VIEWS) {
-      if (!v.viewports) continue;
-      const row = v.viewports.scenarios.findIndex((x) => Object.values(x.evidenceDirs || {}).includes(sc.evidenceDir));
-      if (row >= 0) return '#' + new URLSearchParams({ view: v.id, row, size }).toString();
+
+  /**
+   * At each Viewport (#1097): every point where the run measured the layout, each with the screenshot at each size,
+   * its Layout Findings, the components the widest reaches and that size doesn't (lost), and those a size hides on
+   * purpose (explained, as Vaadin's AppLayout drawer and MenuBar overflow do), then where a size's steps part from the
+   * widest's. One part, on Test details and in a Viewport To-do's Both sizes. o.focus opens that point and folds the
+   * others; o.pick makes each point's step pick it on Test details.
+   */
+  function atEachViewport(row, sc, sizes, o) {
+    const { vc, x } = row, ref = vc.reference;
+    const measured = rows(sc).filter((r) => r.e.layout);
+    const name = (size) => size + (size === ref ? ' (widest)' : '');
+    const parts = sizes.filter((size) => x.partings[size]).map((size) => {
+      const at = x.partings[size];
+      return `<p class="vp-fork">⑂ <b>At ${esc(size)} the ${term('Step', 'steps')} part from the widest’s at step ${esc(at.position)}</b>: ${at.here ? `<code>${esc(at.here)}</code>` : 'no more steps'} where the widest has ${at.reference ? `<code>${esc(at.reference)}</code>` : 'no more steps'}. The points after it aren’t compared at ${esc(size)}.</p>`;
+    }).join('');
+    const point = (pt) => {
+      const r = measured[pt.point - 1], n = r ? r.e.number ?? r.e.index : null;
+      const step = n == null ? '' : o.pick ? `<button type="button" class="vp-step" data-pick="${esc(r.e.index)}">step ${esc(n)}</button>` : `step ${esc(n)}`;
+      const shot = (size) => {
+        const at = pt.atSize[size];
+        return `<figure>${at && at.screenshot ? `<a href="${href(at.screenshot)}"><img src="${href(at.screenshot)}" alt="${esc(name(size))}, point ${pt.point}" loading="lazy"></a>` : `<div class="muted small vp-none">${at ? 'no screenshot' : 'not compared'}</div>`}
+          <figcaption>${esc(name(size))}${inReport((x.evidenceDirs || {})[size]) && !(o.pick && x.evidenceDirs[size] === sc.evidenceDir) ? ' · ' + evidenceLink(inReport(x.evidenceDirs[size]), 'its run') : ''}</figcaption></figure>`;
+      };
+      let found = 0, lost = 0, explained = 0, apart = 0;
+      const lines = sizes.map((size) => {
+        const at = pt.atSize[size];
+        if (!at) { apart++; return `<li class="muted">At ${esc(size)}: not compared, its steps part from the widest’s before this point.</li>`; }
+        found += at.findings.length;
+        const mine = at.findings.map((f) => `<li class="finding">⚠ ${esc(f)} <small>at ${esc(size)}</small></li>`)
+          .concat(at.lost.map((l) => l.review ? (lost++, `<li class="lost">− ${esc(l.line)} <small>${esc(l.why)} at ${esc(size)}, needs review</small></li>`)
+            : (explained++, `<li class="explained">◌ ${esc(l.line)} <small>${esc(l.why)} at ${esc(size)}: explained, Vaadin tucks it away there on purpose and a user opens it to reach it</small></li>`)));
+        return mine.join('');
+      }).join('') || '<li class="muted small">Nothing found, nothing lost.</li>';
+      const words = [found ? plural(found, 'Layout Finding', 'Layout Findings') : '', lost ? `${lost} lost` : '', explained ? `${explained} explained` : '', apart ? 'not compared' : ''].filter(Boolean);
+      const open = o.focus != null ? pt.point === o.focus : words.length > 0;
+      return `<details class="vp-point" data-point="${pt.point}"${open ? ' open' : ''}><summary><b>Point ${pt.point}</b>${step ? ' · ' + step : ''}: <code>${esc(pt.step)}</code> <span class="small muted">${esc(words.join(' · ') || 'nothing found, nothing lost')}</span></summary>
+        <div class="vp-shots g-shots">${sizes.map(shot).join('')}</div><ul class="vp-lines">${lines}</ul></details>`;
+    };
+    return `<section class="vp-part" aria-labelledby="vp-part-title"><h3 id="vp-part-title">At each ${term('Viewport')}</h3><p class="small">${plural(x.points.length, 'point', 'points')} where the run measured the layout, ${sizes.length > 1 ? `at ${andList(sizes.map((s) => esc(name(s))))}` : `at ${esc(name(sizes[0]))}`}: each ${term('Layout Finding')}, the components the widest reaches and a size doesn’t (lost), and those a size hides on purpose (explained).</p>
+      ${parts}${x.points.length ? x.points.map(point).join('') : '<p class="muted">The run measured no layout: turn on <code>-Dvaadin.testing.layout-checks=on</code>.</p>'}</section>`;
+  }
+  /** The Viewport Comparison's row of this run, and the comparison; null when it has none. */
+  function vcRow(sc) {
+    for (const vc of R.viewportComparisons || []) {
+      const x = vc.scenarios.find((y) => Object.values(y.evidenceDirs || {}).includes(sc.evidenceDir));
+      if (x) return { vc, x };
     }
     return null;
   }
@@ -1022,90 +1872,174 @@
       <p class="small muted">${report ? `Then open <code>${esc(report)}</code>: it opens on what still differs.` : 'Then open the report it writes.'}${served() ? ' The Review Server runs one Testing Tool and one Viewport at a time, so run this line in the project. This To-do stays on the list until then: no recheck here runs both, so none can tell it gone, and it never moves under “fixed in this session”.' : ''}</p>`;
   }
 
-  // ---------------------------------------------------------------------------------------------- a Viewport Comparison
+  // ---------------------------------------------------------------------------------------------- the Compare page (#1094)
 
-  /** A cell's marks, as viewport-comparison.json's Markdown has them: status, findings, lost, where the runs part. */
-  function vpPills(x, size, reference) {
-    const st = x.status[size] || 'missing';
-    if (st === 'missing') return '<span class="pill muted">– not run</span>';
-    let out = st === 'passed' ? '' : `<span class="pill x">✘ ${st === 'failed' ? 'fails' : esc(st)}</span>`;
-    let findings = 0, lost = 0;
-    for (const pt of x.points) {
-      const at = pt.atSize[size];
-      if (at) { findings += at.findings.length; lost += at.lost.filter((l) => l.review).length; }
-    }
-    if (findings) out += `<span class="pill f">${findings} ⚠</span>`;
-    if (lost && size !== reference) out += `<span class="pill l">${lost} lost</span>`;
-    const part = x.partings[size];
-    if (part) out += `<span class="pill n">⑂ parts at step ${part.position}</span>`;
-    return out || '<span class="pill ok">✔</span>';
+  /*
+   * Runs compared on one page, whatever is compared: two Testing Tools, a Parity Check (the old Vaadin 8 app and the
+   * migrated one), or one Testing Tool at several Viewports. Each comparison is a table of tests × runs, the reference
+   * first; a cell says in words how the test ended on that run and opens it there, and a row that differs opens its
+   * To-do's both runs.
+   */
+
+  /** The last two directories of a test's evidence, EditPersonTest/edits: the same test on every run. */
+  function evidenceKey(dir) {
+    return String(dir || '').split('/').filter(Boolean).slice(-2).join('/');
+  }
+  /** The To-dos a test's runs are in, by their evidence directories: its own and, a difference's, the other run's. */
+  function todoDirs(p) {
+    return (p.scenarios || []).concat(p.compared ? p.compared.sides.map((x) => x.evidenceDir).filter(Boolean) : []);
   }
 
-  function viewportsView(v) {
-    const vc = v.viewports;
-    const sizes = vc.sizes, ref = vc.reference;
-    const rowsHtml = vc.scenarios.map((x, r) => `<tr><th scope="row">${esc(x.displayName)}<small class="muted">${esc(String(x.testClass).replace(/^.*\./, ''))}</small></th>${sizes.map((size) => {
-      const on = S.cell && S.cell.row === r && S.cell.size === size;
-      return `<td><button class="vp-cell${on ? ' on' : ''}" data-row="${r}" data-size="${esc(size)}" aria-pressed="${on}" aria-label="${esc(x.displayName)} at ${esc(size)}">${vpPills(x, size, ref)}</button></td>`;
-    }).join('')}</tr>`).join('');
-    const fixed = (vc.fixed || []).length ? `<p class="small muted">Declare their Viewport (<code>@Viewport</code>), so they run at that size every time and aren’t compared: ${vc.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : '';
-    main.innerHTML = `<h2 class="view-title">${esc(v.label)}</h2>${lead(v)}
-      <div class="vp-wrap"><table class="vp-matrix"><thead><tr><th scope="col">Test</th>${sizes.map((size) => `<th scope="col">${esc(size)}${size === ref ? ' <span class="small muted">(widest)</span>' : ''}</th>`).join('')}</tr></thead>
-      <tbody>${rowsHtml}</tbody></table></div>${fixed}<section id="vp-detail">${S.cell && vc.scenarios[S.cell.row] ? vpDetail(vc, vc.scenarios[S.cell.row], S.cell.size) : ''}</section>`;
-    main.querySelectorAll('.vp-cell').forEach((b) => b.addEventListener('click', () => {
-      S.cell = { row: Number(b.dataset.row), size: b.dataset.size };
+  /** Each comparison of the runs: its columns, the reference first, and a row per test, from summary.json and viewport-comparison.json. */
+  function comparisons() {
+    if (!COMPARED) return [];
+    const out = [];
+    const runs = SUM.runs.filter((r, k) => SUM.runs.findIndex((x) => x.tool === r.tool) === k);
+    if (runs.length >= 2) {
+      // each Testing Tool at its widest Viewport, as CompareRuns compares them
+      const width = (sc) => sc.us.viewport && !sc.us.viewport.fixed ? sc.us.viewport.width : Infinity;
+      const byTest = new Map();
+      for (const sc of SCENARIOS) {
+        const k = sc.testClass + '\n' + evidenceKey(sc.evidenceDir);
+        if (!byTest.has(k)) byTest.set(k, new Map());
+        const m = byTest.get(k), had = m.get(sc.tool);
+        if (!had || width(sc) > width(had)) m.set(sc.tool, sc);
+      }
+      const parity = runs.some((r) => r.tool === 'vaadin8');
+      const cols = runs.map((r) => ({ id: r.tool, name: toolName(r.tool), reference: r.tool === SUM.reference,
+        what: [parity ? (r.tool === 'vaadin8' ? 'the old app' : 'the migrated app') : '', r.browser || (r.tool === 'browserless' ? 'no browser' : '')].filter(Boolean).join(' · ') }));
+      const rows = [...byTest.values()].map((m) => testRow(cols.map((c) => cell(m.get(c.id))), 'compared'));
+      out.push({ kind: parity ? 'parity' : 'tools', title: parity ? 'Parity Check' : 'Testing Tools', cols, rows, tool: null });
+    }
+    for (const vc of R.viewportComparisons || []) {
+      const cols = vc.sizes.map((size) => ({ id: size, name: size, reference: size === vc.reference, what: size === vc.reference ? 'the widest' : `on ${toolName(vc.tool)}` }));
+      const rows = vc.scenarios.map((x) => testRow(vc.sizes.map((size) => {
+        let lost = 0, findings = 0;
+        for (const pt of x.points) {
+          const at = pt.atSize[size];
+          if (at) { findings += at.findings.length; if (size !== vc.reference) lost += at.lost.filter((l) => l.review).length; }
+        }
+        return cell(byDir.get((x.evidenceDirs || {})[size]) || null, (x.status || {})[size], findings, lost, x.partings && x.partings[size]);
+      }), 'viewport', x));
+      out.push({ kind: 'viewports', title: `Viewports on ${toolName(vc.tool)}`, cols, rows, tool: vc.tool, fixed: vc.fixed || [] });
+    }
+    return out;
+  }
+
+  /** A test on one run: how it ended, its Layout Findings, the components it lost and where it parts from the reference. */
+  function cell(sc, status, findings, lost, parting) {
+    const st = status || (sc ? sc.status : 'missing');
+    if (findings == null && sc) findings = stepRows(sc).reduce((n, r) => n + (r.e.layout && Array.isArray(r.e.layout.findings) ? r.e.layout.findings.length : 0), 0);
+    return { sc, status: st, findings: findings || 0, lost: lost || 0, parting: parting || null };
+  }
+
+  /**
+   * A row of the table: the test, its cells, whether it differs and the To-do that is about it. It differs when it
+   * ends otherwise on a run, or loses a component, or is in a To-do of runs compared.
+   */
+  function testRow(cells, todoKind, x) {
+    const first = (cells.find((c) => c.sc) || {}).sc;
+    const dirs = cells.map((c) => c.sc && c.sc.evidenceDir).filter(Boolean);
+    const ran = cells.filter((c) => c.status !== 'missing');
+    const ofIt = TODOS.map((p, i) => ({ p, i })).filter(({ p }) => p.kind !== 'later' && todoDirs(p).some((d) => dirs.includes(d)));
+    const todo = ofIt.find(({ p }) => p.kind === todoKind) || (ran.length > 1 ? ofIt.find(({ p }) => p.kind === 'compared' || p.kind === 'viewport') : null) || null;
+    const diff = ran.length > 1 && (new Set(ran.map((c) => c.status)).size > 1 || cells.some((c) => c.lost || c.parting) || !!todo);
+    // the To-do's test: the run of this row it is about
+    const test = todo ? (todo.p.scenarios || []).find((d) => dirs.includes(d)) : null;
+    return { name: first ? first.displayName : x ? x.displayName : '', where: first ? `${shortClass(first)} › ${first.testMethod}` : x ? `${String(x.testClass).replace(/^.*\./, '')} › ${x.testMethod}` : '',
+      cells, ran: ran.length, diff, todo, test };
+  }
+
+  /** How many tests differ, in words, as the main menu counts them. */
+  function differenceWords() {
+    const n = COMPARISONS.reduce((k, c) => k + c.rows.filter((r) => r.diff).length, 0);
+    return n ? plural(n, 'difference', 'differences') : 'no differences';
+  }
+
+  /** A cell in words: ✓ passed, ✘ failed at step N, ⚠ passed but lost a component, not run; its Layout Findings beside. */
+  function cellHtml(c, col) {
+    if (c.status === 'missing') return '<span class="cell na">not run</span>';
+    let words, cls;
+    if (c.status === 'failed') { words = '✘ ' + (c.sc ? endedWords(c.sc) : 'failed'); cls = 'ko'; }
+    else if (c.status === 'passed' && c.lost) { words = `⚠ passed but lost ${c.lost === 1 ? 'a component' : c.lost + ' components'}`; cls = 'warn'; }
+    else if (c.status === 'passed') { words = '✓ passed'; cls = 'ok'; }
+    else { words = '– ' + c.status; cls = 'na'; }
+    const label = `${words.slice(2)} on ${col.name}`;
+    const shown = c.sc ? `<a class="cell ${cls}" href="#scenario=${encodeURIComponent(c.sc.evidenceDir)}" data-cell="${esc(c.sc.evidenceDir)}" aria-label="${esc(label)}: open this test on ${esc(col.name)}">${esc(words)}</a>`
+      : `<span class="cell ${cls}">${esc(words)}</span>`;
+    const more = [c.lost && c.status !== 'passed' ? `lost ${c.lost === 1 ? 'a component' : c.lost + ' components'}` : '', c.findings ? plural(c.findings, 'Layout Finding', 'Layout Findings') : '',
+      c.parting ? `other steps from step ${c.parting.position}` : ''].filter(Boolean);
+    return shown + (more.length ? ` <span class="cell-more small">· ${esc(more.join(' · '))}</span>` : '');
+  }
+
+  /** What a comparison found, in one sentence: how many ran on every run, how many end the same, and those that ran on one only. */
+  function comparisonSentence(c) {
+    const n = c.cols.length, two = n === 2;
+    const onAll = c.rows.filter((r) => r.ran === n), differ = onAll.filter((r) => r.diff).length;
+    const where = c.kind === 'viewports' ? (two ? 'at both sizes' : `at all ${n} sizes`) : two ? 'on both' : `on all ${n} runs`;
+    let s = `${plural(onAll.length, 'test', 'tests')} ran ${where}.`;
+    if (onAll.length) s += differ === onAll.length ? ` ${differ === 1 ? 'It ends differently' : `All ${differ} end differently`}.` : differ ? ` ${onAll.length - differ} ${onAll.length - differ === 1 ? 'ends' : 'end'} the same; ${differ} ${differ === 1 ? 'ends' : 'end'} differently.` : ` ${onAll.length === 1 ? 'It ends' : 'All end'} the same.`;
+    const only = c.cols.map((col, k) => ({ col, k: c.rows.filter((r) => r.ran === 1 && r.cells[k].status !== 'missing').length })).filter((x) => x.k);
+    if (only.length) {
+      const prep = c.kind === 'viewports' ? 'at' : 'on';
+      const ran = only.map((x, i) => i ? `${x.k} ${prep} ${x.col.name} only` : `${plural(x.k, 'test', 'tests')} ran ${prep} ${x.col.name} only`);
+      s += ` ${andList(ran)}, so ${only.reduce((a, x) => a + x.k, 0) === 1 ? 'it can’t' : 'they can’t'} be compared.`;
+    }
+    return s;
+  }
+
+  function compareView() {
+    const all = S.all, many = COMPARISONS.length > 1;
+    const diffs = COMPARISONS.reduce((k, c) => k + c.rows.filter((r) => r.diff).length, 0);
+    const total = COMPARISONS.reduce((k, c) => k + c.rows.length, 0);
+    const kinds = new Set(COMPARISONS.map((c) => c.kind));
+    const what = many ? 'on each run' : kinds.has('parity') ? `on the old Vaadin 8 app and on the migrated one, a ${term('Parity Check')}` : kinds.has('tools') ? `on each of ${COMPARISONS[0].cols.length === 2 ? 'two' : COMPARISONS[0].cols.length} ${term('Testing Tool', 'Testing Tools')}` : `at each ${term('Viewport')}`;
+    const title = many ? 'Compare' : kinds.has('parity') ? 'Compare the old app and the migrated one' : kinds.has('tools') ? `Compare ${COMPARISONS[0].cols.length === 2 ? 'two' : COMPARISONS[0].cols.length} Testing Tools` : `Compare ${COMPARISONS[0].cols.length} Viewports on ${toolName(COMPARISONS[0].tool)}`;
+    const section = (c, k) => {
+      const shown = c.rows.filter((r) => all || r.diff);
+      const verdicts = c.kind === 'viewports' ? [] : (SUM.comparedWith || []);
+      const head = c.cols.map((col) => `<th scope="col">${esc(col.name)}${col.reference || col.what ? `<small>${col.reference ? term('Reference', 'reference') + (col.what ? ' · ' : '') : ''}${esc(col.what)}</small>` : ''}</th>`).join('');
+      const body = shown.map((r) => `<tr class="${r.diff ? 'diff' : 'same'}"><th scope="row"><div class="tn">${esc(r.name)}</div><div class="tc">${esc(r.where)}</div>${r.diff && r.todo ? `<div class="small td">${esc(r.todo.p.title)}</div>` : ''}</th>
+        ${r.cells.map((x, i) => `<td class="c">${cellHtml(x, c.cols[i])}</td>`).join('')}
+        <td class="see">${r.diff && r.todo ? `<a href="#todo=${r.todo.i + 1}&stage=1&tab=${seeBothTab(r.todo.p)}" data-see="${r.todo.i}" data-test="${esc(r.test || '')}">${r.todo.p.compared || r.todo.p.viewport ? 'See both →' : 'Open its To-do →'}</a>` : ''}</td></tr>`).join('');
+      return `<section class="cmp" aria-labelledby="cmp-${k}">${many ? `<h3 id="cmp-${k}">${c.kind === 'parity' ? term('Parity Check') : esc(c.title)}</h3>` : `<h3 class="sr-only" id="cmp-${k}">${esc(c.title)}</h3>`}
+        ${verdicts.filter((v) => v.parityCheck).map((v) => `<p class="cmp-verdict"><b>${esc(v.parityCheck.verdict)}</b></p>`).join('')}
+        <p class="cmp-sentence">${esc(comparisonSentence(c))}</p>
+        ${verdicts.filter((v) => v.sameCode === false).map((v) => `<p class="cmp-warn" role="note"><b>Not the same code.</b> ${esc(v.commitLine || '')} A difference may come from the code, not from the ${c.kind === 'parity' ? 'migration' : 'Testing Tool'}.</p>`).join('')}
+        ${shown.length ? `<div class="mx-wrap"><table class="mx" aria-label="${esc(c.title)}: tests × runs"><thead><tr><th scope="col">Test</th>${head}<th scope="col"><span class="sr-only">Both runs</span></th></tr></thead><tbody>${body}</tbody></table></div>`
+          : `<p class="muted" >No test differs${c.rows.length ? `: <a href="#view=compare&all=1" data-all="1">show all ${plural(c.rows.length, 'test', 'tests')}</a>` : ''}.</p>`}
+        ${(c.fixed || []).length ? `<p class="small muted">Not compared, as they declare their Viewport (<code>@Viewport</code>) and run at that size every time: ${c.fixed.map((x) => esc(x.displayName)).join(', ')}.</p>` : ''}</section>`;
+    };
+    main.innerHTML = `<div class="g-compare"><h2 class="view-title">${esc(title)}</h2>
+      ${intro(`Every ${term('Test', 'test')} ${what}, one row each, the reference first. <b>Next:</b> pick a cell to open that test on that run, or <b>See both</b> on a highlighted row to see the runs side by side${kinds.has('viewports') ? `; a ${term('Layout Finding')} is counted beside its cell` : ''}.`)}
+      <div class="cmp-filter" role="group" aria-label="Show"><button type="button" class="g-btn${all ? '' : ' on'}" id="only-differences" aria-pressed="${!all}">Only differences <b>${diffs}</b></button><button type="button" class="g-btn${all ? ' on' : ''}" id="all-tests" aria-pressed="${all}">All ${total}</button></div>
+      ${COMPARISONS.map(section).join('')}</div>`;
+    const filter = (on) => () => {
+      if (S.all === on) return;
+      S.all = on;
       writeHash(true);
-      viewportsView(v);
-      main.querySelector('#vp-detail').scrollIntoView({ block: 'start' });
+      compareView();
+    };
+    main.querySelector('#only-differences').onclick = filter(false);
+    main.querySelector('#all-tests').onclick = filter(true);
+    main.querySelectorAll('[data-all]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); filter(true)(); }));
+    main.querySelectorAll('[data-cell]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      open(byDir.get(a.dataset.cell));
     }));
-    main.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
-      const sc = byDir.get(a.dataset.open);
-      if (sc) { e.preventDefault(); open(sc); }
+    main.querySelectorAll('[data-see]').forEach((a) => (a.onclick = (e) => {
+      e.preventDefault();
+      const i = Number(a.dataset.see);
+      go({ todo: i, stage: 1, tab: seeBothTab(TODOS[i]), test: a.dataset.test || null });
     }));
-    app.drawerOpened = app.overlay ? app.drawerOpened : true;
   }
+  /** The tab of See it that shows a difference's runs: Both runs, or a Viewport's Both sizes; none for another To-do. */
+  const seeBothTab = (p) => p.compared ? 'both' : p.viewport ? 'sizes' : '';
 
-  /** A cell: each measurement point at the widest and at its Viewport side by side, then both runs' User Steps. */
-  function vpDetail(vc, x, size) {
-    const ref = vc.reference, part = x.partings[size];
-    const openLink = (at) => x.evidenceDirs && x.evidenceDirs[at] && byDir.has(x.evidenceDirs[at])
-      ? `<a href="#scenario=${encodeURIComponent(x.evidenceDirs[at])}" data-open="${esc(x.evidenceDirs[at])}">Open the run at ${esc(at)}</a>` : '';
-    let h = `<h3>${esc(x.displayName)} at ${esc(size)}</h3>
-      <p class="small">${[openLink(size), size !== ref ? openLink(ref) : ''].filter(Boolean).join(' · ')}</p>`;
-    if ((x.status[size] || 'missing') === 'missing') return h + `<p class="muted">It didn’t run at ${esc(size)}.</p>`;
-    if (part) {
-      h += `<p class="lead">At ${esc(size)} it takes other User Steps from step ${part.position}: ${part.here ? `<code>${esc(part.here)}</code>` : 'none'} where the widest has ${part.reference ? `<code>${esc(part.reference)}</code>` : 'none'}. The points after that aren’t compared.</p>`;
-    }
-    for (const pt of x.points) {
-      const at = pt.atSize[size], wide = pt.atSize[ref];
-      h += `<div class="vp-point"><h4>Point ${pt.point} · <code>${esc(pt.step)}</code></h4>`;
-      if (!at) { h += '<p class="small muted">Not compared: the runs parted before it.</p></div>'; continue; }
-      const shot = (a, label) => `<figure>${a && a.screenshot ? `<a href="${href(a.screenshot)}"><img src="${href(a.screenshot)}" alt="${esc(label)}, point ${pt.point}" loading="lazy"></a>` : '<div class="muted small">no screenshot</div>'}<figcaption>${esc(label)}</figcaption></figure>`;
-      h += `<div class="vp-shots">${size !== ref ? shot(wide, ref + ' (widest)') : ''}${shot(at, size)}</div>`;
-      for (const f of at.findings) h += `<div class="finding">⚠ ${esc(f)}</div>`;
-      for (const l of at.lost) h += `<div class="lost${l.review ? '' : ' explained'}">${l.review ? '−' : '◌'} ${esc(l.line)} <small>${esc(l.why)}${l.review ? ', needs review' : ', a disclosure Vaadin makes on purpose'}</small></div>`;
-      if (!at.findings.length && !at.lost.length) h += '<div class="small muted">Nothing found, nothing lost.</div>';
-      h += '</div>';
-    }
-    const mine = (x.steps || {})[size] || [], wide = (x.steps || {})[ref] || [];
-    if (mine.length) {
-      const common = part ? part.position - 1 : mine.length;
-      const list = (lines, from) => `<ol start="${from + 1}">${lines.map((l) => `<li><code>${esc(l)}</code></li>`).join('')}</ol>`;
-      h += `<details class="vp-steps"><summary>User Steps</summary>${list(mine.slice(0, common), 0)}`
-        + (part && size !== ref ? `<div class="vp-fork"><div><div class="small muted">At ${esc(ref)}</div>${list(wide.slice(common), common)}</div><div><div class="small muted">At ${esc(size)}</div>${list(mine.slice(common), common)}</div></div>` : '')
-        + '</details>';
-    }
-    return h;
-  }
-
-  function setCurrent(item, current) {
-    if (typeof item._setCurrent === 'function') item._setCurrent(current);
-    else item.toggleAttribute('current', current);
-  }
-
-  function open(sc, step) {
+  function open(sc, step, from) {
     S.scenario = sc;
     S.step = step || null;
+    S.from = from || null;
     writeHash(true);
     scenarioView();
   }
@@ -1119,8 +2053,13 @@
     S.step = st ? st.e.index : null;
     document.title = `${sc.displayName} · Unified UI Tests`;
     const list = visible(), i = list.findIndex((x) => x.evidenceDir === sc.evidenceDir), prev = list[i - 1], next = list[i + 1];
-    let d = `<div class="nav-row">
-        <vaadin-button theme="tertiary small" id="back"><vaadin-icon icon="vaadin:arrow-left" slot="prefix"></vaadin-icon>${esc(view(S.view).label)}</vaadin-button>
+    // the test's page is two columns of the page: the test and its steps, then the step's evidence
+    main.innerHTML = '<div class="t-page"><aside class="side" id="side" aria-label="The test"></aside><section class="t-step" id="step" aria-label="The step’s evidence"></section></div>';
+    drawer = main.querySelector('#side');
+    drawShell();
+    const kept = REPLAY ? `Everything the ${term('Replay')} kept for this ${term('Test', 'test')}` : RECHECK ? `Everything the ${term('Recheck', 'recheck')} kept for this ${term('Test', 'test')}`
+      : `Everything the run kept for this ${term('Test', 'test')}`;
+    let d = `${intro(`${kept}. <b>Next:</b> pick a ${term('Step', 'step')} to see its evidence, or ${term('Replay')} the test up to it${todosOf(sc).length ? '; to fix it, continue its To-do' : ''}.`)}<div class="nav-row">
         <span class="spacer"></span>
         ${i >= 0 ? `<span class="small muted">${i + 1} of ${list.length}</span>` : ''}
         <vaadin-button theme="tertiary small icon" id="prev-sc" ${prev ? '' : 'disabled'} aria-label="Previous test" title="Previous test"><vaadin-icon icon="vaadin:angle-up"></vaadin-icon></vaadin-button>
@@ -1128,28 +2067,15 @@
       </div>
       <h2 class="side-title">${statusMark(sc.status)}<span>${esc(sc.displayName)}</span></h2>
       <div class="small muted">${COMPARED ? `On ${esc(toolName(sc.tool))} · ` : ''}${esc(shortClass(sc))}#${esc(sc.testMethod)}${sc.invocation ? ` [${esc(sc.invocation)}]` : ''} · ${esc(duration(sc.durationMs))}${sc.us.viewport ? ` · <span title="The Viewport this test ran at">${esc(viewportText(sc.us.viewport))}</span>` : ''}${sc.browser || sc.us.browser ? ' · ' + esc(sc.browser || sc.us.browser) : ''}</div>`;
-    if (sc.status === 'failed') d += `<h3>Why it failed</h3>${failureBox(sc)}`;
-    // a run's own report: its To-dos, each opening its coach, whose Understand says what the old badges said
-    const own = todosOf(sc);
-    if (own.length) d += `<h3>To-dos</h3><div class="g-tags">${own.map((p) => todoTag(p, true)).join('')}</div>`;
-    if (GUIDED ? sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing) : attention(sc).length || sc.change) d += `<h3>${GUIDED ? 'Worth knowing' : 'To look at'}</h3>${toLook(sc)}`;
-    d += sideFiles(sc);
-    d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}<div id="steps" role="listbox" aria-label="User Steps">`;
-    for (const r of rows(sc)) {
-      const pad = `style="margin-inline-start:${r.depth * 0.9}rem"`;
-      if (r.row === 'task') {
-        d += `<div class="stask ${r.e.status === 'failed' ? 'ko' : ''}" ${pad}><vaadin-icon icon="vaadin:folder-open-o"></vaadin-icon>${esc(r.e.name)}</div>`;
-      } else if (r.row === 'gap') {
-        d += `<div class="sgap small muted" ${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}</div>`;
-      } else {
-        const failed = r.e.status === 'failed', sel = st && r.e.index === st.e.index;
-        d += `<div class="sstep ${sel ? 'sel' : ''} ${r.backend ? 'backend' : ''}" role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-i="${esc(r.e.index)}" ${pad}>
-          <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(r.e.index)}">${esc(r.e.number ?? r.e.index)}</span>
-          <span class="txt">${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.text)} ${assertionBadge(r.e)}${failed ? ' <span class="mark ko" aria-label="failed">✘</span>' : ''}</span></div>`;
-      }
-    }
-    if (!all.length) d += '<p class="muted">(no User Steps)</p>';
-    d += '</div>' + takenOver(sc) + conversation(sc) + runAgain(sc);
+    // a run's own report: the To-dos the test is in, each continued in its coach on this test (#1083)
+    if (HAS_TODOS) d += inTodos(sc);
+    if (sc.status === 'failed') d += failurePart(sc);
+    if (sc.change || sc.unchecked || (sc.us.video && sc.us.video.missing)) d += `<h3>Worth knowing</h3>${worthKnowing(sc)}`;
+    d += sideFiles(sc) + sizesOf(sc);
+    const bad = failedRow(sc);
+    d += `<h3>Steps</h3>${all.length ? '<div class="small muted">Pick a step to see its evidence. ↑ ↓ move between steps.</div>' : ''}
+      ${stepsPart(sc, { pick: true, sel: st && st.e.index, mark: bad && { index: bad.e.index, cls: 'fails', why: failureLine(sc) } })}`;
+    d += takenOver(sc) + conversation(sc) + runAgain(sc);
     drawer.innerHTML = d;
     const again = drawer.querySelector('#run-again');
     if (again) {
@@ -1157,12 +2083,14 @@
       select.onchange = () => { hint.textContent = sc.runAgain[select.selectedIndex].hint || ''; shown.hidden = true; };
       again.querySelector('vaadin-button').onclick = () => copyInto(shown, sc.runAgain[select.selectedIndex].line, 'Run it in the project:');
     }
-    drawer.querySelector('#back').onclick = back;
-    drawer.querySelectorAll('[data-todo]').forEach((a) => (a.onclick = (e) => {
+    // Continue this to-do: its coach, on this test, where it was left if the page came from it
+    drawer.querySelectorAll('[data-continue]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
-      S.scenario = null;
-      openTodo(Number(a.dataset.todo));
+      const i = Number(a.dataset.continue);
+      go(S.from && S.from.todo === i ? S.from : { todo: i, test: sc.evidenceDir });
     }));
+    drawer.querySelectorAll('a[data-scenario]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); open(byDir.get(a.dataset.scenario), null, S.from); }));
+    drawer.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); selectStep(b.dataset.pick); }));
     drawer.querySelector('#prev-sc').onclick = () => prev && open(prev);
     drawer.querySelector('#next-sc').onclick = () => next && open(next);
     drawer.querySelectorAll('.sstep').forEach((el) => (el.onclick = () => selectStep(el.dataset.i)));
@@ -1174,12 +2102,9 @@
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Esc on Test details: the breadcrumb's Back, to where the page was opened from. */
   function back() {
-    if (PLAYER) { PLAYER.stop(); PLAYER = null; }
-    S.scenario = null;
-    S.step = null;
-    writeHash(true);
-    runView();
+    if (CRUMBS.back && CRUMBS.back.go) CRUMBS.back.go();
   }
 
   function selectStep(index, fromVideo) {
@@ -1198,38 +2123,167 @@
 
   const viewportText = (v) => `${v.name ? v.name + ' ' : ''}${v.width} × ${v.height}${v.fixed ? ' (fixed)' : ''}`;
 
-  /** The failure, as its failure message has it: Failed at, Expected, Found, Changed by, Nearby, Did you mean, Code. */
-  function failureBox(sc) {
+  // ---------------------------------------------------------------------------------------------- the shared parts
+
+  /*
+   * The parts a To-do's coach and Test details both show (#1083, ADR 0041), each one component with one name on both
+   * pages: the failure, the steps list, the page at step N (its screenshot, or on Browserless its component tree), what
+   * the test could find at step N (the Findable View), what step N changed, and the video. The coach shows them as See
+   * it's tabs, Test details as its step's sections, in the same order.
+   */
+
+  /** The failure in one line, as the steps list says it under its step. */
+  function failureLine(sc) {
+    const f = sc.us.failure || sc.failure;
+    if (!f) return '';
+    return f.expected ? `Expected ${f.expected}, found ${f.found || 'none'}.${(f.nearMisses || []).length ? ' Nearby: ' + f.nearMisses.join(', ') + '.' : ''}` : errorLine(f);
+  }
+
+  /** The failure: at which step, then as its failure message has it: Expected, Found, Changed by, Nearby, Did you mean, Code. */
+  function failurePart(sc) {
     const f = sc.us.failure || sc.failure;
     if (!f) return '<p class="muted">The run recorded no failure.</p>';
     const row = (k, v) => (v ? `<tr><th scope="row">${k}</th><td>${v}</td></tr>` : '');
-    const at = failedRow(sc);
+    const at = failedRow(sc), all = stepRows(sc);
     // as the failure message says it, from summary.json: the action, then at most five of its View Changes
     const lines = sc.changedByLines || [];
     const changedBy = lines.length ? esc(lines[0]) + (lines.length > 1
       ? '<ul class="changes">' + lines.slice(1).map((l) => `<li class="${l.startsWith('… ') ? 'more' : ''}"><code>${esc(l)}</code></li>`).join('') + '</ul>' : '') : '';
-    return `<div class="failure"><table class="kv">
-      ${row('Failed at', at ? `User Step ${esc(at.e.number ?? at.e.index)}: ${esc(at.text)}` : 'outside any User Step')}
+    return `<section class="failure g-step-card fails" aria-label="The failure">
+      <div class="k">${at ? `Failed at step ${esc(at.e.number ?? at.e.index)} of ${all.length}` : 'Failed outside its User Steps'}</div>${at ? `<div class="s">${esc(at.text)}</div>` : ''}
+      <table class="kv">
       ${f.expected ? row('Expected', esc(f.expected)) + row('Found', esc(f.found)) : row('Error', `<code>${esc(errorLine(f))}</code>`)}
       ${row('Changed by', changedBy)}
       ${row('Nearby', esc((f.nearMisses || []).join(', ')))}
       ${row('Did you mean', f.suggestion ? `<code>${esc(f.suggestion)}</code>` : '')}
       ${row('Code', (f.codePath || []).length ? `<code>${esc(f.codePath.slice().reverse().map(site).join(' ← '))}</code>` : '')}
-    </table>${f.message ? `<details class="message"><summary>The whole message</summary><pre>${esc(f.message)}</pre></details>` : ''}</div>`;
+    </table>${f.message ? `<details class="message"><summary>The whole message</summary><pre>${esc(f.message)}</pre></details>` : ''}</section>`;
   }
 
-  /** A passing scenario's lines to look at, and under Changed in this PR why it is there and its steps' diff. */
-  function toLook(sc) {
-    // a run's own report leaves out what its To-dos say: the Unnamed Controls, how it went on another Testing Tool
-    const look = !GUIDED ? attention(sc) : sc.unchecked ? [uncheckedBadge(sc)] : [];
+  /**
+   * The steps list: every User Step under its User Tasks, each with its number, its words and how it ended, the step
+   * a To-do or the failure is about marked with why under it. Test details picks a step in it, as a list box. A
+   * Replay's and a recheck's page say how each step ran (o.st, null for the usual), and add the steps it didn't run
+   * (o.more). Two runs side by side mark the entry where they part (o.part), and say no more under the failed step
+   * (o.quiet).
+   */
+  function stepsPart(sc, o) {
+    const all = stepRows(sc);
+    if (!all.length && !(o.more || []).length) return '<p class="muted">The test recorded no User Step.</p>';
+    const mark = o.mark, last = all[all.length - 1];
+    let h = `<ol class="steps${o.pick ? ' pick' : ''}" ${o.pick ? 'id="steps" role="listbox"' : ''} aria-label="User Steps">`;
+    for (const r of rows(sc)) {
+      const pad = r.depth ? ` style="margin-inline-start:${r.depth * 0.9}rem"` : '';
+      // where two runs part (#1094): marked, with the words that say so
+      const parts = o.part && r.e === o.part;
+      const pn = parts ? '<div class="pn">⑂ the runs part here</div>' : '';
+      if (r.row === 'task') {
+        h += `<li class="stask ${r.e.status === 'failed' ? 'ko' : ''}${parts ? ' part' : ''}" role="presentation"${pad}><vaadin-icon icon="vaadin:folder-open-o" aria-hidden="true"></vaadin-icon>${esc(r.e.name)}${pn}</li>`;
+      } else if (r.row === 'gap') {
+        h += `<li class="sgap small muted${parts ? ' part' : ''}" role="presentation"${pad}>${r.e.window ? `<span class="window">${esc(r.e.window)}</span>` : ''}${esc(r.e.text)}${pn}</li>`;
+      } else {
+        const e = r.e, failed = e.status === 'failed', sel = o.sel != null && e.index === o.sel, m = mark && e.index === mark.index;
+        const cls = [m ? mark.cls : failed ? 'fails' : '', sel ? 'sel' : '', r.backend ? 'backend' : '', parts ? 'part' : ''].filter(Boolean).join(' ');
+        const ended = (o.st && o.st(r)) || (failed ? '<span class="st ko">✘ failed</span>' : `<span class="st">${assertionBadge(e) || `<span class="muted">${esc(duration(e.durationMs))}</span>`}</span>`);
+        h += `<li class="sstep ${cls}" data-i="${esc(e.index)}"${o.pick ? ` role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}"` : ''}${pad}>
+          <span class="num ${failed ? 'ko' : ''}" title="User Step ${esc(e.index)}">${esc(e.number ?? e.index)}</span>
+          <span class="txt">${e.window ? `<span class="window">${esc(e.window)}</span>` : ''}${esc(r.text)}</span> ${ended}
+          ${pn} ${m && mark.why ? `<div class="why">${esc(mark.why)}</div>` : ''} ${m && failed && r === last && !o.pick && !o.quiet && !(o.more || []).length ? '<div class="why-more small muted">The test stopped here: no step after it ran.</div>' : ''}</li>`;
+      }
+    }
+    for (const x of o.more || []) {
+      h += `<li class="sstep ${x.cls}"><span class="num">${esc(x.num)}</span><span class="txt">${esc(x.text)}</span> ${x.st}${x.parts ? '<div class="pn">⑂ the runs part here</div>' : ''}</li>`;
+    }
+    return h + '</ol>';
+  }
+
+  /** The failure's files, relative to the test's evidence directory: as its user-steps.json names them, and as summary.json lists them. */
+  function failureFiles(sc) {
+    const own = (sc.us.failure || {}).evidence || [];
+    const listed = (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length));
+    return [...new Set(own.concat(listed))];
+  }
+
+  /**
+   * The parts of the test at step r, the same in the coach and on Test details, in this order: the page at step N,
+   * what the test could find at step N, what step N changed, the video. Each has an id, a title, a hint and a body;
+   * words are the names the Findable View marks.
+   */
+  function stepParts(sc, r, words) {
+    const e = r ? r.e : {}, n = r ? r.e.number ?? r.e.index : null;
+    // the failing step's evidence is the failure's, else the step's own
+    const failed = r ? e.status === 'failed' && failedRow(sc) === r : sc.status === 'failed';
+    const files = failed ? failureFiles(sc) : [];
+    const at = r ? `at step ${n}` : 'when it failed';
+    const png = failed ? files.find((x) => x.endsWith('.png')) : e.snapshot && e.snapshot.endsWith('.png') ? e.snapshot : null;
+    const tree = failed ? files.find((x) => x.endsWith('.tree.txt')) : e.snapshot && e.snapshot.endsWith('.tree.txt') ? e.snapshot : null;
+    const viewFile = failed ? files.find((x) => x.endsWith('.view.txt')) : e.view;
+    const box = failed ? (sc.us.failure || {}).highlight : e.highlight;
+    const recorded = videoOf(sc);
+    const out = [];
+    if (png) {
+      out.push({ id: 'page', title: `The page ${at}: screenshot`, hint: (failed ? 'when it failed; ' : '') + (box && box.width != null ? 'the Step Target outlined' : box && box.missing ? `the Step Target: ${box.missing}` : 'no Step Target'),
+        body: () => shot(sc.evidenceDir + png, box, `The page ${at} of ${sc.displayName}`) });
+    } else if (tree) {
+      out.push({ id: 'page', title: `The page ${at}: component tree`, hint: 'the Step Target marked', body: () => treeView(sc, tree) });
+    } else if (!(recorded && r && e.video && !e.window)) { // a video shows the page
+      out.push({ id: 'page', title: `The page ${at}: screenshot`, hint: 'not kept',
+        body: () => `<p class="muted">The run kept no picture of the page here. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, record a video, or Replay it: a Replay keeps one after every step.</p>` });
+    }
+    if (viewFile) {
+      out.push({ id: 'view', title: `What the test could find ${at}`, hint: 'the Findable View' + (words.length ? ', the names the failure is about marked' : ': each component and its lookup'),
+        body: () => findablePart(sc, viewFile, words) });
+    }
+    if (r) {
+      const lines = viewChangeLines(e), mark = assertionMark(e);
+      const k = e.viewChanges ? e.viewChanges.length + (e.viewChangesLeftOut || 0) : 0;
+      out.push({ id: 'changes', title: `What step ${n} changed`,
+        hint: lines ? (k ? plural(k, 'change', 'changes') : 'nothing') + (mark ? ' · ' + mark : '') : e.statedChange ? 'only what it typed' : r.backend ? 'a Backend Step: no View Diff' : /^see( no)? /.test(r.text) ? 'a check: it changes nothing' : 'no View Diff for this step',
+        body: () => changes(e, r) });
+    }
+    out.push({ id: 'video', title: 'Video', hint: !recorded ? 'not recorded' : e.window ? `step ${n} ran in ${e.window}, which the video doesn’t record` : r && e.video && e.video.startMs != null ? `the Video Walkthrough, at step ${n}` : 'the Video Walkthrough',
+      body: () => recorded ? '<div class="player-slot"></div>' : recordVideo(sc) });
+    return out;
+  }
+
+  /** What the test could find: the Findable View, the lines with the names the failure is about marked. */
+  function findablePart(sc, file, words) {
+    const t = text(sc, file);
+    if (t == null) return textBlock(sc, file, 'findable');
+    const lines = t.replace(/\n+$/, '').split('\n').map((l) => words.some((w) => l.includes(w)) ? `<span class="hit">${esc(l)}</span>` : esc(l));
+    return `<pre class="text findable">${lines.join('\n')}</pre><p class="small"><a href="${href(sc.evidenceDir + file)}">${esc(file)}</a></p>`;
+  }
+
+  /** Replay before step N: served, it starts a Replay held there, live under it; from disk, it copies its line. */
+  function replayPart(sc, r) {
+    const line = replayLine(sc, r);
+    if (!line) return '';
+    const n = r.e.number ?? r.e.index;
+    return `<div class="small muted g-replay"><p>Still not sure? Replay it, held before step ${esc(n)}: the test runs again up to it and waits, so you can try things on the real page.</p>
+      ${act({ action: 'replay', scenarios: [sc.evidenceDir], step: r.e.index, label: `Replay before step ${n}`, line })}</div>${livePanel(sc, r)}`;
+  }
+
+  /** The To-dos a test is in, each with Continue this to-do: its coach, on this test. */
+  function inTodos(sc) {
+    const own = todosOf(sc);
+    if (!own.length) return '<p class="small muted g-in-todos">This test is in no To-do.</p>';
+    return `<section class="g-in-todos" aria-label="Its To-dos"><p class="small">This test is in ${own.length > 1 ? `${own.length} To-dos` : 'a To-do'}:</p>
+      <ul>${own.map((p) => {
+        const i = TODOS.indexOf(p);
+        return `<li>${todoTag(p)}<a class="g-btn pri" href="${esc(todoHash({ todo: i, test: sc.evidenceDir }))}" data-continue="${i}" aria-label="Continue this to-do: ${i + 1}. ${esc(todoName(p))}">Continue this to-do →</a></li>`;
+      }).join('')}</ul></section>`;
+  }
+
+  /**
+   * What no To-do says of a test: why it is in Changed in this PR with its steps' diff, and the steps nothing checks.
+   * The Unnamed Controls and how it went on another Testing Tool are its To-dos'.
+   */
+  function worthKnowing(sc) {
+    const look = sc.unchecked ? [uncheckedBadge(sc)] : [];
     let h = `<div class="badges">${sc.change ? `<span class="badge ${sc.change === 'new' ? 'success' : ''}">${esc(sc.change)} in this PR</span> ` : ''}${badges(look)}</div>`;
     if (sc.unchecked && sc.unchecked !== 'all' && (sc.uncheckedSteps || []).length) {
       const steps = sc.uncheckedSteps;
       h += `<p class="small">No check after: ${steps.slice(0, 3).map((s) => `“${esc(s)}”`).join(', ')}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}</p>`;
-    }
-    if (!GUIDED && (sc.unnamed || []).length) h += `<p class="small">Unnamed: ${sc.unnamed.map((u) => `<code>${esc(u)}</code>`).join(', ')}</p>`;
-    for (const d of GUIDED ? [] : sc.differsOn || []) {
-      h += `<p class="small">On ${esc(toolName(d.tool))}: ${esc(d.status)}${d.partsAt ? `; parts at step ${esc(d.partsAt.step)}: ${d.partsAt.here ? `<code>${esc(d.partsAt.here)}</code>` : 'no more steps'} here, ${d.partsAt.there ? `<code>${esc(d.partsAt.there)}</code>` : 'no more steps'} there` : ''}${d.failure ? `; <code>${esc(errorLine(d.failure))}</code>` : ''}</p>`;
     }
     if (sc.calledFromChangedFiles) {
       h += `<p class="small">Called from changed files: ${sc.calledFromChangedFiles.map((w) => `<code>${esc(w.file)}</code>${w.methods && w.methods.length ? ' (' + esc(w.methods.join(', ')) + ')' : ''}`).join(', ')}</p>`;
@@ -1242,6 +2296,15 @@
     }
     if (sc.us.video && sc.us.video.missing) h += `<p class="small muted">${esc(sc.us.video.missing)}</p>`;
     return h;
+  }
+
+  /** A run of a Viewport Comparison, on Test details: At each Viewport, this size against the widest, or every size at the widest (#1097). */
+  function sizesOf(sc) {
+    const row = vcRow(sc);
+    if (!row) return '';
+    const size = Object.keys(row.x.evidenceDirs).find((k) => row.x.evidenceDirs[k] === sc.evidenceDir);
+    const sizes = size === row.vc.reference ? row.vc.sizes.filter((k) => row.x.evidenceDirs[k]) : [row.vc.reference, size];
+    return atEachViewport(row, sc, sizes, { pick: true });
   }
 
   /** The scenario's files, for whoever wants them as they are. */
@@ -1339,39 +2402,16 @@
   const text = (sc, name) => (TEXTS[sc.evidenceDir] || {})[name];
   const textsLoaded = (sc) => !!TEXTS[sc.evidenceDir];
 
-  /** The evidence of one step, one section per kind, each with a line that says what it holds. */
+  /**
+   * The evidence of one step, one section per kind, each with a line that says what it holds: the parts the coach
+   * shows too, in its order, then what only Test details has: the step's Findings, logs, other Testing Tools, network.
+   */
   function evidence(sc, r) {
-    const e = r.e, failed = e.status === 'failed' && failedRow(sc) === r, out = [];
-    const f = sc.us.failure || {};
-    // summary.json's evidence: the failure's files that are there, relative to the evidence directory
-    const failureFiles = failed ? (sc.evidence || []).filter((x) => x.startsWith(sc.evidenceDir)).map((x) => x.slice(sc.evidenceDir.length)) : [];
-    const png = failed ? failureFiles.find((x) => x.endsWith('.png')) : e.snapshot && e.snapshot.endsWith('.png') ? e.snapshot : null;
-    const tree = failed ? failureFiles.find((x) => x.endsWith('.tree.txt')) : e.snapshot && e.snapshot.endsWith('.tree.txt') ? e.snapshot : null;
-    const box = failed ? f.highlight : e.highlight;
-    if (png) {
-      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: box && box.width != null ? 'screenshot, the step’s target outlined' : box && box.missing ? `screenshot; the target: ${box.missing}` : 'screenshot',
-        body: () => shot(sc.evidenceDir + png, box, failed ? `The page when ${sc.displayName} failed` : `The page after step ${e.number}`) });
-    } else if (tree) {
-      out.push({ id: 'page', title: failed ? 'The page when it failed' : 'The page after this step', hint: 'component tree, the step’s target marked',
-        body: () => treeView(sc, tree) });
-    } else if (!(sc.us.video && sc.us.video.file && e.video && !e.window)) { // a video shows the page
-      out.push({ id: 'page', title: 'The page after this step', hint: 'not kept', body: () => `<p class="muted">No snapshot of this step was kept. Run it again with <code>-Dvaadin.testing.user-steps.snapshots=true</code>, or Replay it: a Replay keeps one after every step.</p>` });
-    }
-    const lines = viewChangeLines(e);
-    const mark = assertionMark(e);
-    const n = e.viewChanges ? e.viewChanges.length + (e.viewChangesLeftOut || 0) : 0;
-    out.push({ id: 'changes', title: 'What it changed',
-      hint: lines ? (n ? plural(n, 'change', 'changes') : 'nothing') + (mark ? ' · ' + mark : '') : e.statedChange ? 'only what it typed' : r.backend ? 'a Backend Step: no View Diff' : /^see( no)? /.test(r.text) ? 'a check: it changes nothing' : 'no View Diff for this step',
-      body: () => changes(e, r) });
+    const e = r.e, out = stepParts(sc, r, markWords(sc, null, r));
     const layout = e.layout && e.layout.findings || [];
     if (layout.length || (e.unnamed || []).length) {
       out.push({ id: 'findings', title: 'Findings', hint: [layout.length ? plural(layout.length, 'Layout Finding', 'Layout Findings') : '', (e.unnamed || []).length ? plural(e.unnamed.length, 'Unnamed Control', 'Unnamed Controls') : ''].filter(Boolean).join(' · '),
         body: () => findings(sc, e) });
-    }
-    const viewFile = failed ? failureFiles.find((x) => x.endsWith('.view.txt')) : e.view;
-    if (viewFile) {
-      out.push({ id: 'view', title: 'What the test could find', hint: 'the Findable View: each component, the lookup that singles it out',
-        body: () => textBlock(sc, viewFile, 'findable') });
     }
     const logs = e.logs || [];
     if (logs.length) {
@@ -1382,12 +2422,6 @@
       out.push({ id: 'other-' + d.tool, title: `On ${toolName(d.tool)}`, hint: `${d.status}${d.partsAt ? `, parts at step ${d.partsAt.step}` : ''}`, body: () => otherTool(sc, d) });
     }
     if (sc.network) out.push({ id: 'network', title: 'Network requests', hint: 'the whole Replay', body: () => textBlock(sc, 'network.txt', 'network') });
-    if (sc.us.video && sc.us.video.file) {
-      out.unshift({ id: 'video', title: 'Video', hint: e.window ? `this step ran in ${e.window}, which the video doesn’t record` : e.video && e.video.startMs != null ? 'the Video Walkthrough, at this step' : 'the Video Walkthrough',
-        body: () => '<div class="player-slot"></div>' });
-    } else if (sc.us.video && sc.us.video.missing) {
-      out.push({ id: 'video', title: 'Video', hint: 'not recorded', body: () => `<p class="muted">${esc(sc.us.video.missing)}</p>` });
-    }
     return out;
   }
 
@@ -1406,73 +2440,101 @@
       return;
     }
     const sc = S.scenario;
+    const pane = stepPane();
     const all = stepRows(sc);
     const k = all.findIndex((r) => r.e.index === S.step);
     const r = all[k];
     if (!r) {
-      main.innerHTML = '<p class="muted">This test has no User Step.</p>';
+      pane.innerHTML = '<p class="muted">This test has no User Step.</p>';
       return;
     }
     const e = r.e, failed = e.status === 'failed';
     const ev = evidence(sc, r);
-    const replay = replayLine(sc, r);
-    main.innerHTML = `<div class="stephead">
+    pane.innerHTML = `<div class="stephead">
         <span class="num ${failed ? 'ko' : 'sel'}">${esc(e.number ?? e.index)}</span>
         <h2>${failed ? 'Failed at' : 'After'} step ${esc(e.number ?? e.index)} of ${all.length}: <code>${esc(r.text)}</code></h2>
         <vaadin-button theme="tertiary small" id="open-all">Open all</vaadin-button>
         <vaadin-button theme="tertiary small" id="close-all">Close all</vaadin-button>
-        ${replay ? `<vaadin-button theme="tertiary small" id="replay" title="Copies a command that runs the test again and holds before this step"><vaadin-icon icon="vaadin:play" slot="prefix"></vaadin-icon>Replay before this step</vaadin-button>` : ''}
       </div>
       <div class="small muted stepmeta">${[r.task ? `in “${esc(r.task)}”` : '', e.window ? esc(e.window) : '', duration(e.durationMs), esc(site(e.callSite))].filter(Boolean).join(' · ')}</div>
-      <div id="replay-line" hidden></div>
       ${failed && e.error ? `<p class="error">${esc(e.error)}</p>` : ''}
-      <div class="sections">${ev.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
-          <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b><span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
-          <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
+      ${replayPart(sc, r)}
+      ${sectionsHtml(ev)}`;
     if (S.shown !== sc.evidenceDir + '#' + e.index) {
-      main.scrollTop = 0;
+      pane.scrollTop = 0;
       S.shown = sc.evidenceDir + '#' + e.index;
     }
-    main.querySelectorAll('vaadin-details').forEach((el) => el.addEventListener('opened-changed', (event) => {
-      const id = el.dataset.id, was = !!S.open[id];
-      S.open[id] = event.detail.value;
-      if (event.detail.value && !was) {
-        el.querySelector('.sec-body').innerHTML = ev.find((x) => x.id === id).body();
-        started(el);
-      }
-    }));
-    main.querySelectorAll('vaadin-details').forEach(started);
-    main.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
-    main.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
-    if (replay) main.querySelector('#replay').onclick = () => copyInto(main.querySelector('#replay-line'), replay, 'Run it in the project to hold the test before this step:');
-    const target = main.querySelector('.tree .target');
+    wireSections(pane, ev, sc);
+    pane.querySelector('#open-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = true)); stepView(); };
+    pane.querySelector('#close-all').onclick = () => { ev.forEach((x) => (S.open[x.id] = false)); stepView(); };
+    // from disk, Replay before step N and Record a video copy their lines; served, main's listener runs them
+    pane.onclick = (event) => {
+      const b = event.target.closest('button[data-line]');
+      if (b) showLine(b);
+    };
+    pane.querySelectorAll('[data-live]').forEach((el) => liveRefresh(el));
+    const target = pane.querySelector('.tree .target');
     if (target) target.scrollIntoView({ block: 'center' });
   }
 
-  /** A section opened: the Video section takes the scenario's player, which keeps playing from step to step. */
-  function started(el) {
+  /** Where the step's evidence goes: the main area, or in the shell the test page's right column. */
+  const stepPane = () => main.querySelector('#step') || main;
+
+  /** The parts of a page as sections, each with what it holds; open as they were left. */
+  const sectionsHtml = (list) => `<div class="sections">${list.map((x) => `<vaadin-details theme="filled" data-id="${esc(x.id)}" ${S.open[x.id] ? 'opened' : ''}>
+      <vaadin-details-summary slot="summary"><span class="sum"><b>${esc(x.title)}</b> <span class="muted small">${esc(x.hint)}</span></span></vaadin-details-summary>
+      <div class="sec-body">${S.open[x.id] ? x.body() : ''}</div></vaadin-details>`).join('')}</div>`;
+  /** A section opened draws its part, and is kept open from page to page. */
+  function wireSections(pane, list, sc) {
+    pane.querySelectorAll('vaadin-details[data-id]').forEach((el) => el.addEventListener('opened-changed', (event) => {
+      const id = el.dataset.id, was = !!S.open[id];
+      S.open[id] = event.detail.value;
+      if (event.detail.value && !was) {
+        el.querySelector('.sec-body').innerHTML = list.find((x) => x.id === id).body();
+        started(el, sc);
+      }
+    }));
+    pane.querySelectorAll('vaadin-details[data-id]').forEach((el) => started(el, sc));
+  }
+
+  /** A section opened: the Video section takes the test's player, which keeps playing from step to step. */
+  function started(el, sc) {
     const slot = el.querySelector('.player-slot');
-    if (slot) slot.append(player(S.scenario).el);
+    if (slot) slot.append(player(sc).wrap);
   }
 
   // ---------------------------------------------------------------------------------------------- the video
 
   /**
-   * The Video Walkthrough (ADR 0036) of the scenario open: its video.webm, played from disk, with the step's target
-   * outlined where it was just before the step acted and the step as a caption. The steps in the side panel are its
-   * chapters: picking one pauses the video where that step starts, and the video, played, picks the step it reaches. It
-   * holds on each step a while. Its own full-screen button puts the whole player in full screen, outline and caption
-   * with it: the video's native one would show the bare video, so it is hidden.
+   * The video player, the same in the coach and on Test details (#1073, #1083): the test's Video Walkthrough (ADR 0036),
+   * played from disk, with the step's target outlined where it was just before the step acted, the step as a caption,
+   * a timeline with a tick where each step starts, and the steps as chapters beside it, the failing one red. Picking a
+   * chapter, or a step of Test details, pauses the video where that step starts; the video, played, picks the step it
+   * reaches. It holds on each step a while. Its own full-screen button puts the whole player in full screen, outline,
+   * caption and chapters with it: the video's native one would show the bare video, so it is hidden. One player a
+   * test, drawn once: it keeps playing as the page around it is drawn again.
    */
   const HOLDS = [0, 800, 1500, 3000];
   let PLAYER = null;
-  function player(sc) {
-    if (PLAYER && PLAYER.sc === sc) return PLAYER;
+  function player(test) {
+    if (PLAYER && PLAYER.sc === test) return PLAYER;
     if (PLAYER) PLAYER.stop();
-    const steps = stepRows(sc).map((r) => r.e).filter((e) => e.video && e.video.startMs != null);
+    // the run's own video, else one recorded in this session
+    const sc = videoOf(test);
+    const rowsOf = stepRows(sc).filter((x) => x.e.video && x.e.video.startMs != null);
+    const steps = rowsOf.map((x) => x.e);
+    const bad = (steps.find((e) => e.status === 'failed') || {}).index;
+    const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const wrap = document.createElement('div');
+    wrap.className = 'g-player';
+    wrap.innerHTML = `<div class="g-film"></div><div class="g-chapters-box"><div class="small muted" id="chapters-label">Jump to a step</div>
+      <ol class="g-chapters" aria-labelledby="chapters-label">${rowsOf.map((x) => `<li><button type="button" data-ch="${esc(x.e.index)}" aria-pressed="false" class="${x.e.index === bad ? 'bad' : ''}">
+      <span class="num ${x.e.index === bad ? 'ko' : ''}">${esc(x.e.number ?? x.e.index)}</span><span>${esc(x.text)}${x.e.index === bad ? '<br><span class="small">✘ failed here</span>' : ''}</span><span class="t">${time(x.e.video.startMs)}</span></button></li>`).join('')}</ol></div>`;
     const el = document.createElement('div');
     el.className = 'player';
+    wrap.querySelector('.g-film').append(el);
     el.innerHTML = `<div class="stage"><video controls controlslist="nofullscreen" disablepictureinpicture muted playsinline preload="auto" src="${href(sc.evidenceDir + sc.us.video.file)}"></video><span class="target" hidden></span><span class="hold small" hidden>❚❚ holding on this step</span></div>
+      <div class="g-timeline" aria-hidden="true"><b></b></div>
       <div class="caption"></div>
       <div class="pcontrols small">
         <vaadin-button theme="primary small" class="play">Play</vaadin-button>
@@ -1484,7 +2546,7 @@
       </div>`;
     const video = el.querySelector('video'), box = el.querySelector('.target'), hold = el.querySelector('.hold');
     const caption = el.querySelector('.caption'), play = el.querySelector('.play');
-    const p = { sc, el, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true, pin: null };
+    const p = { sc: test, el, wrap, video, holdMs: 1500, rate: 1, playing: false, holding: false, held: new Set(), current: null, highlight: true, timer: null, live: true, pin: null };
     const order = (index) => steps.findIndex((x) => x.index === index);
     const stepAt = (ms) => { let at = null; for (const e of steps) if (e.video.startMs <= ms) at = e; return at; };
     const startOf = (index) => { const e = steps.find((x) => x.index === index); return e ? e.video.startMs / 1000 + 0.001 : null; };
@@ -1498,9 +2560,15 @@
       caption.innerHTML = e ? `<span class="num ${e.status === 'failed' ? 'ko' : ''}">${esc(e.number ?? e.index)}</span> ${esc(e.text)}${e.window ? ` <span class="muted">· ran in ${esc(e.window)}, not recorded</span>` : ''}${e.status === 'failed' && failure ? `<div class="ko">✘ ${esc(errorLine(failure))}</div>` : ''}`
         : '<span class="muted">Before the first User Step</span>';
       play.textContent = p.playing ? 'Pause' : 'Play';
-      el.querySelectorAll('.hold-ms').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.ms) === p.holdMs));
-      el.querySelectorAll('.rate').forEach((b2) => b2.classList.toggle('on', Number(b2.dataset.rate) === p.rate));
+      el.querySelectorAll('.hold-ms').forEach((b2) => { const on = Number(b2.dataset.ms) === p.holdMs; b2.classList.toggle('on', on); b2.setAttribute('aria-pressed', on); });
+      el.querySelectorAll('.rate').forEach((b2) => { const on = Number(b2.dataset.rate) === p.rate; b2.classList.toggle('on', on); b2.setAttribute('aria-pressed', on); });
     };
+    /** The chapter of the step the video is on, marked. */
+    const chapter = (index) => wrap.querySelectorAll('[data-ch]').forEach((b2) => {
+      const on = b2.dataset.ch === index;
+      b2.classList.toggle('on', on);
+      b2.setAttribute('aria-pressed', on);
+    });
     const tick = () => {
       if (!p.live) return;
       // a seek in flight says nothing yet; and a step picked stays picked until the video has gone past it, so a seek
@@ -1521,8 +2589,8 @@
           p.timer = setTimeout(() => { p.holding = false; if (p.playing) video.play(); draw(); }, p.holdMs / p.rate);
         }
         draw();
-        if (p.onStep) p.onStep(index);
-        if (index && index !== S.step && S.scenario === sc) selectStep(index, true);
+        chapter(index);
+        if (index && index !== S.step && S.scenario === test) selectStep(index, true);
       }
       requestAnimationFrame(tick);
     };
@@ -1554,14 +2622,13 @@
       if (video.readyState >= 1) video.currentTime = t;
       else video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
       draw();
-      if (p.onStep) p.onStep(index);
+      chapter(index);
     };
     /** Full screen: the coach's whole player, its chapters with it, else this one; Esc leaves. */
     p.fullscreen = () => {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       else {
-        const t = el.closest('.g-player') || el;
-        if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
+        if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
       }
     };
     const fs = el.querySelector('.fullscreen');
@@ -1597,8 +2664,27 @@
     video.addEventListener('play', () => { if (!p.holding) p.playing = true; draw(); });
     video.addEventListener('pause', () => { if (!p.holding) p.playing = false; draw(); });
     video.addEventListener('ended', () => { p.playing = false; draw(); });
+    // the timeline: how far the video is, a tick where each step starts, the failing one red
+    const line = el.querySelector('.g-timeline');
+    const marks = () => {
+      const d = video.duration;
+      if (!isFinite(d) || d <= 0) return;
+      line.querySelectorAll('i').forEach((i) => i.remove());
+      for (const x of rowsOf) line.insertAdjacentHTML('beforeend', `<i class="${x.e.index === bad ? 'bad' : ''}" style="left:${Math.min(100, x.e.video.startMs / 10 / d)}%" title="${esc(x.text)}"></i>`);
+    };
+    video.addEventListener('loadedmetadata', marks);
+    video.addEventListener('durationchange', marks);
+    video.addEventListener('timeupdate', () => {
+      const d = video.duration;
+      if (isFinite(d) && d > 0) line.querySelector('b').style.width = Math.min(100, video.currentTime / d * 100) + '%';
+    });
+    // a chapter picked: the video pauses where its step starts, and Test details shows that step
+    wrap.querySelectorAll('[data-ch]').forEach((b2) => (b2.onclick = () => {
+      p.seek(b2.dataset.ch);
+      if (S.scenario === test && b2.dataset.ch !== S.step) selectStep(b2.dataset.ch, true);
+    }));
     PLAYER = p;
-    if (S.scenario === sc && S.step) p.seek(S.step);
+    if (S.scenario === test && S.step) p.seek(S.step);
     draw();
     requestAnimationFrame(tick);
     return p;
@@ -1784,8 +2870,8 @@
    */
   const LIVE = { review: null, probing: /^https?:$/.test(location.protocol), outputs: {}, errors: {}, videos: {}, loading: {},
     replay: null, answers: [], sending: false, timer: null, asking: false, diagnosisTimer: null };
-  /** A job's own report, opened from the session: its buttons are the base report's, not its own. */
-  const SESSION_PAGE = /^\/session\//.test(location.pathname);
+  /** A job's own report, served from the session: the server's files are at its root, not beside the page. */
+  const ROOT = SERVED_SESSION ? '/' : '';
   const served = () => !!LIVE.review;
   const jobDone = (j) => j.state !== 'queued' && j.state !== 'running';
   const GRADLE = SCENARIOS.some((sc) => /^\.\/gradlew /.test(sc.us.replay || (sc.us.failure && sc.us.failure.replay) || ''));
@@ -1799,10 +2885,10 @@
   /** Opened from disk: the goal's line that serves this page, so its buttons run their lines. */
   function serverLine() {
     // runs compared have no build of their own: a comparison's recheck is a line to run (#1057)
-    if (served() || LIVE.probing || SESSION_PAGE || COMPARED) return '';
+    if (served() || LIVE.probing || AWAY || COMPARED) return '';
     const from = SUM.runUrl ? ` -Dunified.from=${shell(SUM.runUrl)}` : '';
     const maven = `mvn unified:review${from}`, gradle = `./gradlew unifiedReview${from}`;
-    return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the Review Server in the project:
+    return `<p class="small muted g-serve" id="serve">Opened from a file, each button copies its line, to run in the project. To run them from this page, and see each result here, start the ${term('Review Server')} in the project:
       <code>${esc(GRADLE ? gradle : maven)}</code>${GRADLE ? '' : `, or <code>${esc(gradle)}</code> with Gradle`}.</p>`;
   }
 
@@ -1864,7 +2950,9 @@
 
   function jobBoxes(action, scenarios) {
     const error = LIVE.errors[jobKey(action, scenarios)];
-    return (error ? `<p class="small ko" role="alert">${esc(error)}</p>` : '') + jobsOf(action, scenarios).map(jobBox).join('');
+    // on a Replay's or a recheck's page, only the jobs started after it: not the page's own
+    const later = (j) => !JOB_PAGE || j.id > Number(JOB_PAGE.id);
+    return (error ? `<p class="small ko" role="alert">${esc(error)}</p>` : '') + jobsOf(action, scenarios).filter(later).map(jobBox).join('');
   }
 
   const RUNNING = {
@@ -1872,7 +2960,7 @@
     replay: 'Starting the Replay: running the test up to the step, to hold it there…', apply: 'Applying the suggested change…',
     'recheck-all': 'Rechecking everything: running every test of the module…', 'apply-patch': 'Applying the change: git apply --check, then git apply…',
   };
-  const jobFile = (j, name) => href(j.dir + '/' + name);
+  const jobFile = (j, name) => ROOT + href(j.dir + '/' + name);
 
   function jobBox(j) {
     const tail = (LIVE.outputs[j.id] || []).slice(-12);
@@ -1897,7 +2985,8 @@
         const result = (j.results || {})[dir];
         const s = sessionOf(dir);
         const latest = jobsOf('recheck', [dir])[0] === j;
-        const report = `<a href="${jobFile(j, 'report.html')}#scenario=${encodeURIComponent(dir)}">its evidence</a>`;
+        // the recheck's report, a page of its To-do (#1085)
+        const report = `<a href="${jobFile(j, j.report || 'report.html')}">its report</a>`;
         // a doubt or Unnamed Controls: told by the recheck's own evidence, not by its passing (#1068)
         const coached = S.todo != null ? TODOS[S.todo] : null;
         if (result === 'passed' && latest && coached && byEvidence(coached) && (coached.scenarios || []).includes(dir)) {
@@ -1921,7 +3010,8 @@
         return `<p class="ko"><b>No video was recorded</b>${why}. ${log}</p>`;
       }
       case 'replay':
-        return `<p class="small muted">The Replay ended${j.state === 'error' ? why : ''}. ${log}</p>`;
+        // once it ends, the Replay's own report, a page of its To-do (#1085)
+        return `<p class="small muted">The Replay ended${j.state === 'error' ? why : ''}. ${j.report ? `<a href="${jobFile(j, j.report)}">Its report</a> · ` : ''}${log}</p>`;
       case 'apply':
       case 'apply-patch':
         return j.state === 'passed' ? '<p class="ok"><b>✓ Applied</b> to the working tree, not committed. Review it with <code>git diff</code>, then Recheck.</p>'
@@ -1943,9 +3033,12 @@
   function submit(action, scenarios, step) {
     const key = jobKey(action, scenarios);
     delete LIVE.errors[key];
-    const bodies = action === 'recheck' || action === 'video' ? scenarios.map((d) => ({ action, scenario: d }))
+    // the To-do it is run for, numbered from 1: the job's report is a page of it (#1085)
+    const todo = AWAY ? (ORIGIN && ORIGIN.todo != null ? ORIGIN.todo + 1 : undefined)
+      : S.todo != null ? S.todo + 1 : S.from ? S.from.todo + 1 : undefined;
+    const bodies = (action === 'recheck' || action === 'video' ? scenarios.map((d) => ({ action, scenario: d }))
       : action === 'replay' ? [{ action, scenario: scenarios[0], step }]
-      : action === 'recheck-all' ? [{ action }] : [{ action, scenarios }];
+      : action === 'recheck-all' ? [{ action }] : [{ action, scenarios }]).map((b) => Object.assign(b, { todo }));
     let chain = Promise.resolve();
     for (const body of bodies) {
       chain = chain.then(() => postJson('/api/jobs', body)).then((job) => { LIVE.review.jobs = (LIVE.review.jobs || []).concat([job]); });
@@ -1992,13 +3085,13 @@
       const dir = j.scenarios[0], base = byDir.get(dir);
       if (!base) return null;
       LIVE.loading[j.id] = true;
-      return fetchJson('/' + jobFile(j, 'summary.json')).then((sum) => {
+      return fetchJson('/' + href(j.dir + '/summary.json')).then((sum) => {
         const row = (sum.scenarios || []).find((x) => x.evidenceDir === dir)
           || (sum.scenarios || []).find((x) => x.testClass === base.testClass && x.testMethod === base.testMethod && String(x.invocation || '') === String(base.invocation || ''));
-        return row ? fetchJson('/' + jobFile(j, row.evidenceDir + 'user-steps.json')).then((us) => {
+        return row ? fetchJson('/' + href(j.dir + '/' + row.evidenceDir + 'user-steps.json')).then((us) => {
           if (!us.video || !us.video.file) return;
           LIVE.videos[dir] = { job: j.id, sc: Object.assign(Object.create(base), { evidenceDir: j.dir + '/' + row.evidenceDir, us, steps: us.steps || [], _rows: null, _search: null }) };
-          if (fresh && S.todo != null && todoScenarios(TODOS[S.todo])[0] === base) S.tab = 'video';
+          if (fresh && S.todo != null && coachTest(TODOS[S.todo]) === base) S.tab = 'video';
         }) : null;
       }).catch(() => {}).then(() => { delete LIVE.loading[j.id]; });
     }));
@@ -2115,7 +3208,7 @@
       return line + `<p class="small" role="status"><span class="g-spin" aria-hidden="true"></span>Waiting for the answer in <code>${esc(d.answerFile)}</code>. It shows here as soon as it is written.</p>`
         + `<p class="small muted">The request, <code>${esc(d.requestFile)}</code>, names the test, its evidence and the session’s history, and asks for a cause and a decision, with no file changed. Nothing is started here: the answer comes from your own session.</p>` + error;
     }
-    const head = `<p class="g-agent-head"><span class="g-agent-tag">AI Agent</span><b>Test Diagnosis</b> <span class="small muted">by your AI Agent, from request ${esc(d.request)}: its reading of the code, not the run’s</span></p>`;
+    const head = `<p class="g-agent-head"><span class="g-agent-tag">AI Agent</span> <b>Test Diagnosis</b> <span class="small muted">by your AI Agent, from request ${esc(d.request)}: its reading of the code, not the run’s</span></p>`;
     let body;
     if (d.state === 'answered') {
       const x = d.diagnosis;
@@ -2212,7 +3305,6 @@
   /** Served by the Review Server: its review, read once, turns the buttons on. */
   function connect() {
     if (!LIVE.probing) return;
-    if (SESSION_PAGE) { LIVE.probing = false; return; }
     fetchJson('/api/review').then((review) => {
       if (review && Array.isArray(review.actions)) LIVE.review = review;
     }, () => {}).then(() => {
@@ -2263,7 +3355,7 @@
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape' && document.fullscreenElement) return; // Esc leaves the full screen, and only that
     // the player's keys, on the scenario page and in the coach, in full screen too: Space even on its own buttons
-    const live = PLAYER && PLAYER.el.isConnected && (S.scenario ? PLAYER.sc === S.scenario : S.todo != null) ? PLAYER : null;
+    const live = PLAYER && PLAYER.el.isConnected && (S.scenario ? PLAYER.sc === S.scenario : S.todo != null || awayPage()) ? PLAYER : null;
     if (live && !e.target.closest('vaadin-text-field, video, input:not([type=checkbox]), textarea, select')) {
       const own = e.target.closest('.player, .g-player');
       if (e.key === ' ' && (own || !e.target.closest('vaadin-button, button, a, input'))) { e.preventDefault(); live.toggle(); return; }
@@ -2283,7 +3375,9 @@
   });
 
   readHash();
-  render();
-  app.hidden = false;
-  connect();
+  loadOrigin(() => {
+    render();
+    app.hidden = false;
+    connect();
+  });
 })();

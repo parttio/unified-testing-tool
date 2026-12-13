@@ -137,7 +137,12 @@ class RunSummaryTest {
         assertEquals("""
                 ### Unified UI Tests · Playwright · 1 passed, 2 failed, 3 skipped
 
-                #### Failed scenarios
+                2 tests fail. 2 things to do, in this order.
+
+                1. [Fix a failing test](report.html#todo=1): CheckoutTest › AsGuest › paysByCard — The test looks for “Pay now”; the page has “Pay\\_now”
+                2. [Fix a failing test](report.html#todo=2): OrderTest › totals — The test fails outside its User Steps
+
+                #### Failed tests
 
                 **✘ A guest pays by card (CheckoutTest.AsGuest)**
 
@@ -161,6 +166,43 @@ class RunSummaryTest {
     }
 
     @Test
+    void theSummaryOpensWithTheToDoListInTheReportsWordsEachLinkedToItsPage() {
+        List<ScenarioResult> run = new java.util.ArrayList<>(run());
+        run.add(passing("readsTheGrid", step("open", "open People")));
+        RunSummary summary = new RunSummary("Playwright", run, 0, null);
+
+        String md = summary.markdown();
+
+        List<RunProblems.Problem> todos = summary.todos();
+        String sentence = RunProblems.headline(summary.failed(), todos);
+        assertEquals("2 tests fail. 2 things to do, in this order.", sentence);
+        assertTrue(md.startsWith("### Unified UI Tests · Playwright · 2 passed, 2 failed, 1 skipped\n\n" + sentence
+                + "\n\n"), md);
+        // in the report's order, each in the report's words, linked to its page next to summary.md
+        List<String> items = md.lines().filter(l -> l.matches("\\d+\\. .*")).toList();
+        assertEquals(List.of(
+                "1. [Fix a failing test](report.html#todo=1): CheckoutTest › AsGuest › paysByCard — The test looks for"
+                        + " “Pay now”; the page has “Pay\\_now”",
+                "2. [Fix a failing test](report.html#todo=2): OrderTest › totals — The test fails outside its User Steps"),
+                items);
+        assertEquals(todos.get(0).name(), "Fix a failing test");
+        assertTrue(md.contains("\n**Later:** a test ends without a check, listed under *Tests without a check*"
+                + " below.\n\n#### Failed tests\n"), md);
+        assertTrue(md.indexOf("#### Failed tests") < md.indexOf("#### Tests without a check"), md);
+    }
+
+    @Test
+    void aRunWithNothingToDoSaysSoInOneSentence() {
+        String md = new RunSummary("Playwright", List.of(scenario(EDIT_PERSON, "EditPersonTest/editsAPerson")), 0,
+                null).markdown();
+
+        assertEquals("### Unified UI Tests · Playwright · 1 passed, 0 failed, 0 skipped\n\n"
+                + "No test fails, and there is nothing to do.\n", md);
+        assertEquals("### Unified UI Tests · Playwright · 1 passed, 0 failed, 0 skipped\n", new RunSummary(
+                "Playwright", List.of(scenario(EDIT_PERSON, "EditPersonTest/editsAPerson")), 0, null).markdown(false));
+    }
+
+    @Test
     void changedInThisPrListsTheScenariosCallingChangedFiles() {
         ChangedFiles changes = ChangedFiles.of("origin/main",
                 List.of("unified-test-demo/src/test/java/demo/tasks/PeopleTasks.java",
@@ -170,11 +212,11 @@ class RunSummaryTest {
 
         String md = new RunSummary("Playwright", run(), 0, changes).markdown();
 
-        String changed = md.substring(md.indexOf("#### Changed in this PR"), md.indexOf("#### Failed scenarios"));
+        String changed = md.substring(md.indexOf("#### Changed in this PR"), md.indexOf("#### Failed tests"));
         assertEquals("""
                 #### Changed in this PR
 
-                2 scenarios call code changed since `origin/main`.
+                2 tests call code changed since `origin/main`.
 
                 **✘ A guest pays by card (CheckoutTest.AsGuest)** · new
 
@@ -197,7 +239,8 @@ class RunSummaryTest {
                 ```
 
                 """, changed);
-        assertTrue(md.startsWith("### Unified UI Tests · Playwright · 1 passed, 2 failed, 1 skipped\n\n#### Changed"), md);
+        assertTrue(md.startsWith("### Unified UI Tests · Playwright · 1 passed, 2 failed, 1 skipped\n\n2 tests fail."), md);
+        assertTrue(md.indexOf("[Fix a failing test](report.html#todo=2)") < md.indexOf("#### Changed in this PR"), md);
     }
 
     /** {@link #EDIT_PERSON} on the base branch: another name, and a click and a check instead of the notification. */
@@ -214,7 +257,7 @@ class RunSummaryTest {
     }
 
     private static String changedSection(String md) {
-        int failed = md.indexOf("#### Failed scenarios");
+        int failed = md.indexOf("#### Failed tests");
         return md.substring(md.indexOf("#### Changed in this PR"), failed < 0 ? md.length() : failed);
     }
 
@@ -227,7 +270,7 @@ class RunSummaryTest {
         assertEquals("""
                 #### Changed in this PR
 
-                1 scenario calls code changed since `origin/main`.
+                1 test calls code changed since `origin/main`.
 
                 **✔ Editing a person updates the grid (EditPersonTest)** · changed · User Steps +2 −3 against the base run
 
@@ -256,7 +299,7 @@ class RunSummaryTest {
         assertEquals("""
                 #### Changed in this PR
 
-                1 scenario calls code changed since `origin/main`.
+                1 test calls code changed since `origin/main`.
 
                 **✔ Editing a person updates the grid (EditPersonTest)** · changed · same User Steps as the base run
 
@@ -337,7 +380,7 @@ class RunSummaryTest {
 
         String md = new RunSummary("Browserless", run(), 0, changes).markdown();
 
-        assertTrue(md.contains("#### Changed in this PR\n\nNo scenario calls code changed since `origin/main`.\n"), md);
+        assertTrue(md.contains("#### Changed in this PR\n\nNo test calls code changed since `origin/main`.\n"), md);
     }
 
     @Test
@@ -462,14 +505,14 @@ class RunSummaryTest {
                 passing("opensFour", unnamedStep("click a", "button (no name)", "button (no name; id “b”)") + ","
                         + unnamedStep("click c", "button (no name; id “c”)", "button (no name; id “d”)") + "," + see));
 
-        String md = new RunSummary("Browserless", run, 0, null).markdown();
+        String md = new RunSummary("Browserless", run, 0, null).markdown(false);
 
         assertEquals("""
                 ### Unified UI Tests · Browserless · 3 passed, 0 failed, 0 skipped
 
                 #### Unnamed controls
 
-                2 scenarios show fields, buttons or dialogs with no label, text or accessible name, which users of \
+                2 tests show fields, buttons or dialogs with no label, text or accessible name, which users of \
                 a screen reader can't name either.
 
                 - **opensFour (SaveTest)** · `button (no name)`, `button (no name; id “b”)`, `button (no name; id “c”)` and 1 more
@@ -492,7 +535,7 @@ class RunSummaryTest {
         assertTrue(md.endsWith("""
                 #### Unnamed controls
 
-                Not looked for in 1 scenario: View Diffs are off (`vaadin.testing.view-diffs=off`), and the Unnamed \
+                Not looked for in 1 test: View Diffs are off (`vaadin.testing.view-diffs=off`), and the Unnamed \
                 Controls are read from their views.
                 """), md);
         assertTrue(off.viewDiffsOff());
@@ -507,14 +550,14 @@ class RunSummaryTest {
                 passing("savesFourTimes", see + "," + step("click", "click button “A`”") + "," + step("click", "click b")
                         + "," + step("click", "click c") + "," + step("click", "click d")));
 
-        String md = new RunSummary("Playwright", run, 0, null).markdown();
+        String md = new RunSummary("Playwright", run, 0, null).markdown(false);
 
         assertEquals("""
                 ### Unified UI Tests · Playwright · 3 passed, 0 failed, 0 skipped
 
-                #### Scenarios without a check
+                #### Tests without a check
 
-                2 passing scenarios end on User Steps that nothing checks: no `see` step follows them, \
+                2 passing tests end on User Steps that nothing checks: no `see` step follows them, \
                 and the test reads no value after them.
 
                 - **readsTheGrid (SaveTest)** · no check
@@ -554,9 +597,9 @@ class RunSummaryTest {
         assertEquals("""
                 ### Unified UI Tests · Playwright · 3 passed, 0 failed, 0 skipped
 
-                #### Scenarios without a check
+                #### Tests without a check
 
-                1 passing scenario ends on User Steps that nothing checks: no `see` step follows them, \
+                1 passing test ends on User Steps that nothing checks: no `see` step follows them, \
                 and the test reads no value after them.
 
                 - **onlyClicks (SaveTest)** · no check
@@ -564,7 +607,7 @@ class RunSummaryTest {
                 1 more used the Escape Hatch and ends on User Steps the report sees no check for: escapesThenClicks. \
                 Their checks may be assertions the report can't see: move checks of the UI to `assertThat(..)`, \
                 and declare the others with `page.backendStep(..)`.
-                """, summary.markdown());
+                """, summary.markdown(false));
     }
 
     @Test
@@ -573,26 +616,26 @@ class RunSummaryTest {
         List<ScenarioResult> run = java.util.stream.IntStream.range(0, 4)
                 .mapToObj(i -> passing("escapes" + i, gap("Escape Hatch") + "," + click)).toList();
 
-        String md = new RunSummary("Playwright", run, 0, null).markdown();
+        String md = new RunSummary("Playwright", run, 0, null).markdown(false);
 
         assertEquals("""
                 ### Unified UI Tests · Playwright · 4 passed, 0 failed, 0 skipped
 
-                #### Scenarios without a check
+                #### Tests without a check
 
-                4 passing scenarios used the Escape Hatch and end on User Steps the report sees no check for: \
+                4 passing tests used the Escape Hatch and end on User Steps the report sees no check for: \
                 escapes0, escapes1, escapes2, … Their checks may be assertions the report can't see: move checks of the UI to `assertThat(..)`, \
                 and declare the others with `page.backendStep(..)`.
                 """, md);
         assertEquals("""
                 ### Unified UI Tests · Playwright · 1 passed, 0 failed, 0 skipped
 
-                #### Scenarios without a check
+                #### Tests without a check
 
-                1 passing scenario used the Escape Hatch and ends on User Steps the report sees no check for: \
+                1 passing test used the Escape Hatch and ends on User Steps the report sees no check for: \
                 escapes0. Their checks may be assertions the report can't see: move checks of the UI to `assertThat(..)`, \
                 and declare the others with `page.backendStep(..)`.
-                """, new RunSummary("Playwright", run.subList(0, 1), 0, null).markdown());
+                """, new RunSummary("Playwright", run.subList(0, 1), 0, null).markdown(false));
         assertFalse(new RunSummary("Playwright",
                 List.of(passing("escapesAndSees", gap("Escape Hatch") + "," + click + "," + step("see", "see b"))), 0, null)
                 .markdown().contains("without a check"));
@@ -605,7 +648,7 @@ class RunSummaryTest {
 
         String md = new RunSummary("Playwright", run, 0, null).markdown();
 
-        assertTrue(md.contains("12 passing scenarios end on"), md);
+        assertTrue(md.contains("12 passing tests end on"), md);
         assertEquals(10, md.lines().filter(l -> l.endsWith("· no check")).count(), md);
         assertTrue(md.endsWith("- … and 2 more, in `report.html`\n"), md);
     }

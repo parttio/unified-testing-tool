@@ -9,6 +9,7 @@ import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedOverlayDialog;
 import com.vaadin.testing.unified.component.UnifiedGrid;
+import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.internal.grid.GridSupport;
 import com.vaadin.testing.unified.internal.messages.MessageSupport;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
@@ -33,6 +34,8 @@ import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.internal.steps.Phrase;
 import com.vaadin.testing.unified.internal.steps.Phrases;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
+import com.vaadin.testing.unified.internal.steps.ViewDiff;
+import com.vaadin.testing.unified.UnifiedAssertionError;
 import java.util.Objects;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -93,6 +96,7 @@ public final class UnifiedAssertions {
     public static GridColumnAssert assertThat(UnifiedGrid.UnifiedGridColumn column) { return new GridColumnAssert(column); }
     public static MessageListAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList list) { return new MessageListAssert(list); }
     public static MessageAssert assertThat(com.vaadin.testing.unified.component.UnifiedMessageList.UnifiedMessage message) { return new MessageAssert(message); }
+    public static ListAssert assertThat(UnifiedList list) { return new ListAssert(list); }
     public static GenericAssert assertThat(UnifiedWrapper wrapper) { return new GenericAssert(wrapper); }
 
     // ---------------------------------------------------------------- shared retry
@@ -100,17 +104,52 @@ public final class UnifiedAssertions {
     /** Every retrying assertion ends here, and records one User Step: "see …" or "see no …". */
     static void check(TestRun run, Supplier<Phrase> step, Supplier<String> subject, String expectation,
             Object expected, Supplier<?> actual, Predicate<Object> ok) {
+        check(run, step, subject, expectation, expected, actual, ok, false);
+    }
+
+    /**
+     * @param closesByItself whether the target may close on its own while the check waits, as a notification does
+     *     in a Flow page once its duration is up
+     *     ({@link com.vaadin.testing.unified.spi.AdapterSession#notificationsCloseOnATimer}): the check then takes
+     *     one view of the page while the target is there
+     *     and not yet as expected, which {@code Changed by} compares with if the target is gone by the failure
+     *     (#1072). Any other check reads no view of its own (#832).
+     */
+    static void check(TestRun run, Supplier<Phrase> step, Supplier<String> subject, String expectation,
+            Object expected, Supplier<?> actual, Predicate<Object> ok, boolean closesByItself) {
         run.steps().check(step, run.window(), () -> {
             // the distinct values seen while waiting, in order: "Found “Saving…”, then “Saved Alan Turing”"
             Set<String> seen = new LinkedHashSet<>();
-            return run.pollFor(() -> {
-                Object value = actual.get();
-                String shown = shown(value);
-                seen.remove(shown); // the latest last
-                seen.add(shown);
-                return ok.test(value) ? Boolean.TRUE : null;
-            }, () -> FailureParts.of(subject.get() + " " + expectation + (expected == null ? "" : " " + shown(expected)),
-                    seen.isEmpty() ? null : FailureMessage.sequence(List.copyOf(seen))));
+            // Once a read found the target, a later read that finds it gone is one "not yet" of this wait, not a wait
+            // of its own: a notification that closes while the check waits fails on the text it showed, not on a
+            // lookup that waited out a second timeout (#1072). The first read still waits for the target, so a
+            // target that never shows fails on its lookup, with its Near Misses.
+            boolean[] read = {false};
+            // the page while a target that closes by itself was there and not yet as expected: Changed by, if the
+            // target is gone by the failure's own view (#1072)
+            ViewDiff.View[] whileShown = {null};
+            try {
+                return run.pollFor(() -> {
+                    Object value = read[0] ? TestRun.asOneAttempt(actual) : actual.get();
+                    read[0] = true;
+                    String shown = shown(value);
+                    seen.remove(shown); // the latest last
+                    seen.add(shown);
+                    if (ok.test(value)) {
+                        return Boolean.TRUE;
+                    }
+                    if (closesByItself && whileShown[0] == null) {
+                        whileShown[0] = run.steps().viewWhileChecking(run.window());
+                    }
+                    return null;
+                }, () -> FailureParts.of(subject.get() + " " + expectation + (expected == null ? "" : " " + shown(expected)),
+                        seen.isEmpty() ? null : FailureMessage.sequence(List.copyOf(seen))));
+            } catch (UnifiedAssertionError e) {
+                if (e.getCause() instanceof TestRun.NotYetException && whileShown[0] != null) {
+                    e.parts().viewWhileShown(whileShown[0]);
+                }
+                throw e;
+            }
         });
     }
 
@@ -131,13 +170,19 @@ public final class UnifiedAssertions {
     /** {@link #check} with the step worded from the expectation: "see text field “Name” with value “Alan”". */
     static void checkTarget(TestRun run, Supplier<StepTarget> target, String subject, String expectation,
             Object expected, Supplier<?> actual, Predicate<Object> ok) {
+        checkTarget(run, target, subject, expectation, expected, actual, ok, false);
+    }
+
+    /** {@link #checkTarget}; {@code closesByItself} as for {@link #check}. */
+    static void checkTarget(TestRun run, Supplier<StepTarget> target, String subject, String expectation,
+            Object expected, Supplier<?> actual, Predicate<Object> ok, boolean closesByItself) {
         check(run, () -> Phrases.forCheck(target.get(), expectation, expected), () -> {
             try {
                 return target.get().renderWithScope();
             } catch (RuntimeException e) {
                 return subject;
             }
-        }, expectation, expected, actual, ok);
+        }, expectation, expected, actual, ok, closesByItself);
     }
 
     /**
@@ -384,8 +429,9 @@ public final class UnifiedAssertions {
         SELF check(String expectation, Object expected, Supplier<?> actual, Predicate<Object> ok) {
             // asked for by a Replay held before this step, while the assertion the test called is on the stack
             element.aim(() -> com.vaadin.testing.unified.internal.StepCode.assertion(element, expected));
+            // a notification closes by itself in a Flow page, maybe while this waits (#1072)
             UnifiedAssertions.checkTarget(run, () -> StepTarget.of(element), element.describe(), expectation, expected,
-                    actual, ok);
+                    actual, ok, wrapper instanceof UnifiedNotification && run.session().notificationsCloseOnATimer());
             return self();
         }
 
@@ -409,7 +455,10 @@ public final class UnifiedAssertions {
             }
         }
 
-        /** At least one component matches the lookup (for a Wrapper from {@code all()}: one at its position). */
+        /**
+         * One or more components match the lookup (for a Wrapper from {@code all()}: one at its position). For an exact
+         * number, {@link #hasCount(int)}.
+         */
         public SELF exists() {
             int needed = Math.max(element.index(), 0) + 1;
             return check("to exist", null, () -> matches(element.countNow()), v -> count(v) >= needed);
@@ -455,14 +504,42 @@ public final class UnifiedAssertions {
         public SELF isEnabled() { return check("to be enabled", null, wrapper::isEnabled, Boolean.TRUE::equals); }
         public SELF isDisabled() { return check("to be disabled", null, wrapper::isEnabled, Boolean.FALSE::equals); }
 
+        /**
+         * The text {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} read: the
+         * element's ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), unless the Wrapper reads its own,
+         * as a confirm dialog reads its message.
+         */
+        Supplier<?> shownText() {
+            return element::getText;
+        }
+
         /** The element's text ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), exactly. */
         public SELF hasText(String expected) {
-            return check("to have text", expected, element::getText, v -> Objects.equals(v, expected));
+            return check("to have text", expected, shownText(), v -> Objects.equals(v, expected));
         }
 
         public SELF hasTextContaining(String part) {
-            return check("to have text containing", part, element::getText,
-                    v -> v != null && v.toString().contains(part));
+            return check("to have text containing", part, shownText(), v -> v != null && v.toString().contains(part));
+        }
+
+        /**
+         * The text {@link #hasText(String)} reads matches this regular expression as a whole, for a text the test
+         * only partly knows: a time, a date or a generated id, such as {@code "Recheck 2, \\d\\d:\\d\\d"}.
+         * Retries until the timeout. The User Step shows the pattern.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+         */
+        public SELF hasTextMatching(String regex) {
+            return hasTextMatching(java.util.regex.Pattern.compile(regex));
+        }
+
+        /**
+         * {@link #hasTextMatching(String)} with a compiled pattern, e.g. one with
+         * {@link java.util.regex.Pattern#CASE_INSENSITIVE}. The User Step shows the pattern's text.
+         */
+        public SELF hasTextMatching(java.util.regex.Pattern pattern) {
+            return check("to have text matching", pattern.pattern(), shownText(),
+                    v -> v != null && pattern.matcher(v.toString()).matches());
         }
 
         /**
@@ -500,6 +577,70 @@ public final class UnifiedAssertions {
 
     public static final class GenericAssert extends WrapperAssert<GenericAssert> {
         GenericAssert(UnifiedWrapper wrapper) { super(wrapper); }
+    }
+
+    /**
+     * A list, {@code <ol>} or {@code <ul>}: its own items' texts, as {@link UnifiedList#getItems()} reads them, each read as a user reads it, as
+     * {@code withText(..)} compares it: stripped, each run of whitespace one space. Every check is of all its items,
+     * in order, and retries until the timeout, as a breadcrumb or a menu changes after a click.
+     */
+    public static final class ListAssert extends WrapperAssert<ListAssert> {
+        private final UnifiedList list;
+
+        ListAssert(UnifiedList list) { super(list); this.list = list; }
+
+        /**
+         * Exactly these items, in this order, such as a breadcrumb's {@code "To do", "2. Fix a failing test"}; none
+         * for a list without items. The User Step reads {@code see list … with items “To do”, “2. Fix a failing test”}.
+         */
+        public ListAssert hasItems(String... expected) {
+            List<String> items = List.of(expected);
+            if (items.isEmpty()) {
+                return check("to have no items", null, this::items, v -> ((List<?>) v).isEmpty());
+            }
+            return check("to have items", items, this::items, v -> each(v, items, Texts::reads));
+        }
+
+        /**
+         * As many items as parts, in this order, each containing its part, for items the test only partly knows,
+         * such as a main menu's {@code "To do", "All tests"} with their counts after them. A part is read as an item
+         * is, stripped and its whitespace normalised.
+         */
+        public ListAssert hasItemsContaining(String... parts) {
+            List<String> expected = List.of(parts);
+            return check("to have items containing", expected, this::items,
+                    v -> each(v, expected, (item, part) -> item.contains(Texts.asRead(part))));
+        }
+
+        /**
+         * As many items as regular expressions, in this order, each matching its own as a whole, as
+         * {@link #hasTextMatching(String)} does: {@code "To do", "1\\. .+", "Replay before step 2, \\d\\d:\\d\\d"}.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if one is not a regular expression
+         */
+        public ListAssert hasItemsMatching(String... regexes) {
+            List<java.util.regex.Pattern> patterns = java.util.Arrays.stream(regexes).map(java.util.regex.Pattern::compile).toList();
+            return check("to have items matching", List.of(regexes), this::items,
+                    v -> each(v, patterns, (item, pattern) -> pattern.matcher(item).matches()));
+        }
+
+        private List<String> items() {
+            return list.getItems().stream().map(Texts::asRead).toList();
+        }
+
+        /** As many items as expected, each one {@code fits} the expected one at its place. */
+        private static <T> boolean each(Object items, List<T> expected, java.util.function.BiPredicate<String, T> fits) {
+            List<?> read = (List<?>) items;
+            if (read.size() != expected.size()) {
+                return false;
+            }
+            for (int i = 0; i < read.size(); i++) {
+                if (!fits.test((String) read.get(i), expected.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     /** Label and validation checks shared by input fields. */
@@ -673,8 +814,8 @@ public final class UnifiedAssertions {
         ButtonAssert(UnifiedButton button) { super(button); this.button = button; }
 
         @Override
-        public ButtonAssert hasText(String expected) {
-            return check("to have text", expected, button::getText, v -> Objects.equals(v, expected));
+        Supplier<?> shownText() {
+            return button::getText;
         }
     }
 
@@ -718,20 +859,18 @@ public final class UnifiedAssertions {
         DialogAssert(UnifiedDialog dialog) { super(dialog); }
     }
 
-    /** {@code hasText(..)} and {@code hasTextContaining(..)} check the message ({@link UnifiedConfirmDialog#getText()}). */
+    /**
+     * {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} check the message
+     * ({@link UnifiedConfirmDialog#getText()}).
+     */
     public static final class ConfirmDialogAssert extends OverlayDialogAssert<ConfirmDialogAssert> {
         private final UnifiedConfirmDialog dialog;
 
         ConfirmDialogAssert(UnifiedConfirmDialog dialog) { super(dialog); this.dialog = dialog; }
 
         @Override
-        public ConfirmDialogAssert hasText(String expected) {
-            return check("to have text", expected, dialog::getText, v -> Objects.equals(v, expected));
-        }
-
-        @Override
-        public ConfirmDialogAssert hasTextContaining(String part) {
-            return check("to have text containing", part, dialog::getText, v -> v != null && v.toString().contains(part));
+        Supplier<?> shownText() {
+            return dialog::getText;
         }
     }
 
@@ -904,13 +1043,8 @@ public final class UnifiedAssertions {
         }
 
         @Override
-        public NotificationAssert hasText(String expected) {
-            return check("to have text", expected, notification::getText, v -> Objects.equals(v, expected));
-        }
-
-        @Override
-        public NotificationAssert hasTextContaining(String part) {
-            return check("to have text containing", part, notification::getText, v -> v != null && v.toString().contains(part));
+        Supplier<?> shownText() {
+            return notification::getText;
         }
     }
 
@@ -1183,7 +1317,7 @@ public final class UnifiedAssertions {
             return this;
         }
 
-        /** At least one message matches. */
+        /** One or more messages match. */
         public MessageAssert exists() {
             return check("to exist", null, () -> matches(MessageSupport.countNow(message)), v -> count(v) > 0);
         }
@@ -1211,6 +1345,23 @@ public final class UnifiedAssertions {
             return check("to have text containing", part,
                     () -> MessageSupport.readNow(message, UnifiedMessageList.Message::text),
                     v -> v instanceof String text && text.contains(part));
+        }
+
+        /**
+         * The one matching message's text matches this regular expression as a whole, as
+         * {@link WrapperAssert#hasTextMatching(String)} does.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+         */
+        public MessageAssert hasTextMatching(String regex) {
+            return hasTextMatching(java.util.regex.Pattern.compile(regex));
+        }
+
+        /** {@link #hasTextMatching(String)} with a compiled pattern. The User Step shows the pattern's text. */
+        public MessageAssert hasTextMatching(java.util.regex.Pattern pattern) {
+            return check("to have text matching", pattern.pattern(),
+                    () -> MessageSupport.readNow(message, UnifiedMessageList.Message::text),
+                    v -> v instanceof String text && pattern.matcher(text).matches());
         }
 
         /** The one matching message is from this user name, exactly. */

@@ -1,0 +1,49 @@
+name: Product Video voice
+
+# Voicing a Product Video's captions (#1107): the script's tests, then the composite action on a made-up video,
+# both on GitHub's own runner, so the action is known to install and run there.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/voice_product_video.py'
+      - 'scripts/test_voice_product_video.py'
+      - '.github/actions/voice-product-video/**'
+      - '.github/workflows/product-video-voice.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/voice_product_video.py'
+      - 'scripts/test_voice_product_video.py'
+      - '.github/actions/voice-product-video/**'
+      - '.github/workflows/product-video-voice.yml'
+
+concurrency:
+  group: product-video-voice-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  voice:
+    name: Voice a Product Video
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: A made-up video and its captions
+        run: |
+          mkdir -p "$RUNNER_TEMP/demo"
+          ffmpeg -version >/dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg; }
+          ffmpeg -v error -f lavfi -i testsrc=size=320x180:rate=25:duration=6 -c:v libvpx -b:v 200k "$RUNNER_TEMP/demo/video.webm"
+          printf 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nSave your profile\n' > "$RUNNER_TEMP/demo/video.vtt"
+      - uses: ./.github/actions/voice-product-video
+        with:
+          videos: ${{ runner.temp }}/demo/*.webm
+      - name: The voiced video has a voice
+        run: |
+          out="$RUNNER_TEMP/demo/video.voiced.webm"
+          ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$out" | tr '\n' ' ' | grep -q 'vp8 opus'
+      - name: The script's tests, ffmpeg and espeak-ng installed
+        run: python3 -m unittest discover -s scripts -p 'test_voice_product_video.py' -v

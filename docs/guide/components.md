@@ -117,6 +117,12 @@ Setting a field inside it updates the custom field's value as a user's change do
 --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:buttons"
 ```
 
+A plain `<button>`, such as Flow's `NativeButton`, is a `UnifiedNativeButton`: a Wrapper of its own, since it has none of a `<vaadin-button>`'s prefix, suffix or theme ([ADR 0043](../adr/0043-the-unified-report-is-tested-with-the-unified-api-from-a-module-of-its-own.md)). Its User Steps read as any button's, `click button “Add oats”`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:nativeButton"
+```
+
 A MenuBar opens its sub-menus as a user does: give the path of item names.
 
 ```java
@@ -273,7 +279,7 @@ A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)` or
 --8<-- "unified-test-demo/src/test/java/demo/ConfirmDialogTest.java:confirms"
 ```
 
-`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)` and `hasTextContaining(..)` check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
+`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)`, `hasTextContaining(..)` and `hasTextMatching(..)` *(unreleased)* check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
 
 While the dialog is open, its buttons are buttons too, on every Testing Tool: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
 
@@ -313,7 +319,7 @@ One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its i
 --8<-- "unified-test-demo/src/test/java/demo/ChatTest.java:checksOneMessage"
 ```
 
-`hasText(..)`, `hasTextContaining(..)` and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
+`hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(..)` *(unreleased)* and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
 
 ## Keyboard and DOM events
 
@@ -344,3 +350,9 @@ A `Div`, `Span` or other plain HTML element with a click listener, such as a nav
 ```
 
 `click()` reads as a User Step, `click div “Shop”`. A click on an element without a listener does nothing, as for a user.
+
+Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`. Check its items with `assertThat(list)` *(unreleased)*: `hasItems(..)` all of them, in order, `hasItemsContaining(..)` a part of each, and `hasItemsMatching(..)` a regular expression for each, as `hasTextMatching(..)` takes; each item's text is read as `withText(..)` reads it, its whitespace normalised, and `hasItems()` checks a list without items. They retry, as a breadcrumb or a menu changes after a click, where `getItems()` reads once:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:headingsAndLists"
+```

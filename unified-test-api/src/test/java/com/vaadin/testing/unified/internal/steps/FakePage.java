@@ -102,6 +102,7 @@ final class FakePage {
                     }
                     case "facts" -> facts((List<?>) args[0]);
                     case "isAt" -> true;
+                    case "notificationsCloseOnATimer" -> false;
                     case "currentPath" -> {
                         pathReads.incrementAndGet();
                         yield path;
@@ -215,7 +216,10 @@ final class FakePage {
                 .toList();
     }
 
-    /** Each element's facts as read through it, and whether it is an internal part ({@code "internalPart"}). */
+    /**
+     * Each element's facts as read through it, whether it is an internal part ({@code "internalPart"}) and whether
+     * it is decorative ({@code "decorative"}).
+     */
     private List<ElementFacts> facts(List<?> elements) {
         return elements.stream().map(o -> {
             UnifiedElement e = (UnifiedElement) o;
@@ -230,7 +234,8 @@ final class FakePage {
             return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
                     e.getAttribute("in"), e.getAttribute("inId"), Boolean.parseBoolean(e.getAttribute("internalPart")),
                     data, e.getAttribute("id")).with(node(e.getAttribute("node")), summariesInFacts ? state(e) : null)
-                    .withAncestors(ancestors(e.getAttribute("ancestors")));
+                    .withAncestors(ancestors(e.getAttribute("ancestors")))
+                    .withDecorative(Boolean.parseBoolean(e.getAttribute("decorative")));
         }).toList();
     }
 
@@ -311,6 +316,11 @@ final class FakePage {
                     case "getCssValue" -> component.get("css " + args[0]);
                     case "getAccessibleName" -> InvocationHandler.invokeDefault(proxy, method, args);
                     case "getTag" -> component.get("tag");
+                    // the components with this tag that lie in it ("in" its test id), in the order added
+                    case "findChildren" -> components.stream()
+                            .filter(c -> component.get("testId") != null && component.get("testId").equals(c.get("in")))
+                            .filter(c -> "*".equals(args[0]) || args[0].equals(c.get("tag")))
+                            .map(this::element).toList();
                     case "getProperty", "getAttribute" -> component.get((String) args[0]);
                     case "getPropertyBoolean" -> Boolean.valueOf(component.get((String) args[0]));
                     case "tryUnwrap" -> args[0] == MenuBarAccess.class ? Optional.of(menuBar(component))

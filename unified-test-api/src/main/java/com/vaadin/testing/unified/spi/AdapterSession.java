@@ -274,6 +274,17 @@ public interface AdapterSession extends AutoCloseable {
     }
 
     /**
+     * Whether the page's notifications close on a timer of their own, {@code duration} ms after they open, so one
+     * may close while a check on it waits (#1072): that check then reads the page's view once while the notification
+     * is there, for its failure's {@code Changed by}. False by default: on Browserless no timer runs, and a Testing
+     * Tool whose view reads act on the page, such as Vaadin 8's tooltip reads, which move the pointer and so close a
+     * humanized notification, must not read the view while such a check waits.
+     */
+    default boolean notificationsCloseOnATimer() {
+        return false;
+    }
+
+    /**
      * While a Replay holds the test thread (#890): keeps every open notification of the page open, with
      * {@link HeldNotifications#KEEP_OPEN}, until {@link #letNotificationsClose}. Never throwing. The default does
      * nothing, as on Browserless, whose notifications have no timer of their own.

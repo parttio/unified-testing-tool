@@ -46,6 +46,13 @@ final class PlaywrightSession implements AdapterSession {
     private final double timeoutMillis;
     /** Whether the context records a trace ({@code vaadin.testing.playwright.trace}), and when to keep it. */
     private final TraceMode trace;
+    /** How fast this window acts: the test's own speed unless a Product Video slows it (#1101). */
+    private final PlaywrightPace pace = new PlaywrightPace();
+
+    /** How fast this window acts (#1101). */
+    PlaywrightPace pace() {
+        return pace;
+    }
 
     /** {@code vaadin.testing.playwright.trace}: {@code off} (default), {@code on}, or {@code on-failure}. */
     enum TraceMode {
@@ -873,6 +880,7 @@ final class PlaywrightSession implements AdapterSession {
 
     @Override
     public void pressKey(String key) {
+        pace.pause();
         page.keyboard().press(key);
         AutoWait.afterAction(page);
     }
@@ -903,6 +911,13 @@ final class PlaywrightSession implements AdapterSession {
 
     @Override
     public <T> Optional<T> unwrap(Class<T> type) {
+        if (type == PlaywrightPace.class) {
+            return Optional.of(type.cast(pace));
+        }
+        if (type == PlaywrightRecording.class) {
+            return videoDirectory == null ? Optional.empty()
+                    : Optional.of(type.cast(new PlaywrightRecording(videoStart, () -> videoFile)));
+        }
         if (type.isInstance(page)) {
             return Optional.of(type.cast(page));
         }
@@ -1002,6 +1017,12 @@ final class PlaywrightSession implements AdapterSession {
         } catch (com.microsoft.playwright.PlaywrightException e) {
             // the page is gone, or navigating: no spotlight left to take away
         }
+    }
+
+    /** A Flow notification closes {@code duration} ms after it opens, on a timer in the page (#1072). */
+    @Override
+    public boolean notificationsCloseOnATimer() {
+        return true;
     }
 
     @Override

@@ -88,6 +88,14 @@ Values typed into a password field are shown as `••••` in every report. 
 
 From then on the value is masked wherever it appears in the test's reports, in every window: `fill text field “Email” with “••••”` in the scenario above, and again in the assertion that expects it. It is masked even inside a longer word: a log line or an error that echoes it is covered.
 
+A path can carry a secret too, such as a magic link's token or a signed URL. Pass the secret part through `page.secret(..)` as you build the path:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:secretPath"
+```
+
+The step reads `open “review?token=••••”`, and the token is masked in the failure evidence too: Browserless's component tree starts with the page's location. Pass the whole path through `page.secret(..)` to hide all of it: `open “••••”`.
+
 The scenario's name you wrote keeps its text: a `@DisplayName`, or the method's name, is shown as written, because it comes from your source. The name of a parameterized or repeated test's invocation (`[1] barista`) is built from its arguments, so it is masked.
 
 A password given to `UnifiedLogin.login(..)` is never written by the reports either: the step reads `sign in as “barista@vaadin.com” in login`. It isn't searched for in other texts, so a seeded user whose password is its user name stays readable: `login("admin", "admin")` reads `sign in as “admin” in login`, and a step you named `Log in as admin` reads as written. If the application itself echoes a password in a log line or an error, that text shows it ([ADR 0025](../adr/0025-a-login-password-is-hidden-where-it-is-written-not-searched-for.md)).

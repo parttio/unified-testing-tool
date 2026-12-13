@@ -24,6 +24,7 @@ import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedTabs;
+import com.vaadin.testing.unified.component.UnifiedList;
 import com.vaadin.testing.unified.component.UnifiedMenuBar;
 import com.vaadin.testing.unified.component.UnifiedMessageInput;
 import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
@@ -38,6 +39,7 @@ import com.vaadin.testing.unified.internal.steps.StepRecorder.Step;
 import com.vaadin.testing.unified.query.CommonFilters;
 import com.vaadin.testing.unified.query.LabelFilter;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -402,6 +404,48 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aTextPatternReadsAsSeeWithTextMatching() {
+        // issue #1130: a text with a time in it
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42")
+                .add("vaadin-notification", "text", "Saved at 10:42");
+
+        assertThat(fake.page.find(UnifiedButton.class).withTextContaining("Recheck 2"))
+                .hasTextMatching("Recheck 2, \\d\\d:\\d\\d")
+                .hasTextMatching(java.util.regex.Pattern.compile("RECHECK \\d, .+", java.util.regex.Pattern.CASE_INSENSITIVE));
+        assertThat(fake.page.find(UnifiedNotification.class)).hasTextMatching("Saved at \\d\\d:\\d\\d");
+
+        assertEquals(List.of("see button (text containing “Recheck 2”) with text matching “Recheck 2, \\d\\d:\\d\\d”",
+                "see button (text containing “Recheck 2”) with text matching “RECHECK \\d, .+”",
+                "see notification with text matching “Saved at \\d\\d:\\d\\d”"), texts());
+    }
+
+    @Test
+    void aTextThatNeverMatchesFailsWithThePatternAndTheTextSeen() {
+        fake.add("vaadin-button", "text", "Recheck 2, 10:42");
+        UnifiedButton recheck = fake.page.find(UnifiedButton.class).withTextContaining("Recheck");
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(recheck).hasTextMatching("Recheck \\d, \\d\\d"));
+
+        assertTrue(error.getMessage().contains("to have text matching “Recheck \\d, \\d\\d”"), error.getMessage());
+        assertTrue(error.getMessage().contains("“Recheck 2, 10:42”"), error.getMessage());
+        // part of the text matching is not enough
+        assertThrows(AssertionError.class, () -> assertThat(recheck).hasTextMatching("\\d\\d:\\d\\d"));
+    }
+
+    @Test
+    void anInvalidTextPatternFailsAtTheCallWithoutWaiting() {
+        fake.add("vaadin-button", "text", "Save");
+        long start = System.nanoTime();
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> assertThat(fake.page.find(UnifiedButton.class)).hasTextMatching("Save (\\d+"));
+
+        assertTrue(System.nanoTime() - start < 150_000_000L, "waited for the timeout");
+        assertEquals(List.of(), texts());
+    }
+
+    @Test
     void aPathPatternReadsAsSeePathMatching() {
         // issue #610
         fake.path = "products/42";
@@ -464,6 +508,73 @@ public class UserStepWordingTest {
                 "see menu bar (test id “menu”) with item “File › Export › CSV”",
                 "see menu bar (test id “menu”) with enabled item “File › Export”",
                 "see menu bar (test id “menu”) with disabled item “File › Print”"), texts());
+    }
+
+    /** A breadcrumb: a list of three items, their text spaced as a page's markup spaces it. */
+    private UnifiedList breadcrumb() {
+        fake.add("ol", "testId", "crumbs");
+        fake.add("li", "in", "crumbs", "text", "\n  To do ");
+        fake.add("li", "in", "crumbs", "text", "1. Fix a  failing test");
+        fake.add("li", "in", "crumbs", "text", "Replay before step 2, 10:42");
+        return fake.page.find(UnifiedList.class).withTestId("crumbs");
+    }
+
+    @Test
+    void aListsItemsReadAsSeeWithItems() {
+        // issue #1139
+        UnifiedList crumbs = breadcrumb();
+
+        assertThat(crumbs).hasItems("To do", "1. Fix a failing test", "Replay before step 2, 10:42")
+                .hasItemsContaining("To do", "1. ", "Replay before step 2, ")
+                .hasItemsMatching("To do", "1\\. .+", "Replay before step 2, \\d\\d:\\d\\d");
+
+        assertEquals(List.of(
+                "see list (test id “crumbs”) with items “To do”, “1. Fix a failing test”, “Replay before step 2, 10:42”",
+                "see list (test id “crumbs”) with items containing “To do”, “1. ”, “Replay before step 2, ”",
+                "see list (test id “crumbs”) with items matching “To do”, “1\\. .+”, “Replay before step 2, \\d\\d:\\d\\d”"),
+                texts());
+    }
+
+    @Test
+    void aListWithoutItemsReadsAsSeeWithNoItems() {
+        fake.add("ul", "testId", "shopping");
+
+        assertThat(fake.page.find(UnifiedList.class).withTestId("shopping")).hasItems();
+
+        assertEquals(List.of("see list (test id “shopping”) with no items"), texts());
+    }
+
+    @Test
+    void aListsItemsCheckEveryItemInOrder() {
+        UnifiedList quick = breadcrumb().withTimeout(Duration.ofMillis(200));
+
+        // another order, one item fewer or more, or a part of an item is not enough
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> assertThat(quick).hasItems("1. Fix a failing test", "To do", "Replay before step 2, 10:42"));
+        assertTrue(error.getMessage().contains("to have items [“1. Fix a failing test”, “To do”"), error.getMessage());
+        assertTrue(error.getMessage().contains("[“To do”, “1. Fix a failing test”, “Replay before step 2, 10:42”]"),
+                error.getMessage());
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do", "1. Fix a failing test"));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems("To do"));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItems());
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("To do", "1. "));
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsContaining("1. ", "To do", "Replay"));
+        // a part is read as an item is: its whitespace normalised
+        assertThat(quick).hasItemsContaining(" To  do", "Fix a\n failing", "Replay");
+        // a pattern matches the whole item
+        assertThrows(AssertionError.class, () -> assertThat(quick).hasItemsMatching("To", "1\\. .+", "Replay.+"));
+    }
+
+    @Test
+    void anInvalidItemPatternFailsAtTheCallWithoutWaiting() {
+        UnifiedList crumbs = breadcrumb();
+        long start = System.nanoTime();
+
+        assertThrows(java.util.regex.PatternSyntaxException.class,
+                () -> assertThat(crumbs).hasItemsMatching("To do", "1\\. (.+"));
+
+        assertTrue(System.nanoTime() - start < 150_000_000L, "waited for the timeout");
+        assertEquals(List.of(), texts());
     }
 
     @Test
@@ -539,6 +650,20 @@ public class UserStepWordingTest {
         assertFalse(json.contains("hunter2") || json.contains("k-123"), json);
     }
 
+    @Test
+    void aSecretInAPathIsMaskedWhereTheStepOpensIt() {
+        fake.page.navigate("review?token=" + fake.page.secret("60b4c2"));
+        fake.page.navigate(fake.page.secret("magic/7f3e"));
+
+        String lines = fake.lines();
+        assertTrue(lines.contains("open “review?token=••••”"), lines);
+        assertTrue(lines.contains("open “••••”"), lines);
+        assertFalse(lines.contains("60b4c2") || lines.contains("7f3e"), lines);
+        String json = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "passed", null,
+                fake.steps).json();
+        assertFalse(json.contains("60b4c2") || json.contains("7f3e"), json);
+    }
+
     /** The Core Set's password field hides what is typed into it, and its values in a failed check (#555). */
     @Test
     void corePasswordFieldIsMaskedInStepsAndFailures() {
@@ -601,7 +726,7 @@ public class UserStepWordingTest {
         field.element().pressKey("Control+A");
         field.element().pressKey("a");
         field.element().pressKey("Shift+H");
-        assertThat(field).hasText("Show password").hasTextContaining("Show");
+        assertThat(field).hasText("Show password").hasTextContaining("Show").hasTextMatching("Show \\w+");
         AssertionError error = assertThrows(AssertionError.class,
                 () -> assertThat(field).hasCssValue("color", "rgb(255, 0, 0)"));
 
@@ -613,6 +738,7 @@ public class UserStepWordingTest {
                 "press “••••” on password field “Password”",
                 "see password field “Password” with text “Show password”",
                 "see password field “Password” with text containing “Show”",
+                "see password field “Password” with text matching “Show \\w+”",
                 "see password field “Password” with CSS color “rgb(255, 0, 0)”"), texts);
         assertTrue(error.getMessage().contains("“rgb(255, 0, 0)”"), error.getMessage());
         assertTrue(error.getMessage().contains("rgb(0, 0, 0)"), error.getMessage());

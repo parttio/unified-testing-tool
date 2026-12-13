@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The Review Server's jobs (ADR 0040): one at a time, since two builds in one module write the same {@code target/};
@@ -69,6 +70,11 @@ public final class ReviewJobs {
         volatile Map<String, List<Map<String, Object>>> todos;
         /** The working tree when it started; null before, or without git. */
         volatile WorkingTree tree;
+        /**
+         * The To-do of the base the page asked from (#1085), numbered from 1 as the report numbers it; null when it
+         * didn't say.
+         */
+        volatile Integer todo;
 
         Job(int id, ReviewCommands.Command command, Path dir) {
             this.id = id;
@@ -173,6 +179,7 @@ public final class ReviewJobs {
                 scenarios, !Boolean.FALSE.equals(m.get("test")));
         Job job = new Job(id.intValue(), command, jobsDir.resolve(dir));
         job.queued = instant(m.get("queuedAt"), job.queued);
+        job.todo = m.get("todo") instanceof Number n && n.intValue() > 0 ? n.intValue() : null;
         job.started = instant(m.get("startedAt"), null);
         job.ended = instant(m.get("endedAt"), null);
         job.exitCode = m.get("exitCode") instanceof Number n ? n.intValue() : null;
@@ -233,6 +240,17 @@ public final class ReviewJobs {
      * @throws IllegalArgumentException when the run has no such scenario, step or line, or no such patch
      */
     public synchronized Job submit(String action, String scenario, String step, String patch) throws IOException {
+        return submit(action, scenario, step, patch, null);
+    }
+
+    /**
+     * Queues an action, as {@link #submit(String, String, String, String)}, for a To-do of the base: the page names it
+     * (#1085), and the job's report is a page of that To-do.
+     *
+     * @param todo the To-do, numbered from 1; null for none
+     */
+    public synchronized Job submit(String action, String scenario, String step, String patch, Integer todo)
+            throws IOException {
         int id = jobs.size() + 1;
         Path dir = jobsDir.resolve(id + "-" + action + (scenario == null || scenario.isBlank() ? "" : "-" + slug(scenario)));
         ReviewCommands.Command command;
@@ -245,6 +263,7 @@ public final class ReviewJobs {
             commands.prepare(command, dir, evidence);
         }
         Job job = new Job(id, command, dir);
+        job.todo = todo != null && todo > 0 ? todo : null;
         jobs.add(job);
         save();
         executor.submit(() -> run(job));
@@ -315,9 +334,18 @@ public final class ReviewJobs {
         return jobs().stream().anyMatch(j -> !j.done());
     }
 
-    /** Stops taking jobs; a running one is left to end. */
+    /**
+     * Stops taking jobs, interrupts a running one and waits up to 5 seconds for it to record how it ended: a job
+     * reads as done before its last save, so returning at once could leave that save writing into a directory the
+     * caller is about to delete.
+     */
     public void shutdown() {
         executor.shutdownNow();
+        try {
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void run(Job job) {

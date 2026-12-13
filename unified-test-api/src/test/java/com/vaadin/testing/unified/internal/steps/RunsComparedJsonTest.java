@@ -31,17 +31,17 @@ class RunsComparedJsonTest {
         // To-do replaces problem (#1080, ADR 0041): the runs' To-dos, as a run's summary.json has its own
         Map<String, Object> todo = Map.of("kind", "compared", "title", "Passes on Browserless, fails on Playwright",
                 "scenarios", List.of("../unified-evidence-playwright/EditPersonTest/edits/"));
-        Map<String, Object> runs = read("1 test fails. 1 thing to fix.", List.of(todo));
+        Map<String, Object> runs = read("1 test differs on another Testing Tool. 1 thing to do.", List.of(todo));
 
         assertFalse(runs.containsKey("problems"), runs.keySet().toString());
-        assertEquals("1 test fails. 1 thing to fix.", runs.get("headline"));
+        assertEquals("1 test differs on another Testing Tool. 1 thing to do.", runs.get("headline"));
         assertEquals(List.of(todo), runs.get("todos"));
         assertEquals(1L, ((Number) runs.get("failed")).longValue());
     }
 
     @Test
     void withoutToDosThereIsNoTodosArray() {
-        Map<String, Object> runs = read("No test fails, and nothing needs a look.", List.of());
+        Map<String, Object> runs = read("No test fails, and there is nothing to do.", List.of());
 
         assertFalse(runs.containsKey("todos"), runs.keySet().toString());
         assertFalse(runs.containsKey("problems"), runs.keySet().toString());

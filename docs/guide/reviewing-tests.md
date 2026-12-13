@@ -6,7 +6,7 @@ For the reviewer of a pull request that adds or changes Unified UI Tests, writte
 
 1. **The run summary**, on the CI job's page or in `summary.md` ([The run summary](reports-and-failures.md#the-run-summary)):
     - **Changed in this PR** lists the new and changed scenarios. With the base branch's last run, it shows how each changed scenario's User Steps differ, as a diff ([How a changed scenario's steps changed](reports-and-failures.md#how-a-changed-scenarios-steps-changed)).
-    - **Scenarios without a check** lists the passing scenarios whose last steps nothing checks ([Scenarios without a check](reports-and-failures.md#scenarios-without-a-check)).
+    - **Tests without a check** lists the passing scenarios whose last steps nothing checks ([Tests without a check](reports-and-failures.md#tests-without-a-check)).
     - **Compared with another Testing Tool** lists the scenarios that end differently, or take different steps, in a browser ([Compared with another Testing Tool](reports-and-failures.md#compared-with-another-testing-tool)).
 2. **The User Steps of each new or changed scenario**: in the summary, or in the test's `user-steps.txt` in the CI artifact ([The User Steps of a test](reports-and-failures.md#the-user-steps-of-a-test)). Read them as the person who asked for the scenario would.
 3. **The diff of the test code**, with the checklist below. [Common mistakes](common-mistakes.md) shows the code to look for.
@@ -19,7 +19,7 @@ For the reviewer of a pull request that adds or changes Unified UI Tests, writte
 |---|---|---|
 | The `@DisplayName` says what the user does and sees, in a sentence, and it is the scenario that was asked for. | the scenario's heading in the summary and in `user-steps.txt` | [The scenario sentence](structuring-a-scenario.md#the-scenario-sentence) |
 | Every action the scenario describes is a User Step, in its order, on the component it names. | `user-steps.txt` | [Reading a User Step](reports-and-failures.md#reading-a-user-step) |
-| Every outcome the user expects is a `see` or `see no` step, after the action that causes it. | `user-steps.txt`; *Scenarios without a check* | [Scenarios without a check](reports-and-failures.md#scenarios-without-a-check) |
+| Every outcome the user expects is a `see` or `see no` step, after the action that causes it. | `user-steps.txt`; *Tests without a check* | [Tests without a check](reports-and-failures.md#tests-without-a-check) |
 | No action that changed nothing (`✗ Changed nothing`), no `⚠ Misplaced assertion`, and no View Change the scenario is about marked `No assertion`. | `user-steps.txt`; the summary, for changed scenarios | [What each action changed](reports-and-failures.md#what-each-action-changed) |
 | No gap line (`… 1 call outside the Unified API`) without a reason the test states. | `user-steps.txt` | [Reading a User Step](reports-and-failures.md#reading-a-user-step) |
 | Work the user does in several scenarios is a shared User Task, not a copy. | the diff | [Where User Tasks live](structuring-a-scenario.md#where-user-tasks-live) |

@@ -36,7 +36,7 @@ class ProfileParityTest {
         page.find(UnifiedTextField.class).withLabel("Email").setValue("alice@example.com");
         page.find(UnifiedButton.class).withText("Save").click();
 
-        assertThat(page.find(UnifiedNotification.class)).isOpen().hasText("Saved Alice");
+        assertThat(page.find(UnifiedNotification.class)).isOpen().hasText("Saved Alice").hasTextMatching("Saved \\w+");
         assertThat(name).hasValue("Alice").isValid();
     }
 

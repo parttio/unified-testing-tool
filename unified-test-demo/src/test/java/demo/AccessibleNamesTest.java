@@ -125,6 +125,17 @@ class AccessibleNamesTest {
     }
 
     @Test
+    @DisplayName("A link nothing else names is named by its image's alt, then by its title (#1146)")
+    void anImagesAltThenTheTitleNameALink(UnifiedPage page) {
+        page.navigate(AccessibleNamesView.class);
+
+        named(page, Anchor.class, "anchor-image", "The failing page");
+        named(page, Anchor.class, "anchor-title", "Open the screenshot");
+        named(page, Anchor.class, "anchor-image-and-title", "The page after step 2");
+        named(page, Anchor.class, "anchor-text-and-title", "Docs");
+    }
+
+    @Test
     @DisplayName("Avatars, side navs, cards, dialogs and notifications are named as their web components render them")
     void webComponentsNameTheirHosts(UnifiedPage page) {
         page.navigate(AccessibleNamesView.class);

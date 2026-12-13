@@ -202,6 +202,17 @@ public class FindableViewTest {
     }
 
     @Test
+    void aDecorationAScreenReaderSkipsIsNoUnnamedControl() {
+        fake.add("vaadin-button", "data-testid", "marker", "decorative", "true")
+                .add("vaadin-button", "data-testid", "close");
+
+        assertEquals(List.of(
+                "button                             page.find(UnifiedButton.class).withTestId(\"marker\")",
+                "button (no name; test id “close”)  page.find(UnifiedButton.class).withTestId(\"close\")"),
+                lines(page.describe()));
+    }
+
+    @Test
     void aComponentWhoseOnlyUniqueValueIsItsIdIsFoundByIt() {
         fake.add("vaadin-button", "id", "save")
                 .add("vaadin-button", "id", "cancel")

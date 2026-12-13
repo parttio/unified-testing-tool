@@ -61,6 +61,63 @@ public final class RunProblems {
             this(kind, title, detail, views, everyView, scenarios, step, decision, Map.of());
         }
 
+        /**
+         * The To-do as what to do, in a few words (ADR 0041): {@code Fix a failing test}, {@code Make 2 tests check
+         * something}, {@code Name 2 controls}, {@code Make a test end the same on Selenium}, {@code Keep a component
+         * within reach at 375x667}. Its title, what the run found, is the line of why under it. The report,
+         * {@code summary.md} and the build log all say it in these words: {@code summary.json} carries it as
+         * {@code name}.
+         */
+        public String name() {
+            int n = scenarios.size();
+            switch (kind) {
+            case "fails":
+                return n > 1 ? "Fix " + n + " failing tests" : "Fix a failing test";
+            case "proves-nothing":
+                return n > 1 ? "Make " + n + " tests check something" : "Make a test check something";
+            case "finding": {
+                Matcher m = CONTROLS.matcher(title);
+                return m.find() ? "Name " + m.group(1) + " controls" : "Name a control";
+            }
+            case "compared": {
+                String other = null;
+                if (more.get("compared") instanceof Map<?, ?> c && c.get("sides") instanceof List<?> sides) {
+                    for (Object side : sides) {
+                        if (side instanceof Map<?, ?> s && !Boolean.TRUE.equals(s.get("here"))
+                                && s.get("tool") != null) {
+                            other = ComparedProblems.shown(String.valueOf(s.get("tool")));
+                            break;
+                        }
+                    }
+                }
+                return (n > 1 ? "Make " + n + " tests end the same" : "Make a test end the same")
+                        + (other == null ? " on both Testing Tools" : " on " + other);
+            }
+            case "viewport": {
+                Map<?, ?> v = more.get("viewport") instanceof Map<?, ?> m ? m : Map.of();
+                return (v.get("line") != null ? "Keep a component within reach at " : "Fix a Layout Finding at ")
+                        + v.get("size");
+            }
+            default:
+                return title;
+            }
+        }
+
+        /**
+         * The To-do's test in words, as the report says it: {@code CheckoutTest › pays}, then how many more,
+         * {@code and 2 other tests}.
+         */
+        public String testInWords() {
+            if (scenarios.isEmpty()) {
+                return "";
+            }
+            ScenarioResult s = scenarios.get(0);
+            String test = s.testClass().substring(s.testClass().lastIndexOf('.') + 1).replace("$", " › ") + " › "
+                    + s.testMethod();
+            int more = scenarios.size() - 1;
+            return test + (more == 0 ? "" : " and " + more + (more == 1 ? " other test" : " other tests"));
+        }
+
         /** {@code summary.json}'s To-do, as {@link #json(java.util.function.Function)} has it. */
         public Map<String, Object> asJson(java.util.function.Function<ScenarioResult, String> dirs) {
             return json(dirs);
@@ -70,6 +127,7 @@ public final class RunProblems {
         Map<String, Object> json(java.util.function.Function<ScenarioResult, String> dirs) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", kind);
+            m.put("name", name());
             m.put("title", title);
             m.put("detail", detail);
             m.put("views", views);
@@ -127,19 +185,50 @@ public final class RunProblems {
         return problems;
     }
 
-    /** The run in one sentence: what fails, and how many things to fix. */
+    /**
+     * The run in one sentence, as the To do list opens with it (ADR 0041): what the run found, by kind of To-do, in
+     * words, then how many things to do: {@code 1 test fails and 2 tests may not check what they should. 3 things to
+     * do, in this order.}
+     */
     public static String headline(long failed, List<Problem> problems) {
-        long things = problems.stream().filter(p -> !p.kind().equals("later")).count();
-        if (failed > 0) {
-            return (failed == 1 ? "1 test fails. " : failed + " tests fail. ")
-                    + (things == 1 ? "1 thing to fix." : things + " things to fix, most important first.");
+        List<Problem> todo = problems.stream().filter(p -> !p.kind().equals("later")).toList();
+        if (todo.isEmpty()) {
+            return problems.isEmpty() ? "No test fails, and there is nothing to do."
+                    : "No test fails, and there is nothing to do now. Later: " + lowerFirst(problems.get(0).title()) + ".";
         }
-        if (things > 0) {
-            return things == 1 ? "No test fails. 1 thing is worth a look."
-                    : "No test fails. " + things + " things are worth a look, most important first.";
+        List<String> found = new ArrayList<>();
+        // a failure that is only a To-do of another kind, a test that fails on one Testing Tool of runs compared, is
+        // said by that kind: one test, said once
+        if (failed > 0 && todo.stream().anyMatch(p -> p.kind().equals("fails"))) {
+            found.add(failed == 1 ? "1 test fails" : failed + " tests fail");
         }
-        return problems.isEmpty() ? "No test fails, and nothing needs a look."
-                : "No test fails. Later: " + lowerFirst(problems.get(0).title()) + ".";
+        tests(todo, "proves-nothing").ifPresent(n -> found.add(n == 1 ? "1 test may not check what it should"
+                : n + " tests may not check what they should"));
+        tests(todo, "finding").ifPresent(n -> found.add(n == 1 ? "1 test shows controls without a name"
+                : n + " tests show controls without a name"));
+        tests(todo, "compared").ifPresent(n -> found.add(n == 1 ? "1 test differs on another Testing Tool"
+                : n + " tests differ on another Testing Tool"));
+        tests(todo, "viewport").ifPresent(n -> found.add(n == 1 ? "1 test loses something at a Viewport"
+                : n + " tests lose something at a Viewport"));
+        if (failed == 0) {
+            found.add(0, "No test fails");
+        }
+        String said = found.size() == 1 ? found.get(0)
+                : String.join(", ", found.subList(0, found.size() - 1)) + " and " + found.get(found.size() - 1);
+        if (failed == 0) {
+            // “No test fails, but 2 tests may not check what they should”
+            said = found.size() == 2 ? found.get(0) + ", but " + found.get(1)
+                    : found.get(0) + ", but " + String.join(", ", found.subList(1, found.size() - 1)) + " and "
+                            + found.get(found.size() - 1);
+        }
+        return said + ". " + (todo.size() == 1 ? "1 thing to do." : todo.size() + " things to do, in this order.");
+    }
+
+    /** How many tests a kind of To-do is in, if any: a test run on two Testing Tools, or at two Viewports, is one. */
+    private static Optional<Long> tests(List<Problem> problems, String kind) {
+        long n = problems.stream().filter(p -> p.kind().equals(kind)).flatMap(p -> p.scenarios().stream())
+                .map(s -> s.testClass() + "#" + s.testMethod() + "#" + s.displayName()).distinct().count();
+        return n == 0 ? Optional.empty() : Optional.of(n);
     }
 
     private record Group(String key, List<ScenarioResult> scenarios) {
@@ -223,6 +312,7 @@ public final class RunProblems {
         return new Problem("fails", title, detail.toString(), where, false, group, step, null);
     }
 
+    private static final Pattern CONTROLS = Pattern.compile("^(\\d+) controls");
     private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern CURLY = Pattern.compile("“([^”]*)”");
 

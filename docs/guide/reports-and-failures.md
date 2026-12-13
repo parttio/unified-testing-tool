@@ -214,6 +214,8 @@ A failed test prints its User Steps to stdout, so the CI log shows them next to 
 
 The same text is attached to the failure, so Surefire's report (`target/surefire-reports/<test class>.txt`) and the IDE show it under the stack trace. Set `vaadin.testing.user-steps.log` to `all` to print the steps of passing tests too, or to `none`.
 
+When the run ends, the log gives the report's link and the next To-do, on every run ([The report's link in the build log](#the-reports-link-in-the-build-log)).
+
 Everything the Unified API prints is UTF-8, whatever the test JVM's locale *(unreleased)*. A console or a build tool that isn't UTF-8 shows its `“ ”`, `✔` and `✘` as `?` or garbled. With Maven, Maven itself writes the test output to the CI log, in the encoding of the shell it runs in: a container or a minimal CI image often has the POSIX locale. Run Maven with `LANG=C.UTF-8`, or with `MAVEN_OPTS=-Dstdout.encoding=UTF-8`. Setting `stdout.encoding` in Surefire's `argLine` doesn't help, since the test JVM isn't what writes the log. Surefire's report files are UTF-8 either way.
 
 ## The User Steps of a test
@@ -252,7 +254,7 @@ Next to them, a failed test leaves its failure evidence: `failure.png`, a screen
 
 What the recorder can't see is never left out silently. Escape Hatch calls, `page.waitUntil(..)` and a `where(..)` written in the test show as one gap line, such as `… 1 call outside the Unified API (waitUntil)`.
 
-An Escape Hatch gap counts each `unwrap(..)`, not each use of what it returned. Work done later through a kept `Page` or `WebDriver` isn't seen, so the User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](#scenarios-without-a-check):
+An Escape Hatch gap counts each `unwrap(..)`, not each use of what it returned. Work done later through a kept `Page` or `WebDriver` isn't seen, so the User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](#tests-without-a-check):
 
 ```java
 Page playwright = page.unwrap(Page.class);    // … 1 call outside the Unified API (Escape Hatch)
@@ -341,24 +343,32 @@ Failing a build on a status is [#721](https://github.com/parttio/unified-testing
 
 ## The run summary
 
-When the tests have run, the Unified API writes `<evidence dir>/summary.md`: the run's scenarios in the words of the reports, for the reviewer of a pull request. In order:
+When the tests have run, the Unified API writes `<evidence dir>/summary.md`: the run in the words of the reports, for the reviewer of a pull request. It says what the [Unified Report](#the-html-report)'s To do list says, in the same order, then the run in detail *(unreleased, [#1086](https://github.com/parttio/unified-testing-tool/issues/1086))*:
 
 1. a header with the Testing Tool and the counts;
-2. **Changed in this PR**: the scenarios that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every scenario that uses it. A new scenario shows its User Steps, each action's [View Changes](#what-each-action-changed) under it; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
-3. **Failed scenarios**: the failed User Step, the failure, the Near Misses and the evidence directory;
-4. **Compared with another Testing Tool**: the scenarios that end differently, or take different User Steps, on another Testing Tool, when the build gives it that run ([below](#compared-with-another-testing-tool));
-5. **Scenarios without a check**: the passing scenarios that end on User Steps nothing checks ([below](#scenarios-without-a-check)).
+2. **the sentence** the To do list opens with, what the run found: `1 test fails and 2 tests may not check what they should. 3 things to do, in this order.`;
+3. **the To-dos, in order**, one line each: `N. <what to do>: <test> — <why>`. What to do is in the report's words (`Fix a failing test`, `Make a test check something`, `Name 2 controls`), and links to the To-do's page in the report, `report.html#todo=N`, which sits next to `summary.md`;
+4. **Later**, in one line, when tests end without a check: they are listed under *Tests without a check*;
+5. **Changed in this PR**: the tests that call code changed against the base branch, marked *new* or *changed*. A change in a shared `…Tasks` class marks every test that uses it. A new test shows its User Steps, each action's [View Changes](#what-each-action-changed) under it; a changed one shows how its User Steps differ from the base branch's last run, when the build gives it that run ([below](#how-a-changed-scenarios-steps-changed)). Left out when the run has no base to compare against;
+6. **Failed tests**: the failed User Step, the failure, the Near Misses and the evidence directory;
+7. **Compared with another Testing Tool**: the tests that end differently, or take different User Steps, on another Testing Tool, when the build gives it that run ([below](#compared-with-another-testing-tool));
+8. **Tests without a check**: the passing tests that end on User Steps nothing checks ([below](#tests-without-a-check));
+9. **Unnamed controls**: the tests that showed an [Unnamed Control](#unnamed-controls).
 
-Passing scenarios count in the header only, unless the pull request changed them or they have no check: the summary stays short to read on the job summary page. Every test's User Steps are in its own `user-steps.txt`, in the evidence directory and the CI artifact.
+Passing tests count in the header only, unless a To-do, the pull request or a section names them: the summary stays short to read on the job summary page. Every test's User Steps are in its own `user-steps.txt`, in the evidence directory and the CI artifact. A run with nothing to do says so in its sentence, `No test fails, and there is nothing to do.`
 
 The demo's run, with the base set to the commit before `UserStepsTest` was added (shortened):
 
 ````markdown
 ### Unified UI Tests · Browserless · 2 passed, 1 failed, 0 skipped
 
+1 test fails. 1 thing to do.
+
+1. [Fix a failing test](report.html#todo=1): EditEmailTest › changesTheEmail — The test looks for “E-mail”; the page has “Email”
+
 #### Changed in this PR
 
-3 scenarios call code changed since `5951757~1`.
+3 tests call code changed since `5951757~1`.
 
 **✘ Changing a person's email updates the grid (EditEmailTest)** · new
 
@@ -384,7 +394,7 @@ The demo's run, with the base set to the commit before `UserStepsTest` was added
 
 …
 
-#### Failed scenarios
+#### Failed tests
 
 **✘ Changing a person's email updates the grid (EditEmailTest)**
 
@@ -394,6 +404,19 @@ The demo's run, with the base set to the commit before `UserStepsTest` was added
 - Did you mean: `find(UnifiedTextField.class).withLabel("Email")`
 - Evidence: `target/surefire-reports/unified-evidence/EditEmailTest/changesTheEmail/`
 ````
+
+The To-do's links work where `report.html` is next to `summary.md`: in the evidence directory and its downloaded artifact. On the job summary page, which has no `report.html`, the words are the same and the link leads nowhere; the build log prints the report's full path ([below](#the-reports-link-in-the-build-log)).
+
+### The report's link in the build log
+
+*(unreleased, [#1086](https://github.com/parttio/unified-testing-tool/issues/1086))* After every run, the JVM that wrote the summary prints the report's link and the next To-do, one line each:
+
+```
+Unified Report: file:///home/me/app/target/surefire-reports/unified-evidence/report.html   (open it in a browser)
+Next to do: 1. Fix a failing test — EditEmailTest › changesTheEmail: The test looks for “E-mail”; the page has “Email” → file:///home/me/app/target/surefire-reports/unified-evidence/report.html#todo=1
+```
+
+With nothing to do, the second line is `Nothing to do.`, or `Nothing to do now. Later: 2 tests end without a check.` A run with [videos](video-walkthrough.md) adds `Videos: file://…/report.html#view=video`. It is the same on Maven and Gradle: the test JVM prints it. A Replay prints its own lines instead.
 
 A scenario is *changed* when any of its User Steps or User Tasks is called from a file changed against the base: `git diff` from the merge base of the base ref and `HEAD`, plus uncommitted and untracked files. It is *new* when its test class's file was added, or when its test method wasn't in that file at the base. Without git, or with a base ref git doesn't know, the section is left out and one line is logged.
 
@@ -437,7 +460,7 @@ mvn test -Dvaadin.testing.tool=playwright \
 ```markdown
 #### Compared with Browserless
 
-118 scenarios ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. 13 ran on Playwright only, 12 on Browserless only.
+118 tests ran on both Testing Tools: 1 ends differently, 1 takes different User Steps. 13 ran on Playwright only, 12 on Browserless only.
 
 Both runs are of commit `3e74f89`.
 
@@ -467,7 +490,7 @@ When one of the runs compared is a Vaadin 8 run (`vaadin.testing.tool=vaadin8`),
 ```markdown
 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
+Parity: 41 of 44 tests pass on both apps; 2 fail on the migrated app only; 1 fails on Vaadin 8 only
 
 ##### Fails on the migrated app only
 
@@ -480,14 +503,14 @@ Parity: 41 of 44 scenarios pass on both apps; 2 fail on the migrated app only; 1
 - **By side:** first the failures on the migrated app only, the regressions the Parity Check exists to find; then those on both, where the test or the scenario is wrong; then those on Vaadin 8 only. A failure because the Vaadin 8 Testing Tool lacks what the test asked for is labelled `not supported on Vaadin 8`. Then come the scenarios that pass on both and take different User Steps.
 - **Hints:** a failure on the migrated app only gets a Migration Constraint hint when how it failed points at one: a label or text lookup with Near Misses, keep the visible texts (with the failure's *Did you mean*); a lookup `withId` the migrated app lacks, keep the ids; `hasPath`, keep the paths up to the path conversion; `withClassName("v-label")`, a Label becomes a Span or Div that keeps `v-label`; a component found under another type, the type table; a lookup `withAccessibleName` that Vaadin 8 matched through a stand-in name, give the control an `aria-label` with the old tooltip's text (or image's alt text, or Name Map name; [ADR 0034](../adr/0034-a-nameless-vaadin-8-control-is-named-by-its-tooltip-or-the-name-map.md)). The Vaadin 8 run records the stand-in on its User Step as `nameFrom`; the hint reads it from the Vaadin 8 step at the same index with the same text as the failed one. A hint is not a verdict, and a failure matching none gets none.
 
-### Scenarios without a check
+### Tests without a check
 
-A test that fills a form, clicks *Save* and stops there passes whether or not the save works. The run summary lists the passing scenarios that end this way, so the author, or the reviewer of a test an agent wrote, sees them without reading each test:
+A test that fills a form, clicks *Save* and stops there passes whether or not the save works. The run summary lists the passing tests that end this way, and the To do list puts them under *Later*, so the author, or the reviewer of a test an agent wrote, sees them without reading each test:
 
 ```markdown
-#### Scenarios without a check
+#### Tests without a check
 
-2 passing scenarios end on User Steps that nothing checks: no `see` step follows them, and the test reads no value after them.
+2 passing tests end on User Steps that nothing checks: no `see` step follows them, and the test reads no value after them.
 
 - **Opening the dashboard shows the charts (DashboardTest)** · no check
 - **Saving a person closes the dialog (EditPersonTest)** · no check after: `click button “Save”`
@@ -514,7 +537,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 | Setting | With `fail` |
 |---|---|
-| `vaadin.testing.findings.no-check` | a passing scenario that ends without a check fails, unless it used the Escape Hatch: those stay counted apart, as [above](#scenarios-without-a-check) |
+| `vaadin.testing.findings.no-check` | a passing scenario that ends without a check fails, unless it used the Escape Hatch: those stay counted apart, as [above](#tests-without-a-check) |
 | `vaadin.testing.findings.errors` | a passing scenario that logged an error line `hasNoErrors()` would count fails: the level follows `vaadin.testing.user-steps.server-log`, and a line `vaadin.testing.user-steps.ignored-errors` finds doesn't count |
 | `vaadin.testing.findings.unnamed` | a passing scenario that showed an [Unnamed Control](#unnamed-controls) fails |
 | `vaadin.testing.findings.layout` | a Layout Finding fails the User Step that measured it ([Layout](assertions-and-waiting.md#layout)); `vaadin.testing.layout-findings` is its old name |
@@ -528,7 +551,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 - **A failure like any other.** The scenario is failed in every report, with its failure evidence and its User Steps. No step failed, so there is no Replay line held before a failing step; the scenario's own Replay line, from its first step, stays.
 - **A test that logs an error on purpose** names the line in `vaadin.testing.user-steps.ignored-errors`. There is no per-test opt-out.
-- **Turn them on one at a time**, such as `errors` first, and `no-check` once the list under *Scenarios without a check* is empty. A value other than `report` or `fail` fails every test and names the setting.
+- **Turn them on one at a time**, such as `errors` first, and `no-check` once the list under *Tests without a check* is empty. A value other than `report` or `fail` fails every test and names the setting.
 
 ### Unnamed controls
 
@@ -548,7 +571,7 @@ The section reports; it fails no test. It can't tell whether a check is the righ
     ```markdown
     #### Unnamed controls
 
-    1 scenario shows fields, buttons or dialogs with no label, text or accessible name, which users of a screen reader can't name either.
+    1 test shows fields, buttons or dialogs with no label, text or accessible name, which users of a screen reader can't name either.
 
     - **Edits the profile (ProfileTest)** · `text field (no name; placeholder “Nickname”)`
     ```
@@ -560,49 +583,86 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the **Unified Report**: the same run in a browser *(unreleased: one page with a list and a scenario view, [#1033](https://github.com/parttio/unified-testing-tool/issues/1033))*. Open it after a local run (`target/surefire-reports/unified-evidence/report.html`), or from the evidence artifact a CI run uploaded. It loads nothing from the network: it reads the run's own files next to it (`summary.json` and each `user-steps.json`, copied into `data.js`, and the page's own files in `report/`), so keep the evidence directory together when you download or move it.
 
-**The To-dos** *(unreleased, [#1050](https://github.com/parttio/unified-testing-tool/issues/1050))*. A run's report opens on what to fix, in the order to fix it, from `summary.json`'s [`headline` and `todos`](../spec/12-readable-tests.md#reports): one sentence (`2 tests fail. 5 things to fix, most important first.`), the To-dos seen in every view, then a tile per view of the application with its To-dos, numbered. The views whose tests all pass are folded into one tile. Tests that end without a check come last, under *Later*, and *Browse all tests* opens every test, each with its To-do. No AI Agent writes any of it: the run's own steps and failures do. The To do list and each To-do's coach say at the top that the guided report is **experimental** and may change, with a link to the project's issues for feedback *(unreleased, [#1077](https://github.com/parttio/unified-testing-tool/issues/1077))*.
+**The To do list** *(unreleased, [#1050](https://github.com/parttio/unified-testing-tool/issues/1050), [#1082](https://github.com/parttio/unified-testing-tool/issues/1082))*. A run's report opens on what to do, in the order to do it, from `summary.json`'s [`headline` and `todos`](../spec/12-readable-tests.md#reports):
 
-**A To-do** *(unreleased, [#1051](https://github.com/parttio/unified-testing-tool/issues/1051))* opens on one test, in four stages, its failing step in the top bar through all of them. The stages are arrows across the top, each with what it is for; the current one is filled, and the ones before it are marked seen, not done *(unreleased, [#1077](https://github.com/parttio/unified-testing-tool/issues/1077))*:
+- **A sentence of what the run found:** `1 test fails and 2 tests may not check what they should. 3 things to do, in this order.`
+- **How many are done:** `0 of 3 done in this session`. Opened from a file, the page can't tell what you fixed, and says so; the [Review Server](#the-review-server) keeps track.
+- **The To-dos, in order.** Each is a row: its number in grey, what to do (`Fix a failing test`, `Make a test check something`, `Name 2 controls`), its kind as a word (*Failing test*, *Proves nothing*, *Unnamed controls*, *Differs on another Testing Tool*, *Lost at a Viewport*), its test and the view it shows in, and one line of why (`Step 2 fails: click button “Pay”`). The next To-do has **Start**, the others **Open**; both open its coach (`report.html#todo=N`).
+- **Below the To-dos:** *Done in this session*, served, with the To-dos a recheck fixed; *Later*, folded, with the tests that end without a check; and in a pull request the *Changed in this PR* filter (below).
+- **See where they are in the app** opens the map of views, a page of its own (`To do › Where they are in the app`): a tile per view of the application with its To-dos, those seen in every view first, and the views whose tests all pass folded into one tile. A To-do opened from there goes back to it.
+- **Browse all tests** opens every test, each with its To-do.
 
-1. **Understand:** which test, what it checks, how it ended, the failing step and what the run says about it, and the other tests that fail the same way.
-2. **See it:** the test's **Steps**, the failing one marked; **The page when it failed**, the [Findable View](#the-findable-view) with the lines `Did you mean` and `Nearby` name marked; and the **Video**, its steps as chapters in their own words under it, the failing one red and marked on the timeline; picking a chapter pauses the video there, and *Full screen* keeps the Step Target and the caption ([Video Walkthrough](video-walkthrough.md)). Without a video, the Video tab gives the line that records one, and marks itself as the next thing to look at when the steps and the page don't explain the failure. *Replay before step N* is underneath.
+No number or colour stands alone: a To-do's kind is a word as well as a colour, and every count says what it counts. A run with nothing to do says so: `No test fails, and there is nothing to do.` No AI Agent writes any of it: the run's own steps and failures do.
+
+**The shell** *(unreleased, [#1081](https://github.com/parttio/unified-testing-tool/issues/1081))*. Every page of a run's report, opened from disk or served, sits in the same frame:
+
+- **A top bar** names the run in words: `Playwright run · 3 Dec 17:25 · commit f8cbcb2 · 25 of 28 tests passed, 1 failed, 2 skipped`. It leaves out what `summary.json` doesn't say, such as the commit outside git.
+- **A main menu** on the left says what each item counts: **To do** (`3 left`), **All tests** (`28 tests`, as many as the top bar counts), **Videos** when tests were recorded on video, **Compare** when the run has something to compare (*Changed in this PR* against a base, or runs compared: Testing Tools, a Parity Check or Viewports, counted in words, `1 difference`, [below](#the-compare-page)), and **Help** at the bottom. Below about 50rem it folds into a drawer that a button in the top bar opens.
+- **A breadcrumb** under the top bar says where you are, `To do › 2. Fix a failing test › Test details`, with the way back: `← Back to the to-do` returns to the stage you opened the test from, `← Back to All tests` to the list. Back goes where you came from, never to the To do list by default, and so do Esc and the address (`report.html#scenario=…&todo=2&stage=1`).
+- **The Experimental notice:** the guided report is new and may change, with a link to the project's issues for feedback *(unreleased, [#1077](https://github.com/parttio/unified-testing-tool/issues/1077))*.
+
+**Help in place** *(unreleased, [#1084](https://github.com/parttio/unified-testing-tool/issues/1084))*. The report explains itself where you read it, with no tour to sit through:
+
+- **Each page opens with one line** of what it is for and what to do next: the To do list (`What this run asks of you, in the order to do it. Next: press Start on the first To-do`), each stage of a To-do, Test details, All tests, Videos, the map of views, the Compare page, Changed in this PR and the *Later* list.
+- **Words of the report's glossary are underlined** (dotted) where the report's own text uses them, never in a step's text: *Test*, *Step*, *Testing Tool*, *What the test could find* (the Findable View), *Step Target*, *Replay*, *Recheck*, *To-do*, *Later*, *Proves nothing*, *Unnamed controls*, *Layout Finding*, *Viewport*, *Reference*, *Parity Check*, *Review Server* and *Video*. Point at one, or reach it with Tab, and its definition shows; a screen reader reads it as the word's description. Esc hides it.
+- **Help**, at the bottom of the main menu, opens a panel beside the page: *How to use this report* in four lines, every word of the glossary with its definition, and a link to this page. Close or Esc closes it.
+
+The definitions are in one file the report ships, `report/glossary.js`, in plain words for its readers; the underlined words and the Help panel both read it.
+
+**A To-do** *(unreleased, [#1051](https://github.com/parttio/unified-testing-tool/issues/1051))* opens on one test, in four stages, its failing step at the top through all of them. The stages are arrows across the top, each with what it is for; the current one is filled, and the ones before it are marked seen, not done *(unreleased, [#1077](https://github.com/parttio/unified-testing-tool/issues/1077))*:
+
+The test is the one you came from: *Continue this to-do* on a test's page opens the coach on that test, even when it is the second of the To-do's tests (`report.html#todo=2&test=…`); opened from the To do list, it is the To-do's first test. Its name at the top says which of the To-do's tests it is (`test 2 of 3`), and *Open the full test details* opens its page *(unreleased, [#1083](https://github.com/parttio/unified-testing-tool/issues/1083))*.
+
+1. **Understand:** which test, what it checks, how it ended, the failing step and what the run says about it, and the other tests that fail the same way, each a link to the coach on it.
+2. **See it:** the failure, then the test's parts at the failing step as tabs, the same parts Test details shows for that step, with the same names and in the same order *(unreleased, [#1083](https://github.com/parttio/unified-testing-tool/issues/1083))*: **Steps**, the failing one marked with why; **The page at step N: screenshot** (on Browserless, *component tree*); **What the test could find at step N**, the [Findable View](#the-findable-view) with the lines `Did you mean` and `Nearby` name marked; **What step N changed**; and the **Video**, its steps as chapters in their own words beside it, the failing one red and marked on the timeline; picking a chapter pauses the video there, and *Full screen* keeps the Step Target, the caption and the chapters ([Video Walkthrough](video-walkthrough.md)). A part the run kept nothing of isn't a tab. ← and → move between the tabs. Without a video, the Video tab gives the line that records one, and marks itself as the next thing to look at when the steps and the page don't explain the failure. *Replay before step N* is underneath.
 3. **Fix:** the decision the run offers, as for a renamed label: change the tests with [`ApplyDidYouMean`](#applying-it), or change the application back. Otherwise, *Ask your AI Agent* for a [Test Diagnosis](#a-test-diagnosis): the cause and the choices, with nothing changed yet.
 4. **Recheck:** the line that runs the To-do's tests again; then the next To-do.
 
-**Runs compared, as To-dos** *(unreleased, [#1057](https://github.com/parttio/unified-testing-tool/issues/1057))*. A run [compared with another Testing Tool](#compared-with-another-testing-tool), and the runs `CompareRuns` compares (below), add To-dos of their own, pinned on the view they show in:
+**Runs compared, as To-dos** *(unreleased, [#1057](https://github.com/parttio/unified-testing-tool/issues/1057))*. A run [compared with another Testing Tool](#compared-with-another-testing-tool), and the runs `CompareRuns` compares (below), add To-dos of their own, in the same To do list, each with its kind:
 
-- **A scenario that differs on another Testing Tool**, or in a [Parity Check](parity-check.md): `Passes on Browserless, fails on Playwright at step 3`, or `Passes on both, but Playwright takes other User Steps from step 3`, the tests that differ the same way together. See it opens on **Both runs**: each run's steps side by side, the ones they share folded, parting at the step where they differ, each failure marked, with the Parity Check's hint when it has one.
-- **What a Viewport loses** (runs compared at several Viewports): `button “Pay” clipped by div.footer at phone 375 × 667`, for each component the widest reaches and a size loses that needs review, then each Layout Finding at a size. See it opens on **Both sizes**: the widest's screenshot and that size's, side by side, at the point it was measured.
+- **A scenario that differs on another Testing Tool**, or in a [Parity Check](parity-check.md): `Passes on Browserless, fails on Playwright at step 3`, or `Passes on both, but Playwright takes other User Steps from step 3`, the tests that differ the same way together. See it opens on **Both runs** *(changed in [#1094](https://github.com/parttio/unified-testing-tool/issues/1094))*: each run a panel with how it ended (`Browserless reference · passed`, `Playwright failed at step 3`), its steps in the same steps list as Test details, the step where the runs part marked `⑂ the runs part here` in both, the failed step with its failure, `Steps 4–8 didn’t run` when it stopped before the other, and *This test on Playwright →* to that test on that run. The Parity Check's hint follows when it has one.
+- **What a Viewport loses** (runs compared at several Viewports): `button “Pay” clipped by div.footer at phone 375 × 667`, for each component the widest reaches and a size loses that needs review, then each Layout Finding at a size. See it opens on **Both sizes**: **At each Viewport** for that test, the point the To-do is about open and the others folded *(unreleased, [#1097](https://github.com/parttio/unified-testing-tool/issues/1097))*. Each point where the run measured the layout shows the widest's screenshot and that size's side by side, then its Layout Findings (`⚠ the page scrolls sideways by 40 px at phone 375 × 667`), the components the widest reaches and that size doesn't (`− button “Pay” clipped by div.footer at phone 375 × 667, needs review`), and those Vaadin tucks away on purpose, such as in the AppLayout drawer or the MenuBar overflow, as explained, not lost (`◌ button “Menu” hidden in the AppLayout drawer at phone 375 × 667: explained, …`). Above the points, `⑂ At phone 375 × 667 the steps part from the widest’s at step 3: …` says where the sizes take other steps; the points after it say *not compared*. **Both runs** shows the two sizes' steps as panels, as above.
 - **Recheck** gives the line that runs the tests again on both Testing Tools (the reference first, then the other compared with it through `vaadin.testing.user-steps.compare-dir`), or at both Viewports and then `CompareRuns`, into `target/unified-recheck/`, and names the report to open after it. The Review Server runs one Testing Tool and one Viewport at a time, so this one stays a line to run, served or not ([ADR 0040](../adr/0040-a-review-server-started-by-a-build-goal-runs-only-the-runs-own-build-lines.md)).
+
+<a id="the-compare-page"></a>**The Compare page** *(unreleased, [#1094](https://github.com/parttio/unified-testing-tool/issues/1094))*. Runs compared, whether two Testing Tools, a [Parity Check](parity-check.md) or one Testing Tool at several Viewports, have one **Compare** page in the main menu (`report.html#view=compare`), counted in words: `1 difference`. Each comparison is the same table of tests × runs:
+
+- **One row per test, one column per run, the reference first.** Each column header says what the run is: `Browserless` *reference · no browser*, `Vaadin 8` *reference · the old app*, `desktop 1280 × 720` *reference · the widest*, `phone 375 × 667`.
+- **Each cell says in words how the test ended on that run:** `✓ passed`, `✘ failed at step 3`, `⚠ passed but lost a component`, or `not run`, with its Layout Findings, a component lost and where it takes other steps beside it (`· 1 Layout Finding · other steps from step 2`). A cell opens that test on that run, in Test details, whose *← Back to Compare* returns to the table. At a Viewport, Test details has **At each Viewport** in its side panel *(unreleased, [#1097](https://github.com/parttio/unified-testing-tool/issues/1097))*: the same part as a Viewport To-do's *Both sizes*, that size against the widest (at the widest, every size), every point open that found or lost something, each point's step a link that picks the step.
+- **Only differences** is on by default; **All 42** shows every test. A row that differs is highlighted, with its To-do's words under the test (`Passes on Browserless, fails on Playwright at step 3`) and **See both →**, which opens that To-do's *Both runs* (a Viewport's *Both sizes*); its breadcrumb is `Compare › 1. Make a test end the same on Browserless`, and its Back returns to Compare.
+- **Above the table**, a sentence says what was found: `8 tests ran on both. 7 end the same; 1 ends differently. 33 tests ran on Browserless only and 1 on Playwright only, so they can’t be compared.` A Parity Check's verdict (`Parity: 8 of 9 tests pass on both apps`) comes first, and **Not the same code**, with what each run is of, when the runs tested different code.
+
+The Testing Tools are compared at their widest Viewport, as `CompareRuns` compares them. The tests that declare a `@Viewport`, which run at one size every time, are named under the Viewports' table. An old `report.html#view=viewports-playwright` link opens the Compare page.
 
 In a pull request, **Changed in this PR** is a filter, not a To-do: the To do list opens with `2 of these To-dos are in tests this PR changed`, and pressing it shows only those, each with its number (`report.html#changed=1`).
 
 Opened from disk, each action copies its command and shows it, to run in the project, and the page shows the line that starts the [Review Server](#the-review-server). Served by it, the same buttons run their lines and show the result on the page *(unreleased, [#1047](https://github.com/parttio/unified-testing-tool/issues/1047))*. The address names the To-do and the stage (`report.html#todo=2&stage=1`; an old `#problem=2` link opens the same To-do).
 
-**The side panel.** On the left, the Testing Tool, the counts and when the run started, then the ways in, each with its count *(unreleased, [#1056](https://github.com/parttio/unified-testing-tool/issues/1056))*:
+**The lists.** The main menu's items other than To do are lists of tests *(unreleased, [#1056](https://github.com/parttio/unified-testing-tool/issues/1056))*:
 
-- **To do**, where the report opens: what needs fixing, the one way to it.
-- **Changed in this PR** (when the run has a base to compare against): each test marked *new* or *changed*, with the diff's counts against the Base Run.
-- **Video Walkthroughs** (the tests recorded on [video](video-walkthrough.md)), when there are such tests.
-- **All tests**, which *Browse all tests* opens too.
+- **All tests**, which *Browse all tests* opens too. Tests the run skipped without starting left no evidence to list: a line above the list counts them, so that its count is the top bar's.
+- **Videos**: the tests recorded on [video](video-walkthrough.md).
+- **Compare › Changed in this PR** (when the run has a base to compare against): each test marked *new* or *changed*, with the diff's counts against the Base Run.
 
-On the right, the list itself, each test with its To-do as the To do list numbers it, and a search over test names, test classes and step texts: a match in a step says which one. Click a test to open it. A run compared with another Testing Tool says how the comparison went, or the Parity Check's verdict, under the headline, with whether both runs are of the same code; its differences are To-dos.
+Each is the list itself, each test with its To-do as the To do list numbers it, and a search over test names, test classes and step texts: a match in a step says which one. Click a test to open it. A run compared with another Testing Tool says how the comparison went, or the Parity Check's verdict, under the headline, with whether both runs are of the same code; its differences are To-dos.
 
-A report without To-dos, a [Replay's](#a-replays-report), keeps the lists it had: **Failed**, **Changed in this PR**, **Needs a look** (failed tests, and passing ones with something to look at: actions no assertion reads, Findings, steps nothing checks), **Without a check**, **Video Walkthroughs**, **Passed** and **All tests**, each test with what to look at in it. It opens on *Changed in this PR*, else *Failed*, else *Needs a look*, whichever has a test.
+A report written before reports had a To do list (its `summary.json` has no `headline`) opens in the same shell on **All tests**, each test with how it ended, *Failed at* its step, in place of its To-do *(unreleased, [#1085](https://github.com/parttio/unified-testing-tool/issues/1085))*. A [Replay's report](#a-replays-report) and a [recheck's](#a-rechecks-report) are pages of their To-do, in the shell of the run they were run on.
 
-**A scenario.** The left side says why it failed (where, what was expected and found, Changed by, Nearby, Did you mean, the code path); under **To-dos**, each To-do it is in, which opens that To-do's coach; and under **Worth knowing** what no To-do says: why it is in *Changed in this PR* with its steps' diff, and the steps nothing checks. It links its files (`user-steps.txt`, `user-steps.json`, the trace, the video walkthrough), and lists its User Steps: User Tasks as headings, calls outside the Unified API as dimmed gap lines, the failed step marked. It opens on the failed step, or the first; pick another, or move with ↑ and ↓. Esc goes back to the list.
+**A scenario.** In a run's report it is a page of the shell, *Test details*, which opens with its left column, the test's side panel, showing. The column names the To-dos the test is in, each with *Continue this to-do*, which opens that To-do's coach on this test, at the stage you left it if you came from it *(unreleased, [#1083](https://github.com/parttio/unified-testing-tool/issues/1083))*; then the failure, the same card the coach shows (where, what was expected and found, Changed by, Nearby, Did you mean, the code path); and under **Worth knowing** what no To-do says: why it is in *Changed in this PR* with its steps' diff, and the steps nothing checks. It links its files (`user-steps.txt`, `user-steps.json`, the trace, the video walkthrough), and lists its User Steps in the coach's steps list: User Tasks as headings, calls outside the Unified API as dimmed gap lines, the failed step marked with why. It opens on the failed step, or the first; pick another, or move with ↑ and ↓. Esc goes back to where you opened it from. From a [Replay's](#a-replays-report) or a [recheck's](#a-rechecks-report) page, *Open the full test details* opens its own test the same way, and Back returns to that page.
 
-The step's evidence is on the right, one section per kind, each with a line that says what it holds; they open and close together with *Open all* and *Close all*, and stay as you left them from step to step:
+The step's evidence is on the right, one section per kind, each with a line that says what it holds; they open and close together with *Open all* and *Close all*, and stay as you left them from step to step. The first are the coach's See it tabs, the same parts with the same names, in the same order *(unreleased, [#1083](https://github.com/parttio/unified-testing-tool/issues/1083))*:
 
-- **The page after this step:** the screenshot with the step's component outlined, or Browserless's component tree with it marked, foldable, with its location. On the failed step, the page when it failed.
-- **What it changed:** its [View Changes](#what-each-action-changed), ten at most, then how many more, with its status (`⚠ Partly asserted (1/3)`), the changes no assertion reads marked, each with the suggested assertion, a copy button and the line to put it after.
-- **Findings**, **What the test could find** (the Findable View), **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with), **Network requests**, when the step has them. A test recorded on video opens on its **Video** section, the [Video Walkthrough](video-walkthrough.md), which follows the step picked and picks the step it plays.
+- **The page at step N: screenshot**, with the step's component outlined, or on Browserless **The page at step N: component tree**, with it marked, foldable, with its location. On the failed step, the page when it failed. A step a video shows has none.
+- **What the test could find at step N:** the Findable View, when the step kept one; on the failed step, the failure's, the names the failure is about marked.
+- **What step N changed:** its [View Changes](#what-each-action-changed), ten at most, then how many more, with its status (`⚠ Partly asserted (1/3)`), the changes no assertion reads marked, each with the suggested assertion, a copy button and the line to put it after.
+- **Video:** the [Video Walkthrough](video-walkthrough.md), the coach's player, which follows the step picked and picks the step it plays; without one, the line that records it.
 
-*Replay before this step* copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step, for passing scenarios too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't.
+Then what only Test details has, when the step has them: **Findings**, **Logs**, **On `<Testing Tool>`** (how the same step went in the run compared with) and **Network requests**.
+
+*Replay before step N*, under the step's heading, is the coach's: opened from disk, it copies the [Replay line](../spec/12-readable-tests.md#the-replay-line), the build command that runs the scenario again and holds it before that step; served by the [Review Server](#the-review-server), it starts the Replay and holds it live under it, as See it does *(unreleased, [#1083](https://github.com/parttio/unified-testing-tool/issues/1083))*. Passing scenarios have one too; Backend Steps have one as well, User Task headings and the User Steps inside a Backend Step don't.
 
 The address says where you are (`report.html#scenario=EditEmailTest/changesTheEmail/&step=3`), so the browser's back button works and a link to a step can be shared along with the evidence.
 
-**Runs compared** *(unreleased, [#1035](https://github.com/parttio/unified-testing-tool/issues/1035))*. `CompareRuns`, which compares runs after they ended ([in CI](ci-setup.md#comparing-the-testing-tools-runs), or a [Parity Check](parity-check.md)), writes the same page into its `--out` directory, for all the runs at once. The left side lists each run with its counts and commit, the reference first; the lists hold every scenario of every run, each marked with its Testing Tool (and its Viewport). *(#1057)* It opens on the runs' To-dos, as a run's report does (above), with the comparison's own `summary.json` beside it: each Testing Tool's differences with the reference, or its Parity Check's, are To-dos, and each comparison's counts, or the Parity Check's verdict, a line under the headline. Under **Compare**, a **Viewports** view per Testing Tool run at several Viewports stays, which no To-do replaces: a table of scenarios against Viewports (✘ fails, ⚠ Layout Findings, components lost, ⑂ where the runs part), whose cell shows that size against the widest, point by point, with both screenshots, the components a size hides on purpose, and links to the run at each size. A scenario opens as in a run's report, its files read from its run's directory, so keep the runs' evidence next to the comparison.
+**Runs compared** *(unreleased, [#1035](https://github.com/parttio/unified-testing-tool/issues/1035))*. `CompareRuns`, which compares runs after they ended ([in CI](ci-setup.md#comparing-the-testing-tools-runs), or a [Parity Check](parity-check.md)), writes the same page into its `--out` directory, for all the runs at once. The left side lists each run with its counts and commit, the reference first; the lists hold every scenario of every run, each marked with its Testing Tool (and its Viewport). *(#1057)* It opens on the runs' To-dos, as a run's report does (above), with the comparison's own `summary.json` beside it: each Testing Tool's differences with the reference, or its Parity Check's, are To-dos, and each comparison's counts, or the Parity Check's verdict, a line under the headline. Under **Compare**, the Viewports of a Testing Tool run at several Viewports are a table of tests × Viewports ([above](#the-compare-page)), whose cell opens the test at that size with **At each Viewport**: that size against the widest, point by point, with both screenshots, the components a size hides on purpose, and links to the run at each size. A scenario opens as in a run's report, its files read from its run's directory, so keep the runs' evidence next to the comparison.
 
 *(unreleased)* Under a scenario's steps, on the left, **Run again with** copies the build command that runs the scenario again with evidence it doesn't have yet: a [Video Walkthrough](video-walkthrough.md), a [snapshot per User Step](#what-the-page-looked-like-at-each-step) or Playwright's trace. Pick one and press its copy button. The line is the scenario's Replay line without its Replay settings, so it holds nothing, with the evidence's setting added. A video or a trace runs on Playwright, so a scenario that ran on Selenium or Browserless gets `-Dvaadin.testing.tool=playwright` and loses its browser setting, and the report says what happened there may not happen again. A parameterized test runs every invocation: only a Replay picks one.
 
@@ -666,13 +726,15 @@ The server adds only `-Dvaadin.testing.evidence-dir`, and runs `mvn` as your pro
 
 - **See it:** *Record a video* runs the test again with a video, and it plays in the Video tab, its steps as chapters. *Replay before step N* starts the Replay, and See it holds it live: where the test is held, the step's code, *Run step N*, *Describe the page*, a lookup to try, *Resume* and *End Replay*, each answer under them. The application waits in its own browser window, as in any [Replay](../spec/12-readable-tests.md#the-replay-line), and the console page opens beside it. *Open the full console* opens that Replay's own console page in a new window of your browser, for what the panel doesn't have: editing and running the held step, Simulate, Did you mean, Page now with Pick in browser, Run to here, Take over and the Conversation. It isn't embedded or passed through the server: the server reads the Replay's port and token from its `console.json` and sends your browser there. What you send from the panel shows in the console page's Conversation as your own lines, marked *from the report*, so both tell one story *(unreleased, [#1068](https://github.com/parttio/unified-testing-tool/issues/1068))*.
 - **Fix:** *Apply the suggested change* runs `ApplyDidYouMean` for this To-do's tests, once you pick that option. Nothing is applied before your click, and nothing is committed: review it with `git diff`. Where the run offers no decision, *Ask your AI Agent* asks for a [Test Diagnosis](#a-test-diagnosis).
-- **Recheck:** *Recheck now* runs the To-do's tests again. A test that passes after a change turns the To-do green, and the To do list lists it under *fixed in this session*, with its history. One that passes with nothing changed is marked flaky, not fixed, and stays.
+- **Recheck:** *Recheck now* runs the To-do's tests again. A test that passes after a change turns the To-do green, and the To do list moves it under *Done in this session*, with its history. One that passes with nothing changed is marked flaky, not fixed, and stays.
   - A test that already passes can't be fixed by passing *(unreleased, [#1068](https://github.com/parttio/unified-testing-tool/issues/1068))*. A test that may prove nothing (*A step changes nothing: click button “Save”*) or Unnamed Controls (*2 controls have no name, on Checkout*) is fixed when each of its tests passes and the recheck's own evidence no longer has the To-do, after a change: add the assertion on what Save changed, or name the icon buttons, then Recheck. A recheck whose evidence still has it says so, and one where it is gone with nothing changed says *not fixed*: neither moves.
   - A *change* is any change to the working tree since the evidence that last had the To-do, or since the failure: a file the test doesn't use counts too. So a flaky test rechecked after an unrelated edit counts as fixed; its history names the file that changed (*passes after a change to `README.md`*), so read it before you commit.
   - A comparison's To-do (another Testing Tool) or a Viewport's never moves: its recheck runs both, which the server doesn't yet, and the coach says so.
 - **Recheck everything**, on the To do list, runs every test of the module, and says how many pass and which fail anew.
 
 A change you make in your IDE counts as any other: Recheck sees it. The server also applies a patch on a click (`apply-patch`), after `git apply --check`: a Test Diagnosis's option. A job's evidence is served from the session, under `/session/`, and a held Replay's endpoint is reached through the server, so the page talks to one address.
+
+<a id="a-rechecks-report"></a>**A recheck's report** *(unreleased, [#1085](https://github.com/parttio/unified-testing-tool/issues/1085))*, *its report* under a recheck's result, is a page of the To-do it rechecked, in the shell of the run the review started from: `To do › 1. Fix a failing test › Recheck 2, 18:03`, with **← Back to the to-do** to its coach at Recheck. Its verdict says **✓ Passes. To-do 1 is done.** with **Next to-do →**, or *✘ Still fails at step 3*, or that it passes with nothing changed (flaky, not fixed); with its Testing Tool, when, its steps and the code it ran on: the commit and the files changed. **Tried on this to-do** lists every Replay and recheck of that To-do in the session, in the order they ran, each opening its own page. Then its steps, each with how it ended against the run, and **What changed since the run** (its history line, and step by step), **The page at step N: screenshot** and **Video**. A Replay run from a To-do is the same kind of page, its report under the Replay's result. Both read `session.js`, which the server writes beside `session.json`, so they work opened from disk too.
 
 **The Review Session** *(unreleased, [#1046](https://github.com/parttio/unified-testing-tool/issues/1046))*. The run the review started from is never written to; each job's evidence is layered over it. A test's result is its latest job's, and its history says how it got there:
 
@@ -760,6 +822,14 @@ Replay of EditPersonTest › renames a person, held before User Step 3 of 5
 
 A Replay of a CI failure has nothing local to link to: `Original run: CI at 3f2a9c1 (its report is in the CI run's artifacts)`.
 
+**Its `report.html` is a page of its To-do** *(unreleased, [#1085](https://github.com/parttio/unified-testing-tool/issues/1085))*, in the shell of the run it replayed: the top bar names that run, the main menu is that run's, and the breadcrumb says where you are, `To do › 1. Fix a failing test › Replay before step 3, 14:20`, with **← Back to the to-do**, which opens the run's report on that To-do (from disk, `../../report.html`). A Replay of a test in no To-do goes back to the test; one whose run isn't on this machine (from CI) has only its own crumb. The page, top to bottom:
+
+- **The verdict**: where it held and how it ended (*Held before step 3, then ended by you*, *…then failed at step 3*, *…then passed*, *…then taken over by you before step 4*, or *Never reached step 3*), its Testing Tool and browser, from when to when, the code it ran on (in a review, the commit and the changed files), the verdict line, and **Replay again**: served, it starts a Replay before the same step; from disk, it copies the line.
+- **Steps**: the run's steps, each marked *ran*, *held before*, *held before, then ran*, *not run*, or where it failed. *Open the full test details* opens the Replay's own test.
+- **What you tried on the page**: the commands, in order, with who sent them and when, and each answer when `conversation.json` kept it. Only what the Replay keeps is there: the commands that act on the test, those sent from the served report, and the AI Agent's; a lookup tried on the console page itself isn't. A Replay where nothing was tried has no such section.
+- **The page when the Replay ended: screenshot** (or *component tree* on Browserless): the last moment of a Replay taken over, else its failure's screenshot, else the page after the last step it ran.
+- **Video**, when it recorded one.
+
 | Verdict | Means |
 |---|---|
 | `flaky` | the run failed, and the Replay passed on the same machine, Testing Tool and browser. Report it; don't patch the test |
@@ -787,7 +857,7 @@ mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScop
 
 A trace is about 1 MB per test, a screenshot about 130 KB per step. With snapshots on, the demo's tests on Playwright took 7 minutes instead of 4 and wrote 542 screenshots (74 MB), so turn them on to look into a test rather than on every CI run. In CI, `trace=on-failure` keeps what you need to see why a test failed, but it records the trace of every test and only drops it when the test passes: on this project's demo it made the Playwright run about a fifth slower. To pay only when a test fails, run without the trace and, if tests failed, run those again with it, as this repository's CI does (`.github/workflows/tests.yml`). Values passed through `page.secret(..)` are masked in text snapshots, and Browserless trees show a password field's value as `••••`; screenshots and traces show the page as the browser drew it, where password fields show dots.
 
-**A Replay turns all of it on for the one scenario it replays**, whatever these settings say, and adds more: the Findable View after every step (*What the test could find* on each step), the network requests (`network.txt`, Playwright), the application's own log lines down to DEBUG, and every browser console message, not only the errors. It all goes into the Replay's own directory, `replay/<Class>.<method>[n]/`, and its `report.html` lists it under "Evidence of this Replay", saying what the Testing Tool couldn't record: Selenium has no trace and doesn't see the network, Browserless has no browser at all. See [What a Replay keeps](../spec/12-readable-tests.md#what-a-replay-keeps).
+**A Replay turns all of it on for the one scenario it replays**, whatever these settings say, and adds more: the Findable View after every step (*What the test could find at step N* on each step), the network requests (`network.txt`, Playwright), the application's own log lines down to DEBUG, and every browser console message, not only the errors. It all goes into the Replay's own directory, `replay/<Class>.<method>[n]/`, and its `report.html` lists it under "Evidence of this Replay", saying what the Testing Tool couldn't record: Selenium has no trace and doesn't see the network, Browserless has no browser at all. See [What a Replay keeps](../spec/12-readable-tests.md#what-a-replay-keeps).
 
 **To watch a test rather than read it**, record a [Video Walkthrough](video-walkthrough.md) on Playwright: `-Dvaadin.testing.video=on`. Its page plays the recording with the User Steps beside it as chapters.
 

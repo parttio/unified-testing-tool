@@ -106,10 +106,11 @@ jobs:
       # every module installed first, so the run below finds the two it leaves out in the local repository
       - name: Build without tests
         run: mvn -B -ntp install -DskipTests
-      # the Migration Recipes and the Playwright adapter's own tests run at the same time, in module-tests
+      # the Migration Recipes, the Playwright adapter's own tests and the Unified Report's run at the same time, in
+      # module-tests
       - name: Unit tests and demo tests on Browserless
         run: >-
-          mvn -B -ntp install -pl '!unified-test-rewrite,!unified-test-playwright'
+          mvn -B -ntp install -pl '!unified-test-rewrite,!unified-test-playwright,!unified-test-report-it'
           -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
@@ -126,9 +127,9 @@ jobs:
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
 
-  # The two modules whose tests take longest besides the demo's, apart from Browserless so they run at the same time:
-  # the Migration Recipes (about 3 minutes, in 3 JVMs at once) and the Playwright adapter's own tests (about 2
-  # minutes, a headless Chromium). Neither writes Unified evidence.
+  # Modules whose tests run apart from Browserless, so they run at the same time: the Migration Recipes (about 3
+  # minutes, in 3 JVMs at once), the Playwright adapter's own tests (about 2 minutes, a headless Chromium) and the
+  # Unified Report's own tests (ADR 0043), on Playwright, whose evidence is in the test reports a failure uploads.
   module-tests:
     name: ${{ matrix.name }}
     # a label other than "full-ci": nothing to run
@@ -144,6 +145,10 @@ jobs:
             forks: 3
           - name: Playwright adapter
             module: unified-test-playwright
+            forks: 1
+          # the Unified Report tested with the Unified API, on Playwright (ADR 0043)
+          - name: Unified Report
+            module: unified-test-report-it
             forks: 1
     steps:
       - uses: actions/checkout@v7
@@ -600,8 +605,8 @@ jobs:
             > parity-report.md || status=$?
           cat parity-report.md
           [ "$status" -eq 0 ] || [ "$status" -eq 2 ]
-      # every scenario passes on both apps, on Playwright and on Selenium: two Parity lines, each "N of N" with N > 0
-      - name: Every scenario passes on both apps
+      # every test passes on both apps, on Playwright and on Selenium: two Parity lines, each "N of N" with N > 0
+      - name: Every test passes on both apps
         if: ${{ !cancelled() }}
         env:
           VAADIN8: ${{ steps.vaadin8.outcome }}
@@ -611,10 +616,10 @@ jobs:
           echo "Runs: Vaadin 8 $VAADIN8, Playwright $PLAYWRIGHT, Selenium $SELENIUM"
           lines=$(grep '^Parity: ' parity-report.md 2>/dev/null || true)
           echo "$lines"
-          ok=$(grep -cE '^Parity: ([1-9][0-9]*) of \1 scenarios? pass' <<<"$lines" || true)
+          ok=$(grep -cE '^Parity: ([1-9][0-9]*) of \1 tests? pass' <<<"$lines" || true)
           if [ "$VAADIN8" != success ] || [ "$PLAYWRIGHT" != success ] || [ "$SELENIUM" != success ] \
               || [ "$(grep -c . <<<"$lines")" -ne 2 ] || [ "$ok" -ne 2 ]; then
-            echo "PetClinic's Parity Check failed: not every scenario passes on both apps, on Playwright and Selenium." \
+            echo "PetClinic's Parity Check failed: not every test passes on both apps, on Playwright and Selenium." \
               | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

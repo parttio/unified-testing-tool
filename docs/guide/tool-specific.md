@@ -100,7 +100,7 @@ playwright.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save"
    1  open view “Profile”
 ```
 
-The User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](reports-and-failures.md#scenarios-without-a-check).
+The User Steps after it may look empty, though the test did work there, and the run summary may count the scenario as [without a check](reports-and-failures.md#tests-without-a-check).
 
 To have each use show, unwrap where the code uses it:
 
