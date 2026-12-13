@@ -189,8 +189,8 @@ class TestDetailsTest {
         again.click();
         assertThat(Report.lineToRun(verdict)).hasTextContaining("-Dvaadin.testing.replay.step=2");
         assertThat(Report.intro(page)).hasTextContaining("where it held");
-        assertFalse(Report.intro(page).find(UnifiedSpan.class).withClassName("term").all().isEmpty(),
-                "the intro underlines its glossary words");
+        // the intro underlines its glossary words: one or more
+        assertThat(Report.intro(page).find(UnifiedSpan.class).withClassName("term")).exists();
 
         // its steps: the one it ran, the one it held before, which the run had
         UnifiedListItem step = page.find(UnifiedSection.class).withAccessibleName("Steps").find(UnifiedListItem.class).withClassName("sstep");

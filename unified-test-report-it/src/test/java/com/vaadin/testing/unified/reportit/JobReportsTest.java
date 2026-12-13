@@ -1,7 +1,6 @@
 package com.vaadin.testing.unified.reportit;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.vaadin.testing.unified.BaseUrl;
 import com.vaadin.testing.unified.RequiresTestingTool;
@@ -73,12 +72,12 @@ class JobReportsTest {
         assertThat(crumbs.find(UnifiedListItem.class)).hasCount(3);
         assertThat(crumbs.find(UnifiedListItem.class).withText("To do")).exists();
         assertThat(crumbs.find(UnifiedListItem.class).withTextContaining(checkout + ". ")).exists();
-        // "Recheck 2, 10:42": its time by a pattern waits on #1130
-        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Recheck 2, ")).exists();
+        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Recheck 2, "))
+                .hasTextMatching("Recheck 2, \\d\\d:\\d\\d");
         assertThat(page.find(UnifiedContainer.class).withId("run-words")).hasTextContaining("failed");
-        // one or more, retried, waits on #1130
-        assertFalse(page.find(UnifiedContainer.class).withId("intro").find(UnifiedSpan.class).withClassName("term")
-                .all().isEmpty(), "the intro underlines its glossary words");
+        // the intro underlines its glossary words: one or more
+        assertThat(page.find(UnifiedContainer.class).withId("intro").find(UnifiedSpan.class).withClassName("term"))
+                .exists();
 
         // tried on this to-do: the Replay, the recheck that failed, this one, in the order they ran
         UnifiedNav tried = page.find(UnifiedNav.class).withAccessibleName("Tried on this to-do");
@@ -95,7 +94,8 @@ class JobReportsTest {
         assertThat(page).hasPathMatching(Pattern.quote("session/" + review.jobDir("1-replay-") + "/replay/") + ".*");
         assertThat(page.find(UnifiedContainer.class).withId("verdict-words"))
                 .hasText("Held before step 2, then ended by you");
-        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Replay before step 2, ")).exists();
+        assertThat(crumbs.find(UnifiedListItem.class).withTextContaining("Replay before step 2, "))
+                .hasTextMatching("Replay before step 2, \\d\\d:\\d\\d");
         UnifiedList triedThere = page.find(UnifiedList.class).withId("tried");
         assertThat(triedThere.find(UnifiedListItem.class)).hasCount(2);
         assertThat(page.find(UnifiedContainer.class).withId("verdict").find(ReportButton.class).runningAJob())

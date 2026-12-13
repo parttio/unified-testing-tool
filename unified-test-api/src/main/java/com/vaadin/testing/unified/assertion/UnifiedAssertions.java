@@ -453,7 +453,10 @@ public final class UnifiedAssertions {
             }
         }
 
-        /** At least one component matches the lookup (for a Wrapper from {@code all()}: one at its position). */
+        /**
+         * One or more components match the lookup (for a Wrapper from {@code all()}: one at its position). For an exact
+         * number, {@link #hasCount(int)}.
+         */
         public SELF exists() {
             int needed = Math.max(element.index(), 0) + 1;
             return check("to exist", null, () -> matches(element.countNow()), v -> count(v) >= needed);
@@ -499,14 +502,42 @@ public final class UnifiedAssertions {
         public SELF isEnabled() { return check("to be enabled", null, wrapper::isEnabled, Boolean.TRUE::equals); }
         public SELF isDisabled() { return check("to be disabled", null, wrapper::isEnabled, Boolean.FALSE::equals); }
 
+        /**
+         * The text {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} read: the
+         * element's ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), unless the Wrapper reads its own,
+         * as a confirm dialog reads its message.
+         */
+        Supplier<?> text() {
+            return element::getText;
+        }
+
         /** The element's text ({@link com.vaadin.testing.unified.UnifiedElement#getText()}), exactly. */
         public SELF hasText(String expected) {
-            return check("to have text", expected, element::getText, v -> Objects.equals(v, expected));
+            return check("to have text", expected, text(), v -> Objects.equals(v, expected));
         }
 
         public SELF hasTextContaining(String part) {
-            return check("to have text containing", part, element::getText,
-                    v -> v != null && v.toString().contains(part));
+            return check("to have text containing", part, text(), v -> v != null && v.toString().contains(part));
+        }
+
+        /**
+         * The text {@link #hasText(String)} reads matches this regular expression as a whole, for a text the test
+         * only partly knows: a time, a date or a generated id, such as {@code "Recheck 2, \\d\\d:\\d\\d"}.
+         * Retries until the timeout. The User Step shows the pattern.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+         */
+        public SELF hasTextMatching(String regex) {
+            return hasTextMatching(java.util.regex.Pattern.compile(regex));
+        }
+
+        /**
+         * {@link #hasTextMatching(String)} with a compiled pattern, e.g. one with
+         * {@link java.util.regex.Pattern#CASE_INSENSITIVE}. The User Step shows the pattern's text.
+         */
+        public SELF hasTextMatching(java.util.regex.Pattern pattern) {
+            return check("to have text matching", pattern.pattern(), text(),
+                    v -> v != null && pattern.matcher(v.toString()).matches());
         }
 
         /**
@@ -717,8 +748,8 @@ public final class UnifiedAssertions {
         ButtonAssert(UnifiedButton button) { super(button); this.button = button; }
 
         @Override
-        public ButtonAssert hasText(String expected) {
-            return check("to have text", expected, button::getText, v -> Objects.equals(v, expected));
+        Supplier<?> text() {
+            return button::getText;
         }
     }
 
@@ -762,20 +793,18 @@ public final class UnifiedAssertions {
         DialogAssert(UnifiedDialog dialog) { super(dialog); }
     }
 
-    /** {@code hasText(..)} and {@code hasTextContaining(..)} check the message ({@link UnifiedConfirmDialog#getText()}). */
+    /**
+     * {@code hasText(..)}, {@code hasTextContaining(..)} and {@code hasTextMatching(..)} check the message
+     * ({@link UnifiedConfirmDialog#getText()}).
+     */
     public static final class ConfirmDialogAssert extends OverlayDialogAssert<ConfirmDialogAssert> {
         private final UnifiedConfirmDialog dialog;
 
         ConfirmDialogAssert(UnifiedConfirmDialog dialog) { super(dialog); this.dialog = dialog; }
 
         @Override
-        public ConfirmDialogAssert hasText(String expected) {
-            return check("to have text", expected, dialog::getText, v -> Objects.equals(v, expected));
-        }
-
-        @Override
-        public ConfirmDialogAssert hasTextContaining(String part) {
-            return check("to have text containing", part, dialog::getText, v -> v != null && v.toString().contains(part));
+        Supplier<?> text() {
+            return dialog::getText;
         }
     }
 
@@ -948,13 +977,8 @@ public final class UnifiedAssertions {
         }
 
         @Override
-        public NotificationAssert hasText(String expected) {
-            return check("to have text", expected, notification::getText, v -> Objects.equals(v, expected));
-        }
-
-        @Override
-        public NotificationAssert hasTextContaining(String part) {
-            return check("to have text containing", part, notification::getText, v -> v != null && v.toString().contains(part));
+        Supplier<?> text() {
+            return notification::getText;
         }
     }
 
@@ -1227,7 +1251,7 @@ public final class UnifiedAssertions {
             return this;
         }
 
-        /** At least one message matches. */
+        /** One or more messages match. */
         public MessageAssert exists() {
             return check("to exist", null, () -> matches(MessageSupport.countNow(message)), v -> count(v) > 0);
         }
@@ -1255,6 +1279,23 @@ public final class UnifiedAssertions {
             return check("to have text containing", part,
                     () -> MessageSupport.readNow(message, UnifiedMessageList.Message::text),
                     v -> v instanceof String text && text.contains(part));
+        }
+
+        /**
+         * The one matching message's text matches this regular expression as a whole, as
+         * {@link WrapperAssert#hasTextMatching(String)} does.
+         *
+         * @throws java.util.regex.PatternSyntaxException at once, if {@code regex} is not a regular expression
+         */
+        public MessageAssert hasTextMatching(String regex) {
+            return hasTextMatching(java.util.regex.Pattern.compile(regex));
+        }
+
+        /** {@link #hasTextMatching(String)} with a compiled pattern. The User Step shows the pattern's text. */
+        public MessageAssert hasTextMatching(java.util.regex.Pattern pattern) {
+            return check("to have text matching", pattern.pattern(),
+                    () -> MessageSupport.readNow(message, UnifiedMessageList.Message::text),
+                    v -> v instanceof String text && pattern.matcher(text).matches());
         }
 
         /** The one matching message is from this user name, exactly. */
