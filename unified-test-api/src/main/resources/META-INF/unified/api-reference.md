@@ -208,6 +208,14 @@ Div, any Flow component rendered as `<div>`. Guide: [Working with components, Pl
 - **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
 - **Checks:** those of every Wrapper
 
+### `UnifiedDrawerToggle`
+
+Drawer toggle, Flow's `DrawerToggle`. Guide: [Working with components, App layout](https://parttio.github.io/unified-testing-tool/guide/components/#app-layout).
+
+- **Actions**, each with the User Step it reports:
+  - `click()`: click drawer toggle “…”
+- **Checks:** those of every Wrapper
+
 ### `UnifiedEmailField`
 
 Email field, Flow's `EmailField`. Guide: [Working with components, Text fields](https://parttio.github.io/unified-testing-tool/guide/components/#text-fields).

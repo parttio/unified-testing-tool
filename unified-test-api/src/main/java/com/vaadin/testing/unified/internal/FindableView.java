@@ -14,6 +14,7 @@ import com.vaadin.testing.unified.component.UnifiedDatePicker;
 import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedDetails;
+import com.vaadin.testing.unified.component.UnifiedDrawerToggle;
 import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedLink;
 import com.vaadin.testing.unified.component.UnifiedList;
@@ -117,7 +118,7 @@ public final class FindableView {
             UnifiedCheckbox.class, UnifiedButton.class, UnifiedNativeButton.class, UnifiedLink.class, UnifiedGrid.class, UnifiedTabs.class,
             UnifiedTabSheet.class, UnifiedMenuBar.class, UnifiedSideNav.class, UnifiedSideNavItem.class, UnifiedDetails.class,
             UnifiedAccordionPanel.class, UnifiedUpload.class,
-            UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class);
+            UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class, UnifiedDrawerToggle.class);
 
     /**
      * Plain HTML Wrappers listed only for the components that say they are clickable (#523): a role a user

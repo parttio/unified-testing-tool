@@ -349,6 +349,8 @@ final class BrowserlessComponents {
                         ? Optional.of(new BrowserlessLinks(session, item)) : Optional.empty();
             }
         });
+        // a DrawerToggle opens or closes the drawer of the AppLayout it is in, as in a browser (#1140)
+        register(com.vaadin.flow.component.applayout.DrawerToggle.class, BrowserlessAppLayout.TOGGLE);
         register(Grid.class, new Support() {
             @Override
             public Optional<Object> unwrap(Class<?> type, Component component, BrowserlessSession session) {
@@ -370,7 +372,7 @@ final class BrowserlessComponents {
         };
     }
 
-    private static Object invoke(Object target, String method) {
+    static Object invoke(Object target, String method) {
         try {
             return target.getClass().getMethod(method).invoke(target);
         } catch (java.lang.reflect.InvocationTargetException e) {
