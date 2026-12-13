@@ -400,7 +400,7 @@ Native button, any Flow component rendered as `<button>`. Guide: [Working with c
 
 - **Filters:** `withText(String)`, `withTextContaining(String)`
 - **Actions**, each with the User Step it reports:
-  - `click()`: click native button “…”
+  - `click()`: click button “…”
 - **Reads:** `getText() → String`
 - **Checks:** those of every Wrapper
 
@@ -410,8 +410,8 @@ Native input, any Flow component rendered as `<input>`. Guide: [Working with com
 
 - **Filters:** `withLabel(String)`, `withLabelContaining(String)`, `withPlaceholder(String)`
 - **Actions**, each with the User Step it reports:
-  - `clear()`: clear native input “…”
-  - `setValue(String)`: fill native input “…” with “…”
+  - `clear()`: clear text field “…”
+  - `setValue(String)`: fill text field “…” with “…”
 - **Reads:** `getPlaceholder() → String`, `getType() → String`, `getValue() → String`
 - **Checks:** those of every Wrapper, and `hasValue(String)`, `isEmpty()`
 
