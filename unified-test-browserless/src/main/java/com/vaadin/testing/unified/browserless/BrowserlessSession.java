@@ -640,7 +640,7 @@ final class BrowserlessSession implements AdapterSession {
             window.activate();
             ACTIVE.set(this);
         }
-        history.pageLoad(() -> navigation.accept(window().getUI()));
+        history.openAddress(() -> navigation.accept(window().getUI()));
         window().roundTrip();
     }
 
@@ -681,19 +681,19 @@ final class BrowserlessSession implements AdapterSession {
 
     @Override
     public void goBack() {
-        history.move(-1, this::show);
+        history.back(this::showFromHistory);
     }
 
     @Override
     public void goForward() {
-        history.move(1, this::show);
+        history.forward(this::showFromHistory);
     }
 
     /**
      * Shows a location the history brings back: on another page, loaded anew, as {@code navigate(..)} opens it; in
      * the same UI, by its router, as Flow handles a browser's {@code popstate}.
      */
-    private void show(Location location, boolean otherPage) {
+    private void showFromHistory(Location location, boolean otherPage) {
         if (otherPage) {
             open(location.getPath(), ui -> ui.navigate(location.getPathWithQueryParameters()));
             return;

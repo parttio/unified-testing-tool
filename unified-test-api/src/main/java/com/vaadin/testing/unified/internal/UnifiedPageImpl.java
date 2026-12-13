@@ -151,7 +151,6 @@ public final class UnifiedPageImpl implements UnifiedPage {
     public void goBack() {
         record(() -> Phrases.page("go back", "go back"), () -> {
             run.session().goBack();
-            run.session().settle();
             LayoutChecks.measure(run);
         });
     }
@@ -160,7 +159,6 @@ public final class UnifiedPageImpl implements UnifiedPage {
     public void goForward() {
         record(() -> Phrases.page("go forward", "go forward"), () -> {
             run.session().goForward();
-            run.session().settle();
             LayoutChecks.measure(run);
         });
     }

@@ -22,8 +22,8 @@ final class BrowserlessHistory {
 
     private final List<Entry> entries = new ArrayList<>();
     private int current = -1;
-    /** The next navigation loads a page: set while the window opens an address. */
-    private boolean pageLoading;
+    /** Whether the window is opening an address: its navigation begins a page load. */
+    private boolean openingAddress;
     /** Going back or forward: the navigation that brings an entry back adds none. */
     private boolean traversing;
 
@@ -33,12 +33,12 @@ final class BrowserlessHistory {
     }
 
     /** Runs a navigation that loads a page, as opening an address does. */
-    void pageLoad(Runnable navigation) {
-        pageLoading = true;
+    void openAddress(Runnable navigation) {
+        openingAddress = true;
         try {
             navigation.run();
         } finally {
-            pageLoading = false;
+            openingAddress = false;
         }
     }
 
@@ -46,8 +46,8 @@ final class BrowserlessHistory {
         if (traversing || trigger == NavigationTrigger.HISTORY || trigger == NavigationTrigger.REFRESH) {
             return;
         }
-        boolean pageLoad = pageLoading;
-        pageLoading = false;
+        boolean pageLoad = openingAddress;
+        openingAddress = false;
         if (current >= 0 && entries.get(current).location().getPathWithQueryParameters()
                 .equals(location.getPathWithQueryParameters())) {
             // the location shown: a browser replaces its entry, and a page load begins with it from now on
@@ -60,10 +60,19 @@ final class BrowserlessHistory {
     }
 
     /**
-     * Moves {@code by} entries, -1 back or +1 forward, and brings the entry back with {@code show}: its location, and
-     * whether it is on another page, to load anew. Nothing when there is no entry there, as a browser does.
+     * Goes one entry back and brings it back with {@code show}: its location, and whether it is on another page, to
+     * load anew. Nothing when there is no entry before, as a browser does.
      */
-    void move(int by, BiConsumer<Location, Boolean> show) {
+    void back(BiConsumer<Location, Boolean> show) {
+        move(-1, show);
+    }
+
+    /** Goes one entry forward, as {@link #back}. */
+    void forward(BiConsumer<Location, Boolean> show) {
+        move(1, show);
+    }
+
+    private void move(int by, BiConsumer<Location, Boolean> show) {
         int target = current + by;
         if (target < 0 || target >= entries.size()) {
             return;

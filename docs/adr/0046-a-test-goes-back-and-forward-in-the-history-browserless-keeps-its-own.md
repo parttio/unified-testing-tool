@@ -21,5 +21,6 @@ status: accepted
 ## Consequences
 
 - `AdapterSession` gets `goBack()` and `goForward()`, defaults that throw, so that an adapter outside this repository keeps compiling.
-- Browserless doesn't run a page's own script: a page that changes the history itself, such as with `history.pushState` from JavaScript, is seen in a browser only.
+- Browserless sees the history through the router's navigations only. A page that changes the history otherwise, with `history.pushState` from its own script or with Flow's `Page.getHistory().pushState(..)` or `replaceState(..)` from Java, which run in the browser, is seen in a browser only.
+- Browserless follows every link inside the UI, also one that loads a page in a browser (`router-ignore`): only `navigate(..)` opens a page there, so back from such a link keeps the UI on Browserless.
 - The Unified Report's tests press the browser's Back on the Compare page, where the port clicked the report's Back link.

@@ -30,7 +30,7 @@ Spec: [3. Navigation](../spec/03-navigation.md), [11. Users](../spec/11-users.md
 --8<-- "unified-test-demo/src/test/java/demo/NavigationTest.java:goesBackAndForward"
 ```
 
-Back to a view the user reached by a link or a button stays in the same UI, so a dialog attached to the UI is still open. Back from a page that `navigate` opened loads the page before it anew, as a browser does. Browserless keeps a history of its own the same way.
+Back to a view the user reached by a link or a button stays in the same UI, so a dialog attached to the UI is still open. Back from a page that `navigate` opened loads the page before it anew, as a browser does. Browserless keeps a history of its own the same way, but follows every link inside the UI, also one that loads a page in a browser.
 
 ## Checking where the page is
 
