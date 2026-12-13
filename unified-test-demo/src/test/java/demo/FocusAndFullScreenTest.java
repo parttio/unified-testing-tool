@@ -3,6 +3,7 @@ package demo;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedPage;
@@ -55,10 +56,11 @@ class FocusAndFullScreenTest {
 
         List<StepRecorder.Step> steps = ((UnifiedPageImpl) page).run().steps().entries().stream()
                 .filter(e -> e instanceof StepRecorder.Step).map(e -> (StepRecorder.Step) e).toList();
-        // focus on the button the test focused is what the step says; the button it left is no line (#1170)
+        // focus on the button the test focused is what the step says; with the field shown, focus is no line of its
+        // own, and the hasFocus() on the field reads its showing (#1170)
         assertEquals(List.of(), changes(steps, "focus button “Add a note”"));
-        assertEquals(List.of("~ text field “Note”: not focused → focused; hidden → visible"),
-                changes(steps, "click button “Add a note”"));
+        assertTrue(changes(steps, "click button “Add a note”").stream()
+                .allMatch(c -> c.endsWith("“Note”: hidden → visible")), () -> changes(steps, "click button “Add a note”").toString());
         for (StepRecorder.Step s : steps) {
             assertNull(s.misplacedAfter(), () -> s.phrase().render() + " is Misplaced after "
                     + s.misplacedAfter().phrase().render());

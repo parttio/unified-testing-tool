@@ -32,9 +32,10 @@ import java.util.regex.Pattern;
  * most 5, and one grid line each for its columns, sort and selection ({@link GridRowsDiff}, #828).</li>
  * <li>Left out: a notification vanishing, whose timed close can't be told from the application's
  * {@code close()}, and the change the action states itself, such as the value {@code fill … with “Alan”} typed,
- * unless the application altered it, such as the focus {@code focus} put on its component. Focus moving is one
- * line, on the component it moved to, {@code ~ text field “Note”: not focused → focused}: the one it left has none,
- * nor has the component any other action acted on, which a click focuses on one Testing Tool and not another (#1170).
+ * unless the application altered it, such as the focus {@code focus} put on its component. Focus moving is a View
+ * Change only when it is all the action changed, one line, on the component it moved to, {@code ~ combo box
+ * “Country”: not focused → focused}: the one it left has none, nor has the component any other action acted on,
+ * which a click focuses on one Testing Tool and not another, nor one that appeared (#1170).
  * Reach is not in the views.</li>
  * </ul>
  *
@@ -417,13 +418,31 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
         List<ViewComponent> appeared = after.components().stream().filter(c -> !pairs.containsKey(c)).toList();
         List<ViewComponent> vanished = before.components().stream().filter(c -> !paired.contains(c)).toList();
 
-        List<ViewChange> changes = new ArrayList<>();
+        // focus is a View Change only when it is all the action changed (#1170): a browser moves it on its own as
+        // a dialog opens or closes or a grid's row is clicked, and Browserless doesn't
         List<ViewChange> stated = new ArrayList<>();
+        List<ViewChange> changes = changes(before, after, pairs, appeared, vanished, action, mask, stated, false);
+        if (changes.isEmpty()) {
+            stated.clear();
+            changes = changes(before, after, pairs, appeared, vanished, action, mask, stated, true);
+        }
+        return new ViewDiff(changes, stated, notRead);
+    }
+
+    /**
+     * The View Changes from {@code before} to {@code after}, with the changes the action states added to
+     * {@code stated}; with where focus moved only when {@code focus}. Focus a {@code focus} put on its component is
+     * stated either way.
+     */
+    private static List<ViewChange> changes(View before, View after, Map<ViewComponent, ViewComponent> pairs,
+            List<ViewComponent> appeared, List<ViewComponent> vanished, Phrase action,
+            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated, boolean focus) {
+        List<ViewChange> changes = new ArrayList<>();
         Map<ViewComponent, Integer> inAppeared = contents(appeared, after.components());
         for (ViewComponent c : after.components()) {
             ViewComponent was = pairs.get(c);
             if (was != null) {
-                changes.addAll(changed(was, c, action, mask, stated));
+                changes.addAll(changed(was, c, action, mask, stated, focus));
             } else if (inAppeared.containsKey(c)) {
                 changes.add(appearedOrVanished(Change.APPEARED, c, inAppeared.get(c)));
             }
@@ -436,7 +455,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
             }
         }
         changes.addAll(containerChanges(before.containers(), after.containers()));
-        return new ViewDiff(changes, stated, notRead);
+        return changes;
     }
 
     // ---------------------------------------------------------------- containers a User Step named (#1162)
@@ -614,6 +633,9 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
                 text.append(" = ").append(quote(c.value()));
             }
             for (String state : c.states()) {
+                if (state.equals("focused")) {
+                    continue; // focus on what appeared is part of its appearing (#1170)
+                }
                 if (summary(state) != null) {
                     text.append(", ").append(state);
                 } else {
@@ -636,7 +658,7 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
      * its own line tells its row count only when they don't (#828).
      */
     private static List<ViewChange> changed(ViewComponent was, ViewComponent is, Phrase action,
-            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated) {
+            java.util.function.UnaryOperator<String> mask, List<ViewChange> stated, boolean focus) {
         GridRowsDiff.Result rows = was.grid() != null && is.grid() != null ? GridRowsDiff.between(was, is) : null;
         List<StateChange> states = new ArrayList<>();
         if (!Objects.equals(was.name(), is.name())) {
@@ -675,6 +697,9 @@ public record ViewDiff(List<ViewChange> changes, List<ViewChange> statedChanges,
         if (!statedStates.isEmpty()) {
             states.removeAll(statedStates);
             stated.add(changedLine(was, statedStates));
+        }
+        if (!focus) {
+            states.removeIf(s -> s.state().equals("focused"));
         }
         if (rows != null && rows.count() != null) {
             states.add(rows.count());

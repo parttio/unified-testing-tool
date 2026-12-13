@@ -276,6 +276,14 @@ class ViewDiffTest {
         assertEquals(List.of("~ text field “Note”: not focused → focused"),
                 lines(view(c(node(1), "button", "Add a note", null, "focused"), c(node(2), "text field", "Note", null)),
                         view(c(node(1), "button", "Add a note", null), c(node(2), "text field", "Note", null, "focused"))));
+        // with another change, focus is none: a browser moves it on its own as a dialog opens or closes
+        assertEquals(List.of("~ text field “Note”: hidden → visible", "- dialog “Delete?”"), lines(
+                view(c(node(1), "button", "Delete", null), c(node(2), "text field", "Note", null, "hidden"),
+                        c(node(3), "dialog", "Delete?", null, "focused")),
+                view(c(node(1), "button", "Delete", null, "focused"), c(node(2), "text field", "Note", null, "focused"))));
+        assertEquals(List.of("+ dialog “Delete?”"), lines(view(c(node(1), "button", "Delete", null, "focused")),
+                view(c(node(1), "button", "Delete", null), c(node(3), "dialog", "Delete?", null, "focused"))),
+                "focus on what appeared is part of its appearing");
         // focus leaving for nothing listed is no View Change
         assertEquals(List.of(), lines(view(c(node(1), "button", "Help", null, "focused")),
                 view(c(node(1), "button", "Help", null))));

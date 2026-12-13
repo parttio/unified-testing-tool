@@ -69,7 +69,7 @@ class AssertionStatusTest {
         recipe.steps.viewDiffs(ViewDiff.viewer(recipe.page.run()));
         // a browser: focus() and a click focus their button, whose listener then focuses the field (#1170)
         recipe.onFocus = c -> recipe.moveFocus(c);
-        recipe.onClick = () -> recipe.moveFocus(recipe.components.get(1));
+        recipe.onClick = () -> recipe.moveFocus(recipe.components.get(1)); // the field was shown already
 
         UnifiedButton addNote = recipe.page.find(UnifiedButton.class).withText("Add a note");
         addNote.focus();
