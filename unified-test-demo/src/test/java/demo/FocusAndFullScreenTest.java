@@ -33,14 +33,13 @@ class FocusAndFullScreenTest {
     // --8<-- [start:isFullScreen]
     @Test
     @RequiresBrowser
-    @DisplayName("Cook mode puts the method in full screen, and a double-click leaves it")
+    @DisplayName("A double-click puts the method in full screen, for cooking, and another leaves it")
     void cookModeIsFullScreen(UnifiedPage page) {
         page.navigate(RecipeView.class);
         UnifiedParagraph method = page.find(UnifiedParagraph.class).withId("method");
-        UnifiedButton cookMode = page.find(UnifiedButton.class).withText("Cook mode");
         assertThat(method).isNotFullScreen();
 
-        cookMode.click();
+        method.doubleClick();
         assertThat(method).isFullScreen();
 
         method.doubleClick();

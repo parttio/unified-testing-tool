@@ -43,7 +43,7 @@ Browserless has no pointer: it fires the events a browser would, so the applicat
 
 Browserless has no browser focus: it checks what it last focused itself, by `focus()`, a click or typing, or what the application focused with `focus()`. Tab moving focus, and a page's own script moving it, are browser-only.
 
-`isFullScreen()` and `isNotFullScreen()` check that the component is, or isn't, the page's full screen: the element the page called `requestFullscreen()` on, not one inside it. A browser lets a page enter full screen only on a user's gesture, such as a click or a [double-click](#hover-and-double-click). They need a real browser (`@RequiresBrowser`):
+`isFullScreen()` and `isNotFullScreen()` check that the component is, or isn't, the page's full screen: the element the page called `requestFullscreen()` on, not one inside it. A browser lets a page enter full screen only on a user's gesture, such as a [double-click](#hover-and-double-click). A `click()` on Selenium is TestBench's JavaScript click, no gesture, so a page can't enter full screen on it there. They need a real browser (`@RequiresBrowser`):
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/FocusAndFullScreenTest.java:isFullScreen"
