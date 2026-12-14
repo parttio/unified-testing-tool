@@ -96,6 +96,14 @@ jobs:
           for name in fix-a-failing-test compare-runs; do
             test -f "$out/$name.webm" && test -f "$out/$name.vtt"
           done
+          # each clip's length, and a warning past a minute (#1110): the remuxed file carries its duration
+          for video in "$out"/*.webm; do
+            seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$video")
+            echo "$(basename "$video"): ${seconds} s"
+            if awk -v s="$seconds" 'BEGIN { exit !(s > 60) }'; then
+              echo "::warning::$(basename "$video") runs ${seconds} s, over a minute"
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.name.outputs.artifact }}
