@@ -601,6 +601,15 @@ The section reports; it fails no test. It can't tell whether a check is the righ
 
 Next to `summary.md`, the Unified API writes `<evidence dir>/report.html`, the **Unified Report**: the same run in a browser *(unreleased: one page with a list and a scenario view, [#1033](https://github.com/parttio/unified-testing-tool/issues/1033))*. Open it after a local run (`target/surefire-reports/unified-evidence/report.html`), or from the evidence artifact a CI run uploaded. It loads nothing from the network: it reads the run's own files next to it (`summary.json` and each `user-steps.json`, copied into `data.js`, and the page's own files in `report/`), so keep the evidence directory together when you download or move it.
 
+*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110): published with the next release)* **Fix a failing test**, in under a minute: the report opens on its To-dos, the first is followed through its four stages, and a recheck from the Review Server turns it green.
+
+<figure>
+<video controls preload="metadata" width="640" src="https://parttio.github.io/unified-testing-tool/videos/fix-a-failing-test.webm">
+<track kind="captions" src="https://parttio.github.io/unified-testing-tool/videos/fix-a-failing-test.vtt" srclang="en" label="English">
+</video>
+<figcaption>Fix a failing test: Understand, See it, Fix, Recheck. Recorded from the release's own report.</figcaption>
+</figure>
+
 **The To do list** *(unreleased, [#1050](https://github.com/parttio/unified-testing-tool/issues/1050), [#1082](https://github.com/parttio/unified-testing-tool/issues/1082))*. A run's report opens on what to do, in the order to do it, from `summary.json`'s [`headline` and `todos`](../spec/12-readable-tests.md#reports):
 
 - **A sentence of what the run found:** `1 test fails and 2 tests may not check what they should. 3 things to do, in this order.`
@@ -641,6 +650,15 @@ The test is the one you came from: *Continue this to-do* on a test's page opens 
 - **A scenario that differs on another Testing Tool**, or in a [Parity Check](parity-check.md): `Passes on Browserless, fails on Playwright at step 3`, or `Passes on both, but Playwright takes other User Steps from step 3`, the tests that differ the same way together. See it opens on **Both runs** *(changed in [#1094](https://github.com/parttio/unified-testing-tool/issues/1094))*: each run a panel with how it ended (`Browserless reference · passed`, `Playwright failed at step 3`), its steps in the same steps list as Test details, the step where the runs part marked `⑂ the runs part here` in both, the failed step with its failure, `Steps 4–8 didn’t run` when it stopped before the other, and *This test on Playwright →* to that test on that run. The Parity Check's hint follows when it has one.
 - **What a Viewport loses** (runs compared at several Viewports): `button “Pay” clipped by div.footer at phone 375 × 667`, for each component the widest reaches and a size loses that needs review, then each Layout Finding at a size. See it opens on **Both sizes**: **At each Viewport** for that test, the point the To-do is about open and the others folded *(unreleased, [#1097](https://github.com/parttio/unified-testing-tool/issues/1097))*. Each point where the run measured the layout shows the widest's screenshot and that size's side by side, then its Layout Findings (`⚠ the page scrolls sideways by 40 px at phone 375 × 667`), the components the widest reaches and that size doesn't (`− button “Pay” clipped by div.footer at phone 375 × 667, needs review`), and those Vaadin tucks away on purpose, such as in the AppLayout drawer or the MenuBar overflow, as explained, not lost (`◌ button “Menu” hidden in the AppLayout drawer at phone 375 × 667: explained, …`). Above the points, `⑂ At phone 375 × 667 the steps part from the widest’s at step 3: …` says where the sizes take other steps; the points after it say *not compared*. **Both runs** shows the two sizes' steps as panels, as above.
 - **Recheck** gives the line that runs the tests again on both Testing Tools (the reference first, then the other compared with it through `vaadin.testing.user-steps.compare-dir`), or at both Viewports and then `CompareRuns`, into `target/unified-recheck/`, and names the report to open after it. The Review Server runs one Testing Tool and one Viewport at a time, so this one stays a line to run, served or not ([ADR 0040](../adr/0040-a-review-server-started-by-a-build-goal-runs-only-the-runs-own-build-lines.md)).
+
+*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110): published with the next release)* **Compare runs**: the same tests on Browserless and Playwright, compared in one report, down to the step where the runs part.
+
+<figure>
+<video controls preload="metadata" width="640" src="https://parttio.github.io/unified-testing-tool/videos/compare-runs.webm">
+<track kind="captions" src="https://parttio.github.io/unified-testing-tool/videos/compare-runs.vtt" srclang="en" label="English">
+</video>
+<figcaption>Compare runs: the one test that ends differently, and where its two runs part.</figcaption>
+</figure>
 
 <a id="the-compare-page"></a>**The Compare page** *(unreleased, [#1094](https://github.com/parttio/unified-testing-tool/issues/1094))*. Runs compared, whether two Testing Tools, a [Parity Check](parity-check.md) or one Testing Tool at several Viewports, have one **Compare** page in the main menu (`report.html#view=compare`), counted in words: `1 difference`. Each comparison is the same table of tests × runs:
 

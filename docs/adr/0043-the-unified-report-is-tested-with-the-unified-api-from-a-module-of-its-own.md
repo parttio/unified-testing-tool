@@ -67,3 +67,4 @@ The prototype drove the report's "fix a failing test" flow on Playwright, with 1
   - the browser's Back and Forward (#1142).
 
   Blocking the ports would have kept the raw tests, and kept the API's gaps unlisted, for as long as the slowest ticket. So the Consequence above, "the raw tests keep catching it", no longer holds: until those tickets land, those checks are weaker than the raw tests were. Product Videos from these tests (#1110) are still to come.
+- _Amended 2026-12-14 in [#1110](https://github.com/parttio/unified-testing-tool/issues/1110):_ the Product Videos from these tests have come: `FixAFailingTestTest` and `ComparedToolsTest#comparesTwoRuns` are recorded on each release (ADR 0042).

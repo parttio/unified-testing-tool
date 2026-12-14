@@ -1,0 +1,140 @@
+name: Product Videos
+
+# The Unified Report's Product Videos (#1110, ADR 0042): recorded from the code's own report tests
+# (unified-test-report-it, ADR 0043) and voiced.
+# - Published: when a release is published, or dispatched with its tag, the clips are attached to that release and
+#   the docs are deployed with them. A workflow of its own, started by the published release rather than by the
+#   tag, so a failing recording never holds up the Release workflow's Maven Central publish, and the release exists
+#   to attach the clips to.
+# - Draft: on a pull request labelled "product-videos", or dispatched without a tag, the clips are only a workflow
+#   artifact, product-videos-draft-<short sha>, kept 14 days. Nothing is attached or deployed.
+on:
+  release:
+    types: [published]
+  pull_request:
+    types: [labeled, synchronize, opened, reopened]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: >-
+          A release tag (unified-test-<version>) to record, attach the clips to and deploy the docs with. Empty: a
+          draft of the dispatched branch, as an artifact only.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  # empty for a draft
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  # The tests that are the clips, each saving its video under target/product-videos/ (saveAs)
+  CLIPS: FixAFailingTestTest,ComparedToolsTest#comparesTwoRuns
+  # Piper's en_US "lessac" medium voice (#1112), from the Piper project's own voices: check its licence allows a
+  # published video before changing it
+  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+
+jobs:
+  record:
+    name: Record and voice
+    # a pull request records only with the label, and once per push or labelling; a dispatch's tag is a release's
+    if: >-
+      github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'product-videos')
+      && (github.event.action != 'labeled' || github.event.label.name == 'product-videos')
+      || github.event_name == 'release' && startsWith(github.event.release.tag_name, 'unified-test-')
+      || github.event_name == 'workflow_dispatch' && (inputs.tag == '' || startsWith(inputs.tag, 'unified-test-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # on the job, not the workflow: a run whose job the label gate skips must not cancel the one that records
+    concurrency:
+      group: product-videos-${{ github.event_name == 'pull_request' && github.ref || 'published' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - name: The artifact's name
+        id: name
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$TAG" ]; then echo "artifact=product-videos" >> "$GITHUB_OUTPUT"
+          else echo "artifact=product-videos-draft-${SHA::7}" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests -pl unified-test-report-it -am
+      # each clip is a Unified UI Test, recorded on Playwright at 1280x720; its captions are written beside it
+      - name: Record the clips
+        run: mvn -B -ntp test -pl unified-test-report-it -Dtest="$CLIPS" -Dvaadin.testing.video=on
+      # the runner's own Python refuses a system-wide pip install
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Piper
+        run: python3 -m pip install --quiet 'piper-tts==1.9.1'
+      - uses: ./.github/actions/voice-product-video
+        with:
+          videos: unified-test-report-it/target/product-videos/*.webm
+          engine: piper
+          voice: ${{ env.VOICE }}
+      - name: The voiced clips under their own names, with their captions
+        run: |
+          out="$RUNNER_TEMP/clips"
+          mkdir -p "$out"
+          for video in unified-test-report-it/target/product-videos/*.voiced.webm; do
+            name=$(basename "$video" .voiced.webm)
+            cp "$video" "$out/$name.webm"
+            cp "${video%.voiced.webm}.vtt" "$out/$name.vtt"
+          done
+          ls -l "$out"
+          for name in fix-a-failing-test compare-runs; do
+            test -f "$out/$name.webm" && test -f "$out/$name.vtt"
+          done
+          # each clip's length, and a warning past a minute (#1110): the remuxed file carries its duration
+          for video in "$out"/*.webm; do
+            seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$video")
+            echo "$(basename "$video"): ${seconds} s"
+            if awk -v s="$seconds" 'BEGIN { exit !(s > 60) }'; then
+              echo "::warning::$(basename "$video") runs ${seconds} s, over a minute"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ runner.temp }}/clips/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-product-videos
+          path: unified-test-report-it/target/surefire-reports/
+
+  publish:
+    name: Attach to the release and deploy the docs
+    needs: record
+    # a published release, or a dispatch with its tag: never a draft, never a pull request
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # attach the clips to the release
+      actions: write    # read this run's artifact, and start the Docs workflow
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARTIFACT: ${{ needs.record.outputs.artifact }}
+    steps:
+      - name: Attach the clips to the release
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir clips
+          gh release upload "$TAG" clips/*.webm clips/*.vtt --clobber --repo "$GITHUB_REPOSITORY"
+      # the Docs workflow adds the newest release's clips to the site (docs.yml)
+      - name: Deploy the docs with them
+        run: gh workflow run docs.yml --ref main --repo "$GITHUB_REPOSITORY"
