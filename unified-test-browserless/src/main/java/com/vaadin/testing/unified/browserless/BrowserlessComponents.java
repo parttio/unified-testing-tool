@@ -209,12 +209,9 @@ final class BrowserlessComponents {
         register(Checkbox.class, new Support() {
             @Override
             public boolean setValue(Component component, Object value, BrowserlessUIContext window) {
-                // CheckboxTester has check() and uncheck() instead of setValue
-                boolean checked = Boolean.TRUE.equals(value);
-                Checkbox checkbox = (Checkbox) component;
-                if (checkbox.getValue() != checked) {
-                    checkbox.setIndeterminate(false); // as the browser does when a user clicks it
-                    invoke(window.test(component), checked ? "check" : "uncheck");
+                // a user checks a checkbox with a click, which bubbles (#1178); one in that state already: no click
+                if (((Checkbox) component).getValue() != Boolean.TRUE.equals(value)) {
+                    BrowserlessClientValues.clickToggle(component, window);
                 }
                 return true;
             }

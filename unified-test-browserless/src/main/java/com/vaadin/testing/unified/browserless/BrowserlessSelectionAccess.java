@@ -11,10 +11,12 @@ import com.vaadin.flow.component.combobox.MultiSelectComboBox;
 import com.vaadin.flow.component.combobox.MultiSelectComboBoxTester;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroupTester;
+import com.vaadin.flow.data.binder.HasItemComponents;
 import com.vaadin.testing.unified.spi.SelectionAccess;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Selection on Browserless through the testers, which work with item labels. Labels come from the
@@ -61,6 +63,14 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
                 : ((MultiSelectComboBoxTester) tester()).getSuggestions();
     }
 
+    /** The radio button of the item with this label: Flow's own component, a child of the group. */
+    private Optional<Component> radioButton(String label) {
+        return component.getChildren()
+                .filter(c -> c instanceof HasItemComponents.ItemComponent<?> item
+                        && Objects.equals(label, labels().apply(item.getItem())))
+                .findFirst();
+    }
+
     @Override
     public void select(String label) {
         session.act(component, () -> {
@@ -68,7 +78,10 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
                 case ComboBoxTester t -> t.selectItem(label);
                 case MultiSelectComboBoxTester<?, ?> t -> new PickingTester<>((MultiSelectComboBox<Object>) component)
                         .pick(label);
-                case RadioButtonGroupTester t -> t.selectItem(label);
+                case RadioButtonGroupTester t -> radioButton(label).ifPresentOrElse(
+                        // a user picks a radio button with a click, which bubbles (#1178)
+                        radio -> BrowserlessClientValues.clickToggle(radio, session.window()),
+                        () -> t.selectItem(label)); // none with that label: the tester says so
                 default -> throw new UnsupportedOperationException(component.getClass().getName());
             }
             BrowserlessCustomFields.changed(component);

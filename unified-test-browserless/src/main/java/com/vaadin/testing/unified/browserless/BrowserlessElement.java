@@ -271,8 +271,11 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
         }
         session.act(component, () -> {
             ComponentTester<?> tester = tester();
-            if (overridesClick(tester)) {
-                invokeTester("click"); // an Anchor navigates, a Checkbox or RadioButton toggles, a SideNav expands
+            if (BrowserlessClientValues.isToggle(component)) {
+                // a Checkbox, Switch or RadioButton: its click bubbles, then it toggles (#1178)
+                BrowserlessClientValues.clickToggle(component, session.window());
+            } else if (overridesClick(tester)) {
+                invokeTester("click"); // an Anchor navigates, a SideNav expands
             } else if (tester.getClass() != ComponentTester.class) {
                 // a component's own tester (Button, H1, ...): its usability checks, and focus moved as a click does
                 tester.ensureComponentIsUsable();

@@ -22,6 +22,14 @@ final class SeleniumSelectionAccess implements SelectionAccess {
 
     enum Kind { COMBO_BOX, MULTI_SELECT_COMBO_BOX, RADIO_BUTTON_GROUP }
 
+    /**
+     * A script function that clicks a checkbox's or radio button's input as a user's click does (#1178): a
+     * {@code click} with a single click's {@code detail}, bubbling, which toggles the input and ends with
+     * {@code change}, as {@code HTMLElement.click()} would with a {@code detail} of 0.
+     */
+    static final String CLICK_INPUT = "(t => t.querySelector(':scope > [slot=\"input\"]').dispatchEvent(new MouseEvent("
+            + "'click', { bubbles: true, cancelable: true, composed: true, detail: 1 })))";
+
     private final SeleniumSession session;
     private final WebElement element;
     private final Kind kind;
@@ -176,11 +184,17 @@ final class SeleniumSelectionAccess implements SelectionAccess {
                     multi.closePopup();
                 }
                 case RADIO_BUTTON_GROUP -> {
-                    RadioButtonGroupElement group = session.testBench(element).wrap(RadioButtonGroupElement.class);
-                    group.selectByText(label);
-                    // selectByText sets the radio button's checked property only; a user's click ends with
-                    // change, which an enclosing CustomField takes its value from (#693)
-                    group.dispatchEvent("change", Map.of("bubbles", true, "composed", true));
+                    // a user picks a radio button with a click (#1178), which the group's and its ancestors' click
+                    // listeners hear and which ends with change, which an enclosing CustomField takes its value
+                    // from (#693). Not TestBench's selectByText, which sets the radio button's checked property
+                    // only. The radio button is found as selectByText finds it: by its label's text.
+                    if (!Boolean.TRUE.equals(session.js("const radio = Array.from(arguments[0]"
+                            + ".querySelectorAll('vaadin-radio-button')).find(r => { const l = r.querySelector('label');"
+                            + " return l && l.textContent === arguments[1]; });"
+                            + " if (!radio) { return false; } " + CLICK_INPUT + "(radio); return true;",
+                            element, label))) {
+                        throw new java.util.NoSuchElementException("No radio button found with text '" + label + "'");
+                    }
                 }
             }
         });

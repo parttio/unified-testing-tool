@@ -184,11 +184,12 @@ final class SeleniumComponents {
         register(Checkbox.class, new Support() {
             @Override
             public boolean setValue(WebElement element, Object value, SeleniumSession session) {
-                // TestBench's setChecked: the property, then change; plus what a click does to indeterminate,
-                // in the same script so it costs no extra round trip
-                session.js("if (arguments[0].checked !== arguments[1]) { arguments[0].indeterminate = false; }"
-                        + " arguments[0].checked = arguments[1];", element, Boolean.TRUE.equals(value));
-                session.testBench(element).dispatchEvent("change", Map.of("bubbles", true));
+                // a user checks a checkbox with a click (#1178), which its own and its ancestors' click listeners
+                // hear, and which toggles it and ends with change: dispatched on its input, with a click's detail,
+                // in one script. Not TestBench's setChecked, which sets the property and fires no click. Not a
+                // WebDriver click, which lands in the middle of a checkbox wider than its box and label (#328).
+                session.js("if (arguments[0].checked !== arguments[1]) { " + SeleniumSelectionAccess.CLICK_INPUT
+                        + "(arguments[0]); }", element, Boolean.TRUE.equals(value));
                 return true;
             }
         });

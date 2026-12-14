@@ -4,23 +4,30 @@ import com.vaadin.flow.component.ClickNotifier;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.checkbox.Switch;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Section;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The pointer (#1137): a word whose definition shows while the pointer rests on it, and a recipe a double-click
  * marks as a favourite, where a single click only hints at the double-click (#1155), all heard by the application's
  * own listeners. A click bubbles to its ancestors' click listeners (#1168): a step ticked off by a click on its words,
- * and a card, a Composite, that hears the click on its button once. Focus and full screen (#1138): a note the
- * application focuses when the user adds one, and a cook mode: a double-click puts the method in full screen, and
- * another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
+ * and a card, a Composite, that hears the click on its button once. Ticking an ingredient off the shopping list,
+ * picking a stock and switching soaking on are clicks too (#1178), heard by the component and the list around it.
+ * Focus and full screen (#1138): a note the application focuses when the user adds one, and a cook mode: a
+ * double-click puts the method in full screen, and another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
  * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
  */
 @AnonymousAllowed
@@ -64,6 +71,25 @@ public class RecipeView extends VerticalLayout {
         RecipeCard card = new RecipeCard(save);
         card.addClickListener(e -> heard.setText(heard.getText() + ", then the card"));
 
+        // the shopping list: checking an ingredient off is a click, heard by the checkbox, then by the list (#1178)
+        Paragraph shopping = new Paragraph("Nothing heard");
+        shopping.setId("shopping");
+        List<String> heardBy = new ArrayList<>();
+        Consumer<String> hear = who -> {
+            heardBy.add(who);
+            shopping.setText("Heard by " + String.join(", then ", heardBy));
+        };
+        Checkbox lentils = new Checkbox("Red lentils");
+        lentils.addClickListener(e -> hear.accept("the checkbox"));
+        // a single click runs no double-click listener, on a checkbox too (#1155)
+        lentils.addDoubleClickListener(e -> hear.accept("a double-click"));
+        RadioButtonGroup<String> stock = new RadioButtonGroup<>("Stock", "Vegetable", "Chicken");
+        stock.getElement().addEventListener("click", e -> hear.accept("the stock"));
+        Switch soak = new Switch("Soak overnight");
+        soak.addClickListener(e -> hear.accept("the switch"));
+        Div shoppingList = new Div(lentils, stock, soak);
+        shoppingList.addClickListener(e -> hear.accept("the list"));
+
         TextField note = new TextField("Note");
         note.setVisible(false);
         Button addNote = new Button("Add a note", e -> {
@@ -91,7 +117,7 @@ public class RecipeView extends VerticalLayout {
                 .set("background", "linear-gradient(#d9a066, #8a4b2a)");
 
         add(title, favourite, photo, ingredients, method, glossary, new Paragraph("Serves four."), tip, tipState, step, stepState,
-                card, heard, addNote, note);
+                card, heard, shoppingList, shopping, addNote, note);
     }
 
     /** A card around a recipe's actions: a Composite, whose element is its content's (#1168). */
