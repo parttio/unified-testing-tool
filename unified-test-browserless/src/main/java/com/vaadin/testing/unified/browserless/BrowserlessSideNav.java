@@ -76,10 +76,7 @@ final class BrowserlessSideNav {
 
         @Override
         public void toggle() {
-            session.act(item, () -> {
-                item.setExpanded(!item.isExpanded());
-                session.window().roundTrip();
-            });
+            session.act(item, () -> BrowserlessSideNav.toggle(item, session));
         }
 
         @Override
@@ -89,8 +86,8 @@ final class BrowserlessSideNav {
     }
 
     /**
-     * A click on an item without a path that holds items, as the web component handles a click on its content: the
-     * click bubbles to the item's ancestors' click listeners, then the item toggles (#1177). False for any other
+     * A click on an item without a path that holds items, as the web component handles a click on its content: after
+     * the usability checks a component's tester runs, the click bubbles to the item's ancestors' click listeners, then the item toggles (#1177). False for any other
      * item, which is clicked as any component is; an item with a path is followed as a link.
      */
     static boolean clickToToggle(SideNavItem item, BrowserlessSession session) {
@@ -98,11 +95,20 @@ final class BrowserlessSideNav {
             return false;
         }
         session.act(item, () -> {
+            // a click as on any component with a tester: its usability checks, and focus moved as a click does
+            session.window().test(item).ensureComponentIsUsable();
+            UI ui = BrowserlessKeys.moveFocusTo(item);
             BrowserlessPointer.click(item);
-            item.setExpanded(!item.isExpanded()); // as the web component sends it to the server
-            session.window().roundTrip();
+            BrowserlessKeys.flushFocus(ui);
+            toggle(item, session);
         });
         return true;
+    }
+
+    /** Shows or hides its child items: the {@code expanded} property the web component sends to the server. */
+    private static void toggle(SideNavItem item, BrowserlessSession session) {
+        item.setExpanded(!item.isExpanded());
+        session.window().roundTrip();
     }
 
     /**

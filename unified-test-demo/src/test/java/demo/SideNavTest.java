@@ -57,16 +57,22 @@ class SideNavTest {
     }
 
     @Test
-    @DisplayName("The user expands Admin, and the navigation around the item hears the click")
+    @DisplayName("The user expands and collapses Admin, and the navigation around the item hears each click")
     void clicksAnItemWithoutAPathInANavigationThatHearsClicks(UnifiedPage page) {
         page.navigate(ShopHomeView.class);
 
-        // an item without a path: its click bubbles to the navigation's click listener, then the item expands (#1177)
-        page.find(UnifiedSideNavItem.class).withLabel("Admin").click();
+        UnifiedSideNavItem admin = page.find(UnifiedSideNavItem.class).withLabel("Admin");
+        UnifiedParagraph clicks = page.find(UnifiedParagraph.class).withId("navigation-clicks");
 
-        assertThat(page.find(UnifiedSideNavItem.class).withLabel("Admin")).isExpanded();
+        // an item without a path: its click bubbles to the navigation's click listener, then the item expands (#1177)
+        admin.click();
+        assertThat(admin).isExpanded();
         assertThat(page).isAt(ShopHomeView.class);
-        assertThat(page.find(UnifiedParagraph.class).withId("navigation-clicks")).hasText("Clicks in the navigation: 1");
+        assertThat(clicks).hasText("Clicks in the navigation: 1");
+
+        admin.click(); // and collapses, the navigation hearing that click too
+        assertThat(admin).isCollapsed();
+        assertThat(clicks).hasText("Clicks in the navigation: 2");
     }
 
     // --8<-- [start:clicksANestedItem]
