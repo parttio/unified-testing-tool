@@ -30,11 +30,11 @@ env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
   # The tests that are the clips, each saving its video under target/product-videos/ (saveAs)
   CLIPS: FixAFailingTestTest,ComparedToolsTest#comparesTwoRuns
-  # Piper's en_US "lessac" medium voice (#1112), from the Piper project's own voices. Its MODEL_CARD names the Lessac
-  # Blizzard 2013 corpus, licensed for "research and exploration of speech technologies" only, so it isn't cleared
-  # for published clips (#1186; docs/research/piper-licences.md). Another voice is the owner's call: check that its
-  # MODEL_CARD's licence, and that of any voice it was fine-tuned from, allow a published video.
-  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+  # Piper's en_US "ljspeech" medium voice (#1189): trained from scratch on the LJ Speech dataset, public domain, and
+  # on Piper's commercial-use list. Pinned to a revision after Piper's late-2026 retrains, since a retrained voice
+  # keeps its name. The record job checks its MODEL_CARD first. Another voice: check that its MODEL_CARD's licence,
+  # and that of any voice it was fine-tuned from, allow a published video (#1186; docs/research/piper-licences.md).
+  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx
 
 jobs:
   record:
@@ -62,6 +62,18 @@ jobs:
         run: |
           if [ -n "$TAG" ]; then echo "artifact=product-videos" >> "$GITHUB_OUTPUT"
           else echo "artifact=product-videos-draft-${SHA::7}" >> "$GITHUB_OUTPUT"; fi
+      # first, so a voice whose licence doesn't allow a published clip fails the job before anything is recorded
+      # (#1189): the MODEL_CARD beside VOICE, at its revision, must name the public-domain LJ Speech dataset
+      - name: Check the voice's licence
+        run: |
+          card="$RUNNER_TEMP/MODEL_CARD"
+          curl -fsSL -D "$card.headers" "${VOICE%/*}/MODEL_CARD" -o "$card"
+          grep -i '^x-repo-commit' "$card.headers" || true
+          cat "$card"
+          if ! grep -q 'keithito.com/LJ-Speech-Dataset' "$card" || ! grep -qi 'License: public domain' "$card"; then
+            echo "::error::The voice's MODEL_CARD doesn't name the LJ Speech dataset, public domain: check its licence"
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
