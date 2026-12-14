@@ -12,9 +12,10 @@ A line whose speech is longer than its cue is sped up a little (at most --max-sp
 the next line starts once it has ended, and the script says so.
 
 Engines, run as programs, never bundled:
-- espeak-ng (GPL; apt install espeak-ng): small and robotic. --voice is a voice name such as en-us.
-- piper (MIT; pip install piper-tts): natural. --voice is a model file (.onnx, its .onnx.json beside it); check
-  the model's own licence before you publish a video.
+- espeak-ng (GPL-3.0-or-later; apt install espeak-ng): small and robotic. --voice is a voice name such as en-us.
+- piper (GPL-3.0-or-later since 1.3.0; pip install piper-tts): natural. --voice is a model file (.onnx, its
+  .onnx.json beside it); check that the model's MODEL_CARD, and that of any voice it was fine-tuned from, allow
+  a published video.
 
 Needs ffmpeg and ffprobe on the PATH. Standard library only.
 """

@@ -8,12 +8,13 @@ inputs:
       The Product Videos to voice: a glob, from the working directory. A video with no .vtt beside it is skipped.
     default: '**/unified-evidence/**/video.webm'
   engine:
-    description: 'espeak-ng (GPL, from apt, robotic) or piper (MIT, from PyPI, natural)'
+    description: 'espeak-ng (GPL-3.0-or-later, from apt, robotic) or piper (GPL-3.0-or-later, from PyPI, natural)'
     default: espeak-ng
   voice:
     description: >-
       espeak-ng: a voice name, such as en-us. piper: a model file (.onnx, its .onnx.json beside it) or its https URL,
-      downloaded with its .onnx.json. Check a model's own licence before you publish a video.
+      downloaded with its .onnx.json. Piper grants no licence over its voices: check that the model's MODEL_CARD,
+      and that of any voice it was fine-tuned from, allow a published video (#1186).
     default: ''
   max-speed:
     description: 'How much a line may be sped up to fit its cue'
