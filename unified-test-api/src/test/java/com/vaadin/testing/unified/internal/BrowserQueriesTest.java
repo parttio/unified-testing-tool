@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.vaadin.testing.unified.spi.Filter;
 import java.util.List;
@@ -123,5 +124,18 @@ class BrowserQueriesTest {
         assertEquals(new BrowserQueries.JsRegex("^(?:a\\\\Qb)$", ""), BrowserQueries.jsRegex("a\\\\Qb"));
         assertEquals(new BrowserQueries.JsRegex("^(?:\\$5\\.00 \\/ month)$", ""),
                 BrowserQueries.jsRegex("\\Q$5.00 / month"));
+    }
+
+    @Test
+    void noScriptBindsAConstToAScriptDeclaredAfterIt() throws IllegalAccessException {
+        // A script built with formatted(..) when the class loads embeds "null" for a script declared below it (#1173).
+        for (java.lang.reflect.Field field : BrowserQueries.class.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
+                field.setAccessible(true);
+                String script = (String) field.get(null);
+                assertFalse(script.matches("(?s).*\\bconst \\w+ = null;.*"),
+                        field.getName() + " binds a const to a null script");
+            }
+        }
     }
 }

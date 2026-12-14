@@ -9,7 +9,7 @@ import java.util.Set;
 /**
  * Which states a component shows, by its tag (spec 12, "Findable View"; ADR 0027), and reading them one by one
  * through the Unified Element, for a Testing Tool whose facts don't read them in their round trip. A browser reads
- * the same with {@link BrowserQueries#STATE}.
+ * the same with {@link BrowserQueries#stateScript}.
  */
 public final class ComponentStates {
     private ComponentStates() {}

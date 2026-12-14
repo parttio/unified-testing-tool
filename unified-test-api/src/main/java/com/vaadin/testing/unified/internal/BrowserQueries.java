@@ -754,6 +754,9 @@ public final class BrowserQueries {
             }""".formatted(ACCESSIBLE_NAME, jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_TAGS),
                     jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_ROLES));
 
+    /** A grid summary function that reads none: {@link #FACTS}' one. */
+    public static final String NO_GRID_SUMMARY = "g => null";
+
     /**
      * Browser function {@code e => [visible, enabled, value, checked, invalid, errorMessage, readOnly, required,
      * opened, selectedTab]}: what {@link com.vaadin.testing.unified.spi.ElementFacts.State} holds, by the element's
@@ -764,19 +767,13 @@ public final class BrowserQueries {
      * Item Names ({@link #ITEM_NAME}); a selected tab is its Item Name.
      * <p>
      * Then {@code count, columnHeaders}: a message list's message count, as {@link #MESSAGES} counts them, or a
-     * grid's {@code [rowCount, headerCandidates]} as the Testing Tool's grid summary function reads them
-     * ({@link #stateScript}); both null for anything else, or when the grid can't be read so (#840). Without one,
-     * as here, a grid's are null. Then a grid's loaded rows ({@link #GRID_ROWS}), the states the page marks on the
-     * element with ARIA ({@link #ARIA}), and last whether it has focus ({@link #HAS_FOCUS}, #1170).
-     */
-    public static final String STATE = stateScript(BrowserQueries.NO_GRID_SUMMARY);
-
-    /** A grid summary function that reads none: {@link #STATE}'s. */
-    public static final String NO_GRID_SUMMARY = "g => null";
-
-    /**
-     * {@link #STATE}, with this grid summary function: {@code g => [rowCount, headerCandidates] | null} for an
-     * element with {@code _getColumns()}, a grid. {@code headerCandidates} holds, for each column its
+     * grid's {@code [rowCount, headerCandidates]} as {@code gridSummary}, the Testing Tool's grid summary function,
+     * reads them; both null for anything else, or when the grid can't be read so (#840). With
+     * {@link #NO_GRID_SUMMARY}, a grid's are null. Then a grid's loaded rows ({@link #GRID_ROWS}), the states the
+     * page marks on the element with ARIA ({@link #ARIA}), and last whether it has focus ({@link #HAS_FOCUS}, #1170).
+     * <p>
+     * {@code gridSummary} is {@code g => [rowCount, headerCandidates] | null} for an element with
+     * {@code _getColumns()}, a grid. {@code headerCandidates} holds, for each column its
      * {@link com.vaadin.testing.unified.spi.GridAccess#columnHeaders()} lists, the raw header texts that column's
      * header may be read from: the Testing Tool's header rule then picks one
      * ({@link #facts(Object, java.util.function.Function)}). Null, or a throw, when the grid can't be read the way
@@ -986,9 +983,9 @@ public final class BrowserQueries {
      * id, node, state, gridCells, ancestors, decorative]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
      * messages and the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
-     * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state {@link #STATE}'s, which
-     * reads no grid summary ({@link #factsScript} reads one), the grid cells {@link #GRID_CELLS}', the nodes
-     * around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
+     * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state
+     * {@link #stateScript}'s with {@link #NO_GRID_SUMMARY} ({@link #factsScript} reads a grid summary), the grid
+     * cells {@link #GRID_CELLS}', the nodes around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
      */
     public static final String FACTS = factsScript(NO_GRID_SUMMARY);
 
