@@ -3,6 +3,7 @@ package demo;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSection;
@@ -13,7 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Hover and double-click on every Testing Tool (#1137): the application's listeners hear the pointer. A single click
- * is told apart from a double-click, as a browser does (#1155).
+ * is told apart from a double-click, as a browser does (#1155), and bubbles to
+ * its ancestors' click listeners (#1168).
  */
 @UnifiedSpringBootTest
 class PointerTest {
@@ -69,5 +71,25 @@ class PointerTest {
 
         page.find(UnifiedSection.class).withText("Tip: add a squeeze of lemon at the end.").click();
         assertThat(tipState).hasText("Tip read");
+    }
+
+    @Test
+    @DisplayName("The user clicks the words of a step, and the step is ticked off")
+    void clicksTheWordsOfAStep(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+
+        // the click bubbles from the words to the step's own click listener, as in a browser (#1168)
+        page.find(UnifiedSpan.class).withText("Chop the onion").click();
+        assertThat(page.find(UnifiedParagraph.class).withId("step-state")).hasText("Step done");
+    }
+
+    @Test
+    @DisplayName("The user saves the recipe, and the card around the button hears the click once")
+    void savesTheRecipe(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+
+        // a listener on the button, then one on its card, a Composite: each runs once, as in a browser (#1168)
+        page.find(UnifiedButton.class).withText("Save the recipe").click();
+        assertThat(page.find(UnifiedParagraph.class).withId("heard")).hasText("Heard by the button, then the card");
     }
 }

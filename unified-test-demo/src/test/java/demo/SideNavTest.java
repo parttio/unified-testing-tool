@@ -11,6 +11,7 @@ import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSideNav;
 import com.vaadin.testing.unified.component.UnifiedSideNavItem;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
@@ -42,6 +43,18 @@ class SideNavTest {
         assertThat(page.find(UnifiedSideNavItem.class).withLabel("Orders")).isCurrent();
     }
     // --8<-- [end:clicksASideNavItem]
+
+    @Test
+    @DisplayName("The user opens Orders, and the navigation around the item hears the click")
+    void clicksAnItemInANavigationThatHearsClicks(UnifiedPage page) {
+        page.navigate(ShopHomeView.class);
+
+        // the item's click bubbles to the navigation's click listener, then the item navigates (#1168)
+        page.find(UnifiedSideNavItem.class).withLabel("Orders").click();
+
+        assertThat(page).isAt(ShopOrdersView.class);
+        assertThat(page.find(UnifiedParagraph.class).withId("navigation-clicks")).hasText("Clicks in the navigation: 1");
+    }
 
     // --8<-- [start:clicksANestedItem]
     @Test

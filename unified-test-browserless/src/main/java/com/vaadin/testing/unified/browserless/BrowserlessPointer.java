@@ -9,8 +9,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The pointer on Browserless (#1137). There is no mouse, so a hover and a double-click fire the DOM events a
  * browser's pointer would, at the application's own listeners ({@code addEventListener("mouseenter", ..)},
- * {@code addDoubleClickListener}), and a click fires a click's, with the data Flow's click-count filters read. Only
- * {@link #hover} moves this pointer; a click doesn't.
+ * {@code addDoubleClickListener}), and a click fires a click's, with the data Flow's click-count filters read,
+ * bubbling as a double-click's do. Only {@link #hover} moves this pointer; a click doesn't.
  */
 final class BrowserlessPointer {
 
@@ -51,12 +51,15 @@ final class BrowserlessPointer {
 
     /**
      * A single click's event, as a browser fires it at the server: a {@code click} whose {@code detail} is 1, on the
-     * target only, as {@code click()} has always gone on Browserless. Flow's click-count filters are evaluated (#1155):
-     * {@code addSingleClickListener} runs, {@code addDoubleClickListener} doesn't. A tester's own click fires its
-     * {@code ClickEvent} past those filters, so it would run both.
+     * target, then bubbling to each of its ancestors (#1168), as the first click of a {@link #doubleClick} does.
+     * Flow's click-count filters are evaluated (#1155): {@code addSingleClickListener} runs,
+     * {@code addDoubleClickListener} doesn't. A tester's own click fires its {@code ClickEvent} past those filters,
+     * so it would run both.
      */
     static void click(Component target) {
-        BasicUtilsKt._fireDomEvent(target, "click", clickData(1));
+        for (Component c : BrowserlessKeys.path(target)) {
+            BasicUtilsKt._fireDomEvent(c, "click", clickData(1));
+        }
     }
 
     /**
@@ -65,9 +68,7 @@ final class BrowserlessPointer {
      * {@code addDoubleClickListener}) are evaluated here, as the browser would for Flow.
      */
     static void doubleClick(Component target) {
-        for (Component c : BrowserlessKeys.path(target)) {
-            BasicUtilsKt._fireDomEvent(c, "click", clickData(1));
-        }
+        click(target);
         for (Component c : BrowserlessKeys.path(target)) {
             BasicUtilsKt._fireDomEvent(c, "click", clickData(2));
         }

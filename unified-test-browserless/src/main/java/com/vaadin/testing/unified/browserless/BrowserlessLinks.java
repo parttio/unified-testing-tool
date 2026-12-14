@@ -70,13 +70,13 @@ record BrowserlessLinks(BrowserlessSession session, Component link) implements L
     @Override
     public void follow() {
         URI uri = URI.create(href());
-        if (newWindowTarget() != null) {
-            // the opener stays where it is; the new window loads the route, as navigate(..) opens it (#1129)
-            session.act(link, () -> session.openFromLink(
-                    path(uri) + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())));
-            return;
-        }
         session.act(link, () -> {
+            BrowserlessPointer.click(link); // a browser's click bubbles, then the browser follows the link (#1168)
+            if (newWindowTarget() != null) {
+                // the opener stays where it is; the new window loads the route, as navigate(..) opens it (#1129)
+                session.openFromLink(path(uri) + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
+                return;
+            }
             // what RouterLinkTester.navigate() and AnchorTester.navigate() do, with an absolute path ("/users") too
             session.window().getUI().navigate(path(uri), QueryParameters.fromString(uri.getRawQuery()));
             session.window().roundTrip();

@@ -91,11 +91,16 @@ final class BrowserlessKeys {
         }
     }
 
-    /** The component and its ancestors, innermost first: the way an event bubbles. */
+    /**
+     * The component and its ancestors, innermost first: the way an event bubbles. A Composite shares its content's
+     * element, so it is left out after its content: the event reaches that element once, as in a browser (#1168).
+     */
     static List<Component> path(Component target) {
         List<Component> path = new ArrayList<>();
         for (Component c = target; c != null; c = c.getParent().orElse(null)) {
-            path.add(c);
+            if (path.isEmpty() || path.get(path.size() - 1).getElement() != c.getElement()) {
+                path.add(c);
+            }
         }
         return path;
     }
