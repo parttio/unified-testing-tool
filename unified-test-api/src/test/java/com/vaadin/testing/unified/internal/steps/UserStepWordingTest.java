@@ -390,6 +390,22 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aConfirmDialogsAnswerNamesTheDialogByItsTextAsTheUserReadsIt() {
+        // issue #1181: the header or message the application set, stripped, each run of whitespace one space
+        fake.add("vaadin-confirm-dialog", "message", " Leave  the\npage? ", "opened", "true", "buttons",
+                "CONFIRM=Leave", "testId", "leave");
+        fake.add("vaadin-confirm-dialog", "header", "\tDelete\n order? ", "message", "It can't be restored.",
+                "opened", "true", "buttons", "CONFIRM=Delete", "testId", "delete");
+
+        fake.page.find(UnifiedConfirmDialog.class).withTestId("leave").confirm();
+        fake.page.find(UnifiedConfirmDialog.class).withTestId("delete").confirm();
+
+        assertEquals(List.of(
+                "confirm “Leave the page?” (test id “leave”)",
+                "confirm “Delete order?” (test id “delete”)"), texts());
+    }
+
+    @Test
     void aConfirmDialogIsFoundByAPatternOfItsMessage() {
         // issue #1166: a message with a count or a name the test only partly knows
         fake.add("vaadin-confirm-dialog", "header", "Delete orders?", "message", "Delete  3 orders?", "opened", "true",
