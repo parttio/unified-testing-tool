@@ -18,8 +18,8 @@ import java.util.Optional;
 /**
  * SideNav and SideNavItem on Browserless (#658), as the web component behaves in a browser: an item is current when
  * its path or one of its aliases matches the page's location, and hidden while an item it is inside is collapsed.
- * Expanding is the {@code expanded} property the web component sends to the server. Following an item's path is
- * {@link BrowserlessLinks}' job.
+ * Expanding is the {@code expanded} property the web component sends to the server. A click on an item without a
+ * path toggles it after the click bubbles. Following an item's path is {@link BrowserlessLinks}' job.
  */
 final class BrowserlessSideNav {
     private BrowserlessSideNav() {}
@@ -76,16 +76,39 @@ final class BrowserlessSideNav {
 
         @Override
         public void toggle() {
-            session.act(item, () -> {
-                item.setExpanded(!item.isExpanded());
-                session.window().roundTrip();
-            });
+            session.act(item, () -> BrowserlessSideNav.toggle(item, session));
         }
 
         @Override
         public UnifiedElement link() {
             return new BrowserlessElement(session, item);
         }
+    }
+
+    /**
+     * A click on an item without a path that holds items, as the web component handles a click on its content: after
+     * the usability checks a component's tester runs, the click bubbles to the item's ancestors' click listeners, then the item toggles (#1177). False for any other
+     * item, which is clicked as any component is; an item with a path is followed as a link.
+     */
+    static boolean clickToToggle(SideNavItem item, BrowserlessSession session) {
+        if (item.getPath() != null || item.getItems().isEmpty()) {
+            return false;
+        }
+        session.act(item, () -> {
+            // a click as on any component with a tester: its usability checks, and focus moved as a click does
+            session.window().test(item).ensureComponentIsUsable();
+            UI ui = BrowserlessKeys.moveFocusTo(item);
+            BrowserlessPointer.click(item);
+            BrowserlessKeys.flushFocus(ui);
+            toggle(item, session);
+        });
+        return true;
+    }
+
+    /** Shows or hides its child items: the {@code expanded} property the web component sends to the server. */
+    private static void toggle(SideNavItem item, BrowserlessSession session) {
+        item.setExpanded(!item.isExpanded());
+        session.window().roundTrip();
     }
 
     /**

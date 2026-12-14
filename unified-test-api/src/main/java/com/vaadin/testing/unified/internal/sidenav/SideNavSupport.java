@@ -13,8 +13,8 @@ import com.vaadin.testing.unified.spi.SideNavItemAccess;
 
 /**
  * SideNavItem behaviour (#658): a click as a user's, which first expands the collapsed items it is inside, then
- * follows the item's path as {@code UnifiedLink.click()} does, or toggles an item without a path; expanding and
- * collapsing by its toggle button.
+ * follows the item's path as {@code UnifiedLink.click()} does, or toggles an item without a path by a click on its
+ * own link, which bubbles as a user's does (#1177); expanding and collapsing by its toggle button, whose click doesn't.
  */
 public final class SideNavSupport {
     private SideNavSupport() {}
@@ -41,7 +41,9 @@ public final class SideNavSupport {
                     if (e.getAttribute("path") != null) {
                         LinkSupport.follow(run, StepTarget.of(element).renderWithScope(), access.link(), () -> {});
                     } else if (!access.items().isEmpty()) {
-                        access.toggle(); // the web component toggles an item without a path on a click
+                        // the web component toggles an item without a path on a click on its content, which bubbles;
+                        // its toggle button stops the click (#1177)
+                        access.link().click();
                     } else {
                         e.click();
                     }
