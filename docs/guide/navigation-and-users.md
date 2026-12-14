@@ -22,8 +22,6 @@ Spec: [3. Navigation](../spec/03-navigation.md), [11. Users](../spec/11-users.md
 
 ## Back and forward
 
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
-
 `page.goBack()` and `page.goForward()` press the browser's Back and Forward, on every Testing Tool, and wait as `navigate` does. Their User Steps read `go back` and `go forward`:
 
 ```java
@@ -51,8 +49,6 @@ Back to a view the user reached by a link or a button stays in the same UI, so a
 ```
 
 ### The whole URL
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
 `hasPath(..)` sees the path under the Base URL. To check what else the address holds, such as the fragment where a page keeps its state, or a page at another host or port, check the whole URL with `hasUrl(..)`, `hasUrlContaining(..)`, `hasUrlMatching(..)` or `hasFragment(..)`. They read the address as the browser shows it, so they need `@RequiresBrowser`:
 
@@ -97,8 +93,6 @@ With Spring Security, put Spring's own `@WithMockUser` or `@WithUserDetails` on 
 Each page is used on its own; there is no switching. All windows close at the end of the test.
 
 ### The window a link opens
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
 A link with `target="_blank"` opens a window of its own. `page.windowOpenedBy(..)` runs the click and returns that window, once its page has loaded, on Browserless, Playwright and Selenium:
 

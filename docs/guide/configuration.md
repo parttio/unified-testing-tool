@@ -6,18 +6,18 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 
 | Setting | Default |
 |---|---|
-| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`); `vaadin8` *(unreleased)*: the Vaadin 8 Testing Tool, which runs only the tests marked `@ParityCheck` on a Vaadin 8 application, from the `parity-vaadin8` profile ([The Parity Check](parity-check.md)) |
+| `vaadin.testing.tool` | `browserless` (or `playwright`, `selenium`); `vaadin8`: the Vaadin 8 Testing Tool, which runs only the tests marked `@ParityCheck` on a Vaadin 8 application, from the `parity-vaadin8` profile ([The Parity Check](parity-check.md)) |
 | `vaadin.testing.base-url` | the URL of the application in a browser, when the test class has no `@BaseUrl` and no Spring port; `http://localhost:8080` ([Base URL](#base-url)) |
 | `vaadin.testing.timeout` | `10s` |
 | `vaadin.testing.viewport` | `1280x720`; `[name:]WIDTHxHEIGHT` such as `phone:375x667`: the exact Viewport of every test without `@Viewport`, in a browser ([Viewports](#viewports)) |
 | `vaadin.testing.layout-checks` | `off`; `on` measures the layout after every navigation, reload and `setViewport`, in a browser, and shows its Layout Findings on that User Step ([Layout](assertions-and-waiting.md#layout)) |
-| `vaadin.testing.findings.layout` | `report`; `fail` fails the User Step that measured a Layout Finding. *(unreleased)* New name of `vaadin.testing.layout-findings` |
+| `vaadin.testing.findings.layout` | `report`; `fail` fails the User Step that measured a Layout Finding. New name of `vaadin.testing.layout-findings` |
 | `vaadin.testing.layout-findings` | the old name of `vaadin.testing.findings.layout`, still read; setting both to different values fails every test |
-| `vaadin.testing.findings.no-check` | *(unreleased)* `report`; `fail` fails a passing test that ends without a check, when it closes, unless it used the Escape Hatch ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
-| `vaadin.testing.findings.errors` | *(unreleased)* `report`; `fail` fails a passing test that logged an error `hasNoErrors()` counts, when it closes ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
-| `vaadin.testing.findings.unnamed` | *(unreleased)* `report`; `fail` fails a passing test that showed an Unnamed Control, a field, button or dialog with no name, when it closes ([Unnamed controls](reports-and-failures.md#unnamed-controls)) |
+| `vaadin.testing.findings.no-check` | `report`; `fail` fails a passing test that ends without a check, when it closes, unless it used the Escape Hatch ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
+| `vaadin.testing.findings.errors` | `report`; `fail` fails a passing test that logged an error `hasNoErrors()` counts, when it closes ([Failing on a Finding](reports-and-failures.md#failing-on-a-finding)) |
+| `vaadin.testing.findings.unnamed` | `report`; `fail` fails a passing test that showed an Unnamed Control, a field, button or dialog with no name, when it closes ([Unnamed controls](reports-and-failures.md#unnamed-controls)) |
 | `vaadin.testing.layout-checks.screenshots` | `off`; `on` keeps a screenshot of the Viewport per measurement, with each finding's box |
-| `vaadin.testing.view-diffs.templates` | `acted-in` (the default): View Diffs read inside the [Templates](../spec/04-locating.md#templates) a User Step acted in. `all` also reads inside every other Template on the page, the first 10, so a change only inside one, such as a status panel a click elsewhere updates, is seen. Each costs a few round trips per action in a browser, so turn it on for a test you look into rather than for every run *(unreleased)* ([#1000](https://github.com/parttio/unified-testing-tool/issues/1000)) |
+| `vaadin.testing.view-diffs.templates` | `acted-in` (the default): View Diffs read inside the [Templates](../spec/04-locating.md#templates) a User Step acted in. `all` also reads inside every other Template on the page, the first 10, so a change only inside one, such as a status panel a click elsewhere updates, is seen. Each costs a few round trips per action in a browser, so turn it on for a test you look into rather than for every run ([#1000](https://github.com/parttio/unified-testing-tool/issues/1000)) |
 | `vaadin.testing.view-diffs` | `on`, on every Testing Tool: one cheap view of the page just before every action User Step and one when the test method returns, so that each action records its View Diff, what it changed; `off` takes no view at all. A Replay turns it on for its scenario ([What each action changed](reports-and-failures.md#what-each-action-changed), [View Diffs](../spec/12-readable-tests.md#view-diffs), [ADR 0027](../adr/0027-view-diffs-one-cheap-view-per-action-keyed-by-flow-node-id-on-by-default.md)) |
 | `vaadin.testing.evidence-dir` | `target/surefire-reports/unified-evidence` |
 | `vaadin.testing.user-steps.log` | `failed` (or `all`, `none`): whose User Steps go to the CI log |
@@ -33,10 +33,10 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.replay.commit` | unset; the commit CI ran, which only a Replay line from CI carries: a Replay on another commit, or with uncommitted changes, warns and carries on ([Replaying a CI failure](ci-setup.md#replaying-a-ci-failure)) |
 | `vaadin.testing.replay.origin` | unset; in a Replay line from CI only: CI's Testing Tool, browser and how it ended (`selenium/chrome,failed:3`), which the Replay's verdict compares with ([A Replay's report](reports-and-failures.md#a-replays-report)) |
 | `vaadin.testing.replay.headless` | `false`: a Replay for a person, in a visible window of the Testing Tool and browser that failed (its own `headless` setting is turned off), with the console page opened as a second window, or its URL printed on Browserless; a Browserless failure moves to a visible Playwright browser when `unified-test-playwright` is on the test classpath. `true` for an AI Agent: no window, no console page, commands through `UnifiedConsole.java` only |
-| `vaadin.testing.replay.driver` | *(unreleased)* `person`: in a person's Replay, the person drives first; `agent` hands the drive to an AI Agent from the start ([Pairing with an AI Agent](replay.md#pairing-with-an-ai-agent)). A headless Replay is the AI Agent's |
+| `vaadin.testing.replay.driver` | `person`: in a person's Replay, the person drives first; `agent` hands the drive to an AI Agent from the start ([Pairing with an AI Agent](replay.md#pairing-with-an-ai-agent)). A headless Replay is the AI Agent's |
 | `vaadin.testing.replay.idle-timeout` | `15m`: a held Replay with no command for this long ends as `end` does |
 | `vaadin.testing.replay.failed` | `false`; `true` replays the last run's failed scenarios one after another, read from the `summary.json` in the evidence directory: each is a Replay held before the step its Replay line names (`replay.step` overrides it), and every other Unified UI Test is skipped. `end` or `resume` goes on to the next one; `end all` ends this one and skips the rest, as the idle timeout does. Give it the same settings as the run it replays: `mvn verify -Dvaadin.testing.replay.failed=true` ([The last run's failed scenarios](replay.md#the-last-runs-failed-scenarios)) |
-| `vaadin.testing.video` | *(unreleased)* `off`; `on` records a [Video Walkthrough](video-walkthrough.md) of every test the run runs, on Playwright only, to watch in the run's report once the run ends; on Browserless and Selenium the report says why there is none |
+| `vaadin.testing.video` | `off`; `on` records a [Video Walkthrough](video-walkthrough.md) of every test the run runs, on Playwright only, to watch in the run's report once the run ends; on Browserless and Selenium the report says why there is none |
 | `vaadin.testing.playwright.trace` | `off`; `on` or `on-failure`: keep Playwright's trace, grouped by User Step |
 | `vaadin.testing.browserless.view-packages` | in a Spring test, the `@SpringBootApplication`'s packages and the test's package; otherwise the test's package |
 | `vaadin.testing.browserless.route-errors-to-session` | `false`; `true` sends an exception thrown by a listener to the session's `ErrorHandler`, as in a browser |
@@ -47,10 +47,10 @@ Set these as JUnit configuration parameters, in `src/test/resources/junit-platfo
 | `vaadin.testing.selenium.headless` | `true` |
 | `vaadin.testing.selenium.executable` | the installed browser |
 | `vaadin.testing.selenium.reuse-browser` | `true`: one browser per run, a fresh tab without cookies or storage per test |
-| `vaadin.testing.vaadin8.fragment-navigation` | *(unreleased)* `false`: the Vaadin 8 application navigates with `@PushStateNavigation`, and a path opens as it is; `true`: with `#!` fragments, `navigate("profile")` opens `#!profile` and `hasPath` reads the view name after `#!` ([Paths and fragment navigation](parity-check.md#paths-and-fragment-navigation)) |
-| `vaadin.testing.vaadin8.name-map` | *(unreleased)* `vaadin8-name-map.txt` on the test classpath, when there is one; a resource on the test classpath or a file: the [Name Map](parity-check.md#the-name-map), names for the Vaadin 8 controls that render none |
-| `vaadin.testing.vaadin8.headless` | *(unreleased)* `true` |
-| `vaadin.testing.vaadin8.executable` | *(unreleased)* the installed Chrome; a path to a Chrome binary. The Vaadin 8 Testing Tool runs Chrome only |
+| `vaadin.testing.vaadin8.fragment-navigation` | `false`: the Vaadin 8 application navigates with `@PushStateNavigation`, and a path opens as it is; `true`: with `#!` fragments, `navigate("profile")` opens `#!profile` and `hasPath` reads the view name after `#!` ([Paths and fragment navigation](parity-check.md#paths-and-fragment-navigation)) |
+| `vaadin.testing.vaadin8.name-map` | `vaadin8-name-map.txt` on the test classpath, when there is one; a resource on the test classpath or a file: the [Name Map](parity-check.md#the-name-map), names for the Vaadin 8 controls that render none |
+| `vaadin.testing.vaadin8.headless` | `true` |
+| `vaadin.testing.vaadin8.executable` | the installed Chrome; a path to a Chrome binary. The Vaadin 8 Testing Tool runs Chrome only |
 
 Tests can run in parallel in one JVM with JUnit's parallel execution: on Playwright each test running at the same time gets a browser of its own ([Parallel tests in one JVM](ci-setup.md#parallel-tests-in-one-jvm)).
 

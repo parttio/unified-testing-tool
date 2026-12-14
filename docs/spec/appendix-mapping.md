@@ -10,12 +10,12 @@ How each Unified API call maps onto the three Testing Tools: Browserless Test 25
 | `@UnifiedSpringBootTest` | `SpringBrowserlessApplicationContext.create(springCtx, …)` | `SpringPlaywrightIT` base URL from the port | `@SpringBootTest(RANDOM_PORT)` + port |
 | `page.navigate(View.class)` | `navigate(View.class)` | `RouteNavigation` / `navigate(View.class)` | `getDriver().get(baseUrl + path)` |
 | `page.reload()` | page reload simulation | `page.reload()` | `navigate().refresh()` |
-| `page.goBack()`, `page.goForward()` *(unreleased)* | a history kept by the adapter | `page.goBack()`, `page.goForward()` | `navigate().back()`, `navigate().forward()` |
+| `page.goBack()`, `page.goForward()` | a history kept by the adapter | `page.goBack()`, `page.goForward()` | `navigate().back()`, `navigate().forward()` |
 | `assertThat(page).isAt(View.class)` | `getCurrentView()` | `assertAt(View.class)` | URL vs resolved path (adapter) |
 | `assertThat(page).hasTitle(s)` | `UI.getInternals().getTitle()` (adapter) | `page.title()` | `getDriver().getTitle()` |
-| `assertThat(page).hasNoRequestsOutside(..)` *(unreleased)* | needs a browser | `context.onRequest(..)` | WebDriver BiDi `network.beforeRequestSent` |
-| `assertThat(page).hasUrl(..)`, `hasFragment(..)` *(unreleased)* | needs a browser | `page.url()` | `getDriver().getCurrentUrl()` |
-| `page.windowOpenedBy(action)` *(unreleased)* | a `target` link opens `user.newWindow()` | `page.onPopup(..)` | new window handle |
+| `assertThat(page).hasNoRequestsOutside(..)` | needs a browser | `context.onRequest(..)` | WebDriver BiDi `network.beforeRequestSent` |
+| `assertThat(page).hasUrl(..)`, `hasFragment(..)` | needs a browser | `page.url()` | `getDriver().getCurrentUrl()` |
+| `page.windowOpenedBy(action)` | a `target` link opens `user.newWindow()` | `page.onPopup(..)` | new window handle |
 
 ## Locating
 
@@ -92,7 +92,7 @@ What `MigrateDramafinderToUnified` writes for Dramafinder code with no row above
 | `MessageInputElement.get(l)` / `MessageListElement.get(l)`, `l` an id or test id locator on the page | `page.find(UnifiedContainer.class).withId(..)` / `withTestId(..)` + `.find(UnifiedMessageInput.class)` / `.find(UnifiedMessageList.class)` |
 | `new MessageInputElement(l)` / `new MessageListElement(l)`, `l` an id or test id locator on the page | `page.find(UnifiedMessageInput.class)` / `page.find(UnifiedMessageList.class)` + `.withId(..)` / `.withTestId(..)` |
 | message input `typeAndSubmit(s)` | `send(s)` |
-| message input `focus()` | `focus()` *(unreleased)* |
+| message input `focus()` | `focus()` |
 | message list `assertMessageCount(n)` / `assertEmpty()` | `assertThat(list).hasMessageCount(n)` / `isEmpty()` |
 | `assertThat(list.getMessage(i)).containsText(s)` / `hasText(s)` | `assertThat(list.message(i)).hasTextContaining(s)` / `hasText(s)` |
 

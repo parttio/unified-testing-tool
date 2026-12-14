@@ -72,10 +72,10 @@ void editProfile(UnifiedPage page) {
 | `page.pressKey(k)` | the same, from the focused component; with a dialog open, from the dialog |
 | `dispatchEvent(name)` | the DOM event on the component and each ancestor |
 | `page.reload()` | new view and layout instances at the same location; kept with `@PreserveOnRefresh` |
-| `page.windowOpenedBy(action)` *(unreleased)* | a link with a `target` to a route opens it in a new window of the same user; a window the application's code opens is not seen ([ADR 0047](../adr/0047-a-test-checks-the-whole-url-and-follows-a-link-into-the-window-it-opens.md)) |
-| `page.goBack()`, `page.goForward()` *(unreleased)* | a history of its own per window: inside the UI, its router navigates back; across a page opened by `navigate(..)`, a new UI ([ADR 0046](../adr/0046-a-test-goes-back-and-forward-in-the-history-browserless-keeps-its-own.md)) |
-| `assertThat(w).hasFocus()` *(unreleased)* | what Browserless's focus tracking last focused: `focus()`, a click or typing, or the application's own `focus()` on a component |
-| `assertThat(w).isBefore(other)` *(unreleased)* | the order of the server-side elements; a virtual child (`appendVirtualChild`) after its parent's children |
+| `page.windowOpenedBy(action)` | a link with a `target` to a route opens it in a new window of the same user; a window the application's code opens is not seen ([ADR 0047](../adr/0047-a-test-checks-the-whole-url-and-follows-a-link-into-the-window-it-opens.md)) |
+| `page.goBack()`, `page.goForward()` | a history of its own per window: inside the UI, its router navigates back; across a page opened by `navigate(..)`, a new UI ([ADR 0046](../adr/0046-a-test-goes-back-and-forward-in-the-history-browserless-keeps-its-own.md)) |
+| `assertThat(w).hasFocus()` | what Browserless's focus tracking last focused: `focus()`, a click or typing, or the application's own `focus()` on a component |
+| `assertThat(w).isBefore(other)` | the order of the server-side elements; a virtual child (`appendVirtualChild`) after its parent's children |
 | Not simulated | client-side behaviour: typing text, Tab moving focus, browser defaults, full screen (`isFullScreen()` needs a browser), layout (`getBox()` and `isPlacedAt(..)` need a browser), the page's whole URL (`hasUrl..`, `hasFragment` need a browser), the requests a browser sends (`hasNoRequestsOutside(..)` needs one) |
 
 Tests that depend on real browser focus behaviour declare `@RequiresBrowser`.
