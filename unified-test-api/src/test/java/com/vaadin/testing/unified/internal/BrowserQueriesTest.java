@@ -127,13 +127,14 @@ class BrowserQueriesTest {
     }
 
     @Test
-    void noScriptEmbedsAScriptDeclaredAfterIt() throws IllegalAccessException {
+    void noScriptBindsAConstToAScriptDeclaredAfterIt() throws IllegalAccessException {
         // A script built with formatted(..) when the class loads embeds "null" for a script declared below it (#1173).
         for (java.lang.reflect.Field field : BrowserQueries.class.getDeclaredFields()) {
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
                 field.setAccessible(true);
                 String script = (String) field.get(null);
-                assertFalse(script.matches("(?s).*\\bconst \\w+ = null;.*"), field.getName() + " embeds a null script");
+                assertFalse(script.matches("(?s).*\\bconst \\w+ = null;.*"),
+                        field.getName() + " binds a const to a null script");
             }
         }
     }

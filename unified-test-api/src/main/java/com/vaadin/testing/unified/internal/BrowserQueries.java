@@ -983,9 +983,9 @@ public final class BrowserQueries {
      * id, node, state, gridCells, ancestors, decorative]}: what {@link com.vaadin.testing.unified.spi.ElementFacts} holds, for failure
      * messages and the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
-     * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state {@link #stateScript}'s, which
-     * reads no grid summary ({@link #factsScript} reads one), the grid cells {@link #GRID_CELLS}', the nodes
-     * around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
+     * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state
+     * {@link #stateScript}'s with {@link #NO_GRID_SUMMARY} ({@link #factsScript} reads a grid summary), the grid
+     * cells {@link #GRID_CELLS}', the nodes around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
      */
     public static final String FACTS = factsScript(NO_GRID_SUMMARY);
 
