@@ -30,13 +30,17 @@ public interface SideNavItemAccess {
     /** Expands the collapsed items it is inside, outermost first, as a user does by clicking their toggles. */
     void expandParents();
 
-    /** Clicks its toggle button, as a user would: shows or hides its child items. */
+    /**
+     * Clicks its toggle button, as a user would: shows or hides its child items. The web component stops the toggle
+     * button's click, so no listener on the item or its ancestors hears it.
+     */
     void toggle();
 
     /**
-     * What a user's click on an item with a path lands on, which the core follows as a link: the item's own
-     * {@code <a>} in a browser. A Testing Tool without a browser gives an element that follows the item's path
-     * through {@link LinkAccess}. An item without a path isn't followed: a user's click on it toggles it.
+     * What a user's click on the item lands on: the item's own {@code <a>} in a browser. The core follows it as a
+     * link for an item with a path; a Testing Tool without a browser gives an element that follows the item's path
+     * through {@link LinkAccess}. An item without a path isn't followed: the core clicks this element, and the click
+     * bubbles to the item's ancestors, then toggles the item, as the web component does (#1177).
      */
     UnifiedElement link();
 }

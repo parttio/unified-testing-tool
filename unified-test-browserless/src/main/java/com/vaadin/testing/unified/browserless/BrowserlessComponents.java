@@ -341,6 +341,12 @@ final class BrowserlessComponents {
             }
 
             @Override
+            public boolean click(Component component, BrowserlessSession session) {
+                return BrowserlessSideNav.clickToToggle((com.vaadin.flow.component.sidenav.SideNavItem) component,
+                        session);
+            }
+
+            @Override
             public Optional<Object> unwrap(Class<?> type, Component component, BrowserlessSession session) {
                 var item = (com.vaadin.flow.component.sidenav.SideNavItem) component;
                 if (type == com.vaadin.testing.unified.spi.SideNavItemAccess.class) {

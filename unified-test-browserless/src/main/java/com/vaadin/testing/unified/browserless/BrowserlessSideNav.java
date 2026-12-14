@@ -18,8 +18,8 @@ import java.util.Optional;
 /**
  * SideNav and SideNavItem on Browserless (#658), as the web component behaves in a browser: an item is current when
  * its path or one of its aliases matches the page's location, and hidden while an item it is inside is collapsed.
- * Expanding is the {@code expanded} property the web component sends to the server. Following an item's path is
- * {@link BrowserlessLinks}' job.
+ * Expanding is the {@code expanded} property the web component sends to the server. A click on an item without a
+ * path toggles it after the click bubbles. Following an item's path is {@link BrowserlessLinks}' job.
  */
 final class BrowserlessSideNav {
     private BrowserlessSideNav() {}
@@ -86,6 +86,23 @@ final class BrowserlessSideNav {
         public UnifiedElement link() {
             return new BrowserlessElement(session, item);
         }
+    }
+
+    /**
+     * A click on an item without a path that holds items, as the web component handles a click on its content: the
+     * click bubbles to the item's ancestors' click listeners, then the item toggles (#1177). False for any other
+     * item, which is clicked as any component is; an item with a path is followed as a link.
+     */
+    static boolean clickToToggle(SideNavItem item, BrowserlessSession session) {
+        if (item.getPath() != null || item.getItems().isEmpty()) {
+            return false;
+        }
+        session.act(item, () -> {
+            BrowserlessPointer.click(item);
+            item.setExpanded(!item.isExpanded()); // as the web component sends it to the server
+            session.window().roundTrip();
+        });
+        return true;
     }
 
     /**
