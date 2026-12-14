@@ -69,13 +69,14 @@ On GitHub Actions, the composite action installs ffmpeg and the engine, then voi
     voice: https://example.com/voices/en_US-amy-medium.onnx   # its .onnx.json is fetched beside it
 ```
 
-- **eSpeak NG** (the default, GPL, from apt) needs nothing else and works anywhere, but sounds robotic.
-- **Piper** (MIT, from PyPI) sounds natural and needs a voice model. Each model has its own licence, so check it allows a published video.
+- **eSpeak NG** (the default, GPL-3.0-or-later, from apt) needs nothing else and works anywhere, but sounds robotic.
+- **Piper** (`piper-tts` from PyPI: GPL-3.0-or-later since 1.3.0, MIT up to 1.2.0) sounds natural and needs a voice model.
+- Both run as programs beside your build and aren't bundled, so they don't change your project's licence or this library's, and the GPL doesn't cover the speech they make. A Piper voice is another matter: Piper grants no licence of its own over voice models, so a voice is only as free as the recordings it was trained on, and those of the voice it was fine-tuned from. Read the voice's `MODEL_CARD` before you publish a video. `en_US-lessac-medium`, for one, is trained on a corpus licensed for research only. Piper's [commercial use](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md) page lists the voices whose whole chain allows it, such as `en_US-ljspeech-medium` (public domain).
 - A line whose speech is longer than its caption is sped up to fit, at most 1.3× (`--max-speed`). Past that it runs on and the script names it: hold that line longer in the test, `narrate(text, Duration.ofSeconds(4))`.
 
 ## This project's own Product Videos
 
-*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110))* The Unified Report's clips in this guide, such as [Fix a failing test](reports-and-failures.md#the-html-report), are made this way. They are the report's own tests in `unified-test-report-it`, recorded and voiced with Piper by the repository's Product Videos workflow:
+*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110))* The Unified Report's clips in this guide, such as [Fix a failing test](reports-and-failures.md#the-html-report), are made this way. They are the report's own tests in `unified-test-report-it`, recorded and voiced with Piper by the repository's Product Videos workflow. Its voice, `en_US-lessac-medium`, is licensed for research only, which doesn't clearly allow clips published with a release ([#1186](https://github.com/parttio/unified-testing-tool/issues/1186)). A voice whose licence does allow them is still to be chosen.
 
 - **Published**: a release published on GitHub records its tag's clips, attaches each `.webm` and `.vtt` to the release, and deploys the docs with them.
 - **Draft**: a pull request labelled `product-videos`, or a run started from the Actions tab without a tag, records and voices the clips of its own code and keeps them as a workflow artifact, `product-videos-draft-<short sha>`, for 14 days. Nothing is attached or deployed, so a change to the report or its clips can be watched before it is merged.
