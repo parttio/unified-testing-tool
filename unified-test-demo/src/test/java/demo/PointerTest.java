@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Hover and double-click on every Testing Tool (#1137): the application's listeners hear the pointer. A single click
- * is told apart from a double-click, as a browser does (#1155), and
- * bubbles to its ancestors' click listeners (#1168).
+ * is told apart from a double-click, as a browser does (#1155), and bubbles to
+ * its ancestors' click listeners (#1168).
  */
 @UnifiedSpringBootTest
 class PointerTest {
@@ -88,8 +88,8 @@ class PointerTest {
     void savesTheRecipe(UnifiedPage page) {
         page.navigate(RecipeView.class);
 
-        // a listener on the button and one on its card: each runs once, as in a browser (#1168)
+        // a listener on the button, then one on its card, a Composite: each runs once, as in a browser (#1168)
         page.find(UnifiedButton.class).withText("Save the recipe").click();
-        assertThat(page.find(UnifiedParagraph.class).withId("saves")).hasText("Saved 1 times, card clicked 1 times");
+        assertThat(page.find(UnifiedParagraph.class).withId("heard")).hasText("Heard by the button, then the card");
     }
 }

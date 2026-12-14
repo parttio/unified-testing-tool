@@ -11,8 +11,8 @@ import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
-import com.vaadin.testing.unified.component.UnifiedSideNav;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
+import com.vaadin.testing.unified.component.UnifiedSideNav;
 import com.vaadin.testing.unified.component.UnifiedSideNavItem;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import demo.ShopLayout.ShopArchiveView;
@@ -53,7 +53,7 @@ class SideNavTest {
         page.find(UnifiedSideNavItem.class).withLabel("Orders").click();
 
         assertThat(page).isAt(ShopOrdersView.class);
-        assertThat(page.find(UnifiedParagraph.class).withId("navigation-clicks")).hasText("1 click(s) in the navigation");
+        assertThat(page.find(UnifiedParagraph.class).withId("navigation-clicks")).hasText("Clicks in the navigation: 1");
     }
 
     // --8<-- [start:clicksANestedItem]

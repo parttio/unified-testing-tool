@@ -68,9 +68,7 @@ final class BrowserlessPointer {
      * {@code addDoubleClickListener}) are evaluated here, as the browser would for Flow.
      */
     static void doubleClick(Component target) {
-        for (Component c : BrowserlessKeys.path(target)) {
-            BasicUtilsKt._fireDomEvent(c, "click", clickData(1));
-        }
+        click(target);
         for (Component c : BrowserlessKeys.path(target)) {
             BasicUtilsKt._fireDomEvent(c, "click", clickData(2));
         }

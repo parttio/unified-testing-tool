@@ -34,11 +34,11 @@ public class ShopLayout extends HorizontalLayout implements RouterLayout {
         SideNav help = new SideNav("Help");
         help.addItem(new SideNavItem("Users", UsersView.class));
         // the navigation counts the clicks on it: a click on an item bubbles to it, then the item navigates (#1168)
-        Paragraph clicks = new Paragraph("No click in the navigation");
+        Paragraph clicks = new Paragraph("Clicks in the navigation: 0");
         clicks.setId("navigation-clicks");
         int[] count = {0};
         Div navigation = new Div(shop, help);
-        navigation.addClickListener(e -> clicks.setText(++count[0] + " click(s) in the navigation"));
+        navigation.addClickListener(e -> clicks.setText("Clicks in the navigation: " + ++count[0]));
         add(navigation, clicks);
     }
 
