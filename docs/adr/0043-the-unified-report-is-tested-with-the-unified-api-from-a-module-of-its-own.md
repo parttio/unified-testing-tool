@@ -68,3 +68,12 @@ The prototype drove the report's "fix a failing test" flow on Playwright, with 1
 
   Blocking the ports would have kept the raw tests, and kept the API's gaps unlisted, for as long as the slowest ticket. So the Consequence above, "the raw tests keep catching it", no longer holds: until those tickets land, those checks are weaker than the raw tests were. Product Videos from these tests (#1110) are still to come.
 - _Amended 2026-12-14 in [#1110](https://github.com/parttio/unified-testing-tool/issues/1110):_ the Product Videos from these tests have come: `FixAFailingTestTest` and `ComparedToolsTest#comparesTwoRuns` are recorded on each release (ADR 0042).
+- _Amended 2026-12-14 in [#1111](https://github.com/parttio/unified-testing-tool/issues/1111):_ the general gaps listed above have all landed, and each restored the check it named (#1129, #1130, #1131, #1132, #1134, #1135, #1136, #1137, #1138, #1139, #1142). So did the gaps found while fixing them:
+  - an image's `alt` and a `title` in the accessible name (#1146);
+  - `withTextMatching(..)` on any component, then on a chat message and a confirm dialog (#1149, #1166);
+  - a click on Browserless that runs no double-click listener (#1155), and bubbles to its ancestors, also from a SideNav item and a checkbox (#1168, #1177, #1178);
+  - hover, double-click and focus on the Vaadin 8 Testing Tool (#1157);
+  - a View Diff that sees plain HTML text and focus moves (#1162, #1170);
+  - a confirm dialog's text filters and step name, compared and read with their whitespace normalised (#1175, #1181).
+
+  No test in `unified-test-report-it` ends with a Misplaced assertion. `NativeTextInput` and `NativeVideo` gave way to the library's Wrappers (#1128), and `DrawerToggle` to `UnifiedDrawerToggle` (#1140). `NativeTable`, `NativeTableRow`, `NativeDetails`, `NativeImage` and `NativeSelect` stay as Custom Wrappers: the research on native Wrappers (#1115) is deferred. Apart from those five, the Consequence "the raw tests keep catching it" holds again: the Unified tests check what the raw tests did.
