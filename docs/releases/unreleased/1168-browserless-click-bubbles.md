@@ -1,7 +1,7 @@
 ---
 section: Fixed
 ---
-- **A click bubbles to its ancestors' click listeners on Browserless, and from a side nav item without a path, a checkbox or a radio button everywhere**
+- **A click bubbles to its ancestors' click listeners on Browserless, and from a side nav item without a path, a checkbox, a switch or a radio button everywhere**
   ([#1168](https://github.com/parttio/unified-testing-tool/issues/1168)): `click()` on Browserless fires its DOM
   `click` on the component, then on each of its ancestors, as a browser does and as `doubleClick()` already did. A
   click listener on a layout or a card now runs when a test clicks a word or a button inside it; a listener on the

@@ -27,8 +27,9 @@ import java.util.function.Consumer;
  * and a card, a Composite, that hears the click on its button once. Ticking an ingredient off the shopping list,
  * picking a stock and switching soaking on are clicks too (#1178), heard by the component and the list around it.
  * Focus and full screen (#1138): a note the application focuses when the user adds one, and a cook mode: a
- * double-click puts the method in full screen, and another leaves it. Where a component is (#1136): the ingredients come before the method, and a label marks the pot
- * on the photo of the dish, at a quarter across and halfway down, whatever the photo's size.
+ * double-click puts the method in full screen, and another leaves it. Where a component is (#1136): the ingredients
+ * come before the method, and a label marks the pot on the photo of the dish, at a quarter across and halfway down,
+ * whatever the photo's size.
  */
 @AnonymousAllowed
 @Route("recipe")

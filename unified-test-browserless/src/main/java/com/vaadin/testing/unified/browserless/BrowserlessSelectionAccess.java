@@ -80,7 +80,10 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
                         .pick(label);
                 case RadioButtonGroupTester t -> radioButton(label).ifPresentOrElse(
                         // a user picks a radio button with a click, which bubbles (#1178)
-                        radio -> BrowserlessClientValues.clickToggle(radio, session.window()),
+                        radio -> {
+                            t.ensureComponentIsUsable(); // the group's checks (enabled, not read-only), as before
+                            BrowserlessClientValues.clickToggle(radio, session.window());
+                        },
                         () -> t.selectItem(label)); // none with that label: the tester says so
                 default -> throw new UnsupportedOperationException(component.getClass().getName());
             }

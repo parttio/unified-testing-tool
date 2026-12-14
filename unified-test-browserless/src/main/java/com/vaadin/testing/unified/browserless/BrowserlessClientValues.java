@@ -29,6 +29,7 @@ import java.util.Optional;
  */
 final class BrowserlessClientValues {
     private static final String PROPERTY = "value";
+    private static final String CHECKED = "checked";
 
     private BrowserlessClientValues() {}
 
@@ -103,7 +104,7 @@ final class BrowserlessClientValues {
             if (toggle instanceof Checkbox checkbox && checkbox.isIndeterminate()) {
                 checkbox.setIndeterminate(false); // as the web component does when a user clicks it
             }
-            fromClient(toggle.getElement(), "checked", !Boolean.TRUE.equals(((HasValue<?, ?>) toggle).getValue()));
+            fromClient(toggle.getElement(), CHECKED, !Boolean.TRUE.equals(((HasValue<?, ?>) toggle).getValue()));
         }
         BrowserlessKeys.flushFocus(ui);
     }

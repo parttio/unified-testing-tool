@@ -1,7 +1,7 @@
 package demo;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.checkbox.Switch;
 import com.vaadin.testing.unified.UnifiedPage;
@@ -134,6 +134,6 @@ class PointerTest {
         soak.element().click();
         assertThat(page.find(UnifiedParagraph.class).withId("shopping"))
                 .hasText("Heard by the switch, then the list");
-        assertEquals(true, soak.element().getPropertyBoolean("checked"));
+        assertTrue(soak.element().getPropertyBoolean("checked"));
     }
 }
