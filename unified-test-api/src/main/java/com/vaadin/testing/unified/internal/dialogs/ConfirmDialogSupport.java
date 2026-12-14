@@ -4,6 +4,7 @@ import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.TestRun;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.internal.failures.FailureParts;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
@@ -60,13 +61,16 @@ public final class ConfirmDialogSupport {
         };
     }
 
-    /** The dialog's header, else its message: what the user reads it by. Null when it shows neither as text. */
+    /**
+     * The dialog's header, else its message, as the text filters compare it ({@link Texts#asRead}): what the user
+     * reads it by. Null when it shows neither as text.
+     */
     private static String nameOf(UnifiedElement e) {
         String header = e.getProperty("header");
         if (header != null && !header.isBlank()) {
-            return header;
+            return Texts.asRead(header);
         }
         String message = e.getProperty("message");
-        return message == null || message.isBlank() ? null : message;
+        return message == null || message.isBlank() ? null : Texts.asRead(message);
     }
 }
