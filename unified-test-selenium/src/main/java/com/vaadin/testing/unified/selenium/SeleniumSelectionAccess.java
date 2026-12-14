@@ -9,6 +9,7 @@ import com.vaadin.testing.unified.spi.StaleElementException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.TreeMap;
 import org.openqa.selenium.StaleElementReferenceException;
@@ -176,11 +177,21 @@ final class SeleniumSelectionAccess implements SelectionAccess {
                     multi.closePopup();
                 }
                 case RADIO_BUTTON_GROUP -> {
-                    RadioButtonGroupElement group = session.testBench(element).wrap(RadioButtonGroupElement.class);
-                    group.selectByText(label);
-                    // selectByText sets the radio button's checked property only; a user's click ends with
-                    // change, which an enclosing CustomField takes its value from (#693)
-                    group.dispatchEvent("change", Map.of("bubbles", true, "composed", true));
+                    // a user picks a radio button with a click (#1178), which the group's and its ancestors' click
+                    // listeners hear and which ends with change, which an enclosing CustomField takes its value
+                    // from (#693). Not TestBench's selectByText, which sets the radio button's checked property
+                    // only. The radio button is found as selectByText finds it: by its label's text.
+                    Object clicked = session.js("const radio = Array.from(arguments[0]"
+                            + ".querySelectorAll('vaadin-radio-button')).find(r => { const l = r.querySelector('label');"
+                            + " return l && l.textContent === arguments[1]; });"
+                            + " return radio ? " + SeleniumComponents.CLICK_INPUT + "(radio) : 'missing';",
+                            element, label);
+                    if ("missing".equals(clicked)) {
+                        throw new NoSuchElementException("No radio button found with text '" + label + "'");
+                    }
+                    if ("disabled".equals(clicked)) {
+                        throw new IllegalStateException("The radio button '" + label + "' is disabled");
+                    }
                 }
             }
         });

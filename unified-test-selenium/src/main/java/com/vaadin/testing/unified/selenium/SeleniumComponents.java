@@ -148,6 +148,16 @@ final class SeleniumComponents {
     static final Support DEFAULT = new Support() {};
     private static final Map<Class<? extends Component>, Support> REGISTRY = new LinkedHashMap<>();
 
+    /**
+     * A script function that clicks a checkbox's or radio button's input as a user does (#1178): focus, as the press
+     * moves it, then a {@code click} with a single click's {@code detail}, bubbling, which toggles the input and ends
+     * with {@code change}. {@code HTMLElement.click()} would send a {@code detail} of 0 and leave focus where it was.
+     * A disabled input hears no click, as in a browser: the function returns {@code 'disabled'} then.
+     */
+    static final String CLICK_INPUT = "(t => { const i = t.querySelector(':scope > [slot=\"input\"]');"
+            + " if (i.disabled) { return 'disabled'; } i.focus(); i.dispatchEvent(new MouseEvent('click',"
+            + " { bubbles: true, cancelable: true, composed: true, detail: 1 })); return 'clicked'; })";
+
     static {
         register(TextField.class, new Support() {
             @Override
@@ -184,11 +194,12 @@ final class SeleniumComponents {
         register(Checkbox.class, new Support() {
             @Override
             public boolean setValue(WebElement element, Object value, SeleniumSession session) {
-                // TestBench's setChecked: the property, then change; plus what a click does to indeterminate,
-                // in the same script so it costs no extra round trip
-                session.js("if (arguments[0].checked !== arguments[1]) { arguments[0].indeterminate = false; }"
-                        + " arguments[0].checked = arguments[1];", element, Boolean.TRUE.equals(value));
-                session.testBench(element).dispatchEvent("change", Map.of("bubbles", true));
+                // a user checks a checkbox with a click (#1178), which its own and its ancestors' click listeners
+                // hear, and which toggles it and ends with change: dispatched on its input, with a click's detail,
+                // in one script. Not TestBench's setChecked, which sets the property and fires no click. Not a
+                // WebDriver click, which lands in the middle of a checkbox wider than its box and label (#328).
+                session.js("if (arguments[0].checked !== arguments[1]) { " + CLICK_INPUT + "(arguments[0]); }",
+                        element, Boolean.TRUE.equals(value));
                 return true;
             }
         });

@@ -3,13 +3,19 @@ package com.vaadin.testing.unified.browserless;
 import com.vaadin.browserless.BrowserlessUIContext;
 import com.vaadin.browserless.ComponentTester;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.checkbox.Switch;
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.internal.nodefeature.ElementPropertyMap;
 import com.vaadin.flow.internal.nodefeature.PropertyChangeDeniedException;
 import java.io.Serializable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Sets a field's value the way a browser does (#689): as the element's property update from the client, so
@@ -23,6 +29,7 @@ import java.lang.reflect.Method;
  */
 final class BrowserlessClientValues {
     private static final String PROPERTY = "value";
+    private static final String CHECKED = "checked";
 
     private BrowserlessClientValues() {}
 
@@ -63,15 +70,64 @@ final class BrowserlessClientValues {
     /** The presentation value as the browser sends it, focus moved to the field first and flushed after. */
     private static void update(Component field, Serializable presentation) {
         UI ui = BrowserlessKeys.moveFocusTo(field);
-        Element element = field.getElement();
-        try {
-            element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(PROPERTY, presentation)
-                    .run();
-        } catch (PropertyChangeDeniedException e) {
-            // not synchronized: the browser shows the value, the server never hears of it
-            element.setProperty(PROPERTY, presentation == null ? null : presentation.toString());
+        fromClient(field.getElement(), PROPERTY, presentation);
+        BrowserlessKeys.flushFocus(ui);
+    }
+
+    /**
+     * A checkbox, a switch or a radio button of a radio button group: what its tester clicks to toggle.
+     */
+    static boolean isToggle(Component component) {
+        return component instanceof Checkbox || component instanceof Switch || radioGroup(component).isPresent();
+    }
+
+    /**
+     * A user's click on a checkbox, a switch or a radio button (#1178): the click, bubbling to its ancestors' click
+     * listeners, then the value it toggles, as the browser sends them. The tester's own click fires a
+     * {@code ClickEvent} on the component only, past Flow's click-count filters (#1155). Its usability checks come
+     * first, and focus moves to it, as for any click. A read-only one hears the click and keeps its value, as the
+     * web component ignores it; a checked radio button stays checked.
+     */
+    static void clickToggle(Component toggle, BrowserlessUIContext window) {
+        ((ComponentTester<?>) window.test(toggle)).ensureComponentIsUsable();
+        UI ui = BrowserlessKeys.moveFocusTo(toggle);
+        BrowserlessPointer.click(toggle);
+        Optional<RadioButtonGroup<?>> group = radioGroup(toggle);
+        if (group.isPresent()) {
+            // the radio group takes the value of the radio button checked, and sends it
+            String key = toggle.getElement().getProperty(PROPERTY);
+            Element groupElement = group.get().getElement();
+            if (!group.get().isReadOnly() && !Objects.equals(key, groupElement.getProperty(PROPERTY))) {
+                fromClient(groupElement, PROPERTY, key);
+            }
+        } else if (!((HasValue<?, ?>) toggle).isReadOnly()) {
+            if (toggle instanceof Checkbox checkbox && checkbox.isIndeterminate()) {
+                checkbox.setIndeterminate(false); // as the web component does when a user clicks it
+            }
+            fromClient(toggle.getElement(), CHECKED, !Boolean.TRUE.equals(((HasValue<?, ?>) toggle).getValue()));
         }
         BrowserlessKeys.flushFocus(ui);
+    }
+
+    /** The group of a radio button, whose class is Flow's own. */
+    private static Optional<RadioButtonGroup<?>> radioGroup(Component component) {
+        return "vaadin-radio-button".equals(component.getElement().getTag())
+                ? component.getParent().filter(RadioButtonGroup.class::isInstance).map(p -> (RadioButtonGroup<?>) p)
+                : Optional.empty();
+    }
+
+    /** A property's value as the browser sends it. */
+    private static void fromClient(Element element, String property, Serializable value) {
+        try {
+            element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(property, value).run();
+        } catch (PropertyChangeDeniedException e) {
+            // not synchronized: the browser shows the value, the server never hears of it
+            if (value instanceof Boolean b) {
+                element.setProperty(property, b);
+            } else {
+                element.setProperty(property, value == null ? null : value.toString());
+            }
+        }
     }
 
     /** A static helper of Browserless's focus tracking, which is package-private there. */

@@ -1,11 +1,16 @@
 package demo;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.flow.component.checkbox.Switch;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedCheckbox;
+import com.vaadin.testing.unified.component.UnifiedGenericComponent;
 import com.vaadin.testing.unified.component.UnifiedHeading;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
+import com.vaadin.testing.unified.component.UnifiedRadioButtonGroup;
 import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
@@ -15,7 +20,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Hover and double-click on every Testing Tool (#1137): the application's listeners hear the pointer. A single click
  * is told apart from a double-click, as a browser does (#1155), and bubbles to
- * its ancestors' click listeners (#1168).
+ * its ancestors' click listeners (#1168). Checking a checkbox, picking a radio button and turning a switch on are
+ * clicks (#1178).
  */
 @UnifiedSpringBootTest
 class PointerTest {
@@ -91,5 +97,43 @@ class PointerTest {
         // a listener on the button, then one on its card, a Composite: each runs once, as in a browser (#1168)
         page.find(UnifiedButton.class).withText("Save the recipe").click();
         assertThat(page.find(UnifiedParagraph.class).withId("heard")).hasText("Heard by the button, then the card");
+    }
+
+    @Test
+    @DisplayName("The user ticks lentils off the shopping list, and the list hears the click")
+    void ticksAnIngredientOff(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+        UnifiedCheckbox lentils = page.find(UnifiedCheckbox.class).withLabel("Red lentils");
+        UnifiedParagraph shopping = page.find(UnifiedParagraph.class).withId("shopping");
+
+        // a user checks a checkbox with a click: the checkbox's click listener, then the list's (#1178)
+        lentils.click();
+        assertThat(lentils).isChecked();
+        assertThat(shopping).hasText("Heard by the checkbox, then the list");
+    }
+
+    @Test
+    @DisplayName("The user picks a stock, and the list hears the click")
+    void picksAStock(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+        UnifiedRadioButtonGroup stock = page.find(UnifiedRadioButtonGroup.class).withLabel("Stock");
+
+        // picking a radio button is a click on it, which bubbles to the group and the list (#1178)
+        stock.selectItem("Vegetable");
+        assertThat(stock).hasSelectedItem("Vegetable");
+        assertThat(page.find(UnifiedParagraph.class).withId("shopping")).hasText("Heard by the stock, then the list");
+    }
+
+    @Test
+    @DisplayName("The user switches soaking on, and the list hears the click")
+    void switchesSoakingOn(UnifiedPage page) {
+        page.navigate(RecipeView.class);
+        UnifiedGenericComponent soak = page.findComponent(Switch.class).withLabel("Soak overnight");
+
+        // a switch has no Wrapper of its own: its element's click toggles it and bubbles (#1178)
+        soak.element().click();
+        assertThat(page.find(UnifiedParagraph.class).withId("shopping"))
+                .hasText("Heard by the switch, then the list");
+        assertTrue(soak.element().getPropertyBoolean("checked"));
     }
 }
