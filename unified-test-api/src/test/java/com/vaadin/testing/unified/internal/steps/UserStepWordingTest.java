@@ -373,6 +373,23 @@ public class UserStepWordingTest {
     }
 
     @Test
+    void aConfirmDialogIsFoundByPartOfItsMessageAsTheCoreContainingFiltersFindIt() {
+        // issue #1175: case-insensitive, the message's whitespace normalised
+        fake.add("vaadin-confirm-dialog", "header", "Leave?", "message", " Leave  the\npage without saving? ",
+                "opened", "true", "buttons", "CONFIRM=Leave");
+
+        fake.page.find(UnifiedConfirmDialog.class).withTextContaining("the page WITHOUT").confirm();
+        assertThat(fake.page.find(UnifiedConfirmDialog.class).withTextContaining("leave the")).exists();
+        assertThat(fake.page.find(UnifiedConfirmDialog.class).withTextContaining("restored")).doesNotExist();
+
+        assertEquals(List.of(
+                "confirm “Leave?” (text containing “the page WITHOUT”)",
+                "see confirm dialog (text containing “leave the”)",
+                "see no confirm dialog (text containing “restored”)"), texts());
+        assertEquals(List.of("press CONFIRM"), fake.actions);
+    }
+
+    @Test
     void aConfirmDialogIsFoundByAPatternOfItsMessage() {
         // issue #1166: a message with a count or a name the test only partly knows
         fake.add("vaadin-confirm-dialog", "header", "Delete orders?", "message", "Delete  3 orders?", "opened", "true",

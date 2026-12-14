@@ -29,12 +29,13 @@ public interface UnifiedConfirmDialog extends UnifiedOverlayDialog<UnifiedConfir
     @Override
     UnifiedConfirmDialog withTimeout(Duration timeout);
 
-    /** Dialogs whose message ({@link #getText()}) contains this. A custom filter built from {@code where(..)}. */
+    /**
+     * Dialogs whose message ({@link #getText()}), its whitespace normalised, contains this, whatever its case, as
+     * {@link com.vaadin.testing.unified.query.TextFilter#withTextContaining(String)} finds a component.
+     */
     default UnifiedConfirmDialog withTextContaining(String part) {
-        return where(e -> {
-            String message = e.getProperty("message");
-            return message != null && message.contains(part);
-        });
+        Filter filter = new Filter(Filter.Kind.TEXT, null, part, false);
+        return where(e -> filter.matches(e.getProperty("message")));
     }
 
     /**
