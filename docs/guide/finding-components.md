@@ -30,7 +30,7 @@ Wrappers live in `com.vaadin.testing.unified.component`: `UnifiedTextField`, `Un
 |---|---|---|
 | `withLabel("Email")` | a field by its label, or by the label of its FormLayout item | `page.find(UnifiedTextField.class).withLabel("Email")` |
 | `withText("Save")` | a button, notification, … by its text | `page.find(UnifiedButton.class).withText("Save")` |
-| `withTextMatching("Recheck \\d+")` *(unreleased)* | the same, by a regular expression for its whole text: a time, a date or a generated id | `crumbs.find(UnifiedListItem.class).withTextMatching("Recheck \\d+, \\d\\d:\\d\\d")` |
+| `withTextMatching("Recheck \\d+")` | the same, by a regular expression for its whole text: a time, a date or a generated id | `crumbs.find(UnifiedListItem.class).withTextMatching("Recheck \\d+, \\d\\d:\\d\\d")` |
 | `withAccessibleName("Delete account")` | what a screen reader announces: `aria-labelledby`, `aria-label`, a field's label or `setAriaLabel(..)`, the text of a button, link, tab or heading | an icon-only button, a field without a visible label |
 | `withPlaceholder("Nickname")` | a field by its placeholder | `page.find(UnifiedTextField.class).withPlaceholder("Nickname")` |
 | `withHeaderTitle("Delete?")` | a dialog by its header | `page.find(UnifiedDialog.class).withHeaderTitle("Change email")` |
@@ -92,7 +92,7 @@ A prefix is a child like any other, so it is part of the text. "Prefix" says whe
 --8<-- "unified-test-demo/src/test/java/demo/SlottedTextTest.java:prefixIsPartOfTheText"
 ```
 
-*(unreleased)* On Playwright, `withText(..)` used to match the button's own text only, leaving the prefix out; it now matches `getText()` as on Browserless and Selenium ([#283](https://github.com/parttio/unified-testing-tool/issues/283)). Spec: [6. Wrappers, Unified Element](../spec/06-wrappers.md#unified-element).
+ On Playwright, `withText(..)` used to match the button's own text only, leaving the prefix out; it now matches `getText()` as on Browserless and Selenium ([#283](https://github.com/parttio/unified-testing-tool/issues/283)). Spec: [6. Wrappers, Unified Element](../spec/06-wrappers.md#unified-element).
 
 ### By technical attributes (fallback)
 
@@ -202,7 +202,7 @@ Each line says what a user sees of its component's state: a field's value (`= �
 --8<-- "unified-test-demo/src/test/java/demo/FindableViewTest.java:selectionStates"
 ```
 
-It reads the same on every Testing Tool. Two components with the same name get a lookup through the container that tells them apart (`page.find(UnifiedContainer.class).withTestId("billing").find(..)`), or else through a `data-*` attribute only that one has (`withText("Pin").withAttribute("data-pin-date", "2026-11-23")`), or the line says `not unique`. A `(no name)` line is a field or button that users of a screen reader can't name either; the reports list it as an [Unnamed Control](reports-and-failures.md#unnamed-controls) *(unreleased)*. Plain HTML (`div`, `span`, `article`, …) is listed when it says it is clickable, with a `role` such as `button` or `tab`, or `tabindex="0"`: `span “Week of 2026-11-16” (role button)`. A `<span>` with only a click listener is not listed, though `page.find(UnifiedSpan.class).withText(..).click()` finds and clicks it; give it a role, which screen readers need too. `describe()` is not a User Step, and its format may change: don't assert on it. A failed test writes the page's view next to its evidence ([Reading reports and failures](reports-and-failures.md#the-findable-view)). Spec: [12. Readable tests, Findable View](../spec/12-readable-tests.md#findable-view).
+It reads the same on every Testing Tool. Two components with the same name get a lookup through the container that tells them apart (`page.find(UnifiedContainer.class).withTestId("billing").find(..)`), or else through a `data-*` attribute only that one has (`withText("Pin").withAttribute("data-pin-date", "2026-11-23")`), or the line says `not unique`. A `(no name)` line is a field or button that users of a screen reader can't name either; the reports list it as an [Unnamed Control](reports-and-failures.md#unnamed-controls). Plain HTML (`div`, `span`, `article`, …) is listed when it says it is clickable, with a `role` such as `button` or `tab`, or `tabindex="0"`: `span “Week of 2026-11-16” (role button)`. A `<span>` with only a click listener is not listed, though `page.find(UnifiedSpan.class).withText(..).click()` finds and clicks it; give it a role, which screen readers need too. `describe()` is not a User Step, and its format may change: don't assert on it. A failed test writes the page's view next to its evidence ([Reading reports and failures](reports-and-failures.md#the-findable-view)). Spec: [12. Readable tests, Findable View](../spec/12-readable-tests.md#findable-view).
 
 ## Scopes
 

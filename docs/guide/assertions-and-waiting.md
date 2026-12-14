@@ -14,26 +14,24 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 
 | Wrapper | Assertions (besides the common ones) |
 |---|---|
-| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` *(unreleased)* ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)), `hasFocus()` *(unreleased)*, `isFullScreen()` and `isNotFullScreen()` (browser only) *(unreleased)* ([Focus and full screen](components.md#focus-and-full-screen)), `isBefore(other)`, `isPlacedAt(other, ..)` (browser only) *(unreleased)* ([Where a component is](components.md#where-a-component-is)) |
+| every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)), `hasFocus()`, `isFullScreen()` and `isNotFullScreen()` (browser only) ([Focus and full screen](components.md#focus-and-full-screen)), `isBefore(other)`, `isPlacedAt(other, ..)` (browser only) ([Where a component is](components.md#where-a-component-is)) |
 | fields | `hasValue(..)`, `isEmpty()`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`, `hasLabel(..)` |
 | `UnifiedCheckbox` | `isChecked()`, `isNotChecked()`, `isIndeterminate()`, `hasLabel(..)` |
 | `UnifiedComboBox`, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |
 | `UnifiedMultiSelectComboBox` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 | `UnifiedLink` | `hasHref(..)` |
 | `UnifiedDialog`, `UnifiedConfirmDialog` | `isOpen()`, `isClosed()`, `hasHeaderTitle(..)` ([closed](#check-that-a-dialog-or-notification-closed)) |
-| `UnifiedNotification` | `isOpen()`, `isClosed()`, `hasText(..)`, `hasTextMatching(regex)` *(unreleased)* |
+| `UnifiedNotification` | `isOpen()`, `isClosed()`, `hasText(..)`, `hasTextMatching(regex)` |
 | `UnifiedTabSheet`, `UnifiedTabs` | `hasSelectedTab(..)`, `hasTabs(..)` |
 | `UnifiedDetails` | `isOpen()`, `isClosed()`, `hasSummaryText(..)` |
 | `UnifiedMenuBar` | `hasItems(..)`, `hasItems(path, ..)`, `hasItem(..)`, `hasItemEnabled(..)`, `hasItemDisabled(..)` |
-| `UnifiedList` | `hasItems(..)`, `hasItemsContaining(..)`, `hasItemsMatching(..)` *(unreleased)* ([plain HTML](components.md#plain-html-and-text)) |
+| `UnifiedList` | `hasItems(..)`, `hasItemsContaining(..)`, `hasItemsMatching(..)` ([plain HTML](components.md#plain-html-and-text)) |
 | `UnifiedGrid` | `hasRowCount(..)`, `isEmpty()`, `hasColumn(..)`, `doesNotHaveColumn(..)`, `hasColumnHeaders(..)` |
 | grid row | `exists()`, `doesNotExist()`, `hasCount(n)`, `hasCellText(column, text)`, `isSelected()`, `isNotSelected()`, `hasDetailsOpen()`, `hasDetailsClosed()` |
 | grid column | `hasCellTexts(..)`, `isSortedAscending()`, `isSortedDescending()` |
-| `UnifiedPage` | `isAt(View.class)`, `hasPath(..)`, `hasPathMatching(regex)`, `hasQueryParameter(..)`, `hasTitle(..)`, `hasNoErrors()` ([what the application logged](reports-and-failures.md#what-the-application-logged)), `hasNoRequestsOutside(..)` *(unreleased, browser only)* ([requests outside the application](reports-and-failures.md#requests-outside-the-application)), `hasNoUnnamedComponents()` *(unreleased)* ([Unnamed controls](reports-and-failures.md#unnamed-controls)), `hasNoHorizontalScroll()`, `hasNoLayoutFindings()` (browser only, [Layout](#layout)) |
+| `UnifiedPage` | `isAt(View.class)`, `hasPath(..)`, `hasPathMatching(regex)`, `hasQueryParameter(..)`, `hasTitle(..)`, `hasNoErrors()` ([what the application logged](reports-and-failures.md#what-the-application-logged)), `hasNoRequestsOutside(..)` *(browser only)* ([requests outside the application](reports-and-failures.md#requests-outside-the-application)), `hasNoUnnamedComponents()` ([Unnamed controls](reports-and-failures.md#unnamed-controls)), `hasNoHorizontalScroll()`, `hasNoLayoutFindings()` (browser only, [Layout](#layout)) |
 
 ## A text the test only partly knows
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
 `hasText(..)` needs the whole text. When part of it isn't known in advance, such as a time, a date or a generated id, use `hasTextMatching(..)` with a regular expression that matches the whole text, as `hasPathMatching(..)` does for the path. It retries like `hasText`, and reads `see paragraph (id “showing”) with text matching “Shipment \d+”` in the reports. A compiled `Pattern` takes flags, such as `Pattern.CASE_INSENSITIVE`:
 

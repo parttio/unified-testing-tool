@@ -7,15 +7,13 @@ Every Wrapper has:
 | Method | Does |
 |---|---|
 | `isVisible()`, `isEnabled()` | waits until exactly one component matches, then reads its state once; a missing component fails after the timeout, it doesn't read `false`. To check that a component is gone, use `assertThat(wrapper).doesNotExist()`, or `isHidden()` for one still on the page ([Assertions and waiting](assertions-and-waiting.md)) |
-| `hover()`, `doubleClick()` *(unreleased)* | rests the pointer on the component, or double-clicks it, as a user does; Auto-Wait. The User Steps read `hover span “simmer”` and `double-click heading “Lentil soup”` (below) |
-| `focus()` *(unreleased)* | moves focus to the component, as a user tabbing to it; Auto-Wait. The User Step reads `focus button “Add a note”`. Check where focus is with `assertThat(wrapper).hasFocus()` (below) |
+| `hover()`, `doubleClick()` | rests the pointer on the component, or double-clicks it, as a user does; Auto-Wait. The User Steps read `hover span “simmer”` and `double-click heading “Lentil soup”` (below) |
+| `focus()` | moves focus to the component, as a user tabbing to it; Auto-Wait. The User Step reads `focus button “Add a note”`. Check where focus is with `assertThat(wrapper).hasFocus()` (below) |
 | `withTimeout(Duration)` | the same Wrapper with its own timeout |
 | `element()` | the [Unified Element](../spec/06-wrappers.md#unified-element) underneath: text, properties, attributes, `click()`, `pressKey(..)` |
 | `unwrap(..)`, `tryUnwrap(..)` | the Testing Tool's own object ([Escape Hatch](tool-specific.md)) |
 
 ## Hover and double-click
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
 What shows while the pointer rests on a component shows on `hover()`, and goes when the pointer moves on, to another component:
 
@@ -33,8 +31,6 @@ Browserless has no pointer: it fires the events a browser would, so the applicat
 
 ## Focus and full screen
 
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
-
 `assertThat(wrapper).hasFocus()` checks that focus is on the component, where the keyboard types: the focused element, or a field whose own input has it. A component focus is merely inside, such as a dialog around a focused button, doesn't count:
 
 ```java
@@ -50,8 +46,6 @@ Browserless has no browser focus: it checks what it last focused itself, by `foc
 ```
 
 ## Where a component is
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha7`. See [what is unreleased](../releases/unreleased.md).
 
 `assertThat(wrapper).isBefore(other)` checks that the component comes before another in the page's document order, neither inside the other. It works on every Testing Tool: Browserless reads the order of the server-side components. The User Step reads `see paragraph (id “ingredients”) before paragraph (id “method”)`:
 
@@ -83,9 +77,9 @@ as they do on any field. What is typed into a password field reads `••••
 shows `“••••”` for its values, expected and found: `Expected password field “Password” to have value “••••”`.
 Its label, error message, helper text, element text and CSS values are the application's, and read as they are, as
 does a key that types no character: `press “Enter” on password field “Password”`. A key that types one, `a` or
-`Shift+A`, reads `••••` *(unreleased)*.
+`Shift+A`, reads `••••`.
 
-A plain `<input>` a user types into, such as Flow's `Input`, is a `UnifiedNativeInput`: a Wrapper of its own, since it has none of a Vaadin field's helper text or validation ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). It is found by its accessible name, its placeholder or its label: the `<label>`s around it or `for` its id, as `withLabel(..)` reads them on any native form field. Its User Steps read as a text field's, `fill text field “Note for the shop” with “Organic only”`, and it is listed in the Findable View with its value. A checkbox, radio button, file, range, color, password, hidden or button `<input>` is not one: no text is typed into it, and a password's would reach the reports *(unreleased)*.
+A plain `<input>` a user types into, such as Flow's `Input`, is a `UnifiedNativeInput`: a Wrapper of its own, since it has none of a Vaadin field's helper text or validation ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). It is found by its accessible name, its placeholder or its label: the `<label>`s around it or `for` its id, as `withLabel(..)` reads them on any native form field. Its User Steps read as a text field's, `fill text field “Note for the shop” with “Organic only”`, and it is listed in the Findable View with its value. A checkbox, radio button, file, range, color, password, hidden or button `<input>` is not one: no text is typed into it, and a password's would reach the reports.
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:nativeInput"
@@ -244,7 +238,7 @@ Tool: `profile` for a `RouterLink` to the profile view, not the absolute URL a b
 --8<-- "unified-test-demo/src/test/java/demo/LinkTest.java:readsALink"
 ```
 
-A link is a Scope *(unreleased)*: a link made of parts, such as a menu item with its count or a card with a number
+A link is a Scope: a link made of parts, such as a menu item with its count or a card with a number
 and a title, is looked in as a section or a list is. The User Steps name the link: `see span “12” (class name
 “count”) in link “People 12”`.
 
@@ -271,7 +265,7 @@ drawer already is so, and a layout without a `DrawerToggle` fails them:
 ```
 
 To check the toggle itself, that a user sees it, that it is named and that the keyboard reaches it, find it as a
-`UnifiedDrawerToggle` *(unreleased)*, a Wrapper of its own: a `<vaadin-drawer-toggle>` is not a `UnifiedButton`. Its accessible name
+`UnifiedDrawerToggle`, a Wrapper of its own: a `<vaadin-drawer-toggle>` is not a `UnifiedButton`. Its accessible name
 is the web component's, "Toggle navigation panel", unless the application gives it an `aria-label`. A click, or Enter
 or Space pressed on it, opens or closes the drawer, and reads as a User Step, `press “Enter” on drawer toggle “Toggle
 navigation panel”`:
@@ -282,7 +276,7 @@ navigation panel”`:
 
 Browserless reads the drawer as the server has it, and opens and closes it as the browser would tell the server.
 Whether it is an overlay is up to the browser: on Browserless, `isOverlay()` fails asking for `@RequiresBrowser`. The
-[Findable View](finding-components.md) lists the layout with `(overlay)` and `(drawer closed)`, and *(unreleased)* its drawer toggle by its name.
+[Findable View](finding-components.md) lists the layout with `(overlay)` and `(drawer closed)`, and its drawer toggle by its name.
 
 ## Side navigation
 
@@ -351,13 +345,13 @@ When several notifications can be open at once, filter by text: an unfiltered `f
 
 `assertThat(dialog).isClosed()` and `assertThat(notification).isClosed()` wait until no dialog or notification the lookup matches is open, and fail naming the open ones ([Check that a dialog or notification closed](assertions-and-waiting.md#check-that-a-dialog-or-notification-closed)). A notification's duration runs in the browser: on Browserless a notification stays open until the application closes it.
 
-A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)`, or by its message with `withTextContaining(..)`, a part of it whatever its case and spacing *(unreleased)*, or `withTextMatching(..)` *(unreleased)*, a regular expression for the whole message, as a [text filter](finding-components.md) takes them. `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none, its whitespace normalised *(unreleased)*:
+A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)`, or by its message with `withTextContaining(..)`, a part of it whatever its case and spacing, or `withTextMatching(..)`, a regular expression for the whole message, as a [text filter](finding-components.md) takes them. `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none, its whitespace normalised:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ConfirmDialogTest.java:confirms"
 ```
 
-`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)`, `hasTextContaining(..)` and `hasTextMatching(..)` *(unreleased)* check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
+`reject()` or `cancel()` on a dialog that doesn't show that button fails, listing the buttons it has. `getHeaderTitle()`, `getText()`, `getConfirmText()`, `getRejectText()` and `getCancelText()` read what the user sees (null for a button the dialog doesn't show); `hasText(..)`, `hasTextContaining(..)` and `hasTextMatching(..)` check the message. `close()` presses Escape, which fires the dialog's cancel event, as in a browser.
 
 While the dialog is open, its buttons are buttons too, on every Testing Tool: `page.find(UnifiedButton.class).withText("Save")` finds its Save button, and clicking it fires the confirm event and closes the dialog, as `confirm()` does. A Reject or Cancel button the dialog doesn't show is not found, and a closed dialog's buttons are not found. The dialog's own buttons are not listed in the Findable View, which lists the dialog; a button the application set with `setConfirmButton(..)` is listed like any other button.
 
@@ -383,7 +377,7 @@ The password is never written: not in the User Steps, the reports or a failure. 
 
 ## Video
 
-A plain `<video>` is a `UnifiedVideo`, found by its accessible name, id or test id ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). `getSource()` reads what it plays, as the page gave it, on every Testing Tool. What only a playing browser knows needs a real browser (`@RequiresBrowser`), as Browserless plays no media: `assertThat(video).isLoaded()` waits until the browser knows its length and size, so that it can play; `getDuration()`, `getCurrentTime()`, `isPaused()` and `isSeeking()` read it once; `seek(seconds)` moves it, as dragging its position does, and reads `seek to “0.6” s in video “How to cook lentils”` *(unreleased)*.
+A plain `<video>` is a `UnifiedVideo`, found by its accessible name, id or test id ([ADR 0050](../adr/0050-a-native-input-and-a-video-are-wrappers-of-their-own.md)). `getSource()` reads what it plays, as the page gave it, on every Testing Tool. What only a playing browser knows needs a real browser (`@RequiresBrowser`), as Browserless plays no media: `assertThat(video).isLoaded()` waits until the browser knows its length and size, so that it can play; `getDuration()`, `getCurrentTime()`, `isPaused()` and `isSeeking()` read it once; `seek(seconds)` moves it, as dragging its position does, and reads `seek to “0.6” s in video “How to cook lentils”`.
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:video"
@@ -399,13 +393,13 @@ An app built on Vaadin's AI components has a `MessageInput` and a `MessageList`.
 
 A message's text is the text the application gave it: with Markdown on, the Markdown source (`**Pancakes**`), not the rendered text, so that it reads the same on every Testing Tool. `getMessages()` gives each message's user name and text, `getMessageTexts()` the texts only. `hasMessageTexts(..)` checks every message, in order; `isEmpty()` checks there are none.
 
-One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its index among all messages, from 0, or `message()` narrowed by `withUserName(..)`, `withText(..)`, `withTextContaining(..)` and `withTextMatching(..)` *(unreleased)* (a regular expression for the whole text, as a [text filter](finding-components.md) takes it), with `last()` taking the last of the matches so far. Its checks wait for a reply that comes later: `chat.describe()` lists the first 20 messages with the lookup that finds each.
+One message is a lazy lookup, as a [grid row](grid.md) is: `message(i)` by its index among all messages, from 0, or `message()` narrowed by `withUserName(..)`, `withText(..)`, `withTextContaining(..)` and `withTextMatching(..)` (a regular expression for the whole text, as a [text filter](finding-components.md) takes it), with `last()` taking the last of the matches so far. Its checks wait for a reply that comes later: `chat.describe()` lists the first 20 messages with the lookup that finds each.
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ChatTest.java:checksOneMessage"
 ```
 
-`hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(..)` *(unreleased)* and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
+`hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(..)` and `hasUserName(..)` need exactly one matching message, `exists()`, `doesNotExist()` and `hasCount(n)` count them. Use `hasMessageContaining(..)` when any message will do, and `message()` for a message at a position, from someone, the last one, or none.
 
 ## Keyboard and DOM events
 
@@ -437,7 +431,7 @@ A `Div`, `Span` or other plain HTML element with a click listener, such as a nav
 
 `click()` reads as a User Step, `click div “Shop”`. A click on an element without a listener does nothing, as for a user.
 
-Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`. Check its items with `assertThat(list)` *(unreleased)*: `hasItems(..)` all of them, in order, `hasItemsContaining(..)` a part of each, and `hasItemsMatching(..)` a regular expression for each, as `hasTextMatching(..)` takes; each item's text is read as `withText(..)` reads it, its whitespace normalised, and `hasItems()` checks a list without items. They retry, as a breadcrumb or a menu changes after a click, where `getItems()` reads once:
+Headings and lists have Wrappers of their own: `UnifiedHeading` is any `<h1>` to `<h6>` (`withLevel(..)`, `getLevel()`); `UnifiedList` is an `<ol>` or `<ul>` (`isOrdered()`, `getItems()`), a Scope for its `UnifiedListItem`s, each an `<li>`. Check its items with `assertThat(list)`: `hasItems(..)` all of them, in order, `hasItemsContaining(..)` a part of each, and `hasItemsMatching(..)` a regular expression for each, as `hasTextMatching(..)` takes; each item's text is read as `withText(..)` reads it, its whitespace normalised, and `hasItems()` checks a list without items. They retry, as a breadcrumb or a menu changes after a click, where `getItems()` reads once:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:headingsAndLists"
