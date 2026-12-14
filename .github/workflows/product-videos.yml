@@ -1,0 +1,104 @@
+name: Product Videos
+
+# The Unified Report's Product Videos (#1110, ADR 0042): recorded from the released code's own report tests
+# (unified-test-report-it, ADR 0043), voiced, attached to the release, then the docs are deployed with them.
+# A workflow of its own, started by the published release rather than by the tag, so a failing recording never
+# holds up the Release workflow's Maven Central publish, and the release exists to attach the clips to.
+on:
+  release:
+    types: [published]
+  # to record a release's clips again, for instance after a failed run
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to record and attach the clips to (unified-test-<version>)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-videos
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  # The tests that are the clips, each saving its video under target/product-videos/ (saveAs)
+  CLIPS: FixAFailingTestTest,ComparedToolsTest#comparesTwoRuns
+  # Piper's en_US "lessac" medium voice (#1112), from the Piper project's own voices: check its licence allows a
+  # published video before changing it
+  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+
+jobs:
+  record:
+    name: Record and voice
+    if: startsWith(github.event.release.tag_name || inputs.tag, 'unified-test-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests -pl unified-test-report-it -am
+      # each clip is a Unified UI Test, recorded on Playwright at 1280x720; its captions are written beside it
+      - name: Record the clips
+        run: mvn -B -ntp test -pl unified-test-report-it -Dtest="$CLIPS" -Dvaadin.testing.video=on
+      # the runner's own Python refuses a system-wide pip install
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Piper
+        run: python3 -m pip install --quiet 'piper-tts==1.9.1'
+      - uses: ./.github/actions/voice-product-video
+        with:
+          videos: unified-test-report-it/target/product-videos/*.webm
+          engine: piper
+          voice: ${{ env.VOICE }}
+      - name: The voiced clips under their own names, with their captions
+        run: |
+          out="$RUNNER_TEMP/clips"
+          mkdir -p "$out"
+          for video in unified-test-report-it/target/product-videos/*.voiced.webm; do
+            name=$(basename "$video" .voiced.webm)
+            cp "$video" "$out/$name.webm"
+            cp "${video%.voiced.webm}.vtt" "$out/$name.vtt"
+          done
+          ls -l "$out"
+          for name in fix-a-failing-test compare-runs; do
+            test -f "$out/$name.webm" && test -f "$out/$name.vtt"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: product-videos
+          path: ${{ runner.temp }}/clips/
+          if-no-files-found: error
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-product-videos
+          path: unified-test-report-it/target/surefire-reports/
+
+  publish:
+    name: Attach to the release and deploy the docs
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # attach the clips to the release
+      actions: write    # read this run's artifact, and start the Docs workflow
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Attach the clips to the release
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name product-videos --dir clips
+          gh release upload "$TAG" clips/*.webm clips/*.vtt --clobber --repo "$GITHUB_REPOSITORY"
+      # the Docs workflow adds the newest release's clips to the site (docs.yml)
+      - name: Deploy the docs with them
+        run: gh workflow run docs.yml --ref main --repo "$GITHUB_REPOSITORY"

@@ -11,6 +11,22 @@ For the reviewer of a pull request that adds or changes Unified UI Tests, writte
 2. **The User Steps of each new or changed scenario**: in the summary, or in the test's `user-steps.txt` in the CI artifact ([The User Steps of a test](reports-and-failures.md#the-user-steps-of-a-test)). Read them as the person who asked for the scenario would.
 3. **The diff of the test code**, with the checklist below. [Common mistakes](common-mistakes.md) shows the code to look for.
 
+*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110): published with the next release)* The Unified Report, in two short clips recorded from the release's own report: following a failing test's To-do to a passing recheck, and comparing two Testing Tools' runs ([The HTML report](reports-and-failures.md#the-html-report)).
+
+<figure>
+<video controls preload="metadata" width="640" src="https://parttio.github.io/unified-testing-tool/videos/fix-a-failing-test.webm">
+<track kind="captions" src="https://parttio.github.io/unified-testing-tool/videos/fix-a-failing-test.vtt" srclang="en" label="English">
+</video>
+<figcaption>Fix a failing test: Understand, See it, Fix, Recheck.</figcaption>
+</figure>
+
+<figure>
+<video controls preload="metadata" width="640" src="https://parttio.github.io/unified-testing-tool/videos/compare-runs.webm">
+<track kind="captions" src="https://parttio.github.io/unified-testing-tool/videos/compare-runs.vtt" srclang="en" label="English">
+</video>
+<figcaption>Compare runs: where two runs part.</figcaption>
+</figure>
+
 ## Checklist
 
 ### The scenario

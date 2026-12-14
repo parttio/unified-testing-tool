@@ -57,6 +57,17 @@ jobs:
         env:
           NO_MKDOCS_2_WARNING: '1'
         run: scripts/build-docs.sh
+      # The Unified Report's Product Videos (#1110), from the newest release the Product Videos workflow attached
+      # them to: they aren't in the repository. Without them the site is deployed all the same.
+      - name: Add the Product Videos
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '[.[] | select(any(.assets[]; .name == "fix-a-failing-test.webm"))][0].tag_name // empty')
+          if [ -z "$tag" ]; then echo "No release has the Product Videos yet"; exit 0; fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.webm' --pattern '*.vtt' --dir target/site/videos
       - uses: actions/upload-pages-artifact@v5
         with:
           path: target/site

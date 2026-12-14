@@ -21,7 +21,9 @@ import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedSpan;
+import com.vaadin.testing.unified.productvideo.ProductVideo;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -178,22 +180,7 @@ class ComparedToolsTest {
     @Test
     @DisplayName("Two Testing Tools are one table of tests and runs, whose difference opens both runs parting at the same step")
     void twoTestingToolsAreOneTable(UnifiedPage page, ComparedRuns.Runs runs) {
-        String save = """
-                ,
-                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed"},
-                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "passed"}""";
-        Path browserless = runs.run("browserless", "browserless", scenario("browserless", "passed", "", "", OPEN + save));
-        Path playwright = runs.run("playwright", "playwright", scenario("playwright", "failed", "", """
-                 "failure": {"type": "com.vaadin.testing.unified.UnifiedAssertionError", "stepIndex": "3",
-                             "expected": "notification “Saved”", "found": "none"},""", OPEN + """
-                ,
-                {"type": "step", "index": "2", "number": 2, "text": "click button “Save all”", "verb": "click", "status": "passed"},
-                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "failed"}"""));
-        // a test that runs the same on both, and one that ran on Browserless only
-        runs.test(browserless, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "browserless", "passed", "", "", OPEN));
-        runs.test(playwright, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "playwright", "passed", "", "", OPEN));
-        runs.test(browserless, "PeopleTest/sorts", scenario("PeopleTest", "sorts", "Sorting people", "browserless", "passed", "", "", OPEN));
-        assertEquals(0, runs.compare(browserless, playwright));
+        browserlessAndPlaywright(runs);
         page.navigate("report.html");
 
         // Compare in the main menu, its count in words, and a link to it under the To-dos
@@ -267,6 +254,71 @@ class ComparedToolsTest {
         Report.back(page).click();
         assertThat(page.find(NativeTable.class)).exists();
         assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
+    }
+
+    @Test
+    @DisplayName("Two runs compared show the one test that ends differently, and the step where the runs part")
+    void comparesTwoRuns(UnifiedPage page, ComparedRuns.Runs runs) {
+        // the report's Product Video "Compare runs" (#1110): drawn only when recorded
+        ProductVideo video = ProductVideo.of(page).saveAs(Path.of("target/product-videos/compare-runs.webm"));
+        video.title("Compare runs", "The same tests on two Testing Tools, and where the runs part");
+        browserlessAndPlaywright(runs);
+        page.navigate("report.html");
+
+        video.narrate("The same tests ran on Browserless and on Playwright. One report compares both runs.");
+        UnifiedLink compare = Report.menu(page, "compare");
+        ProductVideoClips.click(video, compare, compare::click, "1 difference",
+                "Compare shows every test on both runs.");
+        assertThat(Report.title(page)).hasText("Compare two Testing Tools");
+        NativeTableRow diff = page.find(NativeTable.class).find(NativeTableRow.class).withClassName("diff");
+        assertThat(diff).hasTextContaining("Passes on Browserless, fails on Playwright at step 3");
+        try (var row = video.annotate(diff, "Ends differently")) {
+            // held longer than its reading time: spoken, it runs past it
+            video.narrate("Only differences: one test passes on Browserless, and fails on Playwright.",
+                    Duration.ofSeconds(5));
+        }
+
+        UnifiedLink both = diff.find(UnifiedLink.class).withText("See both →");
+        video.narrate("See both puts the two runs side by side.", Duration.ofSeconds(3));
+        ProductVideoClips.click(video, both, both::click, "", "");
+        UnifiedContainer card = Report.card(page);
+        assertThat(card.find(UnifiedParagraph.class)
+                .withText("The runs take the same steps up to step 1, then part at step 2.")).exists();
+        UnifiedListItem part = side(card, "Playwright").find(UnifiedListItem.class).withClassName("part");
+        assertThat(part).hasTextContaining("click button “Save all”");
+        // the runs' steps fill the bottom of the page: the caption goes to the top
+        video.captionsAt(ProductVideo.CaptionPlace.TOP);
+        video.narrate("They take the same steps up to step 1, then part at step 2.");
+        try (var where = video.annotate(part, "Clicks “Save all”, not “Save”")) {
+            video.narrate("On Playwright, the test clicked another button. That is where to look.");
+        }
+        video.endNarration();
+        video.outro("Compare runs", "Read where the runs part");
+        assertThat(page).hasNoErrors().hasNoRequestsOutside("file:");
+    }
+
+    /**
+     * Two Testing Tools' runs of one app, compared, Browserless the reference: {@code EditPersonTest} passes on
+     * Browserless and fails on Playwright, whose step 2 clicks another button; one more test runs the same on both, and
+     * one ran on Browserless only.
+     */
+    private static void browserlessAndPlaywright(ComparedRuns.Runs runs) {
+        String save = """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save”", "verb": "click", "status": "passed"},
+                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "passed"}""";
+        Path browserless = runs.run("browserless", "browserless", scenario("browserless", "passed", "", "", OPEN + save));
+        Path playwright = runs.run("playwright", "playwright", scenario("playwright", "failed", "", """
+                 "failure": {"type": "com.vaadin.testing.unified.UnifiedAssertionError", "stepIndex": "3",
+                             "expected": "notification “Saved”", "found": "none"},""", OPEN + """
+                ,
+                {"type": "step", "index": "2", "number": 2, "text": "click button “Save all”", "verb": "click", "status": "passed"},
+                {"type": "step", "index": "3", "number": 3, "text": "see notification “Saved”", "verb": "see", "status": "failed"}"""));
+        // a test that runs the same on both, and one that ran on Browserless only
+        runs.test(browserless, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "browserless", "passed", "", "", OPEN));
+        runs.test(playwright, "PeopleTest/lists", scenario("PeopleTest", "lists", "Listing people", "playwright", "passed", "", "", OPEN));
+        runs.test(browserless, "PeopleTest/sorts", scenario("PeopleTest", "sorts", "Sorting people", "browserless", "passed", "", "", OPEN));
+        assertEquals(0, runs.compare(browserless, playwright));
     }
 
     /** A run's panel in See it's Both runs. */
