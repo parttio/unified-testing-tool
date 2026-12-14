@@ -147,9 +147,9 @@ class ConsolePageComponentsTest {
         assertTrue(page.locator("#steps-note").isVisible(), "it says the steps after the failure are unknown");
 
         // beside the browser: the sidebar beside the rest at 1300 px, above it at 700 px; no sideways scroll at either
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
         assertEquals("beside", layout(page));
-        page.setViewportSize(700, 900);
+        resize(page, 700, 900);
         assertEquals("stacked", layout(page));
         page.evaluate("() => window.marker = 'not reloaded'");
 
@@ -219,7 +219,7 @@ class ConsolePageComponentsTest {
         Page page = playwright.chromium().launch().newPage();
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 3"));
@@ -239,10 +239,10 @@ class ConsolePageComponentsTest {
         assertEquals("Bypass step 3", page.locator("#bypass").textContent().strip());
         assertEquals(List.of("ran", "ran", "held"), states(page));
         screenshot(page, "held-failure-1300");
-        page.setViewportSize(700, 900);
+        resize(page, 700, 900);
         assertEquals("stacked", layout(page));
         screenshot(page, "held-failure-700");
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         // run again: it fails again and stays held
         page.click("#step");
@@ -272,7 +272,7 @@ class ConsolePageComponentsTest {
         Page page = playwright.chromium().launch().newPage();
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
@@ -293,7 +293,7 @@ class ConsolePageComponentsTest {
         page.waitForCondition(() -> !page.locator("#history .h-entry").first().getAttribute("class").contains("pending"));
         assertEquals(List.of("✓ run-to · step 1 → step 3"), summaries(page));
         screenshot(page, "run-to-held-1300");
-        page.setViewportSize(700, 900);
+        resize(page, 700, 900);
         assertEquals("stacked", layout(page));
         screenshot(page, "run-to-held-700");
 
@@ -319,7 +319,7 @@ class ConsolePageComponentsTest {
         Page page = playwright.chromium().launch().newPage();
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         page.onPageError(errors::add);
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         open(page, url);
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 1 of 4"));
@@ -408,7 +408,7 @@ class ConsolePageComponentsTest {
                 route.resume();
             }
         });
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
@@ -487,7 +487,7 @@ class ConsolePageComponentsTest {
                 route.resume();
             }
         });
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
         open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
         page.waitForCondition(() -> page.locator("#pick").isVisible());
@@ -535,7 +535,7 @@ class ConsolePageComponentsTest {
                 || summaries(page).get(0).startsWith("✗ simulate"));
         assertTrue(summaries(page).get(1).startsWith("✓ pick"), summaries(page).toString());
         screenshot(page, "pick-picked-1300");
-        page.setViewportSize(700, 900);
+        resize(page, 700, 900);
         screenshot(page, "pick-picked-700");
 
         // a component whose lookup singles out nothing: selected, not offered
@@ -606,7 +606,7 @@ class ConsolePageComponentsTest {
                 route.resume();
             }
         });
-        page.setViewportSize(1300, 900);
+        resize(page, 1300, 900);
 
         open(page, url);
         page.waitForCondition(() -> page.locator("#page-count").textContent().startsWith("8 of 8 components"));
@@ -658,7 +658,7 @@ class ConsolePageComponentsTest {
         page.click("#simulate");
 
         // a command while the snapshot is shown acts on the live page, and the snapshot stays until Back
-        page.setViewportSize(700, 900);
+        resize(page, 700, 900);
         screenshot(page, "snapshot-700");
         page.click("#step");
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 4"));
@@ -732,6 +732,15 @@ class ConsolePageComponentsTest {
             """;
 
     /** {@code beside} or {@code stacked}: where the sidebar is; fails on a sideways scroll. */
+    /**
+     * Resizes the viewport and waits for the page to place the steps for the new width: it moves them on matchMedia's
+     * change event, which fires after the resize returns, so reading the layout at once can still see the old one.
+     */
+    private static void resize(Page page, int width, int height) {
+        page.setViewportSize(width, height);
+        page.waitForFunction("stacked => document.body.classList.contains('stacked') === stacked", width <= 830);
+    }
+
     private static String layout(Page page) {
         assertEquals(0, ((Number) page.evaluate(
                 "() => document.documentElement.scrollWidth - document.documentElement.clientWidth")).intValue(),
