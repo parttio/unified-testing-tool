@@ -332,6 +332,9 @@ class ProductVideoTest {
         video.saveAs(saved);
         video.narrate("Open a person", Duration.ofMillis(200));
         video.title("A title covers it", "", Duration.ofMillis(200));
+        // the covered line shows again; a line shorter than the clock's 1 ms isn't a cue, and the one round trip
+        // captions(false) takes can be quicker than that
+        page.waitForTimeout(20);
         video.captions(false); // still in the file, not drawn
         video.narrate("Read by a voice later", Duration.ofMillis(200));
         video.endNarration();
