@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype: an AI Agent hands a change over to a person</title>
+<meta name="claude:search" content="A throwaway clickable prototype with three variants of how an AI coding agent hands a bug fix over to a developer or product owner: a before and after walkthrough of the test's steps, an explanation pinned inside the running application, and a one-page brief. Each variant asks the person for decisions and shows the answers file the agent would read. Switch variants with the bar at the bottom.">
+<!--
+  PROTOTYPE, throwaway. Not production code.
+  Question: when an AI Agent fixed a bug or built a feature in the application, what should the
+  person (a developer or a product owner) open to understand it and to answer what the agent
+  needs from them?
+  Three variants on one page, switched with #a, #b, #c and the bar at the bottom:
+    A  Walkthrough: the test's User Steps as chapters, before and after the change, in the Unified Report
+    B  In the app: the explanation and the decisions pinned on the held application (a Replay)
+    C  Brief: one page in words for a product owner, each line opening the moment it talks about
+  Everything is made up: one bug, one test, two decisions. Nothing is saved.
+-->
+<style>
+  :root { color-scheme: light; --blue:#1676f3; --ink:#1b2430; --mute:#5b6675; --line:#dde2e8; --bg:#f4f6f8;
+          --red:#c62828; --green:#1b7f3b; --amber:#9a5b00; --agent:#6b3fd4; --agentbg:#f3eefe; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); padding-bottom:120px; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 12px; color:var(--ink); }
+  button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:15px; margin:0 0 8px; } p { margin:0 0 8px; }
+  .mute { color:var(--mute); } .small { font-size:12px; }
+  .protonote { background:#fff8e1; border-bottom:1px solid #f0d98a; padding:6px 16px; font-size:12px; }
+  .wrap { max-width:1240px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; border-radius:4px; padding:1px 6px; }
+  .tag.agent { background:var(--agentbg); color:var(--agent); } .tag.run { background:#e8f1fe; color:#0b4fb3; }
+  .tag.need { background:#fff1d6; color:var(--amber); } .tag.done { background:#e3f4e8; color:var(--green); }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+
+  /* the made-up application */
+  .app { background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; position:relative; width:760px; padding-bottom:58px; }
+  .app .bar { background:#243447; color:#fff; padding:8px 14px; font-weight:600; display:flex; gap:18px; }
+  .app .bar span { font-weight:400; opacity:.75; }
+  .app .body { display:grid; grid-template-columns:1fr 250px; min-height:300px; }
+  .app table { width:100%; border-collapse:collapse; } .app th { text-align:left; font-size:12px; color:var(--mute); }
+  .app th, .app td { padding:7px 12px; border-bottom:1px solid var(--line); }
+  .app tr.sel td { background:#e8f1fe; }
+  .app .form { border-left:1px solid var(--line); padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .app label { font-size:12px; color:var(--mute); display:block; }
+  .app .field { border:1px solid var(--line); background:#f4f6f8; border-radius:5px; padding:6px 8px; margin-top:2px; min-height:32px; }
+  .app .field.err { border-color:var(--red); background:#fdecec; } .app .errtext { color:var(--red); font-size:12px; }
+  .app .save { align-self:flex-start; background:var(--blue); color:#fff; border-radius:5px; padding:6px 14px; font-weight:600; }
+  .app .toast { position:absolute; left:14px; bottom:12px; background:#1b2430; color:#fff; padding:8px 14px; border-radius:6px; }
+  .app .empty { color:var(--mute); padding:12px; }
+  .hl { outline:3px solid #f5a623; outline-offset:2px; border-radius:4px; }
+  .hl.fail { outline-color:var(--red); }
+  .scale { zoom:.48; } .scale60 { zoom:.62; }
+
+  /* A */
+  .A { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:16px; align-items:start; }
+  .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; } .seg button:first-child { border-radius:6px 0 0 6px; } .seg button:last-child { border-radius:0 6px 6px 0; }
+  .caption { margin-top:10px; padding:8px 12px; background:#1b2430; color:#fff; border-radius:6px; }
+  .chap { padding:8px 10px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+  .chap:hover { background:#f4f6f8; } .chap.cur { border-color:var(--blue); background:#f3f8ff; }
+  .note { background:var(--agentbg); border-left:3px solid var(--agent); padding:6px 10px; border-radius:0 6px 6px 0; margin:6px 0 0; }
+  .dec { border:1px solid #f0d98a; background:#fffdf5; border-radius:8px; padding:10px; margin-top:8px; }
+  .opt { display:flex; gap:8px; align-items:flex-start; padding:6px; border-radius:6px; cursor:pointer; }
+  .opt:hover { background:#fff3cf; } .opt.sel { background:#fff1d6; outline:1px solid #e0b64a; }
+  .side { display:flex; gap:12px; flex-wrap:wrap; }
+
+  /* B */
+  .B .stage { position:relative; display:flex; justify-content:flex-start; align-items:flex-start; padding:16px 0 24px; }
+  .B .app { width:820px; }
+  .bubble { position:absolute; width:340px; background:#fff; border:2px solid var(--agent); border-radius:10px; padding:12px; box-shadow:0 8px 30px rgba(0,0,0,.18); z-index:5; }
+  .bubble::before { content:""; position:absolute; left:-10px; top:22px; border:8px solid transparent; border-right-color:var(--agent); border-left:0; }
+  .dock { margin:12px 0 0; max-width:1176px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px; box-shadow:0 6px 24px rgba(0,0,0,.12); display:flex; gap:10px; align-items:center; flex-wrap:wrap; z-index:6; }
+  .dock .grow { flex:1; min-width:200px; }
+  .dock input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; width:220px; }
+
+  /* C */
+  .C { max-width:820px; margin:0 auto; } .C section { margin-top:14px; }
+  .pair { display:flex; gap:12px; align-items:flex-start; } .pair figure { margin:0; } .pair figcaption { font-size:12px; margin-top:4px; }
+  .line { display:flex; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--line); }
+  .line:last-child { border-bottom:0; } .line .grow { flex:1; }
+
+  /* state + switcher (not part of the design) */
+  #state { position:fixed; left:12px; bottom:14px; width:330px; max-height:46vh; overflow:auto; background:#0f1720; color:#cfe3ff; border-radius:8px; padding:10px 12px; font:12px/1.4 ui-monospace, Menlo, monospace; z-index:20; box-shadow:0 6px 24px rgba(0,0,0,.3); }
+  #state summary { cursor:pointer; color:#fff; font-family:system-ui,sans-serif; }
+  #state pre { margin:8px 0 0; white-space:pre-wrap; }
+  #switch { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:6px 10px; display:flex; gap:10px; align-items:center; z-index:30; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+  #switch button { background:#333; color:#fff; border-color:#555; border-radius:999px; }
+  @media (max-width: 980px) { .A { grid-template-columns:1fr; } #state { position:static; width:auto; margin:16px; } }
+</style>
+</head>
+<body>
+<div class="protonote"><b>Prototype, throwaway.</b> Question: after an AI Agent changed the application, what does the person open to understand the change and to answer what the agent needs? One made-up bug, one test, two decisions. Switch variants with the bar at the bottom or ← →.</div>
+<div class="wrap" id="root"></div>
+<details id="state"><summary>What the AI Agent reads back: <code>handoff/answers.json</code></summary><pre id="statepre"></pre></details>
+<div id="switch"><button id="prev" aria-label="Previous variant">←</button><span id="vlabel"></span><button id="next" aria-label="Next variant">→</button></div>
+
+<script>
+// ---------- the made-up change ----------
+const CHANGE = {
+  issue: "#214 Saving an e-mail typed with capital letters says Saved, but the list keeps the old address",
+  headline: "Fixed: an e-mail typed with capital letters is now saved.",
+  cause: "Save looked the person up by e-mail, and 'Alan@Example.com' matched nobody, so nothing was written. The notification said Saved anyway.",
+  test: "The user changes a person's e-mail and sees it in the list",
+  proof: ["Before the change (main, a1b2c3d) this test failed at step 6, on Browserless and on Playwright.",
+          "With the change it passes on both. The other 13 tests of the People view pass too.",
+          "2 files of the application changed (PersonService, PeopleView), 1 test added, 1 test changed."]
+};
+const STEPS = [
+  { n:1, text:"open the People view" },
+  { n:2, text:"click row 'Alan Turing' in grid 'People'", t:"row" },
+  { n:3, text:"fill text field 'Email' with 'Alan@Example.com'", t:"email" },
+  { n:4, text:"click button 'Save'", t:"save",
+    note:"Before my change this click wrote nothing: the person was looked up by e-mail and 'Alan@Example.com' matched nobody. I now compare e-mails without their case, and store them in lower case.",
+    changes:{ before:["notification 'Saved Alan Turing' appeared"], after:["notification 'Saved Alan Turing' appeared","grid 'People', row 'Alan Turing', Email: alan@turing.org → alan@example.com","text field 'Email': Alan@Example.com → alan@example.com","grid 'People', row 'Alan Turing', Last modified: 2 Dec → today (no test checks this)"] } },
+  { n:5, text:"notification 'Saved Alan Turing' is open", t:"note", check:true,
+    note:"This check passed before the change too. Alone, it proved nothing about the save. One existing test ended here: I added the list check to it." },
+  { n:6, text:"grid 'People' shows 'alan@example.com' for 'Alan Turing'", t:"cell", check:true,
+    note:"The check that failed before. It reads the list, not the notification, so it fails again if the save stops writing." }
+];
+const FAIL = "expected 'alan@example.com' in column 'Email', but the row shows 'alan@turing.org'";
+const DECISIONS = [
+  { id:"email-display", step:4, q:"After saving, what should the Email field show?",
+    why:"I had to pick one to make the fix. It changes what the user sees, so it is yours to decide.",
+    options:[ { k:"A", label:"The stored address: alan@example.com", sub:"What I did. The field and the list always agree." },
+              { k:"B", label:"What the user typed: Alan@Example.com", sub:"Stored in lower case all the same. The field and the list differ until the view is opened again." },
+              { k:"C", label:"Refuse capital letters", sub:"The field shows an error and nothing is saved. Steps 5 and 6 of the test would change." } ] },
+  { id:"last-modified", step:4, q:"Saving also changes 'Last modified' in the list. No test checks it. Should one?",
+    why:"The run saw this change and found no check that reads it.",
+    options:[ { k:"yes", label:"Yes, add a check", sub:"I add one step to this test." }, { k:"no", label:"No, leave it", sub:"It stays listed as a change no test checks." } ] }
+];
+
+// ---------- prototype state (in memory only) ----------
+const S = { variant:"a", step:4, mode:"after", answers:{}, notes:[], driver:"person", tookOver:false, preview:null };
+const VARIANTS = { a:"A (Walkthrough in the report)", b:"B (In the application)", c:"C (Brief for a product owner)" };
+
+// ---------- the made-up application, at one step of one run ----------
+function appState(run, step, opt) {
+  const s = { selected:step>=2, field: step>=3 ? "Alan@Example.com" : "alan@turing.org", toast:step>=4, grid:"alan@turing.org", mod:"2 Dec", err:null };
+  if (step>=4 && run==="after") {
+    if (opt==="C") { s.toast=false; s.err="Use lower-case letters only"; }
+    else { s.grid="alan@example.com"; s.mod="today"; if (opt!=="B") s.field="alan@example.com"; }
+  }
+  return s;
+}
+function app(run, step, o={}) {
+  const opt = S.preview || S.answers["email-display"] || "A";
+  const s = appState(run, step, run==="after" ? opt : "A");
+  const target = o.hl===false ? null : STEPS[step-1].t;
+  const failing = run==="before" && step===6;
+  const h = t => target===t ? ` class="hl${failing?' fail':''}" data-target` : "";
+  const row = (name, mail, mod, sel) => `<tr${sel&&s.selected?' class="sel"':''}><td${sel?h("row"):""}>${name}</td><td>${sel?`<span${h("cell")}>${mail}</span>`:mail}</td><td>${mod}</td></tr>`;
+  return `<div class="app ${o.cls||""}"><div class="bar">Staff directory <span>People</span><span>Teams</span></div><div class="body">
+    <table><tr><th>Name</th><th>Email</th><th>Last modified</th></tr>
+      ${row("Ada Lovelace","ada@example.com","14 Nov")}${row("Alan Turing",s.grid,s.mod,true)}${row("Grace Hopper","grace@example.com","30 Nov")}</table>
+    ${s.selected ? `<div class="form"><div><label>Name</label><div class="field">Alan Turing</div></div>
+      <div><label>Email</label><div class="field${s.err?' err':''}"><span${h("email")}>${s.field}</span></div>${s.err?`<div class="errtext">${s.err}</div>`:""}</div>
+      <div class="save"><span${h("save")}>Save</span></div></div>` : `<div class="form empty">Select a person to edit.</div>`}
+    </div>${s.toast?`<div class="toast"><span${h("note")}>Saved Alan Turing</span></div>`:""}</div>`;
+}
+const mark = (run, st) => st.check ? (run==="before" && st.n===6 ? '<span class="bad">✗</span>' : '<span class="ok">✓</span>') : '<span class="mute">▸</span>';
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const openDecisions = () => DECISIONS.filter(d => !S.answers[d.id]).length;
+
+function decision(d, compact) {
+  const a = S.answers[d.id];
+  return `<div class="dec"><span class="tag need">Your decision</span> <b>${d.q}</b>
+    ${compact?"":`<p class="small mute" style="margin-top:4px">${d.why}</p>`}
+    ${d.options.map(o => `<div class="opt${a===o.k?' sel':''}" data-answer="${d.id}:${o.k}" ${d.id==="email-display"?`data-preview="${o.k}"`:""}>
+      <span>${a===o.k?"●":"○"}</span><span><b>${o.label}</b><br><span class="small mute">${o.sub}</span></span></div>`).join("")}
+    ${d.id==="email-display"?`<p class="small mute" style="margin:6px 0 0">Point at an option to see the application with it.</p>`:""}</div>`;
+}
+
+// ---------- Variant A: walkthrough in the Unified Report ----------
+function VariantA() {
+  const st = STEPS[S.step-1], run = S.mode==="before" ? "before" : "after";
+  const stage = S.mode==="both"
+    ? `<div class="side"><div><div class="small mute">Before the change · main a1b2c3d</div>${app("before",S.step,{cls:"scale"})}</div><div><div class="small mute">With the change</div>${app("after",S.step,{cls:"scale"})}</div></div>`
+    : app(run, S.step);
+  const failed = S.mode!=="after" && S.step===6;
+  return `<h1>${CHANGE.headline}</h1><p class="mute">${CHANGE.issue} · test: “${CHANGE.test}” · <b>${openDecisions()} decision${openDecisions()===1?"":"s"} left for you</b></p>
+  <div class="A"><div class="card">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <div class="seg">${[["before","Before the change"],["after","With the change"],["both","Side by side"]].map(([k,l])=>`<button data-mode="${k}" class="${S.mode===k?"on":""}">${l}</button>`).join("")}</div>
+      <span class="grow" style="flex:1"></span>
+      <button data-step="${S.step-1}" ${S.step===1?"disabled":""}>← Step</button><button class="primary" data-step="${S.step+1}" ${S.step===STEPS.length?"disabled":""}>Step →</button>
+    </div>
+    ${stage}
+    <div class="caption">Step ${st.n} of ${STEPS.length}: ${esc(st.text)}${failed?`<br><span style="color:#ffb4b4">✗ Before the change: ${esc(FAIL)}</span>`:""}</div>
+    <p class="small mute" style="margin-top:8px">A recording of the test's run on Playwright, as a Video Walkthrough is today. New: the same step of the Base Run beside it, and the AI Agent's notes and questions on the steps they are about.</p>
+  </div>
+  <div class="card"><h2>What the test does</h2>
+    ${STEPS.map(x => `<div class="chap${x.n===S.step?" cur":""}" data-step="${x.n}">${mark(run,x)} <b>${x.n}.</b> ${esc(x.text)}
+      ${x.n===S.step && x.changes ? `<div class="small" style="margin-top:6px"><span class="tag run">From the run</span> What this step changed, ${run==="before"?"before":"with"} the change:<ul style="margin:4px 0 0;padding-left:18px">${x.changes[run].map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`:""}
+      ${x.n===S.step && x.note ? `<div class="note small"><span class="tag agent">AI Agent</span> ${esc(x.note)}</div>`:""}
+      ${x.n===S.step ? DECISIONS.filter(d=>d.step===x.n).map(d=>decision(d)).join("") : (DECISIONS.some(d=>d.step===x.n&&!S.answers[d.id])?` <span class="tag need">needs you</span>`:"")}
+    </div>`).join("")}
+    <hr style="border:0;border-top:1px solid var(--line);margin:10px 0"><h2>What was checked</h2><ul class="small" style="margin:0;padding-left:18px">${CHANGE.proof.map(p=>`<li>${p}</li>`).join("")}</ul>
+  </div></div>`;
+}
+
+// ---------- Variant B: in the application itself (a held Replay) ----------
+function VariantB() {
+  const st = STEPS[S.step-1], run = S.mode==="before" ? "before" : "after";
+  const decs = DECISIONS.filter(d => d.step===S.step);
+  const failed = run==="before" && S.step===6;
+  const bubble = S.tookOver ? "" : `<div class="bubble" id="bubble"><span class="tag agent">AI Agent</span> <span class="small mute">step ${st.n} of ${STEPS.length}</span>
+      <p style="margin-top:6px"><b>${esc(st.text)}</b></p>
+      ${failed?`<p class="bad small">✗ Before the change: ${esc(FAIL)}</p>`:""}
+      ${st.note?`<p class="small">${esc(st.note)}</p>`:""}
+      ${run==="after" ? decs.map(d=>decision(d,true)).join("") : (decs.length?`<p class="small mute">Switch to “With the change” to answer ${decs.length} question${decs.length>1?"s":""} here.</p>`:"")}
+    </div>`;
+  return `<div class="B"><h1>${CHANGE.headline}</h1><p class="mute">The application itself, held before step ${st.n} of “${CHANGE.test}”. ${S.tookOver?"<b>You took over: click around, the evidence keeps recording.</b>":`Driver: <b>${S.driver==="person"?"you":"the AI Agent"}</b>.`}</p>
+    <div class="dock">
+      <div class="seg">${[["before","Before the change"],["after","With the change"]].map(([k,l])=>`<button data-mode="${k}" class="${S.mode===k?"on":""}">${l}</button>`).join("")}</div>
+      <button data-step="${S.step-1}" ${S.step===1||S.tookOver?"disabled":""}>← Back</button>
+      <button class="primary" data-step="${S.step+1}" ${S.step===STEPS.length||S.tookOver?"disabled":""}>Next step →</button>
+      <span class="grow small mute">${openDecisions()} decision${openDecisions()===1?"":"s"} left</span>
+      <input id="note" placeholder="Tell the AI Agent…" aria-label="Note to the AI Agent"><button data-act="note">Send note</button>
+      <button data-act="driver" ${S.tookOver?"disabled":""}>${S.driver==="person"?"Let the agent drive":"Drive"}</button>
+      <button data-act="takeover" ${S.tookOver?"disabled":""}>Take over</button>
+    </div>
+    <div class="stage" id="stage">${app(run, S.step, {hl:!S.tookOver})}${bubble}</div></div>`;
+}
+function placeBubble() {
+  const b = document.getElementById("bubble"), stage = document.getElementById("stage"); if (!b || !stage) return;
+  const t = stage.querySelector("[data-target]"), sr = stage.getBoundingClientRect(), ar = stage.querySelector(".app").getBoundingClientRect();
+  b.style.left = (ar.right - sr.left + 16)+"px";
+  const top = t ? Math.max(0, t.getBoundingClientRect().top - sr.top - 24) : 60;
+  b.style.top = top+"px"; stage.style.minHeight = (top + b.offsetHeight + 24)+"px";
+}
+
+// ---------- Variant C: a brief in words ----------
+function VariantC() {
+  const show = n => `<button data-show="${n}" class="small">Show me</button>`;
+  return `<div class="C"><div class="card"><span class="tag agent">Written by an AI Agent</span> <span class="tag run">Checked by the run</span>
+    <h1 style="margin-top:8px">${CHANGE.headline}</h1><p class="mute">${CHANGE.issue}</p>
+    <section><h2>What was wrong</h2><p>${CHANGE.cause}</p>
+      <div class="pair"><figure>${app("before",6,{cls:"scale"})}<figcaption class="bad">Before: says Saved, the list keeps alan@turing.org</figcaption></figure>
+      <figure>${app("after",6,{cls:"scale"})}<figcaption class="ok">Now: the list shows the new address</figcaption></figure></div></section>
+    <section><h2>What the user can now do</h2>
+      ${STEPS.map(x=>`<div class="line"><span>${mark("after",x)}</span><span class="grow">${esc(x.text)}${x.n===6?' <span class="tag done">failed before</span>':""}</span>${show(x.n)}</div>`).join("")}
+      ${S.show?`<div style="margin-top:10px">${app("after",S.show,{cls:"scale60"})}<p class="small mute" style="margin-top:4px">Step ${S.show}, with the change. <a href="#a" data-goto="a">Open the walkthrough here</a> · <a href="#b" data-goto="b">Open the application here</a></p></div>`:""}
+    </section>
+    <section><h2>Needs you <span class="tag need">${openDecisions()} left</span></h2>${DECISIONS.map(d=>decision(d)).join("")}
+      ${S.preview?`<div style="margin-top:10px">${app("after",4,{cls:"scale60"})}</div>`:""}</section>
+    <section><h2>What was checked</h2><ul style="margin:0;padding-left:18px">${CHANGE.proof.map(p=>`<li>${p}</li>`).join("")}</ul></section>
+    <section><button class="primary" data-act="send" ${openDecisions()?"disabled":""}>Send my answers to the AI Agent</button> <span class="small mute">${S.sent?"Sent. The agent continues with them.":"Nothing is sent before this click."}</span></section>
+  </div></div>`;
+}
+
+// ---------- wiring ----------
+function render() {
+  document.getElementById("root").innerHTML = ({a:VariantA,b:VariantB,c:VariantC})[S.variant]();
+  document.getElementById("vlabel").textContent = VARIANTS[S.variant];
+  document.getElementById("statepre").textContent = JSON.stringify({
+    change: CHANGE.issue.split(" ")[0], test: CHANGE.test,
+    answers: DECISIONS.map(d => ({ id:d.id, atStep:d.step, answer:S.answers[d.id] || null })),
+    notes: S.notes, driver:S.driver, takenOver:S.tookOver, sent: !!S.sent,
+    "(prototype view)": { variant:S.variant, step:S.step, run:S.mode }
+  }, null, 2);
+  if (S.variant==="b") placeBubble();
+}
+function setVariant(v) { S.variant = v; S.preview = null; if (v==="b" && S.mode==="both") S.mode="after"; try { location.hash = v; } catch (e) {} render(); }
+function cycle(d) { const k = Object.keys(VARIANTS); setVariant(k[(k.indexOf(S.variant)+d+k.length)%k.length]); }
+document.getElementById("prev").onclick = () => cycle(-1);
+document.getElementById("next").onclick = () => cycle(1);
+document.addEventListener("keydown", e => { if (e.target.matches("input,textarea,[contenteditable]")) return; if (e.key==="ArrowLeft") cycle(-1); if (e.key==="ArrowRight") cycle(1); });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (VARIANTS[v] && v!==S.variant) setVariant(v); });
+window.addEventListener("resize", () => S.variant==="b" && placeBubble());
+document.getElementById("root").addEventListener("click", e => {
+  const el = e.target.closest("[data-answer],[data-step],[data-mode],[data-act],[data-show],[data-goto]"); if (!el) return;
+  const d = el.dataset;
+  if (d.answer) { const [id,k] = d.answer.split(":"); S.answers[id] = k; S.preview = null; S.sent = false; }
+  else if (d.step) { const n = +d.step; if (n>=1 && n<=STEPS.length) S.step = n; }
+  else if (d.mode) S.mode = d.mode;
+  else if (d.show) S.show = +d.show;
+  else if (d.goto) { e.preventDefault(); S.step = S.show || S.step; setVariant(d.goto); return; }
+  else if (d.act==="note") { const i = document.getElementById("note"); if (i.value.trim()) S.notes.push({ atStep:S.step, note:i.value.trim() }); }
+  else if (d.act==="driver") S.driver = S.driver==="person" ? "agent" : "person";
+  else if (d.act==="takeover") S.tookOver = true;
+  else if (d.act==="send") S.sent = true;
+  render();
+});
+// pointing at an option of the first decision shows the application with it
+document.getElementById("root").addEventListener("mouseover", e => {
+  const el = e.target.closest("[data-preview]"); const p = el ? el.dataset.preview : null;
+  if (p !== S.preview && (el || S.preview)) { if (!el && e.target.closest(".dec")) return; S.preview = p; if (p && S.variant!=="c") { S.step = 4; if (S.mode==="before") S.mode="after"; } render(); }
+});
+const h0 = location.hash.slice(1); if (VARIANTS[h0]) S.variant = h0;
+render();
+</script>
+</body>
+</html>
