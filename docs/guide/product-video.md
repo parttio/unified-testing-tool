@@ -73,6 +73,13 @@ On GitHub Actions, the composite action installs ffmpeg and the engine, then voi
 - **Piper** (MIT, from PyPI) sounds natural and needs a voice model. Each model has its own licence, so check it allows a published video.
 - A line whose speech is longer than its caption is sped up to fit, at most 1.3× (`--max-speed`). Past that it runs on and the script names it: hold that line longer in the test, `narrate(text, Duration.ofSeconds(4))`.
 
+## This project's own Product Videos
+
+*(unreleased, [#1110](https://github.com/parttio/unified-testing-tool/issues/1110))* The Unified Report's clips in this guide, such as [Fix a failing test](reports-and-failures.md#the-html-report), are made this way. They are the report's own tests in `unified-test-report-it`, recorded and voiced with Piper by the repository's Product Videos workflow:
+
+- **Published**: a release published on GitHub records its tag's clips, attaches each `.webm` and `.vtt` to the release, and deploys the docs with them.
+- **Draft**: a pull request labelled `product-videos`, or a run started from the Actions tab without a tag, records and voices the clips of its own code and keeps them as a workflow artifact, `product-videos-draft-<short sha>`, for 14 days. Nothing is attached or deployed, so a change to the report or its clips can be watched before it is merged.
+
 ## Without a recording
 
 Without `-Dvaadin.testing.video=on`, or on Browserless or Selenium, nothing is drawn and nothing waits. A Product Video test can therefore stay in your suite and run there as a fast, ordinary test.

@@ -1,27 +1,36 @@
 name: Product Videos
 
-# The Unified Report's Product Videos (#1110, ADR 0042): recorded from the released code's own report tests
-# (unified-test-report-it, ADR 0043), voiced, attached to the release, then the docs are deployed with them.
-# A workflow of its own, started by the published release rather than by the tag, so a failing recording never
-# holds up the Release workflow's Maven Central publish, and the release exists to attach the clips to.
+# The Unified Report's Product Videos (#1110, ADR 0042): recorded from the code's own report tests
+# (unified-test-report-it, ADR 0043) and voiced.
+# - Published: when a release is published, or dispatched with its tag, the clips are attached to that release and
+#   the docs are deployed with them. A workflow of its own, started by the published release rather than by the
+#   tag, so a failing recording never holds up the Release workflow's Maven Central publish, and the release exists
+#   to attach the clips to.
+# - Draft: on a pull request labelled "product-videos", or dispatched without a tag, the clips are only a workflow
+#   artifact, product-videos-draft-<short sha>, kept 14 days. Nothing is attached or deployed.
 on:
   release:
     types: [published]
-  # to record a release's clips again, for instance after a failed run
+  pull_request:
+    types: [labeled, synchronize, opened, reopened]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'The release tag to record and attach the clips to (unified-test-<version>)'
-        required: true
+        description: >-
+          A release tag (unified-test-<version>) to record, attach the clips to and deploy the docs with. Empty: a
+          draft of the dispatched branch, as an artifact only.
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: product-videos
-  cancel-in-progress: false
+  group: product-videos-${{ github.event_name == 'pull_request' && github.ref || 'published' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # empty for a draft
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
   # The tests that are the clips, each saving its video under target/product-videos/ (saveAs)
   CLIPS: FixAFailingTestTest,ComparedToolsTest#comparesTwoRuns
@@ -32,10 +41,25 @@ env:
 jobs:
   record:
     name: Record and voice
-    if: startsWith(github.event.release.tag_name || inputs.tag, 'unified-test-')
+    # a pull request records only with the label, and once per push or labelling; a dispatch's tag is a release's
+    if: >-
+      github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'product-videos')
+      && (github.event.action != 'labeled' || github.event.label.name == 'product-videos')
+      || github.event_name == 'release' && startsWith(github.event.release.tag_name, 'unified-test-')
+      || github.event_name == 'workflow_dispatch' && (inputs.tag == '' || startsWith(inputs.tag, 'unified-test-'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
     steps:
+      - name: The artifact's name
+        id: name
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$TAG" ]; then echo "artifact=product-videos" >> "$GITHUB_OUTPUT"
+          else echo "artifact=product-videos-draft-${SHA::7}" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
@@ -74,9 +98,10 @@ jobs:
           done
       - uses: actions/upload-artifact@v7
         with:
-          name: product-videos
+          name: ${{ steps.name.outputs.artifact }}
           path: ${{ runner.temp }}/clips/
           if-no-files-found: error
+          retention-days: 14
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -87,6 +112,8 @@ jobs:
   publish:
     name: Attach to the release and deploy the docs
     needs: record
+    # a published release, or a dispatch with its tag: never a draft, never a pull request
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' && inputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -94,10 +121,11 @@ jobs:
       actions: write    # read this run's artifact, and start the Docs workflow
     env:
       GH_TOKEN: ${{ github.token }}
+      ARTIFACT: ${{ needs.record.outputs.artifact }}
     steps:
       - name: Attach the clips to the release
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name product-videos --dir clips
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir clips
           gh release upload "$TAG" clips/*.webm clips/*.vtt --clobber --repo "$GITHUB_REPOSITORY"
       # the Docs workflow adds the newest release's clips to the site (docs.yml)
       - name: Deploy the docs with them
