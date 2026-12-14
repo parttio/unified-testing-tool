@@ -31,10 +31,10 @@ env:
   # The tests that are the clips, each saving its video under target/product-videos/ (saveAs)
   CLIPS: FixAFailingTestTest,ComparedToolsTest#comparesTwoRuns
   # Piper's en_US "ljspeech" medium voice (#1189): trained from scratch on the LJ Speech dataset, public domain, and
-  # on Piper's commercial-use list. Pinned to a revision after Piper's late-2026 retrains, since a retrained voice
-  # keeps its name. The record job checks its MODEL_CARD first. Another voice: check that its MODEL_CARD's licence,
+  # on Piper's commercial-use list. Pinned to the commit that was main on 2026-12-14, after Piper's late-2026
+  # retrains, since a retrained voice keeps its name. The record job checks its MODEL_CARD first. Another voice: check that its MODEL_CARD's licence,
   # and that of any voice it was fine-tuned from, allow a published video (#1186; docs/research/piper-licences.md).
-  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx
+  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/8906ee338f2b6ae9049217f711d93875525f4eb6/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx
 
 jobs:
   record:

@@ -102,6 +102,27 @@ For either, pin a Hugging Face revision that is a commit after the retrain rathe
 
 <a id="e1"></a>**E1.** [`espeak-ng/espeak-ng/master/COPYING`](https://raw.githubusercontent.com/espeak-ng/espeak-ng/master/COPYING) is the GNU GPL Version 3, 29 June 2007, and the [README](https://raw.githubusercontent.com/espeak-ng/espeak-ng/master/README.md) says: "eSpeak NG Text-to-Speech is released under the GPL version 3 or later license." (Its Windows `getopt.c` is 2-clause BSD.) Piper "embeds espeak-ng for phonemization" ([P3](#p3)); this is consistent with Piper 1.3.0+ being GPL-3.0-or-later.
 
+## The revision pinned for #1189
+
+_Added 2026-12-14 in [#1189](https://github.com/parttio/unified-testing-tool/issues/1189)._ The owner chose `en_US-ljspeech-medium` ([A3](#a3)). The Product Videos workflow pins it to `rhasspy/piper-voices` at commit **`8906ee338f2b6ae9049217f711d93875525f4eb6`**. That is the commit Hugging Face returned as `x-repo-commit` for `resolve/main/en/en_US/ljspeech/medium/MODEL_CARD`, read from a GitHub runner on 2026-12-14 ([run 49254084336](https://github.com/parttio/unified-testing-tool/actions/runs/49254084336), "Check the voice's licence"). Its `MODEL_CARD`, as downloaded there, is word for word the `rhasspy/piper-samples` copy in [A3](#a3):
+
+```
+## Dataset
+
+* URL: https://keithito.com/LJ-Speech-Dataset/
+* License: public domain
+
+## Training
+
+See: https://brycebeattie.com/files/tts/
+
+US English female voice. Single speaker. Trained from scratch for 1000 epochs on medium quality settings using the LJ Speech dataset. I reencoded the recordings to a bit rate of 22500 Hz so it would match other voices released for Piper TTS.
+```
+
+The record job reads this card at the pinned commit before it records anything, and fails unless it names `keithito.com/LJ-Speech-Dataset` and "License: public domain".
+
+**[opinion]** The commit was `main` on 2026-12-14, so it is later than the late-2026 retrains [A2](#a2) describes. ljspeech was trained from scratch, so no retrain should have changed its chain anyway. The commit's own date and message could not be read: the Hugging Face API is blocked from this session.
+
 ## Not verified
 
 - **huggingface.co** (blocked, HTTP 403): the `MODEL_CARD` of `en_US-lessac-medium` at revision `v1.0.0`, the `rhasspy/piper-voices` repo licence (said to be MIT), and which revision holds the late-2026 retrained voices. The cards above are the current copies in `rhasspy/piper-samples`, not the files CI downloads.
