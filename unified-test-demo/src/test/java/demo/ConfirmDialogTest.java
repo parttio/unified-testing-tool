@@ -115,6 +115,21 @@ class ConfirmDialogTest {
     }
 
     @Test
+    @DisplayName("A dialog is found by part of its message, whatever its case")
+    void aDialogFoundByPartOfItsMessageWhateverItsCase(UnifiedPage page) {
+        // issue #1175: as the core ...Containing filters find a component
+        page.navigate(ConfirmDialogsView.class);
+        page.find(UnifiedButton.class).withText("Leave page").click();
+        assertThat(page.find(UnifiedConfirmDialog.class).withTextContaining("unknown")).doesNotExist();
+        UnifiedConfirmDialog dialog = page.find(UnifiedConfirmDialog.class).withTextContaining("LEAVE WITHOUT");
+
+        dialog.confirm();
+
+        assertThat(dialog).isClosed();
+        assertAnswer(page, "Confirmed");
+    }
+
+    @Test
     @DisplayName("A dialog is found by a pattern of its message")
     void aDialogFoundByAPatternOfItsMessage(UnifiedPage page) {
         // issue #1166

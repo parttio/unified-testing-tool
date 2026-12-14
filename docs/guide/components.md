@@ -351,7 +351,7 @@ When several notifications can be open at once, filter by text: an unfiltered `f
 
 `assertThat(dialog).isClosed()` and `assertThat(notification).isClosed()` wait until no dialog or notification the lookup matches is open, and fail naming the open ones ([Check that a dialog or notification closed](assertions-and-waiting.md#check-that-a-dialog-or-notification-closed)). A notification's duration runs in the browser: on Browserless a notification stays open until the application closes it.
 
-A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)`, or by its message with `withTextContaining(..)` or `withTextMatching(..)` *(unreleased)*, a regular expression for the whole message, as a [text filter](finding-components.md) takes it. `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none:
+A `ConfirmDialog` is a `UnifiedConfirmDialog`, found by `withHeaderTitle(..)`, or by its message with `withTextContaining(..)`, a part of it whatever its case, or `withTextMatching(..)` *(unreleased)*, a regular expression for the whole message, as a [text filter](finding-components.md) takes them. `confirm()`, `reject()` and `cancel()` press the button of that role, whatever text the application or its translation gave it, and wait for the server; the User Step reads `confirm “Delete order?”`, naming the dialog by its header, or its message when it has none:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ConfirmDialogTest.java:confirms"
