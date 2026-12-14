@@ -26,8 +26,13 @@ public final class FindingFailure extends AssertionError {
      * @param noCheck whether {@code vaadin.testing.findings.no-check} is {@code fail}
      * @param errors whether {@code vaadin.testing.findings.errors} is {@code fail}
      * @param unnamed whether {@code vaadin.testing.findings.unnamed} is {@code fail}
-     * @param test the passed test's {@code testClass}, {@code testMethod}, {@code displayName} and {@code tool}, which
-     *        the check for a scenario without a check reads its User Steps with
+     * @param steps the passed test's User Steps
+     * @param testClass the passed test's class, which the check for a scenario without a check reads its User Steps
+     *        with, as the next three
+     * @param testMethod the passed test's method
+     * @param displayName the passed test's display name
+     * @param tool the Testing Tool it ran on
+     * @return the failure naming each Finding, or empty
      */
     public static Optional<FindingFailure> of(boolean noCheck, boolean errors, boolean unnamed, StepRecorder steps,
             String testClass, String testMethod, String displayName, String tool) {
