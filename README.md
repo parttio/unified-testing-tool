@@ -99,6 +99,8 @@ Import the BOM and add the adapters you run on as test dependencies (here for a 
 </dependencies>
 ```
 
+To serve a run's Unified Report with buttons that work, Recheck, Replay, Did you mean, add the Review Server's Maven plugin too: the BOM doesn't bring it ([Getting started](docs/guide/getting-started.md#1-add-the-dependencies)).
+
 The BOM also sets the version of Dramafinder (`org.vaadin.addons:dramafinder`, 2.2.6), which the Playwright adapter runs on. Browserless Test and TestBench come at the versions your Vaadin BOM manages.
 
 The Playwright adapter brings Dramafinder 2.2.6, so a project on Dramafinder 1.x moves to 2.x. Remove a direct `dramafinder` dependency: a version you declare wins over the BOM's, and the adapter needs 2.x. The class and method names are the same, so Dramafinder 1.x code left in the project still compiles, but its lookups now follow 2.x rules: `getByLabel` and `getByText` match the whole value and fail when several components match ([Dramafinder 1.x](docs/migrating-from-dramafinder.md#dramafinder-1x)).
