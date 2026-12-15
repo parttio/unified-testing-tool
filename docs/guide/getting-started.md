@@ -56,6 +56,28 @@ Import the BOM and add the adapters of the Testing Tools you run on, as test dep
 
 The BOM sets the versions of all of them, and of Browserless Test and Dramafinder. Alphas can change the API between them: use one version for every `org.vaadin.addons` artifact.
 
+Optionally, add the [Review Server](reports-and-failures.md#the-review-server)'s plugin, so that `mvn unified:review` serves a run's Unified Report with buttons that work: Recheck a test, Replay it, apply a Did you mean. The BOM manages dependencies, not plugins, so the plugin names its version itself, and upgrading the BOM never adds it: give both the same version, as here with a property.
+
+```xml
+<properties>
+    <unified.version>0.1.0-alpha8</unified.version>
+</properties>
+
+<!-- the BOM above: <version>${unified.version}</version> -->
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.vaadin.addons</groupId>
+            <artifactId>unified-test-maven-plugin</artifactId>
+            <version>${unified.version}</version>
+        </plugin>
+    </plugins>
+</build>
+```
+
+Without it, `mvn org.vaadin.addons:unified-test-maven-plugin:0.1.0-alpha8:review` does the same. On Gradle the plugin `org.vaadin.addons.unified` is needed for its `unifiedReview` task ([The Review Server](reports-and-failures.md#the-review-server)).
+
 ## 2. Write a test
 
 A test takes a `UnifiedPage`, opens a view, finds components the way a user does, acts on them and checks what the user sees:
@@ -119,6 +141,8 @@ Run it again with `mvn test -Dtest=ProfileViewTest`. It fails after the timeout 
 - **Did you mean** is the lookup that finds the closest Near Miss, ready to paste.
 - **Replay** runs this scenario again and holds it before the failed step, so you can look at the live page ([Replaying a failure](replay.md)).
 - **Code** is the line of your test, and **Evidence** the directory with the test's files.
+
+To see the same failure in a browser, run `mvn unified:review` (or the full form above, without the plugin). It serves the run's Unified Report on `127.0.0.1` and opens it on its To do list. The failing test is the first To-do: its **Fix** stage offers to apply the Did you mean to your test, and **Recheck** runs the test again ([The Review Server](reports-and-failures.md#the-review-server)).
 
 The test's User Steps are in that directory, in `user-steps.txt`. They tell the scenario as it ran, up to the step that failed:
 
