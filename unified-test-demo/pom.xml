@@ -154,5 +154,37 @@
                 <demo.test.excludedGroups>launched-only</demo.test.excludedGroups>
             </properties>
         </profile>
+        <!-- the browser test runs against a production frontend bundle: mvn test -Pproduction-frontend ... -->
+        <profile>
+            <id>production-frontend</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>vaadin-maven-plugin</artifactId>
+                        <version>${vaadin.version}</version>
+                        <executions>
+                            <execution>
+                                <!-- after compile, so the bundle has the demo's own components; before the tests -->
+                                <phase>process-classes</phase>
+                                <goals>
+                                    <goal>prepare-frontend</goal>
+                                    <goal>build-frontend</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables combine.children="append">
+                                <vaadin.productionMode>true</vaadin.productionMode>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>

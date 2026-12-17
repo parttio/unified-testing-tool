@@ -225,11 +225,12 @@ jobs:
           -Dexec.classpathScope=test
           -Dexec.args="install-deps chromium"
       # no trace here: on-failure records it for every test and costs about a fifth of the run (#601); the failed
-      # tests are re-run with it below
+      # tests are re-run with it below. A browser run is bound by the CPU: the production frontend bundle halves each
+      # page load, and three forks use the runner's 4 cores (docs/guide/ci-setup.md, "Faster browser runs")
       - name: Demo tests on Playwright, shard ${{ matrix.shard }} of 3
         run: |
           scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -DforkCount=3 -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -256,7 +257,7 @@ jobs:
           fi
           classes=$(cut -d, -f1-5 <<<"$classes")
           echo "Re-running with Playwright's trace: $classes"
-          if mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright \
+          if mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=playwright \
               -Dvaadin.testing.playwright.trace=on-failure \
               -Dvaadin.testing.evidence-dir=target/retraced/unified-evidence \
               -Dvaadin.testing.user-steps.github-summary=false \
