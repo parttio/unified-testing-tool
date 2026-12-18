@@ -9,7 +9,7 @@ Java 21, Maven.
 ```
 mvn install                                              # everything; demo tests on Browserless
 mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright
-mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright -Pproduction-frontend -DforkCount=3   # as CI: about twice as fast
+mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright -Pproduction-frontend -DforkCount=3   # as CI: 2.2 × faster on 4 cores, 1.7 × in CI's shards
 mvn test -pl unified-test-report-it                      # the Unified Report's own tests, on Playwright
 VAADIN_OFFLINE_KEY=... mvn test -pl unified-test-demo -Dvaadin.testing.tool=selenium   # installed Chrome
 ```
