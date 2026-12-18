@@ -4,12 +4,12 @@ What makes Unified UI Tests slow, and what makes them faster, in order of what i
 
 ## Where the time goes
 
-A profile of the demo on Playwright, the test thread's time:
+A profile of six of the demo's test classes on Playwright (Navigation, SideNav, GridInteraction, Expense, Template and Login, 99 tests), the test thread's time:
 
 | Share | What |
 |---|---|
 | 50 % | page loads: `page.navigate(..)` and waiting until Vaadin is ready |
-| 16 % | the [View Diffs](../spec/12-readable-tests.md#view-diffs)' view of the page before each action |
+| 16 % | the [View Diffs](../spec/12-readable-tests.md#view-diffs)' view of the page before each action; 11 % since it reads Templates and side navs with fewer calls |
 | 6 % | a new browser context and page for each test |
 | 4 % | starting the Spring application |
 | the rest | the actions, lookups and assertions themselves |
@@ -109,7 +109,7 @@ Split the test classes over several CI jobs, each with its own runner, applicati
 | `vaadin.testing.playwright.headless` | `true` | Headless Chromium runs Chromium's headless shell, lighter than the full browser. |
 | `vaadin.testing.playwright.executable` | unset in CI | Playwright's own headless shell. An installed Chrome is the full browser. |
 | `vaadin.testing.selenium.reuse-browser` | `true` | one browser per run, a fresh tab per test |
-| `vaadin.testing.view-diffs` | `on` | Its view of the page before each action costs about 10 to 20 ms in a browser, 16 % of the demo's run, and gives every action the [View Diff](../spec/12-readable-tests.md#view-diffs) its report shows. `off` saves that time, and the reports lose what each action changed. |
+| `vaadin.testing.view-diffs` | `on` | Its view of the page before each action costs about 10 to 20 ms in a browser, a tenth of the profiled tests' time, and gives every action the [View Diff](../spec/12-readable-tests.md#view-diffs) its report shows. `off` saves that time, and the reports lose what each action changed. |
 
 - **Spring's context cache:** test classes with the same Spring configuration share one application. Each other combination of `@MockitoBean`, properties or profiles starts another, a few seconds each. Keep them few.
 - **Browserless for most tests:** the same test runs on Browserless in milliseconds. Run every test there, and the browser run on what needs a browser, or less often: see [When a test needs one Testing Tool](tool-specific.md).
