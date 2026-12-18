@@ -2,8 +2,8 @@ name: Tests
 
 # A pull request runs Browserless, and the browser jobs only where its change can break them (scripts/browser-jobs.sh):
 # a change to unified-test-playwright runs Playwright, and so on. The label "full-ci" runs them all. A push to main,
-# the nightly run, a manual run and a merge queue run them all. Playwright and Selenium each run the demo's tests in
-# three shards at once (scripts/demo-test-shard.sh); "Compare Testing Tools" merges each one's evidence back into
+# the nightly run, a manual run and a merge queue run them all. Playwright runs the demo's tests in two shards at
+# once, Selenium in three (scripts/demo-test-shard.sh); "Compare Testing Tools" merges each one's evidence back into
 # one artifact, unified-evidence-playwright and unified-evidence-selenium.
 on:
   push:
@@ -178,17 +178,17 @@ jobs:
           path: ${{ matrix.module }}/target/surefire-reports/
 
   playwright:
-    name: Playwright (Dramafinder, ${{ matrix.shard }}/3)
+    name: Playwright (Dramafinder, ${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.playwright == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # the demo's tests in three shards at once, each its own runner and demo application; its evidence is merged back
+    # the demo's tests in two shards at once, each its own runner and demo applications; its evidence is merged back
     # into unified-evidence-playwright by "Compare Testing Tools"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     steps:
       # full history, so the run summary can diff against the pull request's base ("Changed in this PR")
       - uses: actions/checkout@v7
@@ -226,10 +226,11 @@ jobs:
           -Dexec.args="install-deps chromium"
       # no trace here: on-failure records it for every test and costs about a fifth of the run (#601); the failed
       # tests are re-run with it below. A browser run is bound by the CPU: the production frontend bundle halves each
-      # page load, and three forks use the runner's 4 cores (docs/guide/ci-setup.md, "Faster browser runs")
-      - name: Demo tests on Playwright, shard ${{ matrix.shard }} of 3
+      # page load, and three forks use the runner's 4 cores. Each fork starts its own application and browser, so two
+      # shards rather than three: fewer of those starts (docs/guide/test-performance.md)
+      - name: Demo tests on Playwright, shard ${{ matrix.shard }} of 2
         run: |
-          scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
+          scripts/demo-test-shard.sh ${{ matrix.shard }} 2 > "$RUNNER_TEMP/shard.txt"
           mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -DforkCount=3 -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()

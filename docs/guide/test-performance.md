@@ -99,7 +99,7 @@ mvn verify -Dvaadin.testing.tool=playwright -DforkCount=3
 
 ### Shards
 
-Split the test classes over several CI jobs, each with its own runner, application and browser. This repository's Tests workflow runs the demo on Playwright in 3 shards, each with 3 forks: [`scripts/demo-test-shard.sh`](https://github.com/parttio/unified-testing-tool/blob/main/scripts/demo-test-shard.sh) deals the test classes out in turn, and Surefire reads its shard with `-Dsurefire.includesFile`. A shard has its own evidence: upload each as its own artifact.
+Split the test classes over several CI jobs, each with its own runner, application and browser. This repository's Tests workflow runs the demo on Playwright in 2 shards, each with 3 forks: [`scripts/demo-test-shard.sh`](https://github.com/parttio/unified-testing-tool/blob/main/scripts/demo-test-shard.sh) deals the test classes out in turn, and Surefire reads its shard with `-Dsurefire.includesFile`. A shard has its own evidence: upload each as its own artifact.
 
 ### Keep the cheap defaults
 
