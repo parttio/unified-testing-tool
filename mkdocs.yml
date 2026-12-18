@@ -71,6 +71,7 @@ nav:
       - Run:
           - Running in CI: guide/ci-setup.md
           - Configuration: guide/configuration.md
+          - Making tests faster: guide/test-performance.md
       - Extend:
           - When a test needs one Testing Tool: guide/tool-specific.md
           - "The Parity Check: Vaadin 8 and its migration": guide/parity-check.md

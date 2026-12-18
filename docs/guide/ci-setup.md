@@ -333,6 +333,10 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **The application** is shared by the tests running at once: give them data that doesn't collide, as for two users at the same time.
 - **Log lines** of the application are given to the test whose thread logged them; see [Log lines under the User Step](../spec/12-readable-tests.md#log-lines-under-the-user-step).
 
+### Faster browser runs
+
+A browser run is bound by the CPU, and most of a short test's time is its first page load. A production frontend bundle and Surefire's forks halve the run of this repository's demo on Playwright: see [Making tests faster](test-performance.md).
+
 ### Replaying a CI failure
 
 Every failed scenario prints a **Replay line**: in the failure message, in `summary.md` and the job summary, and in `summary.json`. Paste it into a checkout of the same code, in the module's directory, and the scenario runs again on the same Testing Tool and browser, held before the failed step, for a person or an AI Agent to look around ([Replaying a failure](replay.md)):

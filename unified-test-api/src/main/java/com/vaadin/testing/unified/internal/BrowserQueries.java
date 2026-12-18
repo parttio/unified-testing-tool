@@ -1131,6 +1131,37 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Browser function {@code (hosts, selectors) => booleans}: {@link #PRESENT} inside one Template, the only element
+     * of {@code hosts}: for each CSS selector, whether anything can match it where a lookup inside the Template
+     * searches ({@link #IN_TEMPLATE}, spec 04, "Templates"), its own shadow root and its light DOM, without the
+     * {@code id} that the lookup then asks for. It may say yes for a lookup that then finds nothing, never no for
+     * one that finds something. A selector it can't parse says yes; null when {@code hosts} isn't one element.
+     */
+    public static final String PRESENT_IN_TEMPLATE = """
+            (hosts, selectors) => {
+              if (hosts.length !== 1) return null;
+              const host = hosts[0];
+              const roots = host.shadowRoot ? [host.shadowRoot, host] : [host];
+              return selectors.map(s => {
+                try {
+                  return roots.some(r => r.querySelector(s) !== null);
+                } catch (error) {
+                  return true;
+                }
+              });
+            }""";
+
+    /**
+     * Whether {@link #PRESENT_IN_TEMPLATE} can tell which of these lookups to run: each searches inside the same
+     * Template, {@code parent}, by a tag. The selectors to ask it are {@link #presenceSelectors}.
+     */
+    public static boolean canAskPresenceInTemplate(List<com.vaadin.testing.unified.spi.QuerySpec> specs,
+            com.vaadin.testing.unified.UnifiedElement parent) {
+        return !specs.isEmpty() && parent != null && specs.stream().allMatch(s -> s.parent() == parent
+                && s.inTemplate() && s.tag() != null && !s.tag().isBlank() && !"*".equals(s.tag()));
+    }
+
+    /**
      * Whether {@link #PRESENT} can tell which of these lookups to run: each searches the whole page, by a tag. The
      * selectors to ask it are {@link #selector}s.
      */

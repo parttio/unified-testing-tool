@@ -24,6 +24,18 @@ public interface SideNavItemAccess {
     /** Whether its child items are shown. */
     boolean isExpanded();
 
+    /**
+     * What a user sees of it, as the Findable View and View Diffs print it: whether it is current, whether it has
+     * child items, and whether they are shown. One read where the Testing Tool reads all of it at once; by default,
+     * {@link #isCurrent()}, {@link #items()} and {@link #isExpanded()}.
+     */
+    default Shown shown() {
+        return new Shown(isCurrent(), !items().isEmpty(), isExpanded());
+    }
+
+    /** {@link #shown()}: whether the item is current, has child items, and shows them. */
+    record Shown(boolean current, boolean hasItems, boolean expanded) {}
+
     /** Whether it is inside an item whose child items aren't shown, so a user expands that item first. */
     boolean inCollapsedItem();
 
