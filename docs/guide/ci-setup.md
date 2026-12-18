@@ -335,58 +335,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 ### Faster browser runs
 
-In a browser, most of a short test's time is the first page load: every test starts in a new browser context, so the browser loads, parses and starts the application's frontend again. In development mode that frontend is Vaadin's development bundle, about 11 MB of JavaScript with the development tools. And a browser run is bound by the CPU, not by waiting. Two changes, each independent of the other, more than halve the run of this repository's demo on Playwright, 541 tests on 4 cores:
-
-| Run | Time | Faster |
-|---|---|---|
-| development mode, one JVM | 813 s | |
-| a production frontend bundle | 615 s | 1.3 × |
-| 3 forks | 467 s | 1.7 × |
-| a production frontend bundle and 2 forks | 442 s | 1.8 × |
-| a production frontend bundle and 3 forks | 362 s | 2.2 × |
-
-- **A production frontend bundle** halves each page load, from about 840 ms to 450 ms: build it before the tests, and run the application in production mode.
-- **Forks**, Surefire's or Failsafe's `forkCount`, run test classes in several JVMs at once, each with its own application and browser.
-
-```xml
-<!-- mvn verify -Pproduction-frontend -Dvaadin.testing.tool=playwright -DforkCount=3 -->
-<profile>
-    <id>production-frontend</id>
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>com.vaadin</groupId>
-                <artifactId>vaadin-maven-plugin</artifactId>
-                <version>${vaadin.version}</version>
-                <executions>
-                    <execution>
-                        <!-- after compile, so the bundle has the application's own components -->
-                        <phase>process-classes</phase>
-                        <goals>
-                            <goal>prepare-frontend</goal>
-                            <goal>build-frontend</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <systemPropertyVariables combine.children="append">
-                        <vaadin.productionMode>true</vaadin.productionMode>
-                    </systemPropertyVariables>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
-</profile>
-```
-
-- **The production bundle** is Vaadin's prebuilt one when the application adds no frontend of its own, so the build takes seconds and needs no npm install. Otherwise `build-frontend` runs Vite once per build.
-- **Production mode** has no development tools and no development-mode error page: a test that checks either one stays in development mode.
-- **Forks:** start from one fewer than the cores, and measure: the browser, the application and the test share them. Each fork starts the Spring context once and launches one browser. The run's `summary.md` and `report.html` cover every fork: each rewrites them from all the forks' files when it ends. Each fork has an application of its own, so tests in different forks share no data held in memory, where [parallel tests in one JVM](#parallel-tests-in-one-jvm) share one application. A database outside the JVM is still shared.
-- **Browserless** gains nothing from the production bundle: it loads no frontend.
+A browser run is bound by the CPU, and most of a short test's time is its first page load. A production frontend bundle and Surefire's forks halve the run of this repository's demo on Playwright: see [Making tests faster](test-performance.md).
 
 ### Replaying a CI failure
 

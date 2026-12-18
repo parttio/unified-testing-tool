@@ -39,7 +39,8 @@ Every action and assertion is reported as a User Step, in the user's words. The 
     - [Troubleshooting](troubleshooting.md): what a failure, a skip or a setup error says, its likely cause and the fix.
 - **Run:**
     - [Running in CI](ci-setup.md): a GitHub Actions workflow that puts the run summary on the job's page, and the setup for other CI servers;
-    - [Configuration](configuration.md): every setting, from the Testing Tool and the timeout to the reports and each Testing Tool's browser.
+    - [Configuration](configuration.md): every setting, from the Testing Tool and the timeout to the reports and each Testing Tool's browser;
+    - [Making tests faster](test-performance.md): where a browser test's time goes, a production frontend bundle, forks and shards.
 - **Extend:**
     - [When a test needs one Testing Tool](tool-specific.md): the Escape Hatch, `@RequiresBrowser`, `@RequiresTestingTool`;
     - [The Parity Check](parity-check.md): one suite on a Vaadin 8 application and its migration, the Migration Constraints, the Name Map;
