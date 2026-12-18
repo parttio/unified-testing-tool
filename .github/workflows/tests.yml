@@ -319,10 +319,11 @@ jobs:
             ${{ runner.os }}-maven-
       - name: Build without tests
         run: mvn -B -ntp install -DskipTests
+      # on the production frontend bundle, as Playwright (docs/guide/test-performance.md)
       - name: Demo tests on Selenium, shard ${{ matrix.shard }} of 3 (installed Chrome, driver from Selenium Manager)
         run: |
           scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=selenium -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -368,7 +369,7 @@ jobs:
         run: firefox --version
       - name: Viewport and layout tests on Selenium with Firefox (installed Firefox, driver from Selenium Manager)
         run: >-
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=selenium
           -Dvaadin.testing.selenium.browser=firefox -Dsurefire.failIfNoSpecifiedTests=false
           -Dtest='ViewportTest*,LayoutTest,ReachTest,LayoutChecksFilesTest*,AppLayoutTest,MenuBarOverflowTest'
       - name: Upload test reports

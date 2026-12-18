@@ -79,9 +79,9 @@ Build the production bundle before the tests, and run the application in product
 - **`process-classes`**, after compile, so the bundle has the application's own components.
 - **What production mode leaves out:** the development tools and the development-mode error page. A test that checks either one runs in development mode.
 - **The application under test, started by the build** (Failsafe with `spring-boot:start`, `jetty:start`): build it as for production, as you deploy it.
-- **Browserless** gains nothing: it loads no frontend.
+- **Selenium** loads the same frontend, and gains the same per page load. **Browserless** gains nothing: it loads no frontend.
 
-This repository's demo has the profile above: `mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright -Pproduction-frontend`.
+This repository's demo has the profile above, and its CI runs the demo's Playwright and Selenium tests with it: `mvn test -pl unified-test-demo -Dvaadin.testing.tool=playwright -Pproduction-frontend`.
 
 ### Forks
 
