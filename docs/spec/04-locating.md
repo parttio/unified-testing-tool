@@ -51,7 +51,7 @@ Exact match by default (whitespace normalised); every text filter has a `…Cont
 
 1. the texts of the `aria-labelledby` targets, every id, joined with a space
 2. a non-blank `aria-label`
-3. a field's own label, as the web component renders it on its input (a group, such as a radio group, on its host): `accessibleNameRef` (`setAriaLabelledBy`), else `accessibleName` (`setAriaLabel`), else `label`. A select adds the value it shows (the selected item or the placeholder). A placeholder is not a name
+3. a field's own label, as the web component renders it on its input (a group, such as a radio group, on its host): `accessibleNameRef` (`setAriaLabelledBy`), else `accessibleName` (`setAriaLabel`), else `label`. Before Vaadin 25.4, a select adds the value it shows (the selected item or the placeholder). A placeholder is not a name
 4. the own text of a component named by its content, only when it has neither `aria-labelledby` nor `aria-label`: a button, a tab, a menu item, a breadcrumb item, a badge, a notification, a link (`Anchor`, `RouterLink`), a native `<button>`, a heading. Slotted children, an icon or a tooltip, are not part of it
 5. when none of these names it, and Dramafinder's read gives nothing either: for an image, its `alt` ([#1200](https://github.com/parttio/unified-testing-tool/issues/1200)) *(unreleased)*; for a component named by its content, the `alt` texts of the images inside it, as a screenshot link `<a><img alt="…"></a>` is named; else the element's `title` ([#1146](https://github.com/parttio/unified-testing-tool/issues/1146))
 

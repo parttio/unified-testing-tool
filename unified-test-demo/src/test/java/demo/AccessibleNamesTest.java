@@ -24,6 +24,7 @@ import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.server.Version;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedPage;
@@ -99,12 +100,14 @@ class AccessibleNamesTest {
     }
 
     @Test
-    @DisplayName("A select is named by its label and the value it shows")
-    void aSelectIsNamedByItsLabelAndValue(UnifiedPage page) {
+    @DisplayName("A select is named by its label, and before Vaadin 25.4 also by the value it shows")
+    void aSelectIsNamedByItsLabel(UnifiedPage page) {
         page.navigate(AccessibleNamesView.class);
 
-        named(page, Select.class, "select-value", "Plan Pro plan");
-        named(page, Select.class, "select-placeholder", "Region Pick one");
+        // since 25.4 the select's value button is a combobox, whose value is no part of its name
+        boolean valueInName = Version.getMajorVersion() == 25 && Version.getMinorVersion() < 4;
+        named(page, Select.class, "select-value", valueInName ? "Plan Pro plan" : "Plan");
+        named(page, Select.class, "select-placeholder", valueInName ? "Region Pick one" : "Region");
         named(page, Select.class, "select-aria-label", "Currency");
     }
 
