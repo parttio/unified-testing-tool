@@ -9,7 +9,7 @@ A profile of six of the demo's test classes on Playwright (Navigation, SideNav, 
 | Share | What |
 |---|---|
 | 50 % | page loads: `page.navigate(..)` and waiting until Vaadin is ready |
-| 16 % | the [View Diffs](../spec/12-readable-tests.md#view-diffs)' view of the page before each action. *(unreleased)* It reads Templates and side navs with fewer calls: on these tests 11.4 s instead of 23.3 s |
+| 16 % | the [View Diffs](../spec/12-readable-tests.md#view-diffs)' view of the page before each action. It reads Templates and side navs with fewer calls: on these tests 11.4 s instead of 23.3 s |
 | 6 % | a new browser context and page for each test |
 | 4 % | starting the Spring application |
 | the rest | the actions, lookups and assertions themselves |

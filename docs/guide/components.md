@@ -391,7 +391,7 @@ A plain `<video>` is a `UnifiedVideo`, found by its accessible name, id or test 
 
 ## Image
 
-An `<img>`, such as Flow's `Image`, is a `UnifiedImage`, found by its accessible name: its `alt`, unless an `aria-label` names it. `getSource()` reads its address, as the page gave it. The [Findable View](finding-components.md) lists the images that have a name, but not one inside a link or button it names *(unreleased)*.
+An `<img>`, such as Flow's `Image`, is a `UnifiedImage`, found by its accessible name: its `alt`, unless an `aria-label` names it. `getSource()` reads its address, as the page gave it. The [Findable View](finding-components.md) lists the images that have a name, but not one inside a link or button it names.
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/NativeHtmlTest.java:image"
