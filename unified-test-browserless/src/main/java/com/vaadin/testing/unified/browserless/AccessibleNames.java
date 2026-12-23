@@ -52,10 +52,17 @@ final class AccessibleNames {
     }
 
     /**
-     * The name {@link BrowserQueries#ACCESSIBLE_NAME_FALLBACK} gives an element nothing else names (#1146): for a
-     * component named by its content, the {@code alt} texts of the images inside it; else its {@code title}.
+     * The name {@link BrowserQueries#ACCESSIBLE_NAME_FALLBACK} gives an element nothing else names (#1146): for an
+     * image, its own {@code alt} (#1200); for a component named by its content, the {@code alt} texts of the images
+     * inside it; else its {@code title}.
      */
     private static String fallback(Element e) {
+        if ("img".equals(e.getTag()) && e.getAttribute("alt") != null) {
+            String alt = join(List.of(e.getAttribute("alt")));
+            if (alt != null) {
+                return alt;
+            }
+        }
         if (BrowserQueries.namedByContent(e.getTag())) {
             List<String> alts = new ArrayList<>();
             images(e, alts);

@@ -34,6 +34,7 @@ import com.vaadin.testing.unified.component.UnifiedSection;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedNativeInput;
 import com.vaadin.testing.unified.component.UnifiedVideo;
+import com.vaadin.testing.unified.component.UnifiedImage;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedDiv;
@@ -121,7 +122,7 @@ public final class FindableView {
             UnifiedTabSheet.class, UnifiedMenuBar.class, UnifiedSideNav.class, UnifiedSideNavItem.class, UnifiedDetails.class,
             UnifiedAccordionPanel.class, UnifiedUpload.class,
             UnifiedMessageList.class, UnifiedMessageInput.class, UnifiedAppLayout.class, UnifiedDrawerToggle.class,
-            UnifiedVideo.class);
+            UnifiedVideo.class, UnifiedImage.class);
 
     /**
      * Plain HTML Wrappers listed only for the components that say they are clickable (#523): a role a user
@@ -152,7 +153,7 @@ public final class FindableView {
      */
     static final List<Class<?>> INTERACTIVE = BUILT_IN.stream().filter(type -> !List.of(UnifiedDialog.class,
             UnifiedConfirmDialog.class, UnifiedNotification.class, UnifiedMessageList.class, UnifiedAppLayout.class,
-            UnifiedSideNav.class, UnifiedVideo.class).contains(type)).toList();
+            UnifiedSideNav.class, UnifiedVideo.class, UnifiedImage.class).contains(type)).toList();
 
     /** Last words of a custom filter's name that make it a name, as in the User Steps: {@code withHeaderTitle}. */
     private static final Set<String> NAMING_WORDS = Set.of("title", "text", "name", "label", "caption");
@@ -866,8 +867,8 @@ public final class FindableView {
             Lookups lookups = new Lookups(t, prefix);
             for (int index = 0; index < t.reads().size(); index++) {
                 Read r = t.reads().get(index);
-                if (r.facts().gridCells() > 0) {
-                    continue; // not listed: in a grid's cells (#850), as listed(t, 0) leaves out
+                if (!listed(t, r, 0)) {
+                    continue;
                 }
                 List<String> states = new ArrayList<>();
                 if (r.summary() != null) {
@@ -1300,7 +1301,16 @@ public final class FindableView {
      * so they can't be listed alike. They still count when a lookup is checked for being unique, as they are found.
      */
     private static List<Read> listed(OfType t, int cells) {
-        return t.reads().stream().filter(r -> r.facts().gridCells() <= cells).toList();
+        return t.reads().stream().filter(r -> listed(t, r, cells)).toList();
+    }
+
+    /**
+     * Whether the view lists the component, in a scope that is in {@code cells} grid rows' cells: an image only when
+     * it has a name and a screen reader doesn't skip it, as the image that names a link (#1200).
+     */
+    private static boolean listed(OfType t, Read r, int cells) {
+        return r.facts().gridCells() <= cells
+                && (t.type() != UnifiedImage.class || name(t, r) != null && !r.facts().decorative());
     }
 
     /**
@@ -1730,9 +1740,12 @@ public final class FindableView {
         return rawReach(measured, matches);
     }
 
-    /** The types the layout script measures: those read in full, in document order. */
+    /**
+     * The types the layout script measures: those read in full, in document order. Not images, which are cropped and
+     * covered by design ({@link LayoutMeasurement#TYPES}).
+     */
     private static List<OfType> measured(List<OfType> all) {
-        return all.stream().filter(t -> !t.partial()).toList();
+        return all.stream().filter(t -> !t.partial() && t.type() != UnifiedImage.class).toList();
     }
 
     /** The layout script's targets for these types: each one's own lookup. */

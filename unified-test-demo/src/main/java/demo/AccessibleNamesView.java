@@ -102,6 +102,16 @@ public class AccessibleNamesView extends VerticalLayout {
         add(withTestId(shot, "anchor-image"), withTestId(titled, "anchor-title"),
                 withTestId(shotWithTitle, "anchor-image-and-title"), withTestId(textAndTitle, "anchor-text-and-title"));
 
+        // an image on its own: its alt, before its title and after an aria-label; a decorative one has none (#1200)
+        Image logo = new Image(PIXEL, "Liukuri");
+        logo.setTitle("The logo");
+        Image ariaLabelled = new Image(PIXEL, "Ignored alt");
+        ariaLabelled.setAriaLabel("Price chart");
+        Image titledImage = new Image(PIXEL, "");
+        titledImage.setTitle("Wind power");
+        add(withTestId(logo, "image-alt"), withTestId(ariaLabelled, "image-aria-label"),
+                withTestId(titledImage, "image-title"), withTestId(new Image(PIXEL, ""), "image-decorative"));
+
         // what Vaadin's web components render: a select's value, an avatar's abbreviation, a side nav's or a card's
         // title, a dialog's header title, a badge's and a breadcrumb's own text
         Select<String> plan = new Select<>();
