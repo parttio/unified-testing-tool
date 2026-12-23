@@ -13,6 +13,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
+import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
@@ -22,6 +23,7 @@ import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.timepicker.TimePicker;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
@@ -95,6 +97,26 @@ class AccessibleNamesTest {
         named(page, CheckboxGroup.class, "checkbox-group-label", "Extras");
         named(page, DateTimePicker.class, "date-time-picker-label", "Departure");
         assertThat(page.find(UnifiedTextField.class).withAccessibleName("Postal code")).exists();
+    }
+
+    @Test
+    @DisplayName("The pickers inside a DateTimePicker are named by its label and their own part's label (#1204)")
+    void theDateTimePickerNamesItsPickers(UnifiedPage page) {
+        page.navigate(AccessibleNamesView.class);
+
+        assertThat(page.findComponent(DatePicker.class).withAccessibleName("Departure")).exists();
+        assertThat(page.findComponent(TimePicker.class).withAccessibleName("Departure")).exists();
+        assertThat(page.findComponent(DatePicker.class).withAccessibleName("Return trip date")).exists();
+        assertThat(page.findComponent(TimePicker.class).withAccessibleName("Return trip time")).exists();
+    }
+
+    @Test
+    @DisplayName("A field with a tag of its own is named by its label, as the Vaadin field it extends (#1204)")
+    void aFieldWithItsOwnTagIsNamedByItsLabel(UnifiedPage page) {
+        page.navigate(AccessibleNamesView.class);
+
+        assertThat(page.findComponent(AccessibleNamesView.PriceField.class).withAccessibleName("Fixed price")).exists();
+        named(page, AccessibleNamesView.PriceField.class, "own-tag-field-label", "Fixed price");
     }
 
     @Test

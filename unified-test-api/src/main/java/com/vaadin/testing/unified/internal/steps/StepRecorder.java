@@ -751,7 +751,7 @@ public final class StepRecorder {
                 if (holdBefore(heldPhrase == null ? action : heldPhrase, false, null, target, code)) {
                     return null;
                 }
-                before = voidAction ? viewBeforeAction(window) : null;
+                before = voidAction ? viewBeforeAction(window, false) : null;
             }
             Frame f = new Frame();
             f.window = window;
@@ -1182,7 +1182,7 @@ public final class StepRecorder {
             if (holdBefore(phrase, false, null, target, code)) {
                 return null;
             }
-            ViewDiff.View before = action ? viewBeforeAction(window) : null;
+            ViewDiff.View before = action ? viewBeforeAction(window, opensFirstPage(phrase, window)) : null;
             Frame f = new Frame();
             f.step = true;
             f.window = window;
@@ -1293,15 +1293,32 @@ public final class StepRecorder {
     /**
      * Just before an action User Step in {@code window}: the view, which ends the window's last action's View Diff
      * and begins this one's. Null when View Diffs are off or the view can't be read.
+     *
+     * @param opensFirstPage whether the action opens the window's first page ({@link #opensFirstPage}): the view is
+     *        then of no page the test saw, and its Unnamed Controls are not reported
      */
-    private ViewDiff.View viewBeforeAction(String window) {
+    private ViewDiff.View viewBeforeAction(String window, boolean opensFirstPage) {
         if (viewer == null || frame.get() != null) {
             return null;
         }
         ViewDiff.View view = take(window);
-        unnamed(view);
+        if (!opensFirstPage) {
+            unnamed(view);
+        }
         end(window, view);
         return view;
+    }
+
+    /**
+     * Whether an action is the first in its window and opens a page: what the Testing Tool shows before it is not the
+     * test's, Browserless the root view, a browser a blank page (#1204).
+     */
+    private boolean opensFirstPage(Supplier<Phrase> phrase, String window) {
+        if (viewer == null || frame.get() != null || acted.contains(window == null ? "" : window)) {
+            return false;
+        }
+        Phrase action = phrase.get();
+        return "open".equals(action.verb()) && action.target() == null;
     }
 
     /** Each Unnamed Control already reported in this test: its Flow node, else its kind and what it says. */

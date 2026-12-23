@@ -3,6 +3,8 @@ package com.vaadin.testing.unified.browserless;
 import com.vaadin.browserless.internal.LocatorKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasValue;
+import com.vaadin.flow.component.Tag;
+import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.testing.unified.internal.BrowserQueries;
 import java.util.ArrayList;
@@ -15,6 +17,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The accessible name on Browserless, as {@link BrowserQueries#ACCESSIBLE_NAME} computes it in a browser (#641): from
@@ -87,7 +90,7 @@ final class AccessibleNames {
             }
             return text.get().map(t -> join(List.of(t))).orElseGet(() -> ownText(e));
         }
-        String host = join(labels(c, e.getAttribute("aria-labelledby"), hostAriaLabel(e), e));
+        String host = join(labels(c, e.getAttribute("aria-labelledby"), hostAriaLabel(c, e), e));
         if (host != null) {
             return host;
         }
@@ -98,8 +101,8 @@ final class AccessibleNames {
      * The {@code aria-label} the web component renders on its host: a dialog's header, else the application's, else
      * the web component's own default (a drawer toggle's, #1140).
      */
-    private static String hostAriaLabel(Element e) {
-        String rendered = switch (e.getTag()) {
+    private static String hostAriaLabel(Component c, Element e) {
+        String rendered = switch (vaadinTag(c)) {
             case "vaadin-dialog" -> e.getProperty("headerTitle");
             case "vaadin-confirm-dialog" -> e.getProperty("header");
             case "vaadin-drawer-toggle" -> e.hasAttribute("aria-label") ? null : DRAWER_TOGGLE_LABEL;
@@ -108,9 +111,53 @@ final class AccessibleNames {
         return rendered != null && !rendered.isEmpty() ? rendered : e.getAttribute("aria-label");
     }
 
+    /**
+     * The tag of the Vaadin web component this one is: its own, or for a component with a tag of its own, such as an
+     * add-on's {@code SuperTextField}, that of the Flow component it extends, whose web component its own extends
+     * too, and so renders the same name (#1204).
+     */
+    private static String vaadinTag(Component c) {
+        String own = c.getElement().getTag();
+        if (own.startsWith("vaadin-")) {
+            return own;
+        }
+        for (Class<?> type = c.getClass(); type != null; type = type.getSuperclass()) {
+            Tag tag = type.getDeclaredAnnotation(Tag.class);
+            if (tag != null && tag.value().startsWith("vaadin-")) {
+                return tag.value();
+            }
+        }
+        return own;
+    }
+
+    /**
+     * The {@code accessibleName} of a field: for the pickers inside a DateTimePicker, the one its web component gives
+     * them in a browser, its own {@code accessibleName} or label, then the part's label, as in "Departure date"
+     * (#1204); else the property.
+     */
+    private static String accessibleName(Component c, Element e) {
+        Component parent = c.getParent().orElse(null);
+        String part = parent instanceof DateTimePicker ? switch (vaadinTag(c)) {
+            case "vaadin-date-picker" -> "dateLabel";
+            case "vaadin-time-picker" -> "timeLabel";
+            default -> null;
+        } : null;
+        if (part == null) {
+            return e.getProperty("accessibleName");
+        }
+        Element picker = parent.getElement();
+        String name = picker.getProperty("accessibleName");
+        if (name == null || name.isEmpty()) {
+            name = picker.getProperty("label");
+        }
+        String partLabel = picker.getPropertyRaw("i18n") instanceof JsonNode i18n
+                ? i18n.path(part).asString(null) : null;
+        return join(Arrays.asList(name, partLabel));
+    }
+
     /** The name a web component renders from its properties, when the application put none on the host. */
     private static String rendered(Component c, Element e) {
-        String tag = e.getTag();
+        String tag = vaadinTag(c);
         switch (tag) {
             case "vaadin-avatar" -> {
                 String name = e.getProperty("name");
@@ -141,7 +188,7 @@ final class AccessibleNames {
         // a field: aria-labelledby is the accessibleNameRef, else (without an accessibleName) the label; aria-label
         // is the accessibleName. On its input, the label is also the input's native <label>.
         String ref = e.getProperty("accessibleNameRef");
-        String accessibleName = e.getProperty("accessibleName");
+        String accessibleName = accessibleName(c, e);
         String label = e.getProperty("label");
         List<String> name = new ArrayList<>();
         if (ref != null && !ref.isBlank()) {
