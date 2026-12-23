@@ -638,6 +638,15 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
 
     @Test
     void buildSwapsTestBenchForTheUnifiedBomAndAdapters() {
+        buildSwapsTestBench("25.3.5", "4.1.1");
+    }
+
+    @Test
+    void aProjectOnANewerVaadinKeepsItsBom() {
+        buildSwapsTestBench("25.4.1", "4.2.1");
+    }
+
+    private void buildSwapsTestBench(String vaadin, String springBoot) {
         rewriteRun(pomXml(
                 """
                 <project>
@@ -650,14 +659,14 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
                             <dependency>
                                 <groupId>com.vaadin</groupId>
                                 <artifactId>vaadin-bom</artifactId>
-                                <version>25.3.5</version>
+                                <version>%s</version>
                                 <type>pom</type>
                                 <scope>import</scope>
                             </dependency>
                             <dependency>
                                 <groupId>org.springframework.boot</groupId>
                                 <artifactId>spring-boot-dependencies</artifactId>
-                                <version>4.1.1</version>
+                                <version>%s</version>
                                 <type>pom</type>
                                 <scope>import</scope>
                             </dependency>
@@ -671,7 +680,7 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
                         </dependency>
                     </dependencies>
                 </project>
-                """,
+                """.formatted(vaadin, springBoot),
                 """
                 <project>
                     <modelVersion>4.0.0</modelVersion>
@@ -683,14 +692,14 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
                             <dependency>
                                 <groupId>com.vaadin</groupId>
                                 <artifactId>vaadin-bom</artifactId>
-                                <version>25.3.5</version>
+                                <version>%s</version>
                                 <type>pom</type>
                                 <scope>import</scope>
                             </dependency>
                             <dependency>
                                 <groupId>org.springframework.boot</groupId>
                                 <artifactId>spring-boot-dependencies</artifactId>
-                                <version>4.1.1</version>
+                                <version>%s</version>
                                 <type>pom</type>
                                 <scope>import</scope>
                             </dependency>
@@ -726,7 +735,7 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
                         </dependency>
                     </dependencies>
                 </project>
-                """.formatted(UNIFIED_VERSION)));
+                """.formatted(vaadin, springBoot, UNIFIED_VERSION)));
     }
 
     @Test

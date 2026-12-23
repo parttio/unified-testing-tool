@@ -144,7 +144,9 @@ class ConsolePageHeldStepCardTest {
         page.locator("#simulate").click();
         page.click("#step");
         page.waitForCondition(() -> page.locator("#where").textContent().startsWith("Held before step 4"));
-        assertEquals("The step passed with your edit", page.locator("#held-result strong").textContent());
+        // the status moves on just before the page shows the command's own answer
+        page.waitForCondition(() -> page.locator("#held-result strong").allTextContents()
+                .equals(List.of("The step passed with your edit")));
         assertEquals("edited", page.locator("#steps li.st[data-index='3'] vaadin-badge").last().textContent());
 
         // a Backend Step: read-only, and no Simulate

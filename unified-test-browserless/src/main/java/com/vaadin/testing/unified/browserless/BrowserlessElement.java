@@ -213,7 +213,7 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
 
     @Override
     public boolean isEnabled() {
-        return element().isEnabled();
+        return element().isEnabled() && !BrowserlessClientValues.isDisabledOption(component);
     }
 
     @Override
@@ -327,8 +327,8 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
             } else if (List.of("input", "textarea").contains(getTag())) {
                 // a native input with no tester (a bare Element): what the browser does when a user types
                 element().setProperty("value", value == null ? "" : String.valueOf(value));
-                com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(component, "input");
-                com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(component, "change");
+                BrowserlessInternals.fireDomEvent(component, "input");
+                BrowserlessInternals.fireDomEvent(component, "change");
             } else {
                 throw new UnsupportedOperationException(component.getClass().getSimpleName()
                         + " has no value to set on Browserless");

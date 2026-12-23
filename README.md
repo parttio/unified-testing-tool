@@ -58,7 +58,7 @@ class ProfileViewTest {
 
 Alpha releases are on Maven Central as `org.vaadin.addons`, version `0.1.0-alpha8`. The API can still change between alphas.
 
-It needs Java 21, Vaadin 25.3 and, for `@UnifiedSpringBootTest`, Spring Boot 4.1. On an older Vaadin the build passes and the tests fail when they run: each Unified UI Test fails at once, with a message that names the Vaadin version it found. Move the application to Vaadin 25.3 first.
+It needs Java 21, Vaadin 25.3 and, for `@UnifiedSpringBootTest`, Spring Boot 4.1 (4.2 on Vaadin 25.4). On an older Vaadin the build passes and the tests fail when they run: each Unified UI Test fails at once, with a message that names the Vaadin version it found. Move the application to Vaadin 25.3 first.
 
 Import the BOM and add the adapters you run on as test dependencies (here for a Spring Boot application; [Getting started](docs/guide/getting-started.md) has the other cases and a first test):
 

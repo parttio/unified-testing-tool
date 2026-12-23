@@ -127,6 +127,46 @@ jobs:
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
 
+  # The Browserless adapter, built against the pom's Vaadin as it is released, on the oldest Vaadin minor the Unified
+  # API supports: Browserless Test comes at the application's version, and its internals change between minors (#1205).
+  browserless-oldest-vaadin:
+    name: Browserless on Vaadin 25.3
+    # a label other than "full-ci": nothing to run
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OLDEST_VAADIN: 25.3.5
+      # the Spring Boot of that Vaadin: 25.4 needs 4.2
+      OLDEST_SPRING_BOOT: 4.1.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ github.job }}-
+            ${{ runner.os }}-maven-
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests -pl unified-test-demo -am
+      # the demo alone, so it takes the adapter installed above and not one compiled against the oldest Vaadin
+      - name: Demo tests
+        run: mvn -B -ntp test -pl unified-test-demo -Dvaadin.version="$OLDEST_VAADIN" -Dspring-boot.version="$OLDEST_SPRING_BOOT"
+      - name: The adapter's own tests
+        run: mvn -B -ntp test -pl unified-test-browserless -Dvaadin.version="$OLDEST_VAADIN" -Dspring-boot.version="$OLDEST_SPRING_BOOT"
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-browserless-oldest-vaadin
+          path: '**/target/surefire-reports/'
+
   # Modules whose tests run apart from Browserless, so they run at the same time: the Migration Recipes (about 3
   # minutes, in 3 JVMs at once), the Playwright adapter's own tests (about 2 minutes, a headless Chromium) and the
   # Unified Report's own tests (ADR 0043), on Playwright, whose evidence is in the test reports a failure uploads.
@@ -225,11 +265,12 @@ jobs:
           -Dexec.classpathScope=test
           -Dexec.args="install-deps chromium"
       # no trace here: on-failure records it for every test and costs about a fifth of the run (#601); the failed
-      # tests are re-run with it below
+      # tests are re-run with it below. A browser run is bound by the CPU: the production frontend bundle halves each
+      # page load, and three forks use the runner's 4 cores (docs/guide/ci-setup.md, "Faster browser runs")
       - name: Demo tests on Playwright, shard ${{ matrix.shard }} of 3
         run: |
           scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -DforkCount=3 -Dvaadin.testing.tool=playwright -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -256,7 +297,7 @@ jobs:
           fi
           classes=$(cut -d, -f1-5 <<<"$classes")
           echo "Re-running with Playwright's trace: $classes"
-          if mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=playwright \
+          if mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=playwright \
               -Dvaadin.testing.playwright.trace=on-failure \
               -Dvaadin.testing.evidence-dir=target/retraced/unified-evidence \
               -Dvaadin.testing.user-steps.github-summary=false \
@@ -318,10 +359,11 @@ jobs:
             ${{ runner.os }}-maven-
       - name: Build without tests
         run: mvn -B -ntp install -DskipTests
+      # on the production frontend bundle, as Playwright (docs/guide/test-performance.md)
       - name: Demo tests on Selenium, shard ${{ matrix.shard }} of 3 (installed Chrome, driver from Selenium Manager)
         run: |
           scripts/demo-test-shard.sh ${{ matrix.shard }} 3 > "$RUNNER_TEMP/shard.txt"
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=selenium -Dsurefire.includesFile="$RUNNER_TEMP/shard.txt" -Dvaadin.testing.user-steps.baseline-dir="$RUNNER_TEMP/base-user-steps"
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -367,7 +409,7 @@ jobs:
         run: firefox --version
       - name: Viewport and layout tests on Selenium with Firefox (installed Firefox, driver from Selenium Manager)
         run: >-
-          mvn -B -ntp -pl unified-test-demo test -Dvaadin.testing.tool=selenium
+          mvn -B -ntp -pl unified-test-demo test -Pproduction-frontend -Dvaadin.testing.tool=selenium
           -Dvaadin.testing.selenium.browser=firefox -Dsurefire.failIfNoSpecifiedTests=false
           -Dtest='ViewportTest*,LayoutTest,ReachTest,LayoutChecksFilesTest*,AppLayoutTest,MenuBarOverflowTest'
       - name: Upload test reports

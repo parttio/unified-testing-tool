@@ -393,7 +393,7 @@ final class BrowserlessCoreSetAccess {
                         tester(window, picker, "setValue", LocalDateTime.class, null);
                     }
                     if (!date.isBlank() || !time.isBlank()) {
-                        com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(picker, "unparsable-change");
+                        BrowserlessInternals.fireDomEvent(picker, "unparsable-change");
                     }
                 }
                 window.roundTrip();
@@ -422,7 +422,7 @@ final class BrowserlessCoreSetAccess {
                 setHalf(window, half, parsed.orElse(null), type);
             } else {
                 half.getElement().setProperty("_inputElementValue", text);
-                com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(half, "unparsable-change");
+                BrowserlessInternals.fireDomEvent(half, "unparsable-change");
             }
         }
 

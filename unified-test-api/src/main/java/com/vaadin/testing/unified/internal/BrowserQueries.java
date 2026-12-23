@@ -571,13 +571,18 @@ public final class BrowserQueries {
 
     /**
      * Browser function {@code e => name}: the accessible name that browsers give an element Dramafinder's read leaves
-     * unnamed (#1146, ADR 0016): for a component named by its content ({@link #NAMED_BY_CONTENT}), the {@code alt}
-     * texts of the images inside it, as a screenshot link {@code <a><img alt="…"></a>} is named; else the
-     * element's {@code title}. Whitespace normalized; null when neither names it.
+     * unnamed (#1146, ADR 0016): for an image, its own {@code alt} (#1200); for a component named by its content
+     * ({@link #NAMED_BY_CONTENT}), the {@code alt} texts of the images inside it, as a screenshot link
+     * {@code <a><img alt="…"></a>} is named; else the element's {@code title}. Whitespace normalized; null when
+     * none of these names it, as a decorative image, {@code alt=""}.
      */
     public static final String ACCESSIBLE_NAME_FALLBACK = """
             e => {
               const join = texts => texts.map(t => (t || '').replace(/\\s+/g, ' ').trim()).filter(t => t).join(' ') || null;
+              if (e.localName === 'img') {
+                const alt = join([e.getAttribute('alt')]);
+                if (alt) return alt;
+              }
               if (%s.includes(e.localName)) {
                 const alts = join([...e.querySelectorAll('img[alt]')].map(i => i.getAttribute('alt')));
                 if (alts) return alts;
@@ -1129,6 +1134,37 @@ public final class BrowserQueries {
                 }
               });
             }""";
+
+    /**
+     * Browser function {@code (hosts, selectors) => booleans}: {@link #PRESENT} inside one Template, the only element
+     * of {@code hosts}: for each CSS selector, whether anything can match it where a lookup inside the Template
+     * searches ({@link #IN_TEMPLATE}, spec 04, "Templates"), its own shadow root and its light DOM, without the
+     * {@code id} that the lookup then asks for. It may say yes for a lookup that then finds nothing, never no for
+     * one that finds something. A selector it can't parse says yes; null when {@code hosts} isn't one element.
+     */
+    public static final String PRESENT_IN_TEMPLATE = """
+            (hosts, selectors) => {
+              if (hosts.length !== 1) return null;
+              const host = hosts[0];
+              const roots = host.shadowRoot ? [host.shadowRoot, host] : [host];
+              return selectors.map(s => {
+                try {
+                  return roots.some(r => r.querySelector(s) !== null);
+                } catch (error) {
+                  return true;
+                }
+              });
+            }""";
+
+    /**
+     * Whether {@link #PRESENT_IN_TEMPLATE} can tell which of these lookups to run: each searches inside the same
+     * Template, {@code parent}, by a tag. The selectors to ask it are {@link #presenceSelectors}.
+     */
+    public static boolean canAskPresenceInTemplate(List<com.vaadin.testing.unified.spi.QuerySpec> specs,
+            com.vaadin.testing.unified.UnifiedElement parent) {
+        return !specs.isEmpty() && parent != null && specs.stream().allMatch(s -> s.parent() == parent
+                && s.inTemplate() && s.tag() != null && !s.tag().isBlank() && !"*".equals(s.tag()));
+    }
 
     /**
      * Whether {@link #PRESENT} can tell which of these lookups to run: each searches the whole page, by a tag. The

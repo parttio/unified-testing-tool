@@ -24,7 +24,7 @@ The demo's `EditPersonDramafinderTest`, and what the recipe makes of it. CI chec
 ## Run it
 
 !!! warning "Vaadin 25.3 first"
-    The migrated tests need Java 21, Vaadin 25.3 and, for `@UnifiedSpringBootTest`, Spring Boot 4.1. On an older Vaadin the recipe migrates the build all the same and leaves a Migration Marker at the top of `pom.xml`; the tests fail when they run. Move the application to Vaadin 25.3 before you run the recipe.
+    The migrated tests need Java 21, Vaadin 25.3 and, for `@UnifiedSpringBootTest`, Spring Boot 4.1 (4.2 on Vaadin 25.4). On an older Vaadin the recipe migrates the build all the same and leaves a Migration Marker at the top of `pom.xml`; the tests fail when they run. Move the application to Vaadin 25.3 before you run the recipe.
 
 Commit or stash your work first: the recipe changes files in place.
 

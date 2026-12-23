@@ -1,7 +1,6 @@
 package demo.perf.count;
 
 import com.vaadin.browserless.internal.TestingLifecycleHook;
-import com.vaadin.browserless.internal.TestingLifecycleHookKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import java.io.ByteArrayOutputStream;
@@ -146,8 +145,8 @@ public class RoundTripCounter implements TestExecutionListener {
     // --- Browserless Test: the lifecycle hook for lookups and walks, bytecode advice for round trips ---
 
     private static void installBrowserless() {
-        TestingLifecycleHook standard = TestingLifecycleHook.Companion.getDefault();
-        TestingLifecycleHookKt.setTestingLifecycleHook(new TestingLifecycleHook() {
+        TestingLifecycleHook standard = (TestingLifecycleHook) lifecycleHooks("getTestingLifecycleHook");
+        lifecycleHooks("setTestingLifecycleHook", new TestingLifecycleHook() {
             @Override
             public void awaitBeforeLookup() {
                 count("lookups");
@@ -177,11 +176,48 @@ public class RoundTripCounter implements TestExecutionListener {
                 .installOn(ByteBuddyAgent.install());
     }
 
-    /** Inlined at the start of Browserless Test's two round-trip methods. */
+    /** Browserless Test's lifecycle hook functions, whose class has another name in 25.3 than in 25.4 (#1205). */
+    private static Object lifecycleHooks(String function, TestingLifecycleHook... arguments) {
+        Class<?>[] parameters = arguments.length == 0 ? new Class<?>[0] : new Class<?>[] { TestingLifecycleHook.class };
+        for (String name : new String[] { "TestingLifecycleHooks", "TestingLifecycleHookKt" }) {
+            try {
+                return Class.forName("com.vaadin.browserless.internal." + name).getMethod(function, parameters)
+                        .invoke(null, (Object[]) arguments);
+            } catch (ClassNotFoundException e) {
+                // the other version's name
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new IllegalStateException("no lifecycle hook in this Browserless Test");
+    }
+
+    /** How many of Browserless Test's round-trip methods this thread is in. */
+    private static final ThreadLocal<Integer> ROUND_TRIP_DEPTH = ThreadLocal.withInitial(() -> 0);
+
+    /** Counts a round trip once: since 25.4, {@code BrowserlessDSL.roundTrip} calls {@code MockVaadin.clientRoundtrip}. */
+    public static void roundTripStarted() {
+        int depth = ROUND_TRIP_DEPTH.get();
+        ROUND_TRIP_DEPTH.set(depth + 1);
+        if (depth == 0) {
+            count("roundTrips");
+        }
+    }
+
+    public static void roundTripEnded() {
+        ROUND_TRIP_DEPTH.set(ROUND_TRIP_DEPTH.get() - 1);
+    }
+
+    /** Inlined around Browserless Test's two round-trip methods. */
     public static class RoundTripAdvice {
         @Advice.OnMethodEnter
         public static void enter() {
-            RoundTripCounter.count("roundTrips");
+            RoundTripCounter.roundTripStarted();
+        }
+
+        @Advice.OnMethodExit(onThrowable = Throwable.class)
+        public static void exit() {
+            RoundTripCounter.roundTripEnded();
         }
     }
 

@@ -1,7 +1,5 @@
 package com.vaadin.testing.unified.browserless;
 
-import com.vaadin.browserless.internal.BasicUtilsKt;
-import com.vaadin.browserless.internal.ShortcutsKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.KeyModifier;
@@ -80,14 +78,14 @@ final class BrowserlessKeys {
     static void press(Component target, String chord) {
         Chord parsed = parse(chord);
         for (Component c : path(target)) {
-            ShortcutsKt._fireShortcut(c, parsed.key(), parsed.modifiers());
+            BrowserlessInternals.fireShortcut(c, parsed.key(), parsed.modifiers());
         }
     }
 
     /** Fires the DOM event on the target and its ancestors (Playwright's dispatchEvent bubbles too). */
     static void dispatch(Component target, String eventName) {
         for (Component c : path(target)) {
-            BasicUtilsKt._fireDomEvent(c, eventName);
+            BrowserlessInternals.fireDomEvent(c, eventName);
         }
     }
 

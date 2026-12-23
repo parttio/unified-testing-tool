@@ -1,6 +1,5 @@
 package com.vaadin.testing.unified.browserless;
 
-import com.vaadin.browserless.internal.BasicUtilsKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.customfield.CustomField;
 import java.util.Optional;
@@ -17,7 +16,7 @@ final class BrowserlessCustomFields {
     static void changed(Component component) {
         for (Optional<Component> c = component.getParent(); c.isPresent(); c = c.get().getParent()) {
             if (c.get() instanceof CustomField<?> customField) {
-                BasicUtilsKt._fireDomEvent(customField, "change");
+                BrowserlessInternals.fireDomEvent(customField, "change");
             }
         }
     }

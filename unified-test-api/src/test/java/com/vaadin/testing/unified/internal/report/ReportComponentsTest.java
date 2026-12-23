@@ -90,12 +90,12 @@ class ReportComponentsTest {
         return packages;
     }
 
-    /** The web components' version of the BOM's Vaadin, as {@code vaadin-core} lists it. */
+    /** The web components' version of the BOM's Vaadin, as Flow's Grid lists it (in {@code vaadin-core} before 25.4). */
     private static String vaadinVersion() throws IOException {
         String json;
         try (InputStream in = ReportComponentsTest.class.getClassLoader()
-                .getResourceAsStream("META-INF/VAADIN/versions/vaadin-core-versions.json")) {
-            assertNotNull(in, "vaadin-core-versions.json is not on the test classpath");
+                .getResourceAsStream("META-INF/VAADIN/versions/vaadin-grid-flow-versions.json")) {
+            assertNotNull(in, "vaadin-grid-flow-versions.json is not on the test classpath");
             json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         Matcher entry = Pattern.compile("\\{[^{}]*}").matcher(json);
@@ -105,7 +105,7 @@ class ReportComponentsTest {
                 return version.group(1);
             }
         }
-        throw new AssertionError("no @vaadin/grid in vaadin-core-versions.json");
+        throw new AssertionError("no @vaadin/grid in vaadin-grid-flow-versions.json");
     }
 
     private static String resource(String name) throws IOException {

@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.internal;
 
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,6 +77,11 @@ class LayoutAssertionsTest {
 
         assertEquals("the page scrolls sideways by 40 px; the 1st button is clipped by div#box; "
                 + "the 2nd button is overlapped by the 3rd button", e.getFound());
+    }
+
+    @Test
+    void anImageIsNotCheckedAsAPageCropsAndCoversImagesByDesign() {
+        assertFalse(LayoutMeasurement.TYPES.contains(com.vaadin.testing.unified.component.UnifiedImage.class));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.internal.steps;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1274,10 +1275,17 @@ public class UserStepWordingTest {
     @Test
     void aJUnitAssertionFailingInsideAStepPointsAtTheAssertionsLine() {
         int[] assertionLine = new int[1];
-        AssertionError error = assertThrows(AssertionError.class, () -> fake.page.step("Check the case", () -> {
-            assertionLine[0] = new Throwable().getStackTrace()[0].getLineNumber() + 1;
-            assertEquals("a", "b");
-        }));
+        AssertionError error = null;
+        // not in an assertThrows, as a test has none around it: JUnit 6.1 cuts the frames below the outermost assertion
+        try {
+            fake.page.step("Check the case", () -> {
+                assertionLine[0] = new Throwable().getStackTrace()[0].getLineNumber() + 1;
+                assertEquals("a", "b");
+            });
+        } catch (AssertionError e) {
+            error = e;
+        }
+        assertNotNull(error);
 
         List<CallSite> path = new UserStepsReport("demo.FakeTest", "test", "test", "browserless", "failed", error,
                 fake.steps).codePath();
