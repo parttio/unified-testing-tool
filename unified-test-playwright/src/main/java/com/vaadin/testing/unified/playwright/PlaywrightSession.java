@@ -313,11 +313,48 @@ final class PlaywrightSession implements AdapterSession {
      */
     @Override
     public List<List<UnifiedElement>> findEach(List<QuerySpec> specs) {
+        UnifiedElement parent = specs.isEmpty() ? null : specs.get(0).parent();
+        if (parent instanceof PlaywrightElement template && BrowserQueries.canAskPresenceInTemplate(specs, parent)) {
+            return findEachInTemplate(template.locator(), specs);
+        }
         if (!BrowserQueries.canAskPresence(specs)) {
             return specs.stream().map(this::find).toList();
         }
         Object present = page.evaluate(BrowserQueries.PRESENT, BrowserQueries.presenceSelectors(specs));
         return BrowserQueries.findPresent(specs, present, this::find);
+    }
+
+    /**
+     * Lookups inside one Template, as the View Diffs' view reads a Template a step acted in: one script first asks
+     * which of them can match at all ({@link BrowserQueries#PRESENT_IN_TEMPLATE}), and only those are run, with one
+     * handle on the Template for all of them. Without that answer, one by one.
+     */
+    private List<List<UnifiedElement>> findEachInTemplate(Locator template, List<QuerySpec> specs) {
+        Object present = template.evaluateAll(BrowserQueries.PRESENT_IN_TEMPLATE,
+                BrowserQueries.presenceSelectors(specs));
+        if (!(present instanceof List<?> flags) || flags.size() != specs.size()) {
+            return specs.stream().map(this::find).toList();
+        }
+        com.microsoft.playwright.ElementHandle host = null;
+        try {
+            List<List<UnifiedElement>> found = new ArrayList<>();
+            for (int i = 0; i < specs.size(); i++) {
+                if (Boolean.FALSE.equals(flags.get(i))) {
+                    found.add(List.of());
+                    continue;
+                }
+                if (host == null) {
+                    host = template.elementHandle();
+                }
+                found.add(findInTemplate(PlaywrightComponents.of(specs.get(i).componentType()), template,
+                        specs.get(i), host));
+            }
+            return found;
+        } finally {
+            if (host != null) {
+                host.dispose();
+            }
+        }
     }
 
     /**
@@ -351,23 +388,33 @@ final class PlaywrightSession implements AdapterSession {
             throw new IllegalArgumentException(spec.componentType().getName()
                     + " has no @Tag; set @UnifiedComponent(tag = \"...\")");
         }
-        Locator candidates = template.locator(BrowserQueries.selector(spec.tag(), spec.filters()));
         com.microsoft.playwright.ElementHandle host = template.elementHandle();
-        List<UnifiedElement> result = new ArrayList<>();
         try {
-            Map<String, Object> arg = new java.util.HashMap<>(
-                    BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()));
-            arg.put("host", host);
-            for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH_IN_TEMPLATE, arg)) {
-                int index = ((Number) i).intValue();
-                Locator locator = candidates.nth(index);
-                if (support.include(locator)) {
-                    result.add(new PlaywrightElement(this, locator, dramafinderElement(support, locator), support,
-                            candidates, index));
-                }
-            }
+            return findInTemplate(support, template, spec, host);
         } finally {
             host.dispose();
+        }
+    }
+
+    /** {@link #findInTemplate(PlaywrightComponents.Support, Locator, QuerySpec)} with a handle on the Template. */
+    private List<UnifiedElement> findInTemplate(PlaywrightComponents.Support support, Locator template,
+            QuerySpec spec, com.microsoft.playwright.ElementHandle host) {
+        if (spec.tag() == null) {
+            throw new IllegalArgumentException(spec.componentType().getName()
+                    + " has no @Tag; set @UnifiedComponent(tag = \"...\")");
+        }
+        Locator candidates = template.locator(BrowserQueries.selector(spec.tag(), spec.filters()));
+        Map<String, Object> arg = new java.util.HashMap<>(
+                BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()));
+        arg.put("host", host);
+        List<UnifiedElement> result = new ArrayList<>();
+        for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH_IN_TEMPLATE, arg)) {
+            int index = ((Number) i).intValue();
+            Locator locator = candidates.nth(index);
+            if (support.include(locator)) {
+                result.add(new PlaywrightElement(this, locator, dramafinderElement(support, locator), support,
+                        candidates, index));
+            }
         }
         return result;
     }

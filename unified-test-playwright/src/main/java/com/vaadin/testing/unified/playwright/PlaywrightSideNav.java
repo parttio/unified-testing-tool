@@ -57,6 +57,14 @@ final class PlaywrightSideNav {
             return Boolean.TRUE.equals(read().get("expanded"));
         }
 
+        /** {@link #isCurrent()}, whether it has child items and {@link #isExpanded()}, in one read. */
+        @Override
+        public Shown shown() {
+            Map<?, ?> read = read();
+            return new Shown(Boolean.TRUE.equals(read.get("current")), !((List<?>) read.get("items")).isEmpty(),
+                    Boolean.TRUE.equals(read.get("expanded")));
+        }
+
         @Override
         public boolean inCollapsedItem() {
             return Boolean.TRUE.equals(read().get("inCollapsedItem"));
