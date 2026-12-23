@@ -1429,11 +1429,12 @@ public final class FindableView {
         if (access.isEmpty()) {
             return null;
         }
+        SideNavItemAccess.Shown shown = access.get().shown(); // one read on a browser
         List<String> state = new ArrayList<>();
-        if (access.get().isCurrent()) {
+        if (shown.current()) {
             state.add("current");
         }
-        if (!access.get().items().isEmpty() && !access.get().isExpanded()) {
+        if (shown.hasItems() && !shown.expanded()) {
             state.add("collapsed");
         }
         return state.isEmpty() ? null : String.join("; ", state);
