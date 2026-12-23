@@ -156,5 +156,5 @@ checks.
 | What if I need raw Playwright or WebDriver? | The Escape Hatch calls the Testing Tool directly. A test can require a Capability, such as a real browser, and is skipped on a tool without it. |
 | How much slower than a Direct Test? | Performance Pairs compare each Unified UI Test with a Direct Test of the same scenario in CI, against a budget of 10 % or 2 ms per user action. `largeGrid` on Browserless is currently over budget; say so. |
 | Which components? | The Core Set, one per interaction pattern, plus Wrappers for the common components. The API reference is in the jar: `META-INF/unified/api-reference.md`. |
-| Which Vaadin versions? | Vaadin 25.3, Java 21, Spring Boot 4.1 for `@UnifiedSpringBootTest`. On an older Vaadin each test fails at once and names the version it found. |
+| Which Vaadin versions? | Vaadin 25.3, Java 21, Spring Boot 4.1 (4.2 on Vaadin 25.4) for `@UnifiedSpringBootTest`. On an older Vaadin each test fails at once and names the version it found. |
 | What doesn't work the same everywhere? | Troubleshooting, "Known limitations by Testing Tool", and the spec's Appendix: gaps. |

@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.browserless;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.server.Version;
 import com.vaadin.testing.unified.internal.BrowserQueries;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,8 +19,7 @@ import java.util.stream.StreamSupport;
 /**
  * The accessible name on Browserless, as {@link BrowserQueries#ACCESSIBLE_NAME} computes it in a browser (#641): from
  * the server-side elements, with the ARIA attributes each Vaadin web component renders in the browser (a field's
- * label, {@code accessibleName} and {@code accessibleNameRef} on its input or host, a select's value, a dialog's
- * header title, ...).
+ * label, {@code accessibleName} and {@code accessibleNameRef} on its input or host, a dialog's header title, ...).
  */
 final class AccessibleNames {
     private AccessibleNames() {}
@@ -27,6 +27,13 @@ final class AccessibleNames {
     /** Fields whose web component names its host, not an input: a group, as the browser renders it. */
     private static final Set<String> NAMED_HOST_FIELDS = Set.of("vaadin-checkbox-group", "vaadin-radio-group",
             "vaadin-custom-field", "vaadin-date-time-picker");
+
+    /**
+     * Whether a select's name ends with the value it shows: before Vaadin 25.4, whose value button is a combobox named
+     * as any other field.
+     */
+    private static final boolean SELECT_NAMED_BY_VALUE_TOO = Version.getMajorVersion() == 25
+            && Version.getMinorVersion() < 4;
 
     /** The {@code aria-label} a {@code <vaadin-drawer-toggle>} renders when the application sets none (#1140). */
     private static final String DRAWER_TOGGLE_LABEL = "Toggle navigation panel";
@@ -142,6 +149,7 @@ final class AccessibleNames {
         String ref = e.getProperty("accessibleNameRef");
         String accessibleName = e.getProperty("accessibleName");
         String label = e.getProperty("label");
+        boolean valueToo = SELECT_NAMED_BY_VALUE_TOO && "vaadin-select".equals(tag);
         List<String> name = new ArrayList<>();
         if (ref != null && !ref.isBlank()) {
             List<String> targets = targetTexts(c, ref);
@@ -149,7 +157,7 @@ final class AccessibleNames {
                 name.addAll(targets);
             } else if (accessibleName != null && !accessibleName.isBlank()) {
                 name.add(accessibleName);
-            } else if (!NAMED_HOST_FIELDS.contains(tag) && !"vaadin-select".equals(tag) && label != null) {
+            } else if (!NAMED_HOST_FIELDS.contains(tag) && !valueToo && label != null) {
                 name.add(label);
             }
         } else if (accessibleName != null && !accessibleName.isBlank()) {
@@ -157,7 +165,7 @@ final class AccessibleNames {
         } else if (label != null) {
             name.add(label);
         }
-        if ("vaadin-select".equals(tag)) {
+        if (valueToo) {
             // the value button is labelled by the label and itself: what it shows, the item or the placeholder
             name.add(selectValue(e));
         }
