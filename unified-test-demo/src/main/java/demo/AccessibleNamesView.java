@@ -1,6 +1,7 @@
 package demo;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Tag;
 import com.vaadin.flow.component.avatar.Avatar;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.breadcrumbs.Breadcrumbs;
@@ -129,6 +130,11 @@ public class AccessibleNamesView extends VerticalLayout {
         CheckboxGroup<String> extras = new CheckboxGroup<>("Extras");
         extras.setItems("Lunch");
         DateTimePicker departure = new DateTimePicker("Departure");
+        DateTimePicker arrival = new DateTimePicker("Arrival");
+        arrival.setAriaLabel("Return trip");
+        arrival.setDateAriaLabel("date");
+        arrival.setTimeAriaLabel("time");
+        PriceField price = new PriceField("Fixed price");
         Avatar avatar = new Avatar("Ada Lovelace");
         SideNav nav = new SideNav("Sections");
         nav.addItem(new SideNavItem("Home", "home"));
@@ -141,7 +147,9 @@ public class AccessibleNamesView extends VerticalLayout {
         breadcrumbs.add(crumb);
         add(withTestId(plan, "select-value"), withTestId(region, "select-placeholder"),
                 withTestId(unlabelledSelect, "select-aria-label"), withTestId(extras, "checkbox-group-label"),
-                withTestId(departure, "date-time-picker-label"), withTestId(avatar, "avatar"),
+                withTestId(departure, "date-time-picker-label"),
+                withTestId(arrival, "date-time-picker-part-labels"), withTestId(price, "own-tag-field-label"),
+                withTestId(avatar, "avatar"),
                 withTestId(nav, "side-nav"), withTestId(card, "card"), withTestId(badge, "badge"), breadcrumbs);
         withTestId(crumb, "breadcrumb");
 
@@ -153,6 +161,20 @@ public class AccessibleNamesView extends VerticalLayout {
         Notification saved = new Notification("Draft saved");
         saved.setDuration(0);
         saved.open();
+    }
+
+    /** A text field with a tag of its own, as an add-on's web component that extends Vaadin's has (#1204). */
+    @Tag("demo-price-field")
+    public static class PriceField extends TextField {
+        PriceField(String label) {
+            super(label);
+            getElement().executeJs("""
+                    customElements.whenDefined('vaadin-text-field').then(field => {
+                      if (!customElements.get('demo-price-field')) {
+                        customElements.define('demo-price-field', class extends field {});
+                      }
+                    });""");
+        }
     }
 
     private static Span title(String id, String text) {
