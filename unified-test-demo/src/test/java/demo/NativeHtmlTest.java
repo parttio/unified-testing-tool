@@ -16,6 +16,7 @@ import com.vaadin.testing.unified.component.UnifiedListItem;
 import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedNativeInput;
 import com.vaadin.testing.unified.component.UnifiedParagraph;
+import com.vaadin.testing.unified.component.UnifiedImage;
 import com.vaadin.testing.unified.component.UnifiedVideo;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.util.List;
@@ -135,6 +136,18 @@ class NativeHtmlTest {
         assertEquals("assets/lentils.webm", video.getSource());
         assertThat(video).exists();
     }
+
+    // --8<-- [start:image]
+    @Test
+    @DisplayName("The user sees the logo, found by its alt text (#1200)")
+    void findsAnImageByItsAlt(UnifiedPage page) {
+        page.navigate(ImagesView.class);
+
+        UnifiedImage logo = page.find(UnifiedImage.class).withAccessibleName("Liukuri");
+        assertThat(logo).isVisible();                // see image “Liukuri”
+        assertTrue(logo.getSource().startsWith("data:image/gif"), logo.getSource());
+    }
+    // --8<-- [end:image]
 
     // --8<-- [start:video]
     @Test

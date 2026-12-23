@@ -17,6 +17,7 @@ import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.select.Select;
@@ -133,6 +134,17 @@ class AccessibleNamesTest {
         named(page, Anchor.class, "anchor-title", "Open the screenshot");
         named(page, Anchor.class, "anchor-image-and-title", "The page after step 2");
         named(page, Anchor.class, "anchor-text-and-title", "Docs");
+    }
+
+    @Test
+    @DisplayName("An image is named by its alt, after an aria-label and before its title; a decorative one has no name (#1200)")
+    void anImageIsNamedByItsAlt(UnifiedPage page) {
+        page.navigate(AccessibleNamesView.class);
+
+        named(page, Image.class, "image-alt", "Liukuri");
+        named(page, Image.class, "image-aria-label", "Price chart");
+        named(page, Image.class, "image-title", "Wind power");
+        named(page, Image.class, "image-decorative", null);
     }
 
     @Test
