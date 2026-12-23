@@ -314,7 +314,7 @@ final class BrowserlessComponents {
                     } catch (java.time.format.DateTimeParseException e) {
                         // not a date: what a browser does with text it can't parse, it reports an unparsable change
                         component.getElement().setProperty("_inputElementValue", text);
-                        com.vaadin.browserless.internal.BasicUtilsKt._fireDomEvent(component, "unparsable-change");
+                        BrowserlessInternals.fireDomEvent(component, "unparsable-change");
                         return true;
                     }
                 } else {
