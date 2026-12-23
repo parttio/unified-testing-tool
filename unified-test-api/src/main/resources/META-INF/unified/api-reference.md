@@ -285,6 +285,13 @@ Heading, any Flow component rendered as `<h1, h2, h3, h4, h5, h6>`. Guide: [Work
 - **Reads:** `getLevel() → int`, `getText() → String`
 - **Checks:** those of every Wrapper
 
+### `UnifiedImage`
+
+Image, any Flow component rendered as `<img>`. Guide: [Working with components, Image](https://parttio.github.io/unified-testing-tool/guide/components/#image).
+
+- **Reads:** `getSource() → String`
+- **Checks:** those of every Wrapper
+
 ### `UnifiedIntegerField`
 
 Integer field, Flow's `IntegerField`. Guide: [Working with components, Typed values](https://parttio.github.io/unified-testing-tool/guide/components/#typed-values).

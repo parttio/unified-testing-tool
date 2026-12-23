@@ -5,6 +5,7 @@ import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.component.UnifiedAppLayout;
 import com.vaadin.testing.unified.component.UnifiedConfirmDialog;
 import com.vaadin.testing.unified.component.UnifiedDialog;
+import com.vaadin.testing.unified.component.UnifiedImage;
 import com.vaadin.testing.unified.component.UnifiedLogin;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
 import com.vaadin.testing.unified.component.UnifiedNotification;
@@ -25,8 +26,12 @@ import java.util.Set;
  */
 public record LayoutMeasurement(List<Finding> findings, Reach subject) {
 
-    /** The Wrapper types the script reports on: the Findable View's built-in ones. */
-    static final List<Class<?>> TYPES = FindableView.BUILT_IN;
+    /**
+     * The Wrapper types the script reports on: the Findable View's built-in ones but images, which a page crops and
+     * covers by design, so that one is no finding (#1200).
+     */
+    static final List<Class<?>> TYPES = FindableView.BUILT_IN.stream().filter(type -> type != UnifiedImage.class)
+            .toList();
 
     /**
      * Wrapper types whose components a user doesn't act on: one over another is not an overlap. An app layout holds

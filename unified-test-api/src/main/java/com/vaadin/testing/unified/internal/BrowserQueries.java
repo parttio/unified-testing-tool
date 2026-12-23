@@ -571,13 +571,18 @@ public final class BrowserQueries {
 
     /**
      * Browser function {@code e => name}: the accessible name that browsers give an element Dramafinder's read leaves
-     * unnamed (#1146, ADR 0016): for a component named by its content ({@link #NAMED_BY_CONTENT}), the {@code alt}
-     * texts of the images inside it, as a screenshot link {@code <a><img alt="…"></a>} is named; else the
-     * element's {@code title}. Whitespace normalized; null when neither names it.
+     * unnamed (#1146, ADR 0016): for an image, its own {@code alt} (#1200); for a component named by its content
+     * ({@link #NAMED_BY_CONTENT}), the {@code alt} texts of the images inside it, as a screenshot link
+     * {@code <a><img alt="…"></a>} is named; else the element's {@code title}. Whitespace normalized; null when
+     * none of these names it, as a decorative image, {@code alt=""}.
      */
     public static final String ACCESSIBLE_NAME_FALLBACK = """
             e => {
               const join = texts => texts.map(t => (t || '').replace(/\\s+/g, ' ').trim()).filter(t => t).join(' ') || null;
+              if (e.localName === 'img') {
+                const alt = join([e.getAttribute('alt')]);
+                if (alt) return alt;
+              }
               if (%s.includes(e.localName)) {
                 const alts = join([...e.querySelectorAll('img[alt]')].map(i => i.getAttribute('alt')));
                 if (alts) return alts;

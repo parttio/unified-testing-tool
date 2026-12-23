@@ -67,6 +67,17 @@ class FindableViewTest {
     }
 
     @Test
+    @DisplayName("A named image is listed with its lookup; a decorative one and the one that names a link are not (#1200)")
+    void listsANamedImage(UnifiedPage page) {
+        page.navigate(ImagesView.class);
+
+        assertEquals(List.of(
+                "link “Prices this week”  page.find(UnifiedLink.class).withAccessibleName(\"Prices this week\")",
+                "image “Liukuri”  page.find(UnifiedImage.class).withAccessibleName(\"Liukuri\")"),
+                lines(page.describe()).stream().map(l -> l.replaceAll(" {2,}", "  ")).toList());
+    }
+
+    @Test
     @DisplayName("Alike buttons are told apart by the data attribute only each of them has")
     void findsAlikeButtonsByADataAttribute(UnifiedPage page) {
         page.navigate(PinsView.class);

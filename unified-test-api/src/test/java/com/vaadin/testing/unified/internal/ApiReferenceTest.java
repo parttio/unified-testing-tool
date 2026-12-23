@@ -105,7 +105,8 @@ class ApiReferenceTest {
             entry("UnifiedParagraph", "components.md#plain-html-and-text"),
             entry("UnifiedSection", "components.md#plain-html-and-text"),
             entry("UnifiedSpan", "components.md#plain-html-and-text"),
-            entry("UnifiedVideo", "components.md#video"));
+            entry("UnifiedVideo", "components.md#video"),
+            entry("UnifiedImage", "components.md#image"));
 
     @Test
     void theShippedReferenceIsWhatTheCodeSays() throws Exception {
