@@ -213,7 +213,7 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
 
     @Override
     public boolean isEnabled() {
-        return element().isEnabled();
+        return element().isEnabled() && !BrowserlessClientValues.isDisabledOption(component);
     }
 
     @Override
