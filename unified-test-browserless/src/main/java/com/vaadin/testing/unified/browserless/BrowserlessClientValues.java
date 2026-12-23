@@ -6,9 +6,12 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.checkbox.Switch;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
+import com.vaadin.flow.data.binder.HasItemComponents;
 import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.internal.JacksonUtils;
 import com.vaadin.flow.internal.nodefeature.ElementPropertyMap;
 import com.vaadin.flow.internal.nodefeature.PropertyChangeDeniedException;
 import java.io.Serializable;
@@ -16,6 +19,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.Optional;
+import tools.jackson.databind.node.ArrayNode;
 
 /**
  * Sets a field's value the way a browser does (#689): as the element's property update from the client, so
@@ -86,12 +90,17 @@ final class BrowserlessClientValues {
      * listeners, then the value it toggles, as the browser sends them. The tester's own click fires a
      * {@code ClickEvent} on the component only, past Flow's click-count filters (#1155). Its usability checks come
      * first, and focus moves to it, as for any click. A read-only one hears the click and keeps its value, as the
-     * web component ignores it; a checked radio button stays checked.
+     * web component ignores it; a checked radio button stays checked. An option of a checkbox group changes the
+     * group's value with its own, unless the group is read-only, and one disabled in the group is refused (#1199).
      */
     static void clickToggle(Component toggle, BrowserlessUIContext window) {
         ((ComponentTester<?>) window.test(toggle)).ensureComponentIsUsable();
+        if (isDisabledOption(toggle)) {
+            throw new IllegalStateException("The option is disabled in its group: a user can't click it");
+        }
         UI ui = BrowserlessKeys.moveFocusTo(toggle);
         BrowserlessPointer.click(toggle);
+        Optional<CheckboxGroup<?>> checkboxGroup = checkboxGroup(toggle);
         Optional<RadioButtonGroup<?>> group = radioGroup(toggle);
         if (group.isPresent()) {
             // the radio group takes the value of the radio button checked, and sends it
@@ -100,13 +109,49 @@ final class BrowserlessClientValues {
             if (!group.get().isReadOnly() && !Objects.equals(key, groupElement.getProperty(PROPERTY))) {
                 fromClient(groupElement, PROPERTY, key);
             }
-        } else if (!((HasValue<?, ?>) toggle).isReadOnly()) {
+        } else if (!((HasValue<?, ?>) toggle).isReadOnly()
+                && checkboxGroup.filter(CheckboxGroup::isReadOnly).isEmpty()) {
             if (toggle instanceof Checkbox checkbox && checkbox.isIndeterminate()) {
                 checkbox.setIndeterminate(false); // as the web component does when a user clicks it
             }
-            fromClient(toggle.getElement(), CHECKED, !Boolean.TRUE.equals(((HasValue<?, ?>) toggle).getValue()));
+            boolean checked = !Boolean.TRUE.equals(((HasValue<?, ?>) toggle).getValue());
+            fromClient(toggle.getElement(), CHECKED, checked);
+            checkboxGroup.ifPresent(g -> toggleOption(g.getElement(), toggle.getElement().getProperty(PROPERTY),
+                    checked));
         }
         BrowserlessKeys.flushFocus(ui);
+    }
+
+    /** The checkbox group's value, its options' keys, with this one added last or taken out, as the browser sends it. */
+    private static void toggleOption(Element group, String key, boolean checked) {
+        ArrayNode keys = JacksonUtils.createArrayNode();
+        if (group.getPropertyRaw(PROPERTY) instanceof ArrayNode current) {
+            current.forEach(k -> {
+                if (!key.equals(k.asString())) {
+                    keys.add(k);
+                }
+            });
+        }
+        if (checked) {
+            keys.add(key);
+        }
+        fromClient(group, PROPERTY, keys);
+    }
+
+    /** The group of an option of a checkbox group, whose class is Flow's own. */
+    private static Optional<CheckboxGroup<?>> checkboxGroup(Component component) {
+        return component instanceof Checkbox && component instanceof HasItemComponents.ItemComponent<?>
+                ? component.getParent().filter(CheckboxGroup.class::isInstance).map(p -> (CheckboxGroup<?>) p)
+                : Optional.empty();
+    }
+
+    /**
+     * An option its group's {@code itemEnabledProvider} disables: Flow sets the web component's {@code disabled}
+     * property only, so the component itself still says it is enabled (#1199).
+     */
+    static boolean isDisabledOption(Component component) {
+        return (checkboxGroup(component).isPresent() || radioGroup(component).isPresent())
+                && component.getElement().getProperty("disabled", false);
     }
 
     /** The group of a radio button, whose class is Flow's own. */

@@ -134,6 +134,12 @@ Testing Tool and in every locale.
 
 `check()` and `uncheck()` do nothing when the checkbox is already in that state; `setChecked(boolean)` does either. `click()` toggles it, as a user's click does, on every Testing Tool; prefer it to `element().click()`, which in a browser misses a checkbox wider than its box and label. Assertions: `isChecked()`, `isNotChecked()`, `isIndeterminate()`.
 
+An option of a `CheckboxGroup` is a `UnifiedCheckbox` too, found by its label. Checking it changes the group's value:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/CheckboxGroupTest.java:checksOptions"
+```
+
 ## Selection: ComboBox, RadioButtonGroup, MultiSelectComboBox
 
 Items are named by the **label the user sees** (the item label generator's result), not by the Java object:
