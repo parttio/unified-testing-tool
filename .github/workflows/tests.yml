@@ -127,6 +127,44 @@ jobs:
           path: '**/target/*-reports/unified-evidence/'
           if-no-files-found: ignore
 
+  # The Browserless adapter, built against the pom's Vaadin as it is released, on the newest Vaadin an application may
+  # bring: Browserless Test comes at the application's version, and its internals change between minors (#1205).
+  browserless-newest-vaadin:
+    name: Browserless on Vaadin 25.4
+    # a label other than "full-ci": nothing to run
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEWEST_VAADIN: 25.4.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ github.job }}-
+            ${{ runner.os }}-maven-
+      - name: Build without tests
+        run: mvn -B -ntp install -DskipTests -pl unified-test-demo -am
+      # the demo alone, so it takes the adapter installed above and not one compiled against the newest Vaadin
+      - name: Demo tests
+        run: mvn -B -ntp test -pl unified-test-demo -Dvaadin.version="$NEWEST_VAADIN"
+      - name: The adapter's own tests
+        run: mvn -B -ntp test -pl unified-test-browserless -Dvaadin.version="$NEWEST_VAADIN"
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-browserless-newest-vaadin
+          path: '**/target/surefire-reports/'
+
   # Modules whose tests run apart from Browserless, so they run at the same time: the Migration Recipes (about 3
   # minutes, in 3 JVMs at once), the Playwright adapter's own tests (about 2 minutes, a headless Chromium) and the
   # Unified Report's own tests (ADR 0043), on Playwright, whose evidence is in the test reports a failure uploads.

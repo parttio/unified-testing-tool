@@ -1,6 +1,5 @@
 package com.vaadin.testing.unified.browserless;
 
-import com.vaadin.browserless.internal.LocatorKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.dom.Element;
@@ -260,7 +259,7 @@ final class AccessibleNames {
      * virtual child of the UI's element), and the plain elements under each.
      */
     private static Stream<Element> uiElements(Component c) {
-        return c.getUI().map(ui -> StreamSupport.stream(LocatorKt._walkAll(ui).spliterator(), false)
+        return c.getUI().map(ui -> StreamSupport.stream(BrowserlessInternals.walkAll(ui).spliterator(), false)
                 .flatMap(component -> descendants(component.getElement()))).orElseGet(Stream::empty);
     }
 

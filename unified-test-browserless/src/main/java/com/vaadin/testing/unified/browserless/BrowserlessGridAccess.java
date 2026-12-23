@@ -1,6 +1,5 @@
 package com.vaadin.testing.unified.browserless;
 
-import com.vaadin.browserless.component.GridKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.grid.ColumnPathRenderer;
 import com.vaadin.flow.component.grid.Grid;
@@ -143,7 +142,7 @@ final class BrowserlessGridAccess implements GridAccess {
         // first through GridTester, for its checks (the grid is visible, the column exists) and their messages
         String first = tester.getCellText(0, column);
         ValueProvider<Object, ?> provider = valueProvider(columns().get(column));
-        List<?> items = provider == null ? null : GridKt._fetch((Grid) grid, 0, count);
+        List<?> items = provider == null ? null : BrowserlessInternals.fetch(grid, 0, count);
         if (items == null || items.size() != count) {
             return GridAccess.super.columnTexts(column);
         }

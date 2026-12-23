@@ -1,7 +1,6 @@
 package demo.perf.count;
 
 import com.vaadin.browserless.internal.TestingLifecycleHook;
-import com.vaadin.browserless.internal.TestingLifecycleHookKt;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import java.io.ByteArrayOutputStream;
@@ -146,8 +145,8 @@ public class RoundTripCounter implements TestExecutionListener {
     // --- Browserless Test: the lifecycle hook for lookups and walks, bytecode advice for round trips ---
 
     private static void installBrowserless() {
-        TestingLifecycleHook standard = TestingLifecycleHook.Companion.getDefault();
-        TestingLifecycleHookKt.setTestingLifecycleHook(new TestingLifecycleHook() {
+        TestingLifecycleHook standard = (TestingLifecycleHook) lifecycleHooks("getTestingLifecycleHook");
+        lifecycleHooks("setTestingLifecycleHook", new TestingLifecycleHook() {
             @Override
             public void awaitBeforeLookup() {
                 count("lookups");
@@ -175,6 +174,22 @@ public class RoundTripCounter implements TestExecutionListener {
                 .transform((builder, type, loader, module, domain) -> builder.visit(
                         Advice.to(RoundTripAdvice.class).on(named("roundTrip").or(named("clientRoundtrip")))))
                 .installOn(ByteBuddyAgent.install());
+    }
+
+    /** Browserless Test's lifecycle hook functions, whose class has another name in 25.3 than in 25.4 (#1205). */
+    private static Object lifecycleHooks(String function, TestingLifecycleHook... arguments) {
+        Class<?>[] parameters = arguments.length == 0 ? new Class<?>[0] : new Class<?>[] { TestingLifecycleHook.class };
+        for (String name : new String[] { "TestingLifecycleHooks", "TestingLifecycleHookKt" }) {
+            try {
+                return Class.forName("com.vaadin.browserless.internal." + name).getMethod(function, parameters)
+                        .invoke(null, (Object[]) arguments);
+            } catch (ClassNotFoundException e) {
+                // the other version's name
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new IllegalStateException("no lifecycle hook in this Browserless Test");
     }
 
     /** Inlined at the start of Browserless Test's two round-trip methods. */

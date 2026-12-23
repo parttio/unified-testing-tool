@@ -3,7 +3,7 @@ package com.vaadin.testing.unified.browserless;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vaadin.browserless.internal.PrettyPrintTreeKt;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -21,7 +21,7 @@ class BrowserlessTreeTest {
 
     @Test
     void isKaribusTreeWhenTheStepActedOnNothing() {
-        assertEquals(PrettyPrintTreeKt.toPrettyTree(root), BrowserlessSession.tree(root, null).print());
+        assertEquals(karibusTree(root), BrowserlessSession.tree(root, null).print());
     }
 
     @Test
@@ -32,6 +32,21 @@ class BrowserlessTreeTest {
                 + "\n"), tree);
         assertEquals(1, tree.split(UnifiedReport.TREE_TARGET_MARK, -1).length - 1, tree);
         // the rest as Karibu writes it
-        assertEquals(PrettyPrintTreeKt.toPrettyTree(root), tree.replace(UnifiedReport.TREE_TARGET_MARK, ""));
+        assertEquals(karibusTree(root), tree.replace(UnifiedReport.TREE_TARGET_MARK, ""));
+    }
+
+    /** Browserless Test's own tree, whose class has another name in 25.3 than in 25.4 (#1205). */
+    private static String karibusTree(Component root) {
+        for (String name : new String[] { "PrettyPrintTreeKt", "PrettyPrintTree" }) {
+            try {
+                return (String) Class.forName("com.vaadin.browserless.internal." + name)
+                        .getMethod("toPrettyTree", Component.class).invoke(null, root);
+            } catch (ClassNotFoundException | NoSuchMethodException e) {
+                // the other version's name
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new AssertionError("no toPrettyTree in this Browserless Test");
     }
 }

@@ -7,8 +7,6 @@ import com.vaadin.browserless.SecuredBrowserlessApplicationContext;
 import java.util.ArrayList;
 import com.vaadin.flow.component.Component;
 import com.vaadin.browserless.internal.PrettyPrintTree;
-import com.vaadin.browserless.internal.PrettyPrintTreeKt;
-import com.vaadin.browserless.internal.TestingLifecycleHookKt;
 import com.vaadin.flow.component.UI;
 import java.nio.file.Files;
 import com.vaadin.flow.component.dialog.Dialog;
@@ -232,8 +230,7 @@ final class BrowserlessSession implements AdapterSession {
                 : first.inTemplate() ? templateRoots(parent.component()) : parent.scopeRoots();
         boolean rootsIncluded = first.inTemplate() || parent != null && parent.rootsIncluded();
         // as Browserless Test does before a lookup: run the UI's pending access() tasks (one round trip)
-        com.vaadin.browserless.internal.TestingLifecycleHook hook =
-                com.vaadin.browserless.internal.TestingLifecycleHookKt.getTestingLifecycleHook();
+        com.vaadin.browserless.internal.TestingLifecycleHook hook = BrowserlessInternals.lifecycleHook();
         hook.awaitBeforeLookup();
         List<java.util.Set<Component>> found = new ArrayList<>();
         specs.forEach(s -> found.add(new java.util.LinkedHashSet<>()));
@@ -268,7 +265,7 @@ final class BrowserlessSession implements AdapterSession {
         boolean rootsIncluded = inTemplate || scope != null && scope.rootsIncluded();
         java.util.Set<Component> found = new java.util.LinkedHashSet<>();
         for (Component root : roots) {
-            for (Component c : com.vaadin.browserless.internal.LocatorKt._walkAll(root)) {
+            for (Component c : BrowserlessInternals.walkAll(root)) {
                 if ((c != root || rootsIncluded) && c instanceof com.vaadin.flow.component.littemplate.LitTemplate) {
                     found.add(c);
                 }
@@ -533,7 +530,7 @@ final class BrowserlessSession implements AdapterSession {
             buttons[i] = specs.get(i).componentType()
                     .isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
         }
-        for (Component c : com.vaadin.browserless.internal.LocatorKt._walkAll(root)) {
+        for (Component c : BrowserlessInternals.walkAll(root)) {
             List<Component> dialogButtons = null;
             for (int i = 0; i < specs.size(); i++) {
                 QuerySpec spec = specs.get(i);
@@ -554,7 +551,7 @@ final class BrowserlessSession implements AdapterSession {
                 }
             }
             if (c instanceof com.vaadin.flow.component.grid.Grid<?> grid
-                    && (c == root || com.vaadin.browserless.internal.BasicUtilsKt.isEffectivelyVisible(c))) {
+                    && (c == root || BrowserlessInternals.isEffectivelyVisible(c))) {
                 grids.add(grid);
             }
         }
@@ -848,15 +845,15 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /**
-     * Karibu's pretty tree ({@code PrettyPrintTreeKt.toPrettyTree}), built the same way, with the component the
+     * Karibu's pretty tree ({@code toPrettyTree}), built the same way, with the component the
      * step acted on marked at the end of its line ({@link com.vaadin.testing.unified.internal.report.UnifiedReport#TREE_TARGET_MARK}).
      */
     static PrettyPrintTree tree(Component component, Component target) {
         List<PrettyPrintTree> children = new ArrayList<>();
-        for (Component child : TestingLifecycleHookKt.getTestingLifecycleHook().getAllChildren(component)) {
+        for (Component child : BrowserlessInternals.lifecycleHook().getAllChildren(component)) {
             children.add(tree(child, target));
         }
-        String line = PrettyPrintTreeKt.toPrettyString(component);
+        String line = BrowserlessInternals.toPrettyString(component);
         return new PrettyPrintTree(component == target ? line + com.vaadin.testing.unified.internal.report.UnifiedReport.TREE_TARGET_MARK : line, children);
     }
 
