@@ -72,13 +72,13 @@ class ComparedToolsTest {
         assertThat(Report.mainMenu(page)).hasItemsContaining("To do", "All tests", "Compare");
         assertThat(Report.menuCount(page, "compare")).hasText("1 difference");
         assertThat(page.find(UnifiedParagraph.class).withClassName("g-compared"))
-                .hasTextContaining("Browserless compared with Vaadin 8: Parity: 0 of 1 test pass on both apps");
+                .hasTextContaining("Browserless compared with Vaadin 8: Parity: 0 of 1 test passes on both apps");
         assertThat(Report.toDoRows(page).get(0)).hasTextContaining("Passes on Vaadin 8, fails on Browserless");
 
         // the Compare page: the old app first, Only differences on, the verdict above the table (#1094)
         Report.menu(page, "compare").click();
         assertThat(Report.title(page)).hasText("Compare the old app and the migrated one");
-        assertThat(page.find(UnifiedParagraph.class).withClassName("cmp-verdict")).hasTextContaining("Parity: 0 of 1 test pass on both apps");
+        assertThat(page.find(UnifiedParagraph.class).withClassName("cmp-verdict")).hasTextContaining("Parity: 0 of 1 test passes on both apps");
         assertThat(page.find(UnifiedParagraph.class).withClassName("cmp-sentence")).hasText("1 test ran on both. It ends differently.");
         NativeTable table = page.find(NativeTable.class);
         assertEquals(List.of("Test", "Vaadin 8\nreference · the old app", "Browserless\nthe migrated app · no browser", "Both runs"),

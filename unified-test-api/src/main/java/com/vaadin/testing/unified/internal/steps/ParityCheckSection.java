@@ -72,7 +72,7 @@ public record ParityCheckSection(String migrated, RunComparison comparison, List
         int m = scenarios.size();
         int a = failedMigratedOnly().size();
         int b = failedVaadin8Only().size();
-        return "Parity: " + n + " of " + m + (m == 1 ? " test " : " tests ") + (n == 1 ? "passes" : "pass")
+        return "Parity: " + n + " of " + m + (m == 1 ? " test " : " tests ") + (n == 1 || m == 1 ? "passes" : "pass")
                 + " on both apps; " + a + (a == 1 ? " fails" : " fail") + " on the migrated app only; " + b
                 + (b == 1 ? " fails" : " fail") + " on " + VAADIN_8 + " only";
     }

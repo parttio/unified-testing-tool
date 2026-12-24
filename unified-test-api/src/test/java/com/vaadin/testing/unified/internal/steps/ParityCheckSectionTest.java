@@ -123,6 +123,23 @@ class ParityCheckSectionTest {
     }
 
     @Test
+    void theVerdictOfOneScenarioReadsWellWhetherItPassesOrNot() {
+        assertEquals("Parity: 0 of 1 test passes on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8"
+                + " only", verdictOfOne("failed"));
+        assertEquals("Parity: 1 of 1 test passes on both apps; 0 fail on the migrated app only; 0 fail on Vaadin 8"
+                + " only", verdictOfOne("passed"));
+    }
+
+    /** The verdict of one scenario that passed on Vaadin 8 and ended so on the migrated app. */
+    private static String verdictOfOne(String migrated) {
+        String failure = migrated.equals("failed") ? lookupFailed("grid", null) : null;
+        RunComparison c = RunComparison.of("playwright",
+                List.of(read(scenario("playwright", "only", migrated, true, failure, "see grid"))),
+                List.of(read(scenario("vaadin8", "only", "passed", true, null, "see grid")))).get(0);
+        return ParityCheckSection.of("Playwright", c).orElseThrow().verdict();
+    }
+
+    @Test
     void failuresComeBySideMigratedAppOnlyThenBothThenVaadin8Only() {
         ParityCheckSection p = section();
 
