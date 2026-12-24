@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.vaadin.testing.unified.HasEscapeHatch;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.playwright.PlaywrightPace;
 import com.vaadin.testing.unified.playwright.PlaywrightRecording;
@@ -237,6 +239,45 @@ class ProductVideoTest {
     }
 
     @Test
+    void aCalloutOutlinesThePartPickedInsideItsComponent() {
+        // a legend item drawn as SVG in a chart's shadow root, and the same words elsewhere on the page
+        page.evaluate("""
+                () => {
+                  const chart = document.createElement('x-chart');
+                  chart.style.cssText = 'position:absolute;left:100px;top:100px;width:400px;height:200px';
+                  chart.attachShadow({ mode: 'open' }).innerHTML = `<svg width="400" height="200">
+                    <text x="50" y="175">Wind</text>
+                    <text x="250" y="175">Spot price</text></svg>`;
+                  document.body.append(chart, 'Wind');
+                }""");
+        ProductVideo video = ProductVideo.drawing(page);
+        video.annotate(component(page.locator("x-chart")), chart -> chart.getByText("Wind"), "Wind, hour by hour",
+                Duration.ZERO);
+
+        assertEquals("Wind, hour by hour", callouts().get(0).get("text"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> box = (Map<String, Object>) callouts().get(0).get("box");
+        assertEquals(100 + 50 - 6, number(box.get("left")), 2, "around the legend item, not the chart");
+        assertTrue(number(box.get("top")) > 100 + 140, "at the legend, under the plot: " + box);
+        assertTrue(number(box.get("width")) < 100, "as wide as its words: " + box);
+    }
+
+    /** A component whose Escape Hatch gives the locator, as the Playwright adapter's do. */
+    private static HasEscapeHatch component(Locator locator) {
+        return new HasEscapeHatch() {
+            @Override
+            public <T> T unwrap(Class<T> type) {
+                return tryUnwrap(type).orElseThrow();
+            }
+
+            @Override
+            public <T> Optional<T> tryUnwrap(Class<T> type) {
+                return type.isInstance(locator) ? Optional.of(type.cast(locator)) : Optional.empty();
+            }
+        };
+    }
+
+    @Test
     void aCalloutOnAComponentThatIsGoneIsHiddenAndClearedWithTheOthers() {
         ProductVideo video = ProductVideo.drawing(page);
         video.annotate(page.locator("#save"), "", Duration.ZERO);
@@ -291,6 +332,7 @@ class ProductVideoTest {
         assertFalse(video.isRecording());
         video.narrate("Nothing to draw on");
         video.annotate(browserless, "Nor here").remove();
+        video.annotate(browserless, part -> fail("no part to look for without a browser"), "Nor on a part").remove();
     }
 
     @Test

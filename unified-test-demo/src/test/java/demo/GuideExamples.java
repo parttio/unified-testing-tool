@@ -23,11 +23,13 @@ import com.vaadin.testing.unified.component.UnifiedDateTimePicker;
 import com.vaadin.testing.unified.component.UnifiedDetails;
 import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedDiv;
+import com.vaadin.testing.unified.component.UnifiedGenericComponent;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedTabSheet;
 import com.vaadin.testing.unified.component.UnifiedTabs;
 import com.vaadin.testing.unified.component.UnifiedTextField;
+import com.vaadin.testing.unified.productvideo.ProductVideo;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Disabled;
@@ -390,5 +392,15 @@ class GuideExamples {
         FreezingArchRule.freeze(UnifiedStyleRules.SCENARIO_SENTENCE)
                 .check(new ClassFileImporter().importPackages("com.example"));
         // --8<-- [end:freeze]
+    }
+
+    // ---- product-video.md
+
+    void annotatePart(ProductVideo video, UnifiedGenericComponent chart) {
+        // --8<-- [start:annotatePart]
+        try (var callout = video.annotate(chart, c -> c.getByText("Wind production"), "Wind, hour by hour")) {
+            video.narrate("Pick a series in the legend to hide it");
+        }
+        // --8<-- [end:annotatePart]
     }
 }
