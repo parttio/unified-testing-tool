@@ -225,8 +225,8 @@ public final class ProductVideo {
 
     /**
      * Whether narration lines are drawn as captions; on by default. Off, a line is still held for its
-     * narration time, so the video keeps its pace without text: to voice it over, for instance. Turning them off takes the
-     * caption shown away.
+     * narration time, so the video keeps its pace without text: to voice it over, for instance. Turning them off
+     * takes the caption shown away.
      */
     public ProductVideo captions(boolean shown) {
         captions = shown;
