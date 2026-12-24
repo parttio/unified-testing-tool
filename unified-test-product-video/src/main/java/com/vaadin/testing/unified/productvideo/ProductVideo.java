@@ -54,6 +54,14 @@ public final class ProductVideo {
     private static final long HOLD_BASE_MILLIS = 800;
     private static final long HOLD_PER_WORD_MILLIS = 250;
     private static final long MIN_HOLD_MILLIS = 1500;
+    /**
+     * How long a synthetic voice takes to say a line, measured with eSpeak NG at the voice script's 165 words a
+     * minute (#1201): a digit is a word when spoken, and so is the point, comma or colon inside a number.
+     */
+    private static final long SPEECH_BASE_MILLIS = 400;
+    private static final long SPEECH_PER_CHARACTER_MILLIS = 65;
+    private static final long SPEECH_PER_DIGIT_MILLIS = 350;
+    private static final long SPEECH_PER_PAUSE_MILLIS = 200;
     /** A title card is held at least this long: it has to be seen before it is read. */
     private static final long MIN_TITLE_MILLIS = 2000;
 
@@ -183,11 +191,11 @@ public final class ProductVideo {
 
     /**
      * Shows {@code text} as the caption at the bottom of the video, in place of the one shown, and holds the run
-     * long enough to read it: {@link #readingTime(String)}. The caption stays until the next line or
-     * {@link #endNarration()}.
+     * long enough to read it or for a voice to say it: {@link #narrationTime(String)}. The caption stays until the
+     * next line or {@link #endNarration()}.
      */
     public void narrate(String text) {
-        narrate(text, readingTime(text));
+        narrate(text, narrationTime(text));
     }
 
     /** Like {@link #narrate(String)}, held for {@code hold} instead; {@link Duration#ZERO} to go on at once. */
@@ -217,9 +225,9 @@ public final class ProductVideo {
     }
 
     /**
-     * Whether narration lines are drawn as captions; on by default. Off, a line is still held for its reading
-     * time, so the video keeps its pace without text: to voice it over, for instance. Turning them off takes the
-     * caption shown away.
+     * Whether narration lines are drawn as captions; on by default. Off, a line is still held for its
+     * narration time, so the video keeps its pace without text: to voice it over, for instance. Turning them off
+     * takes the caption shown away.
      */
     public ProductVideo captions(boolean shown) {
         captions = shown;
@@ -470,8 +478,8 @@ public final class ProductVideo {
     }
 
     /**
-     * How long a line is held: 0.8 s and 0.25 s a word, at
-     * least 1.5 s. An empty line isn't held.
+     * How long it takes to read a text, which holds a callout or a title card: 0.8 s and 0.25 s a word, at least
+     * 1.5 s. An empty text isn't held.
      */
     public static Duration readingTime(String text) {
         String trimmed = text == null ? "" : text.strip();
@@ -480,6 +488,39 @@ public final class ProductVideo {
         }
         int words = trimmed.split("\\s+").length;
         return Duration.ofMillis(Math.max(MIN_HOLD_MILLIS, HOLD_BASE_MILLIS + HOLD_PER_WORD_MILLIS * words));
+    }
+
+    /**
+     * How long a narration line is held: its {@link #readingTime(String)}, or the time a synthetic voice takes to
+     * say it when that is longer, so that the video can be voiced over. The voice's time counts characters, digits
+     * and pauses rather than words: "13.5" is one word to read and three to say.
+     */
+    public static Duration narrationTime(String text) {
+        Duration reading = readingTime(text);
+        if (reading.isZero()) {
+            return reading;
+        }
+        Duration speech = speechTime(text.strip());
+        return speech.compareTo(reading) > 0 ? speech : reading;
+    }
+
+    private static Duration speechTime(String line) {
+        long millis = SPEECH_BASE_MILLIS;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (Character.isWhitespace(c)) {
+                continue;
+            }
+            millis += Character.isDigit(c) ? SPEECH_PER_DIGIT_MILLIS : SPEECH_PER_CHARACTER_MILLIS;
+            boolean last = i == line.length() - 1;
+            if (".,:".indexOf(c) >= 0 && i > 0 && !last
+                    && Character.isDigit(line.charAt(i - 1)) && Character.isDigit(line.charAt(i + 1))) {
+                millis += SPEECH_PER_DIGIT_MILLIS; // "point", in 13.5
+            } else if (".,:;!?".indexOf(c) >= 0 && (last || Character.isWhitespace(line.charAt(i + 1)))) {
+                millis += SPEECH_PER_PAUSE_MILLIS;
+            }
+        }
+        return Duration.ofMillis(millis);
     }
 
     private static void hold(Duration hold) {

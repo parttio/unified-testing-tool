@@ -299,6 +299,42 @@ class ProductVideoTest {
     }
 
     @Test
+    void aLineOfNumbersHoldsTheRunLongEnoughForAVoiceToSayIt() {
+        ProductVideo video = ProductVideo.drawing(page);
+        long start = System.nanoTime();
+        video.narrate("Own average 12.5 cents, market 13.5: an impact of minus 1 cent per kWh.");
+        long held = (System.nanoTime() - start) / 1_000_000;
+        // eSpeak NG says it in 7.4 s, and the voice script speeds a line up at most 1.3 times (#1201)
+        assertTrue(held >= 7380 / 1.3, "held " + held + " ms");
+    }
+
+    @Test
+    void theNarrationTimeFitsAVoiceSpedUpAtMostAsTheScriptDoes() {
+        // how long eSpeak NG takes to say each line, at the voice script's speed (#1201)
+        Map<String, Integer> spokenMillis = Map.of(
+                "Save keeps your changes", 1900,
+                "Only differences: one test passes on Browserless, and fails on Playwright.", 4880,
+                "In 2022 the price was 8.5 cents per kWh.", 5100,
+                "Pick a year: 2022, 2023 or 2024.", 6300,
+                "Your consumption: 1,254 kWh in January, 98 kWh in July.", 7700,
+                "The total is $1,099.50, taxes included.", 5300,
+                "The spot price rose 45% between 17:00 and 19:00.", 6000,
+                "Configuration, authentication and internationalization are ready out of the box.", 4900);
+        spokenMillis.forEach((line, spoken) -> {
+            long held = ProductVideo.narrationTime(line).toMillis();
+            assertTrue(held >= spoken / 1.3, line + " is held " + held + " ms, said in " + spoken + " ms");
+            assertTrue(held <= spoken * 1.3, line + " is held " + held + " ms, far longer than " + spoken + " ms");
+        });
+    }
+
+    @Test
+    void theNarrationTimeIsNeverShorterThanTheReadingTime() {
+        assertEquals(Duration.ZERO, ProductVideo.narrationTime("  "));
+        assertEquals(Duration.ofMillis(1500), ProductVideo.narrationTime("Save"));
+        assertEquals(Duration.ofMillis(800 + 250 * 10), ProductVideo.narrationTime("Click a bar to see that day, hour by hour."));
+    }
+
+    @Test
     void theReadingTimeGrowsWithTheWords() {
         assertEquals(Duration.ZERO, ProductVideo.readingTime("  "));
         assertEquals(Duration.ofMillis(1500), ProductVideo.readingTime("Save"));
