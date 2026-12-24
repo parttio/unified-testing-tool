@@ -185,7 +185,7 @@ class CompareRunsTest {
 
                 #### Parity Check: Playwright (migrated app) compared with Vaadin 8
 
-                Parity: 0 of 1 test pass on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8 only
+                Parity: 0 of 1 test passes on both apps; 1 fails on the migrated app only; 0 fail on Vaadin 8 only
 
                 Both runs are of commit `1f5fbf0`.
 
