@@ -326,7 +326,7 @@ final class SeleniumSession implements AdapterSession {
         return new BrowserQueries.ViewLookup(BrowserQueries.selector(tag, spec.filters()), false,
                 String.join(",", SeleniumComponents.overlayHostTags()), support.inclusion(),
                 BrowserQueries.remaining(spec.filters()).isEmpty() ? null
-                        : BrowserQueries.match(spec.filters(), List.of()),
+                        : BrowserQueries.match(spec.componentType(), spec.filters(), List.of()),
                 support.contentProperty());
     }
 
@@ -422,7 +422,7 @@ final class SeleniumSession implements AdapterSession {
                     List<WebElement> contents = candidates.stream().map(c -> support.content(c, this)).toList();
                     // no TestBench filter on textContent or accessible name, nor in one round trip: #165, #21
                     for (Object i : (List<?>) js("return (" + BrowserQueries.MATCH + ")(arguments[0], arguments[1]);",
-                            contents, BrowserQueries.match(spec.filters(), List.of()))) {
+                            contents, BrowserQueries.match(spec.componentType(), spec.filters(), List.of()))) {
                         matching.add(candidates.get(((Number) i).intValue()));
                     }
                 }

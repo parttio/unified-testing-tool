@@ -274,7 +274,7 @@ final class PlaywrightSession implements AdapterSession {
             return findInTemplate(support, scope, spec);
         }
         if (support.dramafinderElement() != null) {
-            return findWithDramafinder(support, scope, spec.filters());
+            return findWithDramafinder(support, scope, spec);
         }
         if (spec.tag() == null) {
             throw new IllegalArgumentException(spec.componentType().getName()
@@ -364,7 +364,7 @@ final class PlaywrightSession implements AdapterSession {
     private List<UnifiedElement> matching(PlaywrightComponents.Support support, Locator candidates, QuerySpec spec) {
         List<Integer> indices = new ArrayList<>();
         for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
-                BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()))) {
+                BrowserQueries.match(spec.componentType(), spec.filters(), PlaywrightComponents.overlayHostTags()))) {
             indices.add(((Number) i).intValue());
         }
         List<UnifiedElement> result = new ArrayList<>();
@@ -405,7 +405,7 @@ final class PlaywrightSession implements AdapterSession {
         }
         Locator candidates = template.locator(BrowserQueries.selector(spec.tag(), spec.filters()));
         Map<String, Object> arg = new java.util.HashMap<>(
-                BrowserQueries.match(spec.filters(), PlaywrightComponents.overlayHostTags()));
+                BrowserQueries.match(spec.componentType(), spec.filters(), PlaywrightComponents.overlayHostTags()));
         arg.put("host", host);
         List<UnifiedElement> result = new ArrayList<>();
         for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH_IN_TEMPLATE, arg)) {
@@ -494,7 +494,8 @@ final class PlaywrightSession implements AdapterSession {
     }
 
     private List<UnifiedElement> findWithDramafinder(PlaywrightComponents.Support support, Locator scope,
-            List<Filter> filters) {
+            QuerySpec spec) {
+        List<Filter> filters = spec.filters();
         List<Filter> inPage = filters.stream().filter(PlaywrightSession::checkedInPage).toList();
         Object query = dramafinderQuery(page, scope, support.dramafinderElement(),
                 filters.stream().filter(f -> !checkedInPage(f)).toList());
@@ -503,7 +504,7 @@ final class PlaywrightSession implements AdapterSession {
         // the in-page check returns the matching candidates' indices, leaving out the content of closed overlay
         // hosts (#706): element i is the query's get(i), with no count of its own (#402)
         for (Object i : (List<?>) candidates.evaluateAll(BrowserQueries.MATCH,
-                BrowserQueries.match(inPage, PlaywrightComponents.overlayHostTags()))) {
+                BrowserQueries.match(spec.componentType(), inPage, PlaywrightComponents.overlayHostTags()))) {
             int index = ((Number) i).intValue();
             VaadinElement e = (VaadinElement) invoke(query, "get", new Class<?>[] { int.class }, index);
             if (support.include(e.getLocator())) {
@@ -635,11 +636,11 @@ final class PlaywrightSession implements AdapterSession {
             }
             String selector = testIds.isEmpty() ? css.get().css() : ":is(" + css.get().css() + ")" + testIds;
             return new BrowserQueries.ViewLookup(selector, !css.get().lightDom(), "", support.inclusion(),
-                    BrowserQueries.match(inPage, overlayHosts), null);
+                    BrowserQueries.match(spec.componentType(), inPage, overlayHosts), null);
         }
         if (BrowserQueries.isTagList(spec.tag())) {
             return new BrowserQueries.ViewLookup(BrowserQueries.selector(spec.tag(), spec.filters()), true, "",
-                    support.inclusion(), BrowserQueries.match(spec.filters(), overlayHosts), null);
+                    support.inclusion(), BrowserQueries.match(spec.componentType(), spec.filters(), overlayHosts), null);
         }
         String tag;
         try {
@@ -649,7 +650,7 @@ final class PlaywrightSession implements AdapterSession {
             return null; // find says why
         }
         return new BrowserQueries.ViewLookup(BrowserQueries.selector(tag, spec.filters()), false, "",
-                support.inclusion(), BrowserQueries.match(spec.filters(), overlayHosts), null);
+                support.inclusion(), BrowserQueries.match(spec.componentType(), spec.filters(), overlayHosts), null);
     }
 
     private static Object invokeStatic(String name, Class<?>[] types, Object... args) {

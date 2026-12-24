@@ -73,6 +73,7 @@ nav:
           - Configuration: guide/configuration.md
           - Making tests faster: guide/test-performance.md
       - Extend:
+          - Running from Cucumber or another Test Runner: guide/other-test-runners.md
           - When a test needs one Testing Tool: guide/tool-specific.md
           - "The Parity Check: Vaadin 8 and its migration": guide/parity-check.md
           - Wrappers for your own components: guide/custom-wrappers.md

@@ -26,6 +26,12 @@ A Product Video is an ordinary Unified UI Test. Make a `ProductVideo` from its p
 
 - **`narrate(text)`** shows `text` as a caption at the bottom of the video, in place of the one shown. The caption stays until the next line or `endNarration()`.
 - **`annotate(component, text)`** outlines a component, any wrapper or Unified Element, with a callout saying `text` above it. The callout follows the component when it moves, and stays until you close it. Use try-with-resources, as above, or keep the `Annotation` and call `remove()`. `clearAnnotations()` removes them all. An empty `text` outlines the component alone.
+- **`annotate(component, part, text)`** *(unreleased)* outlines a part that has no component of its own, such as an item of a chart's legend *([#1202](https://github.com/parttio/unified-testing-tool/issues/1202))*. `part` picks it with a Playwright `Locator`, starting from the component, and has to find one element. It isn't called when the page isn't recorded, so the test still runs on Browserless and Selenium:
+
+    ```java
+    --8<-- "unified-test-demo/src/test/java/demo/GuideExamples.java:annotatePart"
+    ```
+
 - **`title(text)`** or **`title(text, subtitle)`** covers the page with a title card, holds it long enough to read (at least 2 s), then takes it away *([#1100](https://github.com/parttio/unified-testing-tool/issues/1100))*. Call it before the first `navigate`, so the video opens on it, or between two scenes. While it's shown it hides the application, the caption and the callouts.
 - **`outro(text)`** or **`outro(text, subtitle)`** is a closing title card that stays up, so the video ends on it and not on the application while the test closes. Call it last.
 - **`captionsAt(CaptionPlace.TOP)`** draws the caption at the top instead of the bottom, for when a notification opens at the bottom, as in the example above. **`captions(false)`** draws no caption, but each line still holds the run, which gives you a clean video to voice over. Both apply from the next line on.

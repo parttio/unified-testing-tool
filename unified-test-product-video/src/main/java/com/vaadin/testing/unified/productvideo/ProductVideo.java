@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 /**
  * A Product Video (ADR 0042): narration and callouts drawn into the page while a Unified UI Test runs, so that
@@ -305,9 +306,40 @@ public final class ProductVideo {
         if (!isRecording()) {
             return () -> { };
         }
-        Locator locator = component.tryUnwrap(Locator.class).orElseThrow(() -> new IllegalArgumentException(
+        return annotate(locatorOf(component), text, hold);
+    }
+
+    /**
+     * Outlines a part of {@code component} that has no component of its own, such as an item of a chart's legend,
+     * with a callout like {@link #annotate(HasEscapeHatch, String)}'s. {@code part} picks it with Playwright, starting
+     * from the component:
+     *
+     * <pre>{@code
+     * video.annotate(chart, c -> c.getByText("Wind production"), "Wind, hour by hour");
+     * }</pre>
+     *
+     * It has to find one element. It isn't called when the page isn't recorded, so the test still runs on every
+     * Testing Tool.
+     */
+    public Annotation annotate(HasEscapeHatch component, Function<Locator, Locator> part, String text) {
+        return annotate(component, part, text, readingTime(text));
+    }
+
+    /** Like {@link #annotate(HasEscapeHatch, Function, String)}, held for {@code hold} instead. */
+    public Annotation annotate(HasEscapeHatch component, Function<Locator, Locator> part, String text, Duration hold) {
+        Objects.requireNonNull(component, "component");
+        Objects.requireNonNull(part, "part");
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(hold, "hold");
+        if (!isRecording()) {
+            return () -> { };
+        }
+        return annotate(part.apply(locatorOf(component)), text, hold);
+    }
+
+    private static Locator locatorOf(HasEscapeHatch component) {
+        return component.tryUnwrap(Locator.class).orElseThrow(() -> new IllegalArgumentException(
                 "A callout needs a component on the page, a wrapper or a Unified Element: got " + component));
-        return annotate(locator, text, hold);
     }
 
     /** A callout on what a Playwright locator finds. */

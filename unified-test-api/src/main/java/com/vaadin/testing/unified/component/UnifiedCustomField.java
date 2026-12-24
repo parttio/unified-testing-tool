@@ -9,8 +9,8 @@ import java.time.Duration;
 
 /**
  * A {@link CustomField}: an application's own field built from other fields. {@code withLabel(..)} matches the
- * custom field's own label. A Scope: {@code customField.find(..)} searches the fields inside it, which have no
- * label of their own:
+ * custom field's own label or, when it has none, that of the one field inside it. A Scope:
+ * {@code customField.find(..)} searches the fields inside it, which often have no label of their own:
  *
  * <pre>{@code
  * page.find(UnifiedCustomField.class).withLabel("Date of report")

@@ -28,7 +28,7 @@ Wrappers live in `com.vaadin.testing.unified.component`: `UnifiedTextField`, `Un
 
 | Filter | Finds | Example |
 |---|---|---|
-| `withLabel("Email")` | a field by its label, or by the label of its FormLayout item | `page.find(UnifiedTextField.class).withLabel("Email")` |
+| `withLabel("Email")` | a field by its label, or by the label of its FormLayout item; a custom field also by the label of its one inner field ([Custom fields](components.md#custom-fields)) | `page.find(UnifiedTextField.class).withLabel("Email")` |
 | `withText("Save")` | a button, notification, … by its text | `page.find(UnifiedButton.class).withText("Save")` |
 | `withTextMatching("Recheck \\d+")` | the same, by a regular expression for its whole text: a time, a date or a generated id | `crumbs.find(UnifiedListItem.class).withTextMatching("Recheck \\d+, \\d\\d:\\d\\d")` |
 | `withAccessibleName("Delete account")` | what a screen reader announces: `aria-labelledby`, `aria-label`, a field's label or `setAriaLabel(..)`, the text of a button, link, tab or heading | an icon-only button, a field without a visible label |

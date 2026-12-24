@@ -54,9 +54,17 @@ public final class TestLifecycle {
      * @param displayName the name the Test Runner shows, or {@code methodName}
      * @param invocation the n-th run of a parameterized or repeated test, or null
      * @param parityCheck whether the test is marked {@code @ParityCheck}: its {@code user-steps.json} says so
+     * @param method whether the name is a test method's, which a build command can run; false for a scenario of a Test
+     *        Runner without methods, which gets no Replay line
      */
     public record TestId(String className, String methodName, String displayName, Integer invocation,
-            boolean parityCheck) {
+            boolean parityCheck, boolean method) {
+
+        /** A test method. */
+        public TestId(String className, String methodName, String displayName, Integer invocation,
+                boolean parityCheck) {
+            this(className, methodName, displayName, invocation, parityCheck, true);
+        }
 
         /** A test without {@code @ParityCheck}. */
         public TestId(String className, String methodName, String displayName, Integer invocation) {
@@ -660,7 +668,7 @@ public final class TestLifecycle {
          * a Replay, or recorded no step to hold before. Never fails the test for want of it.
          */
         private String replayLine(Throwable failure, TestId test) {
-            if (failure == null || !status(failure).equals("failed") || test == null
+            if (failure == null || !status(failure).equals("failed") || test == null || !test.method()
                     || failure instanceof StepRecorder.ReplayEnded || failure instanceof FindingFailure) {
                 return null;
             }
@@ -693,7 +701,7 @@ public final class TestLifecycle {
          * None when the test was aborted, was ended by a Replay, or recorded no step to hold before.
          */
         private void scenarioReplayLine(Throwable failure, TestId test) {
-            if (test == null || failure instanceof StepRecorder.ReplayEnded
+            if (test == null || !test.method() || failure instanceof StepRecorder.ReplayEnded
                     || failure != null && !status(failure).equals("failed")) {
                 return;
             }
