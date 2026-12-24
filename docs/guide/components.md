@@ -169,6 +169,12 @@ An application's own field built from other fields, a `CustomField`, is a `Unifi
 
 Setting a field inside it updates the custom field's value as a user's change does, on every Testing Tool. `UnifiedCustomField` has no value of its own to set or read: use the fields inside it. It has the getters every field has (`getLabel()`, `getHelperText()`, `isInvalid()`, `getErrorMessage()`, `isRequired()`) and their assertions (`hasLabel(..)`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`).
 
+Some custom fields, often an add-on's, have no label of their own and put it on the field inside them. `withLabel(..)` finds such a custom field by that label when exactly one visible field is inside it. With several, look up the inner field instead. A custom field with a tag of its own (`@Tag`) is found with `findComponent(..)` and its class, not as a `UnifiedCustomField`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/InnerFieldLabelTest.java:findsAnAddonFieldByItsInnerLabel"
+```
+
 `find(UnifiedDatePicker.class).withLabel("Date of report")` doesn't reach up to the custom field's label: it matches the date picker's own label. When it finds nothing, the failure names the custom field with that label and suggests `find(UnifiedCustomField.class).withLabel("Date of report")`.
 
 ## Buttons and menus

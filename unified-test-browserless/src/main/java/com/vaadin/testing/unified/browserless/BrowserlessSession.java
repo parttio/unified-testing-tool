@@ -511,6 +511,46 @@ final class BrowserlessSession implements AdapterSession {
                         .findFirst().map(l -> com.vaadin.testing.unified.internal.BrowserQueries.normalize(ElementText.of(l))).orElse(null);
     }
 
+    /** The label a component has of its own, as a browser's {@code BrowserQueries.LABEL} reads it, or null. */
+    private static String ownLabel(Component c) {
+        String label = c.getElement().getProperty("label");
+        if (label == null || label.isBlank()) {
+            label = formItemLabel(c);
+        }
+        if (label == null) {
+            label = AccessibleNames.nativeLabel(c);
+        }
+        return label == null || label.isBlank() ? null : label;
+    }
+
+    /**
+     * For a custom field without a label of its own, that of the one visible field inside it (#1203), as a browser's
+     * {@code BrowserQueries.INNER_FIELD_LABEL} reads it; null when it has its own, or holds no field or several.
+     */
+    private static String innerFieldLabel(Component c) {
+        if (ownLabel(c) != null) {
+            return null;
+        }
+        List<Component> fields = innerFields(c).limit(2).toList();
+        if (fields.size() != 1) {
+            return null;
+        }
+        String label = ownLabel(fields.get(0));
+        return label != null ? label : innerFieldLabel(fields.get(0));
+    }
+
+    /** The visible fields under {@code c}, a field inside another field left out: it is that field's own part. */
+    private static java.util.stream.Stream<Component> innerFields(Component c) {
+        return c.getChildren().filter(Component::isVisible)
+                .flatMap(child -> isField(child) ? java.util.stream.Stream.of(child) : innerFields(child));
+    }
+
+    /** A Vaadin field, whose web component has a label and a helper text, or a native one. */
+    private static boolean isField(Component c) {
+        return c instanceof com.vaadin.flow.component.HasLabel && c instanceof com.vaadin.flow.component.HasHelper
+                || AccessibleNames.isNativeField(c.getElement());
+    }
+
     /**
      * Each query's matching components under {@code root}, and {@code root} itself when {@code includeRoot}, in one
      * walk that also adds to {@code grids} the Grids it passes: {@code root} if it is one, and the visible ones
@@ -536,7 +576,7 @@ final class BrowserlessSession implements AdapterSession {
                 QuerySpec spec = specs.get(i);
                 if ((c != root || includeRoot) && spec.componentType().isInstance(c) && hasQueriedTag(c, spec)
                         && supports.get(i).include(c)
-                        && spec.filters().stream().allMatch(f -> matches(c, f))) {
+                        && spec.filters().stream().allMatch(f -> matches(c, f, spec))) {
                     found.get(i).add(c);
                 }
                 if (buttons[i] && c instanceof com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog) {
@@ -544,7 +584,7 @@ final class BrowserlessSession implements AdapterSession {
                         dialogButtons = confirmDialogButtons.of(dialog);
                     }
                     for (Component b : dialogButtons) {
-                        if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f))) {
+                        if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f, spec))) {
                             builtIn.get(i).add(b);
                         }
                     }
@@ -579,14 +619,19 @@ final class BrowserlessSession implements AdapterSession {
                 .anyMatch(t -> t.equalsIgnoreCase(c.getElement().getTag()));
     }
 
-    private boolean matches(Component c, Filter f) {
+    private boolean matches(Component c, Filter f, QuerySpec spec) {
+        // as a browser is told: by the lookup's component type
+        boolean customField = com.vaadin.flow.component.customfield.CustomField.class
+                .isAssignableFrom(spec.componentType());
         com.vaadin.flow.dom.Element e = c.getElement();
         return switch (f.kind()) {
             // its own label, whitespace normalised as in a browser (#707), a <label for> (Browserless's own check), the
-            // label of the FormLayout item holding it, or a native form field's <label>s (#1128)
+            // label of the FormLayout item holding it, or a native form field's <label>s (#1128), or the label of a
+            // custom field's one inner field (#1203)
             case LABEL -> f.matches(e.getProperty("label"))
                     || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
-                    || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c));
+                    || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c))
+                    || customField && f.matches(innerFieldLabel(c));
             // getText(), as in a browser: Browserless's own withText reads the element's own text only
             case TEXT, TEXT_MATCHING -> f.matches(new BrowserlessElement(this, c).getText());
             case PLACEHOLDER -> f.matches(placeholderOf(e));

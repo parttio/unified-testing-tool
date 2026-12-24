@@ -97,13 +97,17 @@ A section that keeps released content under a new heading, or a sentence that na
 
    The version the README, the migration guides and the developer guide name comes from the newest file in `docs/releases/`, so the release's tag names the release itself. Until the release reaches Maven Central, about half an hour after the tag, the site names a version that can't be downloaded yet.
 
-4. From an up-to-date `main` with push rights:
+4. Press the button: [**Actions**](https://github.com/parttio/unified-testing-tool/actions) > **Cut a release** > **Run workflow**, on `main`, with the version. **Dry run** is ticked: it builds the release and pushes nothing, and lists what isn't ready. Untick it to release.
+
+   The workflow refuses to start when the version is tagged already, its notes aren't ready or Tests isn't green on that commit of `main`. Then it does the rest of this list, step 5 included: it tags the release, publishes it to Maven Central and on GitHub, and starts the Product Videos workflow. If Maven Central or a later job fails, use **Re-run failed jobs**: the tag is already there, so a new run would be refused.
+
+   Or from a computer, from an up-to-date `main` with push rights:
 
    ```
    mvn release:prepare release:clean -DreleaseVersion=<version> -DdevelopmentVersion=0.1.0-SNAPSHOT "-DpreparationGoals=clean install"
    ```
 
    This sets the version in every module, runs the tests, commits, tags `unified-test-<version>`, moves to the next snapshot and pushes. The preparation build installs the release version: the Migration Recipes' tests resolve the `unified-test-*` artifacts at that version, which are on neither Central nor the local repository yet, and fail with `Unable to download POM` under the default `verify`. `release:perform` is not needed: the tag starts the Release workflow, which publishes every module except the demo to Maven Central (`mvn -Prelease deploy`, the same secrets as Dramafinder). Releases appear on Central within about half an hour.
-5. Publish the release on GitHub, from its tag. Publishing it starts the Product Videos workflow: it records the Unified Report's Product Videos from the tag's own report tests (`unified-test-report-it`), voices them, attaches them to the release, and deploys the documentation with them ([ADR 0042](docs/adr/0042-a-product-video-draws-its-narration-and-callouts-into-the-page-from-a-module-of-its-own.md)). It's apart from the Release workflow, so a failed recording holds up nothing: run it again from the Actions tab with the release's tag.
+5. After a release from a computer, publish it on GitHub, from its tag. Publishing it starts the Product Videos workflow: it records the Unified Report's Product Videos from the tag's own report tests (`unified-test-report-it`), voices them, attaches them to the release, and deploys the documentation with them ([ADR 0042](docs/adr/0042-a-product-video-draws-its-narration-and-callouts-into-the-page-from-a-module-of-its-own.md)). It's apart from the Release workflow, so a failed recording holds up nothing: run it again from the Actions tab with the release's tag.
 
    To watch the clips before a release, label a pull request `product-videos`, or run the workflow without a tag: it keeps them as a draft artifact, `product-videos-draft-<short sha>`, and publishes nothing.

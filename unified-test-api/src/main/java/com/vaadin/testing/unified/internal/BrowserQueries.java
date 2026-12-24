@@ -107,12 +107,17 @@ public final class BrowserQueries {
 
     /**
      * {@link #MATCH}'s argument: the filters the selector can't express ({@link #remaining}), and the tags of the
-     * adapter's overlay hosts, whose content is not part of the page while they are closed (spec 04).
+     * adapter's overlay hosts, whose content is not part of the page while they are closed (spec 04). Whether the
+     * lookup is for a {@code CustomField} is said by its component type, since an add-on's has a tag of its own
+     * ({@link #INNER_FIELD_LABEL}).
      */
-    public static Map<String, Object> match(List<Filter> filters, java.util.Collection<String> overlayHosts) {
+    public static Map<String, Object> match(Class<? extends com.vaadin.flow.component.Component> componentType,
+            List<Filter> filters, java.util.Collection<String> overlayHosts) {
         Map<String, Object> arg = new LinkedHashMap<>();
         arg.put("filters", remaining(filters));
         arg.put("overlayHosts", overlayHosts.isEmpty() ? "" : String.join(",", overlayHosts));
+        arg.put("customField",
+                com.vaadin.flow.component.customfield.CustomField.class.isAssignableFrom(componentType));
         return arg;
     }
 
@@ -631,6 +636,29 @@ public final class BrowserQueries {
               const nativeLabel = %s;
               return e.label != null && String(e.label).trim() !== '' ? String(e.label) : formItemLabel(e) ?? nativeLabel(e);
             }""".formatted(FORM_ITEM_LABEL, NATIVE_LABEL);
+
+    /**
+     * Browser function {@code e => label}: for a custom field without a {@link #LABEL} of its own, that of the one
+     * field inside it (#1203); null when it has its own, or when it holds no field or several. A field is a Vaadin
+     * field (its web component has a {@code label} and a {@code helperText}) or a native one; a field inside a field
+     * is that field's own part, and what is {@code hidden}, as Flow renders an invisible component, doesn't count.
+     * Browserless reads the same from the server-side components.
+     */
+    public static final String INNER_FIELD_LABEL = """
+            e => {
+              const label = %s;
+              const isField = c => 'label' in c && 'helperText' in c || ['SELECT', 'TEXTAREA'].includes(c.nodeName)
+                  || (c.nodeName === 'INPUT' && c.type !== 'hidden');
+              const fields = c => [...c.children].filter(n => !n.hidden).flatMap(n => isField(n) ? [n] : fields(n));
+              const labelOf = c => {
+                const own = label(c);
+                if (own != null && own.trim() !== '') return own;
+                const inner = fields(c);
+                return inner.length === 1 ? labelOf(inner[0]) : null;
+              };
+              const own = label(e);
+              return own != null && own.trim() !== '' ? null : labelOf(e);
+            }""".formatted(LABEL);
 
     /**
      * Browser function {@code e => internalPart}: whether the element is an internal part of another component,
@@ -1277,8 +1305,8 @@ public final class BrowserQueries {
             }""".formatted(IN_CLOSED_OVERLAY, IN_TEMPLATE);
 
     /**
-     * Browser function {@code (elements, {filters, overlayHosts}) => indices} ({@link #match}): the indices of the
-     * elements matching every filter, leaving out the shadow DOM of Vaadin's components and dev tools and the
+     * Browser function {@code (elements, {filters, overlayHosts, customField}) => indices} ({@link #match}): the
+     * indices of the elements matching every filter, leaving out the shadow DOM of Vaadin's components and dev tools and the
      * content of closed overlay hosts ({@link #IN_CLOSED_OVERLAY}). Matching is as in {@link Filter#matches}.
      */
     public static final String MATCH = """
@@ -1288,6 +1316,7 @@ public final class BrowserQueries {
               const accessibleName = %s;
               const formItemLabel = %s;
               const nativeLabel = %s;
+              const innerFieldLabel = %s;
               const norm = v => v == null ? null : String(v).replace(/\\s+/g, ' ').trim();
               const matches = (actual, f) => {
                 const a = norm(actual);
@@ -1304,8 +1333,9 @@ public final class BrowserQueries {
                   case 'TEXT': return matches(text(e), f);
                   case 'TEXT_MATCHING': { const a = norm(text(e)); return a != null && pattern(f).test(a); }
                   // its own label, or the label of the FormLayout item holding it
-                  // or a native form field's <label>s (#1128)
-                  case 'LABEL': return matches(e.label, f) || matches(formItemLabel(e), f) || matches(nativeLabel(e), f);
+                  // or a native form field's <label>s (#1128), or a custom field's one inner field's label (#1203)
+                  case 'LABEL': return matches(e.label, f) || matches(formItemLabel(e), f) || matches(nativeLabel(e), f)
+                      || arg.customField && matches(innerFieldLabel(e), f);
                   case 'PLACEHOLDER': return matches(e.placeholder, f);
                   case 'ACCESSIBLE_NAME': return matches(accessibleName(e), f);
                   case 'TEST_ID': return e.getAttribute('data-testid') === f.value;
@@ -1326,11 +1356,12 @@ public final class BrowserQueries {
                 }
               });
               return found;
-            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, NATIVE_LABEL, APP_CONTENT, IN_CLOSED_OVERLAY);
+            }""".formatted(TEXT, ACCESSIBLE_NAME, FORM_ITEM_LABEL, NATIVE_LABEL, INNER_FIELD_LABEL, APP_CONTENT,
+                    IN_CLOSED_OVERLAY);
 
     /**
-     * Browser function {@code (elements, {host, filters, overlayHosts}) => indices}: {@link #MATCH} for candidates a
-     * query found under a Template with CSS that enters every shadow root (Playwright's), keeping first only those
+     * Browser function {@code (elements, {host, filters, overlayHosts, customField}) => indices}: {@link #MATCH}
+     * for candidates a query found under a Template with CSS that enters every shadow root (Playwright's), keeping first only those
      * {@link #IN_TEMPLATE} would find: in the Template's own shadow root with an {@code id} on them or an ancestor
      * there, or in its light DOM.
      */
