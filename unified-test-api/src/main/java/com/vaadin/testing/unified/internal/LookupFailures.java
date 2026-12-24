@@ -465,12 +465,11 @@ public final class LookupFailures {
     }
 
     private static ElementFacts withoutFlowRoot(ElementFacts f) {
-        if (f == null || !isFlowRoot(f.ancestorId()) && !isFlowRoot(f.id())) {
-            return f;
+        if (f == null) {
+            return null;
         }
-        return new ElementFacts(f.label(), f.text(), f.placeholder(), f.testId(), f.accessibleName(),
-                f.ancestorTestId(), isFlowRoot(f.ancestorId()) ? null : f.ancestorId(), f.internalPart(), f.data(),
-                isFlowRoot(f.id()) ? null : f.id(), f.node(), f.state(), f.gridCells()).withDecorative(f.decorative());
+        ElementFacts own = isFlowRoot(f.id()) ? f.withId(null) : f;
+        return isFlowRoot(f.ancestorId()) ? own.withAncestorId(null) : own;
     }
 
     private static boolean isFlowRoot(String id) {

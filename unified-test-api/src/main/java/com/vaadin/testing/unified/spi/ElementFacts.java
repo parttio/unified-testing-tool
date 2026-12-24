@@ -236,6 +236,18 @@ public record ElementFacts(String label, String text, String placeholder, String
                 internalPart, data, id, node, state, gridCells, ancestors, decorative);
     }
 
+    /** These facts with this id of the element's own, null for none. */
+    public ElementFacts withId(String id) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
+    }
+
+    /** These facts with this id of the nearest ancestor that has a test id or an id, null for none. */
+    public ElementFacts withAncestorId(String ancestorId) {
+        return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
+                internalPart, data, id, node, state, gridCells, ancestors, decorative);
+    }
+
     /** These facts with the number of grid rows' cells the element is in. */
     public ElementFacts withGridCells(int gridCells) {
         return new ElementFacts(label, text, placeholder, testId, accessibleName, ancestorTestId, ancestorId,
