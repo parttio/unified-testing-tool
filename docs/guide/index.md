@@ -42,7 +42,7 @@ Every action and assertion is reported as a User Step, in the user's words. The 
     - [Configuration](configuration.md): every setting, from the Testing Tool and the timeout to the reports and each Testing Tool's browser;
     - [Making tests faster](test-performance.md): where a browser test's time goes, a production frontend bundle, forks and shards.
 - **Extend:**
-    - [Running from Cucumber or another Test Runner](other-test-runners.md) *(unreleased)*: `UnifiedTest`, which opens and closes a test in your own hooks;
+    - [Running from Cucumber or another Test Runner](other-test-runners.md): `UnifiedTest`, which opens and closes a test in your own hooks;
     - [When a test needs one Testing Tool](tool-specific.md): the Escape Hatch, `@RequiresBrowser`, `@RequiresTestingTool`;
     - [The Parity Check](parity-check.md): one suite on a Vaadin 8 application and its migration, the Migration Constraints, the Name Map;
     - [Wrappers for your own components](custom-wrappers.md): add-ons, custom components, custom filters;
