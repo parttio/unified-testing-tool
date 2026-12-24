@@ -1,0 +1,155 @@
+name: Cut a release
+
+# A button for CONTRIBUTING.md's "Cutting a release", steps 4 and 5: Actions > Cut a release > Run workflow, with the
+# version. The release notes come first (steps 1 to 3); scripts/check_release.py refuses to start without them.
+#
+#   prepare    checks main, runs mvn release:prepare, then pushes its two commits and the tag, all or nothing
+#   central    publishes the tag to Maven Central (release.yml)
+#   announce   publishes the GitHub release from the notes, and starts the Product Videos workflow
+#
+# The later jobs are started from here because a tag or a release made with the workflow's own token starts no other
+# workflow. For the same reason nothing is published twice; a tag pushed from a computer still starts release.yml.
+#
+# A dry run stops before the push: it lists what would refuse the release as warnings, and builds the release. A pull
+# request that changes this workflow is one.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, such as 0.1.0-alpha9
+        required: true
+      dry-run:
+        description: Dry run, build the release but push and publish nothing
+        type: boolean
+        default: true
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/cut-release.yml'
+      - 'scripts/check_release.py'
+      - 'scripts/test_check_release.py'
+
+# one release at a time, never cancelled halfway; a pull request's newer push replaces its older run
+concurrency:
+  group: cut-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # a pull request's dry run: a version that will never be released
+  VERSION: ${{ inputs.version || '0.1.0-alpha999' }}
+
+jobs:
+  prepare:
+    name: ${{ (github.event_name == 'pull_request' || inputs.dry-run) && 'Dry run' || 'Check, build and tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write   # push the release's commits and tag
+      actions: read     # is the Tests workflow green on main?
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry-run }}
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      # without the token: only the push step gets it, not the build
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test the release check
+        run: python3 -B -m unittest discover -s scripts -p 'test_check_release.py'
+      - name: Is main ready to be released?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=()
+          if [ "$DRY_RUN" = true ]; then options=(--dry-run); fi
+          scripts/check_release.py "$VERSION" "${options[@]}" >> "$GITHUB_OUTPUT"
+      # no Maven cache, as in release.yml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # commits and tags in this checkout only (pushChanges=false)
+      - name: Build, test, commit and tag
+        env:
+          DEVELOPMENT_VERSION: ${{ steps.check.outputs.development-version }}
+        run: |
+          git switch -C release
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mvn -B -ntp release:prepare release:clean -DpushChanges=false \
+            "-DreleaseVersion=$VERSION" "-DdevelopmentVersion=$DEVELOPMENT_VERSION" \
+            "-DpreparationGoals=clean install"
+      - name: The tag has the release version, and main keeps its own
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          DEVELOPMENT_VERSION: ${{ steps.check.outputs.development-version }}
+        run: |
+          git log --oneline --decorate --stat -2
+          git show "$TAG:pom.xml" | grep -F "<version>$VERSION</version>"
+          grep -F "<version>$DEVELOPMENT_VERSION</version>" pom.xml
+          test -z "$(git status --porcelain)"
+      # atomic: when main moved during the build, neither the commits nor the tag are pushed
+      - name: Push main and the tag
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          git push --atomic "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
+            HEAD:refs/heads/main "refs/tags/$TAG"
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports-cut-release
+          path: '**/target/surefire-reports/'
+      - name: Say what was done
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            echo "Dry run: $VERSION builds. Nothing was pushed or published." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$VERSION is tagged. Maven Central has it about half an hour after the next job." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  central:
+    name: Maven Central
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry-run
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets:
+      CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+      CENTRAL_USER: ${{ secrets.CENTRAL_USER }}
+      OSSRH_GPG_SECRET_KEY: ${{ secrets.OSSRH_GPG_SECRET_KEY }}
+      OSSRH_GPG_SECRET_KEY_PASSWORD: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
+
+  announce:
+    name: GitHub release
+    needs: [prepare, central]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # publish the GitHub release
+      actions: write    # start the Product Videos workflow
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - name: Publish the release with its notes
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "Published already"; exit 0; fi
+          options=()
+          if [[ "$VERSION" == *-* ]]; then options=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "$VERSION" --notes-file "docs/releases/$VERSION.md" "${options[@]}"
+      - name: Start the Product Videos
+        run: gh workflow run product-videos.yml --ref main -f tag="$TAG"
