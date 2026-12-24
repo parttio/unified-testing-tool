@@ -35,3 +35,12 @@ Today the Testing Tool adapters get JUnit's `ExtensionContext` through `AdapterC
 - The build enforces the decision: it fails on a JUnit import in the Unified API outside `internal.junit` and `@UnifiedUITest`, and in the adapters' main code. With `junit-jupiter-api` optional, the adapters do not have JUnit on their compile classpath either.
 
 Implemented under #219: settings (#221), the neutral `AdapterContext` (#222), the adapters (#223), the lifecycle core (#224), removing `extensionContext()` (#225) and making JUnit optional (#226).
+
+## Update: a public way in, still no second integration (#1206)
+
+A project with Cucumber feature files could only use the Unified API through `TestLifecycle`, `Settings` and `StepRecorder`, which are `internal`. We add one public class, `UnifiedTest`, that opens and closes a test, and leave the hooks to the project. We still ship no Cucumber module: it would follow each Cucumber release for one request so far, and it can be built on `UnifiedTest` if more come.
+
+- **No test class.** The Browserless adapter no longer requires one: with a Spring context it takes the application's packages, and without one the `view-packages` setting.
+- **Often no exception.** Cucumber's `@After` hook knows that a scenario failed, not why. `close(true)` reports the last User Step's failure, when that step failed.
+- **The run's end** isn't known without a Test Runner integration, so a shared browser closes when the JVM ends.
+- **No Capabilities and no Replay line:** both are read from, or name, a test class and method.

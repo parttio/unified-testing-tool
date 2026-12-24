@@ -1,1 +1,2 @@
 com.vaadin.testing.unified.internal.junit.ViewportSkipTest$CantSetViewport
+com.vaadin.testing.unified.UnifiedTestTest$FakeBrowserless
