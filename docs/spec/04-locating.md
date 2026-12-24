@@ -34,7 +34,7 @@ Exact match by default (whitespace normalised); every text filter has a `…Cont
 
 | Filter | Matches | Mixin | Recommended |
 |---|---|---|---|
-| `withLabel` | `label` property, or the label of the FormLayout item holding the field (`addFormItem(field, "Name")`: the `<vaadin-form-item>`'s `slot="label"` child) | `LabelFilter` | yes |
+| `withLabel` | `label` property, or the label of the FormLayout item holding the field (`addFormItem(field, "Name")`: the `<vaadin-form-item>`'s `slot="label"` child); for a `CustomField` with neither, the label of the one visible field inside it, and nothing when it holds several ([#1203](https://github.com/parttio/unified-testing-tool/issues/1203)) | `LabelFilter` | yes |
 | `withAccessibleName` | what a screen reader announces (see below) | `CommonFilters` (every type) | yes |
 | `withText` | text content: `getText()`, the DOM text, the same on every Testing Tool | `TextFilter` | yes |
 | `withTextMatching` | the same text, normalised, matched as a whole by a regular expression, as `hasTextMatching` checks it; a browser matches it as a JavaScript regular expression, with the flags both have ([#1149](https://github.com/parttio/unified-testing-tool/issues/1149), [ADR 0051](../adr/0051-a-lookup-finds-by-a-text-pattern-a-browser-matches-it-as-javascript.md)) | `TextFilter` | for a text the test only partly knows |

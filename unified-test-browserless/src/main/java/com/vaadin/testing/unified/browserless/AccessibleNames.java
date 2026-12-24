@@ -272,10 +272,12 @@ final class AccessibleNames {
      */
     static String nativeLabel(Component c) {
         Element e = c.getElement();
-        if (e.isTextNode() || !NATIVE_FIELDS.contains(e.getTag()) || "hidden".equals(e.getAttribute("type"))) {
-            return null;
-        }
-        return join(nativeLabels(c, e));
+        return isNativeField(e) ? join(nativeLabels(c, e)) : null;
+    }
+
+    /** Whether the element is a native form field a user sees. */
+    static boolean isNativeField(Element e) {
+        return !e.isTextNode() && NATIVE_FIELDS.contains(e.getTag()) && !"hidden".equals(e.getAttribute("type"));
     }
 
     /** The texts of the {@code <label>}s around {@code e} and {@code for} its id. */
