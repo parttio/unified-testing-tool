@@ -9,7 +9,7 @@ Decided in [#9](https://github.com/parttio/unified-testing-tool/issues/9) (choos
 | `@UnifiedUITest` | Any app. No base class. On JUnit 6 it registers the Unified API's extension. |
 | `@UnifiedSpringBootTest` | Spring Boot apps. `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@UnifiedUITest`. |
 
-On JUnit, the extension injects `UnifiedPage` as a test method or constructor parameter. JUnit 6 is the Test Runner integration the Unified API ships; nothing else in it depends on JUnit ([ADR 0008](../adr/0008-adapter-spi-is-test-runner-neutral.md)). On another Test Runner, such as Cucumber, `UnifiedTest` *(unreleased)* opens and closes a test from the project's own hooks ([#1206](https://github.com/parttio/unified-testing-tool/issues/1206), [guide](../guide/other-test-runners.md)).
+On JUnit, the extension injects `UnifiedPage` as a test method or constructor parameter. JUnit 6 is the Test Runner integration the Unified API ships; nothing else in it depends on JUnit ([ADR 0008](../adr/0008-adapter-spi-is-test-runner-neutral.md)). On another Test Runner, such as Cucumber, `UnifiedTest` opens and closes a test from the project's own hooks ([#1206](https://github.com/parttio/unified-testing-tool/issues/1206), [guide](../guide/other-test-runners.md)).
 
 ```java
 @UnifiedUITest

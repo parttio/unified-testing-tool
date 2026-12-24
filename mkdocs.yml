@@ -140,6 +140,7 @@ nav:
       - adr/0026-a-replay-holds-a-scenario-before-a-chosen-step-behind-a-loopback-unified-console.md
   - Release notes:
       - Unreleased: releases/unreleased.md
+      - 0.1.0-alpha9: releases/0.1.0-alpha9.md
       - 0.1.0-alpha8: releases/0.1.0-alpha8.md
       - 0.1.0-alpha7: releases/0.1.0-alpha7.md
       - 0.1.0-alpha6: releases/0.1.0-alpha6.md

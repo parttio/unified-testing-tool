@@ -1,7 +1,5 @@
 # Running from Cucumber or another Test Runner
 
-> **Unreleased:** on `main`, not in `0.1.0-alpha8`. See [what is unreleased](../releases/unreleased.md).
-
 On JUnit, `@UnifiedUITest` opens a page for each test and closes it. Another Test Runner, such as Cucumber, never runs that extension, so you open and close the test yourself with `UnifiedTest`, in two hooks. The steps then use the same page, Wrappers and assertions, on every Testing Tool.
 
 JUnit stays the recommended way to write Unified UI Tests. This is for scenarios you already have in another Test Runner.
