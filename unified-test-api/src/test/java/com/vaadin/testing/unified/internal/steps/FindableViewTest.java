@@ -645,6 +645,22 @@ public class FindableViewTest {
     }
 
     @Test
+    void inABrowserAComponentUnderFlowsRootKeepsItsContainer() {
+        // in a browser the nearest ancestor with an id is often Flow's root, ROOT-<n> (#881)
+        FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
+        browser.summariesInFacts = true;
+        ViewDiff.View before = new ViewDiff.View("people", FindableView.batched(browser.page.run()));
+        browser.add("vaadin-date-time-picker", "label", "Arrival", "node", "1:3", "inId", "ROOT-2521314")
+                .add("vaadin-date-picker", "label", "Date", "node", "1:7", "ancestors", "1:3", "inId",
+                        "ROOT-2521314");
+
+        ViewDiff.View after = new ViewDiff.View("people", FindableView.batched(browser.page.run()));
+
+        assertEquals(List.of("+ date-time picker “Arrival” (1 component)"),
+                ViewDiff.between(before, after, null).changes().stream().map(ViewDiff.ViewChange::text).toList());
+    }
+
+    @Test
     void inABrowserTheBatchedViewReadsEveryTypesFactsInOneCallAndFindsNoElement() {
         FakePage browser = new FakePage(com.vaadin.testing.unified.TestingTool.PLAYWRIGHT, PHONE);
         browser.summariesInFacts = true;
