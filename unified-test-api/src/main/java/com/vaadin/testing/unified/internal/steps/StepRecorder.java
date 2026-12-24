@@ -2415,6 +2415,21 @@ public final class StepRecorder {
         this.failureEvidence = List.copyOf(names);
     }
 
+    /**
+     * What the recording's last entry threw, for a Test Runner that doesn't pass a test's failure on; null when the last
+     * entry passed, so that a failure the test caught before is never taken for the test's own.
+     */
+    public synchronized Throwable lastFailure() {
+        if (root.children.isEmpty()) {
+            return null;
+        }
+        return switch (root.children.get(root.children.size() - 1)) {
+            case Step step -> step.error;
+            case Group group -> group.error;
+            case Gap gap -> gap.error;
+        };
+    }
+
     public synchronized Step stepThatThrew(Throwable failure) {
         Step[] found = { null };
         visit(root.children, entry -> {

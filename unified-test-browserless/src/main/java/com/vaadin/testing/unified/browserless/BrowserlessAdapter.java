@@ -14,7 +14,8 @@ import java.util.Optional;
  * <p>
  * Setting {@code vaadin.testing.browserless.view-packages}: comma-separated packages to scan for routes.
  * Default: in a Spring test, the application's packages (those of its {@code @SpringBootApplication}) and
- * the test class's package; otherwise the test class's package.
+ * the test class's package; otherwise the test class's package. A test without a test class or a Spring context,
+ * opened with {@code UnifiedTest}, needs the setting.
  * <p>
  * Setting {@code vaadin.testing.browserless.route-errors-to-session}: {@code true} sends an exception thrown
  * by an app listener during a user action to the session's ErrorHandler, as in a browser, instead of into the
@@ -37,8 +38,7 @@ public final class BrowserlessAdapter implements TestingToolAdapter {
     }
 
     private BrowserlessSession openSession(AdapterContext context) {
-        Class<?> testClass = context.testClass().orElseThrow(() -> new IllegalStateException(
-                "The Browserless adapter needs a test class, to find the views next to it"));
+        Optional<String> testPackage = context.testClass().map(Class::getPackageName);
         Optional<String[]> configured = context.configuration(VIEW_PACKAGES)
                 .map(v -> Arrays.stream(v.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new));
 
@@ -50,9 +50,11 @@ public final class BrowserlessAdapter implements TestingToolAdapter {
                         + " nothing is injected into them. Add the test dependency"
                         + " com.vaadin:browserless-test-spring (its version is in unified-test-bom).");
             }
-            return BrowserlessSpringSupport.open(spring.get(), configured.orElse(null), testClass);
+            return BrowserlessSpringSupport.open(spring.get(), configured.orElse(null), testPackage);
         }
-        String[] viewPackages = configured.orElse(new String[] { testClass.getPackageName() });
+        String[] viewPackages = configured.or(() -> testPackage.map(p -> new String[] { p }))
+                .orElseThrow(() -> new IllegalStateException("Browserless can't tell where the views are: this test has"
+                        + " no test class and no Spring context. Set " + VIEW_PACKAGES + " to their packages."));
         BrowserlessApplicationContext app = BrowserlessApplicationContext.create(viewPackages);
         return new BrowserlessSession(app, app.newUser());
     }

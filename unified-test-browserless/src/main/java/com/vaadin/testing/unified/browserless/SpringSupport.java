@@ -2,6 +2,7 @@ package com.vaadin.testing.unified.browserless;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.ApplicationContext;
 
@@ -27,11 +28,11 @@ final class SpringSupport {
 
     /**
      * Where the application's routes are: the packages Spring Boot scans (those of its
-     * {@code @SpringBootApplication}), plus the test's own package for test-only views.
+     * {@code @SpringBootApplication}), plus the test's own package, if it has a test class, for test-only views.
      */
-    static String[] applicationPackages(ApplicationContext spring, Class<?> testClass) {
+    static String[] applicationPackages(ApplicationContext spring, Optional<String> testPackage) {
         Set<String> packages = new LinkedHashSet<>(autoConfigurationPackages(spring));
-        packages.add(testClass.getPackageName());
+        testPackage.ifPresent(packages::add);
         return packages.toArray(String[]::new);
     }
 
