@@ -91,6 +91,25 @@
             <artifactId>unified-test-product-video</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Unified UI Tests from Cucumber feature files, opened with UnifiedTest (demo.cucumber) -->
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-java</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-spring</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-junit-platform-engine</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- JUnit 4, only to compile JUnit4TestBenchTest, the golden JUnit 4 migration input; without the vintage
              engine no JUnit 4 test runs -->
         <dependency>
