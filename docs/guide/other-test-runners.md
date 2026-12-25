@@ -36,7 +36,7 @@ An application without Spring opens with `UnifiedTest.open(feature, scenario)`. 
 | `close(boolean failed)` | for a Test Runner that only tells whether the test failed, as Cucumber's hooks do |
 | `close(Throwable failure)` | for one that passes on what the test threw; `null` when it passed |
 
-Close every test you open, also one that failed: `close` writes its reports. The examples of a scenario outline share a name, so from the second on their directories are numbered: `An-email-is-required[2]`.
+Close every test you open, also one that failed: `close` writes its reports. The examples of a scenario outline share a name, so from the second on their directories are numbered: `An-email-is-required[2]`. A name with anything but words and single spaces gets a hash in its directory, so that `Price < 100` and `Price > 100` stay two tests: `Price-100-<hash>`. The reports show the name as you wrote it.
 
 ## What differs from JUnit
 
