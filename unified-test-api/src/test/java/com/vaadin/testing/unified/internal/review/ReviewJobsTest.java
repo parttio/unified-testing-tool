@@ -3,6 +3,7 @@ package com.vaadin.testing.unified.internal.review;
 import static com.vaadin.testing.unified.internal.review.ReviewRun.PROFILE;
 import static com.vaadin.testing.unified.internal.review.ReviewRun.SIGN_UP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -119,6 +120,34 @@ class ReviewJobsTest {
             assertEquals(true, busyWhileReadingTheReason.get(), "done before its reason was known");
         } finally {
             broken.shutdown();
+        }
+    }
+
+    @Test
+    void aJobThatBreaksInAnyWayEndsWithItsReason() throws Exception {
+        ReviewCommands commands = ReviewCommands.read(evidence, project, project, "1.2.3");
+        ReviewJobs overflowing = new ReviewJobs(project.resolve("overflowing"), project, commands, evidence,
+                (words, dir, output) -> {
+                    throw new StackOverflowError();
+                });
+        ReviewJobs withoutGit = new ReviewJobs(new ReviewSession(project.resolve("without-git"), evidence), project,
+                commands, build, dir -> {
+                    throw new IllegalStateException("git is broken");
+                });
+        try {
+            ReviewJobs.Job overflowed = overflowing.submit("recheck", SIGN_UP, null);
+            ReviewJobs.Job unstarted = withoutGit.submit("recheck", SIGN_UP, null);
+            await(() -> !overflowing.busy() && !withoutGit.busy());
+
+            assertEquals("error", overflowed.state());
+            assertEquals("java.lang.StackOverflowError", overflowed.error);
+            assertNotNull(overflowed.ended);
+            assertEquals("error", unstarted.state());
+            assertEquals("git is broken", unstarted.error);
+            assertNotNull(unstarted.ended);
+        } finally {
+            overflowing.shutdown();
+            withoutGit.shutdown();
         }
     }
 

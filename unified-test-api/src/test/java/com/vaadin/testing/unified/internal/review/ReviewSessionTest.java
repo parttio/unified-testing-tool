@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -121,6 +122,24 @@ class ReviewSessionTest {
         } finally {
             failing.shutdown();
         }
+    }
+
+    @Test
+    void aJobThatEndsWhileItsHistoryIsReadIsNotABuildThatFailedBeforeTheTestRan() throws Exception {
+        ReviewJobs.Job job = new ReviewJobs.Job(1,
+                new ReviewCommands.Command("recheck", "mvn test", List.of(), List.of(SIGN_UP), true), project);
+        job.state = "running";
+        // no result yet, and the job ends right after it is looked for
+        job.results = new HashMap<>() {
+            @Override
+            public String get(Object key) {
+                job.results = Map.of(SIGN_UP, "failed");
+                job.state = "failed";
+                return null;
+            }
+        };
+
+        assertEquals("failed in CI on 3f2a9c1", jobs.session().scenarios(List.of(job)).get(0).line());
     }
 
     @Test

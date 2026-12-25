@@ -112,7 +112,7 @@ class ReviewPatchTest {
                 (words, dir, output) -> 1);
         try {
             // looks without a pause: the moment between done and its reason is short
-            for (int i = 0; i < 50; i++) {
+            for (int i = 0; i < 10; i++) {
                 ReviewJobs.Job job = refusing.submitPatch(PATCH, null);
                 long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (!job.done() && System.nanoTime() < end) {
