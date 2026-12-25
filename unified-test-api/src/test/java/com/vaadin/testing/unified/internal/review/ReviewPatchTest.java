@@ -2,13 +2,16 @@ package com.vaadin.testing.unified.internal.review;
 
 import static com.vaadin.testing.unified.internal.review.ReviewRun.SIGN_UP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,6 +103,30 @@ class ReviewPatchTest {
         assertTrue(String.valueOf(job.error).contains("git apply --check refused the patch"), job.error);
         assertTrue(Files.readString(project.resolve(TEST_FILE)).contains("\"E-mail\""));
         assertEquals("", git("status", "--porcelain", "--untracked-files=no"));
+    }
+
+    @Test
+    void aRefusedPatchIsNotDoneBeforeItSaysWhyAndWhenItEnded() throws Exception {
+        ReviewJobs refusing = new ReviewJobs(review.resolve("refusing"), module,
+                ReviewCommands.read(jobs.session().baseDir(), module, project, "1.2.3"), jobs.session().baseDir(),
+                (words, dir, output) -> 1);
+        try {
+            // looks without a pause: the moment between done and its reason is short
+            for (int i = 0; i < 50; i++) {
+                ReviewJobs.Job job = refusing.submitPatch(PATCH, null);
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!job.done() && System.nanoTime() < end) {
+                    Thread.onSpinWait();
+                }
+                String error = job.error;
+                Instant ended = job.ended;
+                assertEquals("failed", job.state());
+                assertNotNull(error, "job " + job.id() + " is done without its reason");
+                assertNotNull(ended, "job " + job.id() + " is done without its end");
+            }
+        } finally {
+            refusing.shutdown();
+        }
     }
 
     @Test

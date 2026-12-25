@@ -6,12 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +93,32 @@ class ReviewJobsTest {
             assertEquals(Map.of(), job.results());
         } finally {
             failing.shutdown();
+        }
+    }
+
+    @Test
+    void aJobIsNotDoneUntilItsReasonIsKnown() throws Exception {
+        AtomicReference<ReviewJobs> reviewed = new AtomicReference<>();
+        AtomicReference<Boolean> busyWhileReadingTheReason = new AtomicReference<>();
+        ReviewJobs broken = new ReviewJobs(project.resolve("broken"), project,
+                ReviewCommands.read(evidence, project, project, "1.2.3"), evidence, (words, dir, output) -> {
+                    throw new IOException() {
+                        @Override
+                        public String getMessage() {
+                            busyWhileReadingTheReason.compareAndSet(null, reviewed.get().busy());
+                            return "no mvn";
+                        }
+                    };
+                });
+        reviewed.set(broken);
+        try {
+            ReviewJobs.Job job = broken.submit("recheck", SIGN_UP, null);
+            await(() -> !broken.busy());
+            assertEquals("error", job.state());
+            assertEquals("no mvn", job.error);
+            assertEquals(true, busyWhileReadingTheReason.get(), "done before its reason was known");
+        } finally {
+            broken.shutdown();
         }
     }
 
