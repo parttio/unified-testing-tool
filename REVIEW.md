@@ -6,12 +6,12 @@ For whoever reviews a change to this repository: a fresh Claude before the pull 
 
 People trust this tool to tell them that their application works. Look for these first, in this order:
 
-1. **A test that passes, or is skipped, when it should fail**: an action that silently does nothing (#1199), a Migration Recipe that skips tests without a Migration Marker (#975, #995).
+1. **A test that passes, or is skipped, when it should fail**: an action that silently does nothing (#1199), a Migration Recipe that makes tests skip without saying so (#975, #995).
 2. **Testing Tools that disagree**: a lookup, a name or a value that Browserless and a browser read differently (#838, #1204). A change to one adapter needs a look at the others.
 3. **A secret in clear**: a password in a User Step, a failure message, a report or a log (#990).
 4. **A public change nobody asked for**: the Unified API, the adapter SPI, a `vaadin.testing.*` setting or a report's file format.
 
-Then the rest: does the change do what its issue asks, do its tests fail without it, and does it contradict an ADR or `.out-of-scope/`?
+Then the rest: does the change do what its issue, or the request, asks, do its tests fail without it, and does it contradict an ADR or `.out-of-scope/`?
 
 ## How to report
 
@@ -22,9 +22,9 @@ Then the rest: does the change do what its issue asks, do its tests fail without
 
 ## Rounds
 
-The author fixes each finding or says why not. Later rounds read only what changed since the last one and don't repeat a finding. After three rounds, stop: the approach is probably wrong, so ask the maintainer.
+The author fixes each finding or says why not. If a fix changed behaviour, or more than the lines a finding named, there is another round. It gets the last reviewed commit and the earlier findings with their answers, reads only what changed since, and doesn't repeat a finding. If the third round still has something to fix, stop: the approach is probably wrong, so ask the maintainer.
 
 ## Skip
 
-- The bundles that `unified-test-api/report-bundle/build.mjs` writes; review their sources.
+- `vaadin-components.js`, `live-components.js` and `aura.css` in the report's resources: `unified-test-api/report-bundle/build.mjs` writes them, so review its sources.
 - `.claude/skills/`, copied from upstream.
