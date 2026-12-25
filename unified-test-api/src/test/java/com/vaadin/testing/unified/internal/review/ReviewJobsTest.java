@@ -3,15 +3,18 @@ package com.vaadin.testing.unified.internal.review;
 import static com.vaadin.testing.unified.internal.review.ReviewRun.PROFILE;
 import static com.vaadin.testing.unified.internal.review.ReviewRun.SIGN_UP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +94,60 @@ class ReviewJobsTest {
             assertEquals(Map.of(), job.results());
         } finally {
             failing.shutdown();
+        }
+    }
+
+    @Test
+    void aJobIsNotDoneUntilItsReasonIsKnown() throws Exception {
+        AtomicReference<ReviewJobs> reviewed = new AtomicReference<>();
+        AtomicReference<Boolean> busyWhileReadingTheReason = new AtomicReference<>();
+        ReviewJobs broken = new ReviewJobs(project.resolve("broken"), project,
+                ReviewCommands.read(evidence, project, project, "1.2.3"), evidence, (words, dir, output) -> {
+                    throw new IOException() {
+                        @Override
+                        public String getMessage() {
+                            busyWhileReadingTheReason.compareAndSet(null, reviewed.get().busy());
+                            return "no mvn";
+                        }
+                    };
+                });
+        reviewed.set(broken);
+        try {
+            ReviewJobs.Job job = broken.submit("recheck", SIGN_UP, null);
+            await(() -> !broken.busy());
+            assertEquals("error", job.state());
+            assertEquals("no mvn", job.error);
+            assertEquals(true, busyWhileReadingTheReason.get(), "done before its reason was known");
+        } finally {
+            broken.shutdown();
+        }
+    }
+
+    @Test
+    void aJobThatBreaksInAnyWayEndsWithItsReason() throws Exception {
+        ReviewCommands commands = ReviewCommands.read(evidence, project, project, "1.2.3");
+        ReviewJobs overflowing = new ReviewJobs(project.resolve("overflowing"), project, commands, evidence,
+                (words, dir, output) -> {
+                    throw new StackOverflowError();
+                });
+        ReviewJobs withoutGit = new ReviewJobs(new ReviewSession(project.resolve("without-git"), evidence), project,
+                commands, build, dir -> {
+                    throw new IllegalStateException("git is broken");
+                });
+        try {
+            ReviewJobs.Job overflowed = overflowing.submit("recheck", SIGN_UP, null);
+            ReviewJobs.Job unstarted = withoutGit.submit("recheck", SIGN_UP, null);
+            await(() -> !overflowing.busy() && !withoutGit.busy());
+
+            assertEquals("error", overflowed.state());
+            assertEquals("java.lang.StackOverflowError", overflowed.error);
+            assertNotNull(overflowed.ended);
+            assertEquals("error", unstarted.state());
+            assertEquals("git is broken", unstarted.error);
+            assertNotNull(unstarted.ended);
+        } finally {
+            overflowing.shutdown();
+            withoutGit.shutdown();
         }
     }
 

@@ -423,11 +423,13 @@ public final class ReviewSession {
             points.add(new Point(Kind.BASE, baseResult, null, NOTHING));
         }
         for (ReviewJobs.Job job : jobs) {
+            // before its result: a job that ends between the two reads has one
+            String state = job.state;
             String result = job.results.get(evidenceDir);
             if (result == null) {
                 // a build that ran the test and wrote no result; a Replay or a recipe runs no test whose result counts
                 if (RUNS_THE_TEST.contains(job.command.action()) && job.command.scenarios().contains(evidenceDir)
-                        && (job.state.equals("failed") || job.state.equals("error"))) {
+                        && (state.equals("failed") || state.equals("error"))) {
                     points.add(new Point(Kind.BUILD_FAILED, null, job.tree, NOTHING));
                 }
                 continue;

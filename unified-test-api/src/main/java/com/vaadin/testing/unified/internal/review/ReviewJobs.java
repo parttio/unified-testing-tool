@@ -349,10 +349,29 @@ public final class ReviewJobs {
     }
 
     private void run(Job job) {
-        job.tree = trees.apply(workingDir).orElse(null);
-        job.started = Instant.now();
-        job.state = "running";
+        String state = "error";
+        try {
+            job.tree = trees.apply(workingDir).orElse(null);
+            job.started = Instant.now();
+            job.state = "running";
+            save();
+            state = execute(job);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            job.error = "stopped";
+        } catch (IOException | RuntimeException | Error e) {
+            // an Error too: a job that never ends keeps the page waiting, and the review from closing
+            String message = e.getMessage();
+            job.error = message == null ? e.toString() : message;
+        }
+        job.ended = Instant.now();
+        // last: whoever reads the job as done may read everything else about it
+        job.state = state;
         save();
+    }
+
+    /** Runs the job's command, keeps what came of it in the job, and returns the state it ends in. */
+    private String execute(Job job) throws IOException, InterruptedException {
         try (Writer log = Files.newBufferedWriter(job.dir.resolve(LOG), StandardCharsets.UTF_8)) {
             writeLine(log, "$ " + job.command.line());
             job.add("$ " + job.command.line());
@@ -364,26 +383,16 @@ public final class ReviewJobs {
                 int checked = launcher.run(job.command.check(), workingDir, output);
                 if (checked != 0) {
                     job.exitCode = checked;
-                    job.state = "failed";
                     job.error = "git apply --check refused the patch: nothing was changed";
-                    return;
+                    return "failed";
                 }
             }
             int exit = launcher.run(job.command.words(), workingDir, output);
             job.exitCode = exit;
-            job.results = results(job);
+            // before the results: a scenario with a result has its To-dos
             job.todos = todos(job);
-            job.state = exit == 0 ? "passed" : "failed";
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            job.state = "error";
-            job.error = "stopped";
-        } catch (IOException | RuntimeException e) {
-            job.state = "error";
-            job.error = String.valueOf(e.getMessage());
-        } finally {
-            job.ended = Instant.now();
-            save();
+            job.results = results(job);
+            return exit == 0 ? "passed" : "failed";
         }
     }
 
