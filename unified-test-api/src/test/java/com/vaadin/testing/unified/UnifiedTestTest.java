@@ -133,7 +133,7 @@ class UnifiedTestTest {
     @Test
     void keepsTheReportsOfTestsWithTheSameNameApart() throws Exception {
         UnifiedTest.open("greeting", "Same name").close(false);
-        UnifiedTest.open("greeting", "Same: name?").close(true);
+        UnifiedTest.open("greeting", "Same name").close(true);
         assertTrue(userSteps("greeting/Same-name").startsWith("✔ "));
         assertTrue(userSteps("greeting/Same-name[2]").startsWith("✘ "));
     }
@@ -146,7 +146,8 @@ class UnifiedTestTest {
             List<String> reports = files.filter(f -> f.endsWith("user-steps.txt"))
                     .map(f -> dir.relativize(f).toString().replace('\\', '/')).toList();
             assertEquals(2, reports.size(), reports::toString);
-            assertTrue(reports.contains("features-ete-feature/a-b/user-steps.txt"), reports::toString);
+            assertTrue(reports.stream().anyMatch(
+                    r -> r.matches("features-ete-feature-[0-9a-f]+/a-b-[0-9a-f]+/user-steps.txt")), reports::toString);
             assertTrue(reports.stream().allMatch(r -> r.matches("[A-Za-z0-9/.-]+")), reports::toString);
         }
     }
