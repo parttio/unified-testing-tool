@@ -32,7 +32,7 @@ Commit or stash your work first: the recipe changes files in place.
 
     ```bash
     mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
-      -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:0.1.0-alpha9 \
+      -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:0.1.0-alpha10 \
       -Drewrite.activeRecipes=org.vaadin.addons.unified.rewrite.MigrateDramafinderToUnified
     ```
 
@@ -51,7 +51,7 @@ Commit or stash your work first: the recipe changes files in place.
 
     ```bash
     mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
-      -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:0.1.0-alpha9 \
+      -Drewrite.recipeArtifactCoordinates=org.vaadin.addons:unified-test-rewrite:0.1.0-alpha10 \
       -Drewrite.activeRecipes=com.example.MigrateDramafinder
     ```
 
@@ -65,7 +65,7 @@ Commit or stash your work first: the recipe changes files in place.
         activeRecipe("org.vaadin.addons.unified.rewrite.MigrateDramafinderToUnified")
     }
     dependencies {
-        rewrite("org.vaadin.addons:unified-test-rewrite:0.1.0-alpha9")
+        rewrite("org.vaadin.addons:unified-test-rewrite:0.1.0-alpha10")
     }
     ```
 
@@ -142,7 +142,7 @@ On Gradle, make it the `activeRecipe` and run `gradle rewriteDryRun`: the patch 
 | `assertThat(list.getMessage(i)).containsText(s)`, `hasText(s)` | `assertThat(list.message(i)).hasTextContaining(s)`, `hasText(s)`: both count from 0 |
 | `AutoWait.waitForVaadinIdle(page)`, `page.waitForLoadState()`, `waitForGridToStopLoading()`, `scrollToRow(i)` | removed: Auto-Wait |
 
-*(unreleased)* `withText(..)` reads a component's whole text, as `getText()` does, where Dramafinder's `getByText` and `withText` read a button's own text without its prefix or suffix (parttio/dramafinder#357). A converted `withText("Save")` on a button with a prefix finds nothing on every Testing Tool, and its failure lists the button under its whole text: use `withAccessibleName("Save")`, which leaves the prefix out, or the whole text ([What "text" means](guide/finding-components.md#what-text-means), [#283](https://github.com/parttio/unified-testing-tool/issues/283)).
+`withText(..)` reads a component's whole text, as `getText()` does, where Dramafinder's `getByText` and `withText` read a button's own text without its prefix or suffix (parttio/dramafinder#357). A converted `withText("Save")` on a button with a prefix finds nothing on every Testing Tool, and its failure lists the button under its whole text: use `withAccessibleName("Save")`, which leaves the prefix out, or the whole text ([What "text" means](guide/finding-components.md#what-text-means), [#283](https://github.com/parttio/unified-testing-tool/issues/283)).
 
 A lookup converts only when its Wrapper has every call the test makes on what it finds, and only on the test's page (a lookup inside a `Locator` or another element stays, except a chat element's `get(..)` inside an id or test id locator). The Wrappers the recipe knows today: TextField, TextArea, Button, Notification, Checkbox, Dialog, ConfirmDialog, LoginForm and LoginOverlay, Grid, MessageInput and MessageList, SideNavigation and SideNavigationItem, AppLayout; other components stay behind the Escape Hatch. The full list of what the recipe writes is in [Appendix: mapping](spec/appendix-mapping.md#dramafinder-calls-the-migration-recipe-converts).
 

@@ -12,7 +12,7 @@ Import the BOM and add the adapters of the Testing Tools you run on, as test dep
         <dependency>
             <groupId>org.vaadin.addons</groupId>
             <artifactId>unified-test-bom</artifactId>
-            <version>0.1.0-alpha9</version>
+            <version>0.1.0-alpha10</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -60,7 +60,7 @@ Optionally, add the [Review Server](reports-and-failures.md#the-review-server)'s
 
 ```xml
 <properties>
-    <unified.version>0.1.0-alpha9</unified.version>
+    <unified.version>0.1.0-alpha10</unified.version>
 </properties>
 
 <!-- the BOM above: <version>${unified.version}</version> -->
@@ -76,7 +76,7 @@ Optionally, add the [Review Server](reports-and-failures.md#the-review-server)'s
 </build>
 ```
 
-Without it, `mvn org.vaadin.addons:unified-test-maven-plugin:0.1.0-alpha9:review` does the same. On Gradle the plugin `org.vaadin.addons.unified` is needed for its `unifiedReview` task ([The Review Server](reports-and-failures.md#the-review-server)).
+Without it, `mvn org.vaadin.addons:unified-test-maven-plugin:0.1.0-alpha10:review` does the same. On Gradle the plugin `org.vaadin.addons.unified` is needed for its `unifiedReview` task ([The Review Server](reports-and-failures.md#the-review-server)).
 
 ## 2. Write a test
 
