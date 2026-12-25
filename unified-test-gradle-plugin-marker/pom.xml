@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.vaadin.addons</groupId>
         <artifactId>unified-test-parent</artifactId>
-        <version>0.1.0-alpha10</version>
+        <version>0.1.0-SNAPSHOT</version>
     </parent>
     <!-- Gradle's plugin marker: plugins { id 'org.vaadin.addons.unified' version '<v>' } looks for
          <id>:<id>.gradle.plugin:<v> in the pluginManagement repositories, and takes the plugin from its dependency -->
