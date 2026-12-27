@@ -24,7 +24,7 @@ import org.openrewrite.marker.Markers;
 /**
  * The non-test methods of a TestBench test class that use TestBench, directly or through one another. They get
  * the Unified Page as their first parameter; a {@code @BeforeEach} among them becomes a call at the start of
- * every test, since a lifecycle method gets a page of its own, not the test's.
+ * every test (ADR 0004).
  */
 final class Helpers {
 

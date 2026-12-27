@@ -333,7 +333,7 @@ public final class TestLifecycle {
 
     /**
      * Opens one test on this run's Testing Tool: a fresh session and its page, recording its User Steps into
-     * {@code steps} (shared by every page the test is given).
+     * {@code steps} (shared by every window the test opens).
      */
     public OpenTest open(AdapterContext context, StepRecorder steps) {
         return open(context, steps, null);
@@ -626,18 +626,30 @@ public final class TestLifecycle {
                 }
                 return evidence;
             } finally {
-                if (replay != null) {
-                    replay.close();
-                }
-                if (replay != null && replay.browserClosed()) {
-                    try {
-                        session.close();
-                    } catch (RuntimeException e) {
-                        // the person closed the browser: what is left of it can't always be closed
-                    }
-                } else {
+                closeSession();
+            }
+        }
+
+        /** Closes a page that no test ended with, such as a skipped test's, with no reports. */
+        public void discard() {
+            if (logs != null) {
+                logs.close();
+            }
+            closeSession();
+        }
+
+        private void closeSession() {
+            if (replay != null) {
+                replay.close();
+            }
+            if (replay != null && replay.browserClosed()) {
+                try {
                     session.close();
+                } catch (RuntimeException e) {
+                    // the person closed the browser: what is left of it can't always be closed
                 }
+            } else {
+                session.close();
             }
         }
 
