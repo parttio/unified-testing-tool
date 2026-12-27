@@ -9,7 +9,7 @@ Decided in [#9](https://github.com/parttio/unified-testing-tool/issues/9) (choos
 | `@UnifiedUITest` | Any app. No base class. On JUnit 6 it registers the Unified API's extension. |
 | `@UnifiedSpringBootTest` | Spring Boot apps. `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@UnifiedUITest`. |
 
-On JUnit, the extension injects `UnifiedPage` as a test method or constructor parameter. JUnit 6 is the Test Runner integration the Unified API ships; nothing else in it depends on JUnit ([ADR 0008](../adr/0008-adapter-spi-is-test-runner-neutral.md)). On another Test Runner, such as Cucumber, `UnifiedTest` opens and closes a test from the project's own hooks ([#1206](https://github.com/parttio/unified-testing-tool/issues/1206), [guide](../guide/other-test-runners.md)).
+On JUnit, the extension injects `UnifiedPage` as a parameter of a test method, a lifecycle method or the constructor. JUnit 6 is the Test Runner integration the Unified API ships; nothing else in it depends on JUnit ([ADR 0008](../adr/0008-adapter-spi-is-test-runner-neutral.md)). On another Test Runner, such as Cucumber, `UnifiedTest` opens and closes a test from the project's own hooks ([#1206](https://github.com/parttio/unified-testing-tool/issues/1206), [guide](../guide/other-test-runners.md)).
 
 ```java
 @UnifiedUITest
@@ -24,8 +24,15 @@ A test has one page ([#1227](https://github.com/parttio/unified-testing-tool/iss
 | `UnifiedPage` parameter of | Page |
 |---|---|
 | `@BeforeEach`, the test method, `@AfterEach` | the test's page |
-| the constructor | the test's page, opened before Spring sets the test's user: with `@WithMockUser` or `@WithUserDetails`, take the page in `@BeforeEach` or the test instead |
+| the constructor | the test's page |
 | `@BeforeAll`, `@AfterAll`, the constructor of a `@TestInstance(PER_CLASS)` class | a page of the class, which its tests don't share |
+
+The page belongs to the user set when it opens, so ask for it after Spring sets the test's user (`@WithMockUser`, `@WithUserDetails`):
+
+| Spring sets the user | Take the page in |
+|---|---|
+| before `@BeforeEach`, the default | `@BeforeEach` or the test, not the constructor |
+| before the test method (`setupBefore = TestExecutionEvent.TEST_EXECUTION`) | the test only |
 
 Another user or window comes from `page.openAsUser(..)`, `openNewSession()` or `openWindow()` ([11. Users](11-users.md)), not from a second parameter.
 

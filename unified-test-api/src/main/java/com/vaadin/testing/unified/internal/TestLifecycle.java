@@ -333,7 +333,7 @@ public final class TestLifecycle {
 
     /**
      * Opens one test on this run's Testing Tool: a fresh session and its page, recording its User Steps into
-     * {@code steps} (shared by every page the test is given).
+     * {@code steps} (shared by every window the test opens).
      */
     public OpenTest open(AdapterContext context, StepRecorder steps) {
         return open(context, steps, null);

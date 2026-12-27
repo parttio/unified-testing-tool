@@ -127,11 +127,14 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         }
     }
 
+    /** The test's own page can ask for the skip, and so can its class's, which the test may use from a field. */
     private static void skipIfAsked(Invocation<Void> invocation, ExtensionContext context) {
-        TestLifecycle.OpenTest test = openTest(context);
-        if (test != null && test.skipReason().isPresent()) {
-            invocation.skip();
-            throw new TestAbortedException(test.skipReason().get());
+        for (ExtensionContext c = context; c != null; c = c.getParent().orElse(null)) {
+            TestLifecycle.OpenTest test = openTest(c);
+            if (test != null && test.skipReason().isPresent()) {
+                invocation.skip();
+                throw new TestAbortedException(test.skipReason().get());
+            }
         }
     }
 

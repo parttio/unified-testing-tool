@@ -248,6 +248,23 @@ class OnePagePerTestTest {
     }
 
     @UnifiedUITest
+    @Viewport(width = 375, height = 667)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @Tag("launched-only")
+    static class OnAPhoneWithTheClasssPage {
+        OnAPhoneWithTheClasssPage(UnifiedPage page) {}
+
+        @Test
+        void onAPhone() {}
+    }
+
+    @Test
+    void aTestOnItsClasssPageIsSkippedWhenThatPagesViewportCantBeSet() {
+        run(OnAPhoneWithTheClasssPage.class, "playwright")
+                .assertStatistics(stats -> stats.aborted(1).succeeded(0).failed(0));
+    }
+
+    @UnifiedUITest
     @Tag("launched-only")
     static class FailsInBeforeEach {
         @BeforeEach
