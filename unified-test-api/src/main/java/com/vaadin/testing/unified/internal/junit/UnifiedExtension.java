@@ -99,14 +99,15 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
     @Override
     public void interceptBeforeEachMethod(Invocation<Void> invocation,
             ReflectiveInvocationContext<Method> invocationContext, ExtensionContext context) throws Throwable {
-        skipIfAsked(invocation, context);
+        // the test may still open a page of its own, so its class's page doesn't decide yet
+        skipIfAsked(invocation, openTest(context));
         invocation.proceed();
     }
 
     @Override
     public void interceptTestMethod(Invocation<Void> invocation, ReflectiveInvocationContext<Method> invocationContext,
             ExtensionContext context) throws Throwable {
-        skipIfAsked(invocation, context);
+        skipIfAsked(invocation, nearestOpenTest(context));
         invocation.proceed();
         returned(context);
     }
@@ -114,7 +115,7 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
     @Override
     public void interceptTestTemplateMethod(Invocation<Void> invocation,
             ReflectiveInvocationContext<Method> invocationContext, ExtensionContext context) throws Throwable {
-        skipIfAsked(invocation, context);
+        skipIfAsked(invocation, nearestOpenTest(context));
         invocation.proceed();
         returned(context);
     }
@@ -127,14 +128,21 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         }
     }
 
-    /** The test's own page can ask for the skip, and so can its class's, which the test may use from a field. */
-    private static void skipIfAsked(Invocation<Void> invocation, ExtensionContext context) {
+    /** The page the test runs on: its own, else its class's, which it may use from a field. */
+    private static TestLifecycle.OpenTest nearestOpenTest(ExtensionContext context) {
         for (ExtensionContext c = context; c != null; c = c.getParent().orElse(null)) {
             TestLifecycle.OpenTest test = openTest(c);
-            if (test != null && test.skipReason().isPresent()) {
-                invocation.skip();
-                throw new TestAbortedException(test.skipReason().get());
+            if (test != null) {
+                return test;
             }
+        }
+        return null;
+    }
+
+    private static void skipIfAsked(Invocation<Void> invocation, TestLifecycle.OpenTest test) {
+        if (test != null && test.skipReason().isPresent()) {
+            invocation.skip();
+            throw new TestAbortedException(test.skipReason().get());
         }
     }
 

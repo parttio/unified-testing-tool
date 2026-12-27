@@ -265,6 +265,31 @@ class OnePagePerTestTest {
     }
 
     @UnifiedUITest
+    @Viewport(width = 375, height = 667)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @Tag("launched-only")
+    static class OuterOnAPhone {
+        OuterOnAPhone(UnifiedPage page) {}
+
+        @Nested
+        class Inner {
+            @BeforeEach
+            void prepare() {}
+
+            @Test
+            void onItsOwnPage(UnifiedPage page) {
+                PAGES.put("test", page);
+            }
+        }
+    }
+
+    @Test
+    void aTestOnItsOwnPageIsntSkippedForThePageOfAnOuterClass() {
+        run(OuterOnAPhone.class, "playwright")
+                .assertStatistics(stats -> stats.succeeded(1).aborted(0).failed(0));
+    }
+
+    @UnifiedUITest
     @Tag("launched-only")
     static class FailsInBeforeEach {
         @BeforeEach
