@@ -13,17 +13,19 @@ import com.vaadin.testing.unified.UnifiedUITest;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedContainer;
 import com.vaadin.testing.unified.component.UnifiedDetails;
+import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedDiv;
 import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedNotification;
 import com.vaadin.testing.unified.component.UnifiedSpan;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
  * What only the Vaadin 8 Testing Tool does: stand-in names for nameless buttons, Labels, and the "not supported on
- * Vaadin 8" failures for what a Vaadin 8 application doesn't have in its page. The stand-ins view is only in the
- * Vaadin 8 copy.
+ * Vaadin 8" failures for what a Vaadin 8 application doesn't have in its page, and overlays read while they fade. The
+ * stand-ins, name-map and fading-overlays views are only in the Vaadin 8 copy.
  */
 @UnifiedUITest
 @ParityCheck
@@ -169,5 +171,36 @@ class Vaadin8OnlyTest {
         String failure = failureOf(() -> page.navigate(Div.class));
 
         assertTrue(failure.contains(NOT_SUPPORTED), failure);
+    }
+
+    @Test
+    @DisplayName("A dialog is open while it still fades in")
+    void aDialogFadingInIsOpen(UnifiedPage page) {
+        page.navigate("fading-overlays");
+        page.find(UnifiedButton.class).withText("Open dialog").click();
+
+        assertTrue(page.find(UnifiedDialog.class).withHeaderTitle("Confirm order").isOpen());
+    }
+
+    @Test
+    @DisplayName("A notification is open while it still fades in")
+    void aNotificationFadingInIsOpen(UnifiedPage page) {
+        page.navigate("fading-overlays");
+        page.find(UnifiedButton.class).withText("Notify").click();
+
+        assertTrue(page.find(UnifiedNotification.class).withText("Order confirmed").isOpen());
+    }
+
+    @Test
+    @DisplayName("A dialog the user closed is closed while it still fades out")
+    void aDialogFadingOutIsClosed(UnifiedPage page) {
+        page.navigate("fading-overlays/out");
+        page.find(UnifiedButton.class).withText("Open dialog").click();
+        UnifiedDialog dialog = page.find(UnifiedDialog.class).withHeaderTitle("Confirm order");
+
+        dialog.find(UnifiedButton.class).withText("Confirm").click();
+
+        assertThat(dialog.withTimeout(Duration.ofSeconds(2))).isClosed();
+        assertThat(dialog).exists(); // still fading out, not gone
     }
 }
