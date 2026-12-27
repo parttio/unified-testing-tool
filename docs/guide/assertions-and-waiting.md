@@ -17,7 +17,7 @@ Each assertion retries until it holds or the timeout (10 s by default) passes, t
 | every Wrapper | `exists()`, `doesNotExist()`, `hasCount(n)`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `hasText(..)`, `hasTextContaining(..)`, `hasTextMatching(regex)` ([a text the test only partly knows](#a-text-the-test-only-partly-knows)), `hasProperty(name, value)`, `hasCssValue(..)` (browser only), `isInViewport()`, `isNotClipped()` (browser only, [Layout](#layout)), `hasFocus()`, `isFullScreen()` and `isNotFullScreen()` (browser only) ([Focus and full screen](components.md#focus-and-full-screen)), `isBefore(other)`, `isPlacedAt(other, ..)` (browser only) ([Where a component is](components.md#where-a-component-is)) |
 | fields | `hasValue(..)`, `isEmpty()`, `isValid()`, `isInvalid()`, `hasErrorMessage(..)`, `isRequired()`, `hasLabel(..)` |
 | `UnifiedCheckbox` | `isChecked()`, `isNotChecked()`, `isIndeterminate()`, `hasLabel(..)` |
-| `UnifiedComboBox`, `UnifiedSelect` *(unreleased)*, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |
+| `UnifiedComboBox`, `UnifiedSelect`, `UnifiedRadioButtonGroup` | `hasSelectedItem(..)`, `hasNoSelectedItem()`, `hasItems(..)` |
 | `UnifiedMultiSelectComboBox` | `hasSelectedItems(..)`, `hasNoSelectedItems()`, `hasItems(..)` |
 | `UnifiedLink` | `hasHref(..)` |
 | `UnifiedDialog`, `UnifiedConfirmDialog` | `isOpen()`, `isClosed()`, `hasHeaderTitle(..)` ([closed](#check-that-a-dialog-or-notification-closed)) |

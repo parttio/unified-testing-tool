@@ -8,7 +8,7 @@ Most tests run everywhere. Some need what only one Testing Tool has: a real brow
 | needs one tool's own API | `@RequiresTestingTool(TestingTool.PLAYWRIGHT)` + `unwrap(..)` |
 | runs everywhere, with an extra check on one tool | `tryUnwrap(..)`, no annotation |
 | runs everywhere, with a browser-only step | `if (page.hasRealBrowser()) { … }` |
-| runs everywhere, on a view that asks the browser something with JavaScript | `@BrowserlessTestConfig(javaScriptHandlers = ..)` *(unreleased)* |
+| runs everywhere, on a view that asks the browser something with JavaScript | `@BrowserlessTestConfig(javaScriptHandlers = ..)` |
 
 On another Testing Tool, a test with `@RequiresBrowser` or `@RequiresTestingTool` is **skipped**, not failed.
 
@@ -25,8 +25,6 @@ An optional browser-only step:
 ```
 
 ## A view that waits for the browser's answer
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha10`. See [what is unreleased](../releases/unreleased.md).
 
 A view can ask the browser something with JavaScript, such as its address (`Page.fetchCurrentURL(..)`) or `executeJs(..).then(..)`. Browserless runs no JavaScript, so nobody answers and the view waits. The failure names the call:
 

@@ -42,7 +42,7 @@ Mark the three parts of the scenario with comments: `// given` sets the scene (o
 
 ### Opening the view in `@BeforeEach`
 
-When every test of a class starts in the same view, open it in a `@BeforeEach`. It gets the test's own page, so the test starts where it left off *(unreleased, [#1227](https://github.com/parttio/unified-testing-tool/issues/1227))*:
+When every test of a class starts in the same view, open it in a `@BeforeEach`. It gets the test's own page, so the test starts where it left off:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/OpenedBeforeEachTest.java:openedBeforeEach"

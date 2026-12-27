@@ -19,7 +19,7 @@ class LoginViewTest {
 }
 ```
 
-A test has one page ([#1227](https://github.com/parttio/unified-testing-tool/issues/1227), unreleased). Its constructor, `@BeforeEach`, test method and `@AfterEach` get the same one, and no other test does. The page opens when the first of them asks for it, and closes after the last `@AfterEach`.
+A test has one page ([#1227](https://github.com/parttio/unified-testing-tool/issues/1227)). Its constructor, `@BeforeEach`, test method and `@AfterEach` get the same one, and no other test does. The page opens when the first of them asks for it, and closes after the last `@AfterEach`.
 
 | `UnifiedPage` parameter of | Page |
 |---|---|
