@@ -34,15 +34,19 @@ public record SelectItems(List<Item> all, String value, boolean readOnly) {
 
     /** A JavaScript function that reads the {@code vaadin-select} it is given, for {@link #of}. */
     public static final String READ = """
-            select => ({
+            select => {
+              // without what the hidden attribute (Flow's setVisible(false)) or an inline style hides, as Browserless
+              const text = n => n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.hidden
+                  || (n.style && n.style.display === 'none') ? '' : [...n.childNodes].map(text).join('');
+              return ({
               value: select.value == null ? '' : String(select.value),
               readOnly: !!select.readonly,
               items: [...select.querySelectorAll('%s')].map(i => ({
                 label: i.getAttribute('label'),
-                text: i.textContent,
+                text: [...i.childNodes].map(text).join(''),
                 value: i.value == null ? '' : String(i.value),
                 disabled: !!i.disabled }))
-            })""".formatted(ITEMS);
+            }); }""".formatted(ITEMS);
 
     /** What {@link #READ} returned. */
     public static SelectItems of(Object read) {

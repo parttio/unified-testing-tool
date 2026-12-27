@@ -1,6 +1,7 @@
 package demo;
 
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
@@ -43,12 +44,15 @@ public class SelectView extends VerticalLayout {
         category.setValue("Books");
 
         // items drawn by a renderer, without an item label generator: a user reads the component's text
+        NativeButton hideNew = new NativeButton("Seen");
         Select<String> delivery = new Select<>();
         delivery.setLabel("Delivery");
         delivery.setRenderer(new ComponentRenderer<>(d -> {
-            Span internal = new Span(" (internal)"); // never sent to the browser
+            Span internal = new Span(" (internal)");
             internal.setVisible(false);
-            return new Div(new Span(d), new Span(" delivery"), internal);
+            Span fresh = new Span(" new");
+            hideNew.addClickListener(e -> fresh.setVisible(false));
+            return new Div(new Span(d), new Span(" delivery"), internal, fresh);
         }));
         delivery.setItems("Standard", "Express", "Drone");
         delivery.setItemEnabledProvider(d -> !"Drone".equals(d));
@@ -68,6 +72,6 @@ public class SelectView extends VerticalLayout {
         delivery.addValueChangeListener(
                 e -> heard.setText("Delivery " + e.getValue() + ", by the user: " + e.isFromClient()));
 
-        add(sort, perPage, category, delivery, currency, budget, heard);
+        add(sort, perPage, category, delivery, currency, budget, hideNew, heard);
     }
 }

@@ -940,7 +940,11 @@ public final class BrowserQueries {
                 value = r ? joined([norm(l ? l.textContent : r.label)]) : null;
               } else if (tag === 'vaadin-select') {
                 const b = e.querySelector(':scope > vaadin-select-value-button') || e._valueButton;
-                value = e.value == null || e.value === '' || !b ? null : joined([norm(b.textContent)]);
+                // without the parts of a rendered item that are hidden, as the select's items are read (#1224)
+                const shown = n => n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.hidden
+                    || (n.style && n.style.display === 'none') ? '' : [...n.childNodes].map(shown).join('');
+                value = e.value == null || e.value === '' || !b ? null
+                    : joined([norm([...b.childNodes].map(shown).join(''))]);
               } else if (tag === 'vaadin-list-box') {
                 const items = e.items || [...e.querySelectorAll(':scope > vaadin-item')];
                 const selected = Array.isArray(e.selectedValues) ? e.selectedValues

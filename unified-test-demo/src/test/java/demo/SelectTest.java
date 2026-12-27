@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedNativeButton;
 import com.vaadin.testing.unified.component.UnifiedSelect;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
@@ -101,12 +102,18 @@ class SelectTest {
     void picksARenderedItem(UnifiedPage page) {
         page.navigate(SelectView.class);
         UnifiedSelect delivery = page.find(UnifiedSelect.class).withLabel("Delivery");
-        assertThat(delivery).hasItems("Standard delivery", "Express delivery", "Drone delivery");
+        assertThat(delivery).hasItems("Standard delivery new", "Express delivery new", "Drone delivery new");
 
-        delivery.selectItem("Express delivery");
+        delivery.selectItem("Express delivery new");
 
-        assertThat(delivery).hasSelectedItem("Express delivery");
+        assertThat(delivery).hasSelectedItem("Express delivery new");
         assertThat(page.find(UnifiedSpan.class).withId("heard")).hasText("Delivery Express, by the user: true");
+
+        page.find(UnifiedNativeButton.class).withText("Seen").click(); // hides each item's "new" on the server
+
+        assertThat(delivery).hasItems("Standard delivery", "Express delivery", "Drone delivery");
+        delivery.selectItem("Standard delivery");
+        assertThat(delivery).hasSelectedItem("Standard delivery");
     }
 
     @Test
@@ -128,12 +135,12 @@ class SelectTest {
         UnifiedSelect delivery = page.find(UnifiedSelect.class).withLabel("Delivery");
 
         Throwable e = assertThrows(Throwable.class,
-                () -> delivery.withTimeout(Duration.ofSeconds(1)).selectItem("Drone delivery"));
+                () -> delivery.withTimeout(Duration.ofSeconds(1)).selectItem("Drone delivery new"));
 
-        assertTrue(messages(e).contains("“Drone delivery” is disabled"), messages(e));
+        assertTrue(messages(e).contains("“Drone delivery new” is disabled"), messages(e));
         assertThat(delivery).hasNoSelectedItem();
-        delivery.selectItem("Standard delivery"); // the drop-down isn't left in the way
-        assertThat(delivery).hasSelectedItem("Standard delivery");
+        delivery.selectItem("Standard delivery new"); // the drop-down isn't left in the way
+        assertThat(delivery).hasSelectedItem("Standard delivery new");
     }
 
     @Test
