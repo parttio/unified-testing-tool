@@ -20,6 +20,7 @@ import com.vaadin.testing.unified.component.UnifiedCheckbox;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedMultiSelectComboBox;
 import com.vaadin.testing.unified.component.UnifiedRadioButtonGroup;
+import com.vaadin.testing.unified.component.UnifiedSelect;
 import com.vaadin.testing.unified.component.UnifiedTabSheet;
 import com.vaadin.testing.unified.component.UnifiedDatePicker;
 import com.vaadin.testing.unified.component.UnifiedField;
@@ -68,6 +69,10 @@ public final class UnifiedAssertions {
         return new SingleSelectAssert(field, field::getSelectedItem, field::getItems);
     }
     public static SingleSelectAssert assertThat(UnifiedRadioButtonGroup field) {
+        return new SingleSelectAssert(field, field::getSelectedItem, field::getItems);
+    }
+
+    public static SingleSelectAssert assertThat(UnifiedSelect field) {
         return new SingleSelectAssert(field, field::getSelectedItem, field::getItems);
     }
     public static MultiSelectAssert assertThat(UnifiedMultiSelectComboBox field) { return new MultiSelectAssert(field); }
@@ -1026,7 +1031,7 @@ public final class UnifiedAssertions {
         CustomFieldAssert(com.vaadin.testing.unified.component.UnifiedCustomField field) { super(field); }
     }
 
-    /** A ComboBox or RadioButtonGroup. */
+    /** A ComboBox, Select or RadioButtonGroup. */
     public static final class SingleSelectAssert extends FieldAssert<SingleSelectAssert> {
         private final Supplier<String> selected;
         private final Supplier<List<String>> items;

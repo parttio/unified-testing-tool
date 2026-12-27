@@ -456,8 +456,8 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /**
-     * The component's state, read in the JVM: as the core reads it through the element, but the selected item of a
-     * Select or a ListBox, which has no selection access, by its item label generator, as a browser shows it.
+     * The component's state, read in the JVM: as the core reads it through the element, but the selected items of
+     * a ListBox, which has no selection access, by its item label generator, as a browser shows them.
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
     private static com.vaadin.testing.unified.spi.ElementFacts.State state(UnifiedElement e) {
@@ -467,8 +467,6 @@ final class BrowserlessSession implements AdapterSession {
             return state;
         }
         String value = switch (b.component()) {
-            case com.vaadin.flow.component.select.Select<?> select -> labels(select.getValue(),
-                    (com.vaadin.flow.component.ItemLabelGenerator) select.getItemLabelGenerator());
             case com.vaadin.flow.component.listbox.ListBoxBase<?, ?, ?> box -> labels(box.getValue(),
                     (com.vaadin.flow.component.ItemLabelGenerator) box.getItemLabelGenerator());
             default -> state.value();

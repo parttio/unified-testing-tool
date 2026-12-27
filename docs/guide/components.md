@@ -159,6 +159,20 @@ Items are named by the **label the user sees** (the item label generator's resul
 
 Selecting an item that doesn't exist fails with the list of items there are, e.g. `… [Finland, Germany, France]`.
 
+### Select
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha10`. See [what is unreleased](../releases/unreleased.md).
+
+A Flow `Select`, a drop-down without text input, is a `UnifiedSelect`, with the same methods and checks as a `UnifiedComboBox`:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/SelectTest.java:picksAnItem"
+```
+
+- An item's label is the one the select shows once it is picked: the item label generator's result, else the text of the item, also when a renderer draws it.
+- `clear()` picks the empty selection item, whatever its caption, so it needs `setEmptySelectionAllowed(true)`. That item is not one of `getItems()`, and `hasNoSelectedItem()` holds while it is selected.
+- Picking a disabled item, or any item of a read-only select, fails on every Testing Tool, as a user can't.
+
 ## Custom fields
 
 An application's own field built from other fields, a `CustomField`, is a `UnifiedCustomField`. `withLabel(..)` matches the custom field's own label, and `find(..)` on it reaches the fields inside it, which often have no label of their own:

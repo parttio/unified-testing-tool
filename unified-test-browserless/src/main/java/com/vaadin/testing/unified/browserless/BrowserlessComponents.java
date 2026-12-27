@@ -230,6 +230,15 @@ final class BrowserlessComponents {
         register(ComboBox.class, selection);
         register(MultiSelectComboBox.class, selection);
         register(RadioButtonGroup.class, selection);
+        register(com.vaadin.flow.component.select.Select.class, new Support() {
+            @Override
+            public Optional<Object> unwrap(Class<?> type, Component component, BrowserlessSession session) {
+                return type == SelectionAccess.class
+                        ? Optional.of(new BrowserlessSelectAccess(session,
+                                (com.vaadin.flow.component.select.Select<?>) component))
+                        : Optional.empty();
+            }
+        });
     }
 
     static {
