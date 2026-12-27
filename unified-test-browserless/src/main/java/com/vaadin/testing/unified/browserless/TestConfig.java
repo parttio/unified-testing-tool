@@ -14,6 +14,9 @@ import java.util.Set;
  * them (#1226): the enclosing classes of a nested test from the outermost in, the test class, then the test method,
  * each class after its superclasses. The later one wins; lookup services and JavaScript handlers add up. That
  * extension resolves them with JUnit, which an adapter doesn't use (ADR 0008).
+ * <p>
+ * One difference: for a {@code @Nested} class a test class inherits, the enclosing class is the one that declares it, as
+ * for {@code @BaseUrl} and {@code @Viewport}. {@link AdapterContext} doesn't tell the inheriting class.
  */
 final class TestConfig {
     private TestConfig() {}
@@ -40,16 +43,13 @@ final class TestConfig {
     }
 
     private static BrowserlessConfiguration declaredOn(AnnotatedElement element) {
-        BrowserlessTestConfig found = find(element, new HashSet<>());
-        if (found == null && element instanceof Class<?> type) {
-            for (Class<?> implemented : type.getInterfaces()) {
-                found = found == null ? find(implemented, new HashSet<>()) : found;
-            }
-        }
-        return BrowserlessConfiguration.from(found);
+        return BrowserlessConfiguration.from(find(element, new HashSet<>()));
     }
 
-    /** The element's own annotation, or the one an annotation of the project's on it carries. */
+    /**
+     * The element's own annotation, or the one an annotation of the project's on it carries, or for a class or an
+     * interface, the first its interfaces and theirs have.
+     */
     private static BrowserlessTestConfig find(AnnotatedElement element, Set<Class<?>> seen) {
         BrowserlessTestConfig own = element.getDeclaredAnnotation(BrowserlessTestConfig.class);
         if (own != null) {
@@ -61,6 +61,14 @@ final class TestConfig {
                 BrowserlessTestConfig carried = find(type, seen);
                 if (carried != null) {
                     return carried;
+                }
+            }
+        }
+        if (element instanceof Class<?> type && !type.isAnnotation()) {
+            for (Class<?> extended : type.getInterfaces()) {
+                BrowserlessTestConfig inherited = find(extended, seen);
+                if (inherited != null) {
+                    return inherited;
                 }
             }
         }

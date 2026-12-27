@@ -44,6 +44,10 @@ class TestConfigTest {
 
     static class Implements implements Configured {}
 
+    interface ExtendsConfigured extends Configured {}
+
+    static class ImplementsIndirectly implements ExtendsConfigured {}
+
     @Test
     void mergesFromTheEnclosingClassToTheMethod() throws Exception {
         assertEquals(Map.of("base", "base", "test", "test", "nested", "nested", "method", "method"),
@@ -61,6 +65,7 @@ class TestConfigTest {
     void readsAComposedAnnotationAndAnInterface() throws Exception {
         assertEquals(Map.of("carried", "yes"), properties(Composed.class, null));
         assertEquals(Map.of("carried", "by an interface"), properties(Implements.class, null));
+        assertEquals(Map.of("carried", "by an interface"), properties(ImplementsIndirectly.class, null));
     }
 
     @Test

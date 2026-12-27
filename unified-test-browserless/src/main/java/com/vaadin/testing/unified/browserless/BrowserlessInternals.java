@@ -51,6 +51,8 @@ final class BrowserlessInternals {
             "isWaitingForResult");
     private static final Method EXPRESSION = optional("com.vaadin.browserless.ExecutedJavaScript$Execution",
             "getExpression");
+    private static final Method ELEMENT = optional("com.vaadin.browserless.ExecutedJavaScript$Execution",
+            "getElement");
 
     private BrowserlessInternals() {
     }
@@ -65,13 +67,18 @@ final class BrowserlessInternals {
         return (Iterable<Component>) call(WALK_ALL, root);
     }
 
-    /** The JavaScript sent to the window whose result the application still waits for, in order; none on 25.3. */
+    /**
+     * The JavaScript sent to the window whose result the application still waits for, in order; none on 25.3. A call
+     * on an element no longer in the page, such as one of a view the user left, doesn't count.
+     */
     static List<String> waitingJavaScript(BrowserlessUIContext window) {
         if (EXECUTED_JAVA_SCRIPT == null) {
             return List.of();
         }
         List<?> executions = (List<?>) callOn(callOn(window, EXECUTED_JAVA_SCRIPT), EXECUTIONS);
-        return executions.stream().filter(e -> (boolean) callOn(e, WAITING)).map(e -> (String) callOn(e, EXPRESSION))
+        return executions.stream().filter(e -> (boolean) callOn(e, WAITING))
+                .filter(e -> ((Element) callOn(e, ELEMENT)).getNode().isAttached())
+                .map(e -> (String) callOn(e, EXPRESSION))
                 .toList();
     }
 

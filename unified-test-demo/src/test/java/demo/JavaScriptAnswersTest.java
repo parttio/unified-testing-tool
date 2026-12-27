@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.vaadin.browserless.BrowserlessTestConfig;
+import com.vaadin.browserless.BrowserlessUIContext;
 import com.vaadin.testing.unified.RequiresTestingTool;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.UnifiedAssertionError;
@@ -72,6 +73,15 @@ class JavaScriptAnswersTest {
             assertEquals(List.of("  Waiting       for the browser's answer to “return this.ownerDocument.title”."
                     + " Browserless runs no JavaScript: answer it with a JavaScriptHandler in @BrowserlessTestConfig"),
                     waitingLines(page));
+        }
+
+        @Test
+        @DisplayName("A failure doesn't name a component's call once the user left its view")
+        void notAViewTheUserLeft(UnifiedPage page) {
+            page.navigate(ShareView.class);
+            page.find(UnifiedButton.class).withText("Title").click();
+            page.unwrap(BrowserlessUIContext.class).getUI().navigate(WelcomeView.class);
+            assertEquals(List.of(), waitingLines(page));
         }
 
         @Test

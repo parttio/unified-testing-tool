@@ -48,9 +48,10 @@ Then register it with Browserless Test's own annotation. The test doesn't change
 --8<-- "unified-test-demo/src/test/java/demo/ShareViewTest.java:registersAHandler"
 ```
 
-- On a base class or an interface, `@BrowserlessTestConfig` covers every test class that extends or implements it; on a test method, that test. Handlers add up.
-- Its feature flags and application properties apply too, on Vaadin 25.3 as well.
+- On a base class or an interface, `@BrowserlessTestConfig` covers every test class that extends or implements it; on a test method, that test. Handlers add up. For a `@Nested` class that a test class inherits, put it on the class that declares the nested one.
+- Its feature flags and application properties apply too, on Vaadin 25.3 as well, but on Browserless only: in a browser, configure the application itself.
 - A test opened with [`UnifiedTest`](other-test-runners.md), such as a Cucumber scenario, has no test class, so it has no place for the annotation.
+- The `Waiting` line lists every call of the page nobody answered, except those of components that left it.
 - On Vaadin 25.3 there is no `JavaScriptHandler`, and the failure has no `Waiting` line.
 
 To check what a view sent, or to answer one call by hand, use the [Escape Hatch](#the-escape-hatch): `page.unwrap(BrowserlessUIContext.class).getExecutedJavaScript()`, in a test with `@RequiresTestingTool(TestingTool.BROWSERLESS)`.
