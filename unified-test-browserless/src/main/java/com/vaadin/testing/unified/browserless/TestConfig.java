@@ -16,7 +16,7 @@ import java.util.Set;
  * extension resolves them with JUnit, which an adapter doesn't use (ADR 0008).
  * <p>
  * One difference: for a {@code @Nested} class a test class inherits, the enclosing class is the one that declares it, as
- * for {@code @BaseUrl} and {@code @Viewport}. {@link AdapterContext} doesn't tell the inheriting class.
+ * for {@code @BaseUrl}. {@link AdapterContext} doesn't tell the inheriting class.
  */
 final class TestConfig {
     private TestConfig() {}
