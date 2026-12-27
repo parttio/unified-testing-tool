@@ -161,7 +161,7 @@ Selecting an item that doesn't exist fails with the list of items there are, e.g
 
 ### Typing into a combo box
 
-*(unreleased)* `typeText(..)` types a text and leaves the field, as a user does to enter a value the combo box doesn't list. The application's `CustomValueSetEvent` listener runs:
+`typeText(..)` types a text and leaves the field, as a user does to enter a value the combo box doesn't list. The application's `CustomValueSetEvent` listener runs:
 
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ComboBoxTypingTest.java:typesACustomValue"
@@ -178,8 +178,6 @@ A text that names an item, in any case, picks the item instead, and an empty tex
 An action on another component, a hover included, leaves the combo box first, as a user's click does: it takes the text as `typeText(..)` does, or drops it when it doesn't allow custom values. `pressKey("Enter")` on the combo box commits the text, and `pressKey("Escape")` drops it; for a text that names an item, the first Escape only takes the highlight off the item, and a second one drops the text.
 
 ### Select
-
-> **Unreleased:** on `main`, not in `0.1.0-alpha10`. See [what is unreleased](../releases/unreleased.md).
 
 A Flow `Select`, a drop-down without text input, is a `UnifiedSelect`, with the same methods and checks as a `UnifiedComboBox`:
 
