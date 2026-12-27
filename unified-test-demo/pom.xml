@@ -173,6 +173,26 @@
                 <demo.test.excludedGroups>launched-only</demo.test.excludedGroups>
             </properties>
         </profile>
+        <!-- with -Dvaadin.version=25.3.x: leaves out the tests that use Browserless Test 25.4's JavaScriptHandler, which
+             25.3 lacks, so they don't compile there (#1226) -->
+        <profile>
+            <id>oldest-vaadin</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <testExcludes>
+                                <testExclude>demo/BrowserAddress.java</testExclude>
+                                <testExclude>demo/JavaScriptAnswersTest.java</testExclude>
+                                <testExclude>demo/ShareViewTest.java</testExclude>
+                            </testExcludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!-- the browser test runs against a production frontend bundle: mvn test -Pproduction-frontend ... -->
         <profile>
             <id>production-frontend</id>

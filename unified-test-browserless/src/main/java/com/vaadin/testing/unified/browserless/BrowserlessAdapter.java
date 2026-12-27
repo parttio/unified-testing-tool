@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.browserless.BrowserlessApplicationContext;
+import com.vaadin.browserless.BrowserlessConfiguration;
 import com.vaadin.testing.unified.TestingTool;
 import com.vaadin.testing.unified.spi.AdapterContext;
 import com.vaadin.testing.unified.spi.AdapterSession;
@@ -42,6 +43,7 @@ public final class BrowserlessAdapter implements TestingToolAdapter {
         Optional<String[]> configured = context.configuration(VIEW_PACKAGES)
                 .map(v -> Arrays.stream(v.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new));
 
+        BrowserlessConfiguration config = TestConfig.of(context);
         Optional<Object> spring = context.springContext();
         if (spring.isPresent()) {
             if (!SpringSupport.hasBrowserlessSpring()) {
@@ -50,12 +52,13 @@ public final class BrowserlessAdapter implements TestingToolAdapter {
                         + " nothing is injected into them. Add the test dependency"
                         + " com.vaadin:browserless-test-spring (its version is in unified-test-bom).");
             }
-            return BrowserlessSpringSupport.open(spring.get(), configured.orElse(null), testPackage);
+            return BrowserlessSpringSupport.open(spring.get(), configured.orElse(null), testPackage, config);
         }
         String[] viewPackages = configured.or(() -> testPackage.map(p -> new String[] { p }))
                 .orElseThrow(() -> new IllegalStateException("Browserless can't tell where the views are: this test has"
                         + " no test class and no Spring context. Set " + VIEW_PACKAGES + " to their packages."));
-        BrowserlessApplicationContext app = BrowserlessApplicationContext.create(viewPackages);
+        BrowserlessApplicationContext app = BrowserlessApplicationContext.create(
+                builder -> builder.withViewPackages(viewPackages).withConfiguration(config));
         return new BrowserlessSession(app, app.newUser());
     }
 }

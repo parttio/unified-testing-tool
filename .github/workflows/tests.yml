@@ -157,7 +157,7 @@ jobs:
         run: mvn -B -ntp install -DskipTests -pl unified-test-demo -am
       # the demo alone, so it takes the adapter installed above and not one compiled against the oldest Vaadin
       - name: Demo tests
-        run: mvn -B -ntp test -pl unified-test-demo -Dvaadin.version="$OLDEST_VAADIN" -Dspring-boot.version="$OLDEST_SPRING_BOOT"
+        run: mvn -B -ntp test -pl unified-test-demo -Poldest-vaadin -Dvaadin.version="$OLDEST_VAADIN" -Dspring-boot.version="$OLDEST_SPRING_BOOT"
       - name: The adapter's own tests
         run: mvn -B -ntp test -pl unified-test-browserless -Dvaadin.version="$OLDEST_VAADIN" -Dspring-boot.version="$OLDEST_SPRING_BOOT"
       - name: Upload test reports

@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * One window of one user on Browserless. The page injected into the test owns the application; windows
@@ -185,6 +187,19 @@ final class BrowserlessSession implements AdapterSession {
             session.getErrorHandler().error(new com.vaadin.flow.server.ErrorEvent(e));
             window().roundTrip();
         }
+    }
+
+    /** How Flow sends {@code Element.executeJs(..)}: the application's script, with the element as {@code this}. */
+    private static final Pattern ON_ELEMENT = Pattern.compile(
+            "return \\(async function\\(\\) \\{(.*)}\\)\\.apply\\(\\$\\d+\\);?", Pattern.DOTALL);
+
+    /** The JavaScript calls nobody answered (#1226): Browserless runs none, so their result never comes by itself. */
+    @Override
+    public List<String> waitingJavaScript() {
+        return BrowserlessInternals.waitingJavaScript(window()).stream().map(expression -> {
+            Matcher onElement = ON_ELEMENT.matcher(expression.strip());
+            return onElement.matches() ? onElement.group(1) : expression;
+        }).toList();
     }
 
     private static boolean thrownByBrowserless(Throwable e) {

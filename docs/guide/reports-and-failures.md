@@ -44,6 +44,7 @@ Changing a person's email updates the grid
 | `In step` | the `page.step(..)` names it was in, outermost first |
 | `Expected` | what the lookup or assertion wanted, in words |
 | `Found` | `none`; several matches (`2: …`, each with where it is); `1, but disabled` (or hidden, read-only, covered by an open dialog); or, for an assertion, the values it saw while waiting |
+| `Waiting` *(unreleased)* | on Browserless, the JavaScript calls whose answer the view still waits for ([A view that waits for the browser's answer](tool-specific.md#a-view-that-waits-for-the-browsers-answer)) |
 | `Changed by` | what the last action before the failure changed on the page, its View Changes, `only what it typed` when its only change is the value it typed, or `nothing` |
 | `Nearby` | the Near Misses: components the lookup almost matched |
 | `Did you mean` | the lookup you probably meant, when one Near Miss is clearly best |
