@@ -38,7 +38,8 @@ public record SelectItems(List<Item> all, String value, boolean readOnly) {
               value: select.value == null ? '' : String(select.value),
               readOnly: !!select.readonly,
               items: [...select.querySelectorAll('%s')].map(i => ({
-                label: (i.getAttribute('label') || i.textContent).replace(/\\s+/g, ' ').trim(),
+                label: i.getAttribute('label'),
+                text: i.textContent,
                 value: i.value == null ? '' : String(i.value),
                 disabled: !!i.disabled }))
             })""".formatted(ITEMS);
@@ -49,10 +50,21 @@ public record SelectItems(List<Item> all, String value, boolean readOnly) {
         List<Item> items = new ArrayList<>();
         for (Object o : (List<?>) select.get("items")) {
             Map<?, ?> item = (Map<?, ?>) o;
-            items.add(new Item(items.size(), (String) item.get("label"), (String) item.get("value"),
+            items.add(new Item(items.size(), label((String) item.get("label"), (String) item.get("text")),
+                    (String) item.get("value"),
                     Boolean.TRUE.equals(item.get("disabled"))));
         }
         return new SelectItems(items, (String) select.get("value"), Boolean.TRUE.equals(select.get("readOnly")));
+    }
+
+    /**
+     * An item's label: its {@code label} attribute as it is, else its text, with the white space of its markup
+     * collapsed. A no-break space stays, as in a combo box's label: {@code 10,00 €} as Java formats it is picked by the
+     * same string on every Testing Tool.
+     */
+    public static String label(String attribute, String text) {
+        return attribute != null && !attribute.isEmpty() ? attribute
+                : text.replaceAll("[ \\t\\n\\r\\f]+", " ").replaceAll("^ | $", "");
     }
 
     /** The labels to pick from: every item's but the empty selection item's. */

@@ -47,6 +47,26 @@ final class ElementText {
         return text.toString();
     }
 
+    /**
+     * The {@code textContent} a browser has: {@link #of} without the elements made invisible on the server, whose text
+     * Flow never sends, but with those a style hides (#1224). Not normalized.
+     */
+    static String sent(Element e) {
+        if (e.isTextNode()) {
+            return e.getText();
+        }
+        if (!e.isVisible()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        String html = e.getProperty("innerHTML");
+        if (html != null) {
+            appendMarkup(Jsoup.parseBodyFragment(html).body(), text, false, false);
+        }
+        e.getChildren().forEach(child -> text.append(sent(child)));
+        return text.toString();
+    }
+
     private static void append(Element e, StringBuilder text, boolean visibleOnly, boolean apart) {
         if (e.isTextNode()) {
             text.append(e.getText());

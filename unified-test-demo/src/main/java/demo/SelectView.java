@@ -45,7 +45,11 @@ public class SelectView extends VerticalLayout {
         // items drawn by a renderer, without an item label generator: a user reads the component's text
         Select<String> delivery = new Select<>();
         delivery.setLabel("Delivery");
-        delivery.setRenderer(new ComponentRenderer<>(d -> new Div(new Span(d), new Span(" delivery"))));
+        delivery.setRenderer(new ComponentRenderer<>(d -> {
+            Span internal = new Span(" (internal)"); // never sent to the browser
+            internal.setVisible(false);
+            return new Div(new Span(d), new Span(" delivery"), internal);
+        }));
         delivery.setItems("Standard", "Express", "Drone");
         delivery.setItemEnabledProvider(d -> !"Drone".equals(d));
 
@@ -55,12 +59,15 @@ public class SelectView extends VerticalLayout {
         currency.setValue("EUR");
         currency.setReadOnly(true);
 
+        // as Java formats a price in many locales: a no-break space before the euro sign
+        Select<String> budget = new Select<>("Budget", "10,00\u00a0€", "20,00\u00a0€");
+
         sort.addValueChangeListener(e -> heard.setText("Sort " + e.getValue() + ", by the user: " + e.isFromClient()));
         category.addValueChangeListener(
                 e -> heard.setText("Category " + e.getValue() + ", by the user: " + e.isFromClient()));
         delivery.addValueChangeListener(
                 e -> heard.setText("Delivery " + e.getValue() + ", by the user: " + e.isFromClient()));
 
-        add(sort, perPage, category, delivery, currency, heard);
+        add(sort, perPage, category, delivery, currency, budget, heard);
     }
 }

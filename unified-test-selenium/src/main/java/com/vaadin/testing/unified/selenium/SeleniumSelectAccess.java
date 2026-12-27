@@ -43,9 +43,9 @@ final class SeleniumSelectAccess implements SelectionAccess {
 
     private void pick(SelectItems.Item item) {
         if (!Boolean.TRUE.equals(session.js("return !!arguments[0].opened;", element))) {
-            click(element.findElement(By.cssSelector("vaadin-select-value-button")));
+            click(SeleniumSession.stale(() -> element.findElement(By.cssSelector("vaadin-select-value-button"))));
         }
-        click(element.findElements(By.cssSelector(SelectItems.ITEMS)).get(item.index()));
+        click(SeleniumSession.stale(() -> element.findElements(By.cssSelector(SelectItems.ITEMS))).get(item.index()));
         // the drop-down's closing animation covers what is below it (#983)
         SeleniumSelectionAccess.awaitDropDownClosed(session, element);
     }

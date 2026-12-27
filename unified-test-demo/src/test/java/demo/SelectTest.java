@@ -110,6 +110,18 @@ class SelectTest {
     }
 
     @Test
+    @DisplayName("A budget is picked by the label Java formatted, no-break space included")
+    void picksALabelWithANoBreakSpace(UnifiedPage page) {
+        page.navigate(SelectView.class);
+        UnifiedSelect budget = page.find(UnifiedSelect.class).withLabel("Budget");
+
+        budget.selectItem("20,00\u00a0€");
+
+        assertThat(budget).hasSelectedItem("20,00\u00a0€");
+        assertThat(budget).hasItems("10,00\u00a0€", "20,00\u00a0€");
+    }
+
+    @Test
     @DisplayName("Drone delivery is offered but disabled, so the user can't pick it")
     void aDisabledItemCannotBePicked(UnifiedPage page) {
         page.navigate(SelectView.class);
@@ -130,8 +142,10 @@ class SelectTest {
         page.navigate(SelectView.class);
         UnifiedSelect currency = page.find(UnifiedSelect.class).withLabel("Currency");
 
-        assertThrows(Throwable.class, () -> currency.withTimeout(Duration.ofSeconds(1)).selectItem("USD"));
+        Throwable e = assertThrows(Throwable.class,
+                () -> currency.withTimeout(Duration.ofSeconds(1)).selectItem("USD"));
 
+        assertTrue(messages(e).contains("is read-only"), messages(e));
         assertThat(currency).hasSelectedItem("EUR");
         assertThat(currency).hasItems("EUR", "USD");
     }

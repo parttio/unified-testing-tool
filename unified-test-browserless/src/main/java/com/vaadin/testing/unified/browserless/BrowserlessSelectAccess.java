@@ -34,7 +34,7 @@ final class BrowserlessSelectAccess implements SelectionAccess {
 
     private static String label(Element item) {
         String label = item.getAttribute(Select.LABEL_ATTRIBUTE);
-        return (label == null || label.isEmpty() ? ElementText.of(item) : label).replaceAll("\\s+", " ").strip();
+        return SelectItems.label(label, ElementText.sent(item));
     }
 
     @Override
