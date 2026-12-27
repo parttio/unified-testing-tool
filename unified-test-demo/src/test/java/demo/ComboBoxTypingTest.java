@@ -276,6 +276,45 @@ class ComboBoxTypingTest {
         assertThat(city).hasSelectedItem("Turku");
     }
 
+    @Test
+    @DisplayName("Escape on a text that names an item: the first takes its highlight off, the second drops the text")
+    void escapeOnAnItem(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+        UnifiedComboBox country = page.find(UnifiedComboBox.class).withLabel("Country");
+        UnifiedComboBox region = page.find(UnifiedComboBox.class).withLabel("Region without auto-open");
+        UnifiedButton save = page.find(UnifiedButton.class).withText("Save");
+
+        country.typeFilter("France");
+        country.element().pressKey("Escape");
+        country.element().pressKey("Escape");
+        save.click();
+        assertThat(country).hasNoSelectedItem();
+
+        region.typeFilter("Lapland");
+        region.element().pressKey("Escape");
+        save.click();
+        assertThat(region).hasNoSelectedItem();
+
+        country.typeFilter("France");
+        country.element().pressKey("Escape");
+        country.element().pressKey("Enter");
+        assertThat(country).hasNoSelectedItem();
+        save.click();
+        assertThat(country).hasSelectedItem("France");
+
+        UnifiedComboBox city = page.find(UnifiedComboBox.class).withLabel("City");
+        city.typeFilter("Turku");
+        city.element().pressKey("Escape");
+        city.element().pressKey("Enter");
+        save.click();
+        assertThat(city).hasNoSelectedItem();
+        assertEquals("Nothing added", text(page, "added"));
+
+        city.typeFilter("Oulu");
+        page.pressKey("Shift+Tab");
+        assertThat(page.find(UnifiedSpan.class).withId("added")).hasText("New city Oulu");
+    }
+
     private static String text(UnifiedPage page, String id) {
         return page.find(UnifiedSpan.class).withId(id).getText();
     }

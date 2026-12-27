@@ -18,6 +18,8 @@ final class BrowserlessTypedText<T> {
     private final String text;
     /** Whether the drop-down is open: only then does the combo box pick an item by a part of its label. */
     private final boolean opened;
+    /** Whether Escape took the highlight off the item the text picks: the item is then only picked by its name. */
+    private boolean highlightOff;
 
     private BrowserlessTypedText(BrowserlessSession session, ComboBox<T> combo, String text, boolean opened) {
         this.session = session;
@@ -65,16 +67,36 @@ final class BrowserlessTypedText<T> {
         }
     }
 
-    /** What the web component does with its text when it is left, or on Enter. */
+    /** What the web component does with its text when it is left, or on an Enter it takes. */
     void commit() {
         Optional<T> item = text.isEmpty() ? Optional.empty() : match();
-        if (text.isEmpty() || item.isPresent()) {
+        if (text.isEmpty() || item.isPresent() && !(highlightOff && combo.isAllowCustomValue())) {
             tester().pick(item.orElse(null));
             BrowserlessCustomFields.changed(combo);
-        } else if (combo.isAllowCustomValue() && !namesSelected()) {
+        } else if (combo.isAllowCustomValue() && item.isEmpty() && !namesSelected()) {
             BrowserlessInternals.fireCustomValueSet(combo, text);
         }
         forget();
+    }
+
+    /** Whether Enter commits the text; the web component ignores Enter on a text it doesn't take. */
+    boolean isTakenByEnter() {
+        return isTaken() && (!highlightOff || text.isEmpty() || combo.isAllowCustomValue() || namesSelected());
+    }
+
+    /**
+     * Escape: the first one only takes the highlight off the item the text picks, when the drop-down opens by itself;
+     * otherwise it drops the text.
+     *
+     * @return whether the text is dropped
+     */
+    boolean escape() {
+        if (combo.isAutoOpen() && !highlightOff && !text.isEmpty() && match().isPresent()) {
+            highlightOff = true;
+            return false;
+        }
+        forget();
+        return true;
     }
 
     /** Drops the text: the combo box offers every item again. */
@@ -83,14 +105,6 @@ final class BrowserlessTypedText<T> {
         if (combo.isAttached() && tester().isUsable()) {
             tester().setFilter("");
         }
-    }
-
-    /**
-     * Whether Escape drops the text. A combo box of its items only keeps a text that names one of them: the first
-     * Escape only takes the highlight off the item.
-     */
-    boolean isDroppedByEscape() {
-        return combo.isAllowCustomValue() || named().isEmpty();
     }
 
     /** Whether the text is the label of the item selected, in any case, which the combo box may not offer. */
@@ -104,7 +118,7 @@ final class BrowserlessTypedText<T> {
      */
     private Optional<T> match() {
         Optional<T> named = named();
-        if (named.isPresent() || !opened) {
+        if (named.isPresent() || !opened || highlightOff) {
             return named;
         }
         List<T> offered = tester().getSuggestionItems();

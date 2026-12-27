@@ -173,7 +173,7 @@ final class BrowserlessSession implements AdapterSession {
 
     /**
      * A key pressed in a combo box a filter was typed into, which the web component handles in a browser: Enter commits
-     * the text, unless the combo box doesn't take it, Escape drops it, Tab leaves the field.
+     * the text, unless the combo box doesn't take it, Escape drops it or takes the highlight off its item, Tab leaves the field.
      *
      * @return whether the combo box keeps the key to itself: it closes its drop-down, and nothing around it hears it
      */
@@ -183,22 +183,22 @@ final class BrowserlessSession implements AdapterSession {
         }
         BrowserlessTypedText<?> typed = typedFilter;
         switch (key) {
-            case "Tab" -> takeTypedFilter().leave();
+            case "Tab", "Shift+Tab" -> takeTypedFilter().leave();
             case "Enter" -> {
-                if (typed.isTaken()) {
+                if (typed.isTakenByEnter()) {
                     takeTypedFilter().commit();
                 }
             }
             case "Escape" -> {
-                if (typed.isDroppedByEscape()) {
-                    takeTypedFilter().forget();
+                if (typed.escape()) {
+                    takeTypedFilter();
                 }
             }
             default -> {
                 return false;
             }
         }
-        return !"Tab".equals(key);
+        return !key.endsWith("Tab");
     }
 
     @Override
