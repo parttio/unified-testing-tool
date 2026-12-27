@@ -134,6 +134,15 @@ public interface AdapterSession extends AutoCloseable {
     default void settle() {
     }
 
+    /**
+     * Called before every user action, with the element it acts on: a combo box the test typed a filter into
+     * ({@link SelectionAccess#typeFilter}) is left, as a user's click elsewhere leaves it, unless the action is on that
+     * combo box itself. It then takes the text as {@link SelectionAccess#typeText} does, or drops it (#1225). The
+     * default does nothing, for a Testing Tool that types no filter.
+     */
+    default void leaveTypedFilter(UnifiedElement actedOn) {
+    }
+
     void pressKey(String key);
     void screenshot(Path file);
 

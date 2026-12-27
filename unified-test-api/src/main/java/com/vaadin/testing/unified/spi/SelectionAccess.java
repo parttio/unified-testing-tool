@@ -31,6 +31,23 @@ public interface SelectionAccess {
         return false;
     }
 
+    /**
+     * Combo box only: types the text and commits it as leaving the field does. An item with that label, in any case,
+     * is picked; an empty text empties the field; any other text is a custom value. False, with the field left as it
+     * was, when the field takes no custom value and the text finds no item. The default: not supported.
+     */
+    default boolean typeText(String text) {
+        throw new UnsupportedOperationException("This Testing Tool can't type text into a selection field");
+    }
+
+    /**
+     * Combo box only: types the text without committing it, and leaves the drop-down open: {@link #items()} then
+     * reads the items the text finds. The default: not supported.
+     */
+    default void typeFilter(String text) {
+        throw new UnsupportedOperationException("This Testing Tool can't type a filter into a selection field");
+    }
+
     /** Multi selection only: removes the item from the selection. */
     void deselect(String label);
 

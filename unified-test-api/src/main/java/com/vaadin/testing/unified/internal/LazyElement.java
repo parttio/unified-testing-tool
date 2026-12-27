@@ -287,6 +287,7 @@ public final class LazyElement implements UnifiedElement {
                 return ready.test(e) ? e : null;
             }, () -> LookupFailures.notUsable(this));
             try {
+                run.session().leaveTypedFilter(element);
                 body.accept(element);
             } catch (com.vaadin.testing.unified.spi.StaleElementException | UnsupportedOperationException e) {
                 throw e;

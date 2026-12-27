@@ -1,5 +1,6 @@
 package com.vaadin.testing.unified.internal.selection;
 
+import com.vaadin.testing.unified.UnifiedElement;
 import com.vaadin.testing.unified.UnifiedWrapper;
 import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.Wrappers;
@@ -86,6 +87,36 @@ public final class SelectionSupport {
                 throw new IllegalStateException("Selection could not be cleared in " + element.describe());
             }
         });
+    }
+
+    /** Types a text into a combo box and leaves it; fails when the combo box drops the text (#1225). */
+    public static void typeText(UnifiedWrapper field, String text) {
+        LazyElement element = Wrappers.lazyElementOf(field);
+        element.act("type \"" + text + "\" in", e -> {
+            requireEditable(element, e);
+            if (!e.unwrap(SelectionAccess.class).typeText(text)) {
+                throw element.run().failure(FailureParts.of("“" + text + "” accepted by "
+                        + StepTarget.of(element).renderWithScope(),
+                        "no such item, and the combo box doesn't allow custom values"), null);
+            }
+        });
+    }
+
+    /** Types a filter into a combo box, its drop-down left open (#1225). */
+    public static void typeFilter(UnifiedWrapper field, String text) {
+        LazyElement element = Wrappers.lazyElementOf(field);
+        element.act("type the filter \"" + text + "\" in", e -> {
+            requireEditable(element, e);
+            e.unwrap(SelectionAccess.class).typeFilter(text);
+        });
+    }
+
+    /** A user can't type into a read-only field; a Testing Tool may drop the keys without a word. */
+    private static void requireEditable(LazyElement element, UnifiedElement e) {
+        if (Boolean.TRUE.equals(e.getPropertyBoolean("readonly"))) {
+            throw element.run().failure(FailureParts.of(StepTarget.of(element).renderWithScope()
+                    + " to type into", "it is read-only"), null);
+        }
     }
 
     /** {@code Expected  item “Large” selected in combo box “Size”}, {@code Found  “Small”}. */

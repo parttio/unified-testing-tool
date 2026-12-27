@@ -49,6 +49,30 @@ final class PlaywrightSession implements AdapterSession {
     /** How fast this window acts: the test's own speed unless a Product Video slows it (#1101). */
     private final PlaywrightPace pace = new PlaywrightPace();
 
+    /** The combo box the test typed a filter into and hasn't left yet (#1225), or null. */
+    private PlaywrightSelectionAccess typedFilter;
+
+    void typedFilter(PlaywrightSelectionAccess comboBox) {
+        typedFilter = comboBox;
+    }
+
+    /**
+     * Whether a combo box may still be open with a filter the test typed; no longer after this. Only then does a pick
+     * ask the browser, so that the others cost no round trip more.
+     */
+    boolean takeTypedFilter() {
+        boolean typed = typedFilter != null;
+        typedFilter = null;
+        return typed;
+    }
+
+    @Override
+    public void leaveTypedFilter(UnifiedElement actedOn) {
+        if (typedFilter != null && typedFilter.leaveFor(((PlaywrightElement) actedOn).locator())) {
+            typedFilter = null;
+        }
+    }
+
     /** How fast this window acts (#1101). */
     PlaywrightPace pace() {
         return pace;

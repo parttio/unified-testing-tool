@@ -159,6 +159,24 @@ Items are named by the **label the user sees** (the item label generator's resul
 
 Selecting an item that doesn't exist fails with the list of items there are, e.g. `… [Finland, Germany, France]`.
 
+### Typing into a combo box
+
+*(unreleased)* `typeText(..)` types a text and leaves the field, as a user does to enter a value the combo box doesn't list. The application's `CustomValueSetEvent` listener runs:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/ComboBoxTypingTest.java:typesACustomValue"
+```
+
+A text that names an item, in any case, picks the item instead, and an empty text empties the combo box. When the combo box doesn't allow custom values and has no such item, the test fails and says so. To pick an item, prefer `selectItem(..)`.
+
+`typeFilter(..)` types a text and stays in the field: the drop-down is open with the items the text finds, and nothing is chosen yet. Use it for a combo box that loads its items by what was typed, here from the fourth character on:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/ComboBoxTypingTest.java:typesAFilter"
+```
+
+An action on another component leaves the combo box first, as a user's click does: it takes the text as `typeText(..)` does, or drops it when it doesn't allow custom values.
+
 ## Custom fields
 
 An application's own field built from other fields, a `CustomField`, is a `UnifiedCustomField`. `withLabel(..)` matches the custom field's own label, and `find(..)` on it reaches the fields inside it, which often have no label of their own:

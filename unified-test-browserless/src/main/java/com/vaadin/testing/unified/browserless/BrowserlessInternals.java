@@ -82,6 +82,17 @@ final class BrowserlessInternals {
         call(FIRE_DOM_EVENT_WITH_DATA, component, eventName, data);
     }
 
+    /** Fires a combo box's {@code custom-value-set}, whose {@code event.detail} is the text (#1225). */
+    static void fireCustomValueSet(Component component, String text) {
+        if (DISPATCH != null) {
+            callOn(call(DISPATCH, component.getElement(), "custom-value-set", Map.of("detail", text)), FIRE);
+            return;
+        }
+        ObjectNode data = JacksonUtils.createObjectNode();
+        data.put("event.detail", text);
+        call(FIRE_DOM_EVENT_WITH_DATA, component, "custom-value-set", data);
+    }
+
     static void fireShortcut(Component component, Key key, Key... modifiers) {
         call(FIRE_SHORTCUT, component, key, modifiers);
     }

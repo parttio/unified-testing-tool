@@ -157,6 +157,32 @@ final class BrowserlessSession implements AdapterSession {
         return this;
     }
 
+    /** The filter typed into a combo box the test hasn't left yet (#1225), or null. */
+    private BrowserlessTypedText typedFilter;
+
+    void typedFilter(BrowserlessTypedText typed) {
+        typedFilter = typed;
+    }
+
+    /** The filter typed into the combo box the test now acts on, or null: the caller commits or drops it. */
+    BrowserlessTypedText takeTypedFilter() {
+        BrowserlessTypedText typed = typedFilter;
+        typedFilter = null;
+        return typed;
+    }
+
+    @Override
+    public void leaveTypedFilter(UnifiedElement actedOn) {
+        if (typedFilter == null || typedFilter.isIn(((BrowserlessElement) actedOn).component())) {
+            return;
+        }
+        BrowserlessTypedText typed = takeTypedFilter();
+        act(() -> {
+            typed.leave();
+            window().roundTrip();
+        });
+    }
+
     /** This session's pointer: where a hover rests. */
     BrowserlessPointer pointer() {
         return pointer;

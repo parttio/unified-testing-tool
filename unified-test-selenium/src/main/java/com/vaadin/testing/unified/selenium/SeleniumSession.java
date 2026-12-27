@@ -246,6 +246,30 @@ final class SeleniumSession implements AdapterSession {
         });
     }
 
+    /** The combo box the test typed a filter into and hasn't left yet (#1225), or null. */
+    private SeleniumSelectionAccess typedFilter;
+
+    void typedFilter(SeleniumSelectionAccess comboBox) {
+        typedFilter = comboBox;
+    }
+
+    /**
+     * Whether a combo box may still be open with a filter the test typed; no longer after this. Only then does a pick
+     * ask the browser, so that the others cost no round trip more.
+     */
+    boolean takeTypedFilter() {
+        boolean typed = typedFilter != null;
+        typedFilter = null;
+        return typed;
+    }
+
+    @Override
+    public void leaveTypedFilter(UnifiedElement actedOn) {
+        if (typedFilter != null && typedFilter.leaveFor(((SeleniumElement) actedOn).webElement())) {
+            typedFilter = null;
+        }
+    }
+
     /** Waits until Vaadin has handled every pending request (TestBench's waitForVaadin). */
     void waitForVaadin() {
         driver().getCommandExecutor().waitForVaadin();

@@ -599,6 +599,10 @@ public class UserStepWordingTest {
 
         assertEquals("choose “Admin” in combo box “Role”",
                 phrase(fake.page.find(UnifiedComboBox.class).withLabel("Role"), "selectItem", "Admin"));
+        assertEquals("fill combo box “Role” with “Guest”",
+                phrase(fake.page.find(UnifiedComboBox.class).withLabel("Role"), "typeText", "Guest"));
+        assertEquals("type filter “Ad” in combo box “Role”",
+                phrase(fake.page.find(UnifiedComboBox.class).withLabel("Role"), "typeFilter", "Ad"));
         assertEquals("select “a”, “b” in multi-select combo box “Tags”",
                 phrase(fake.page.find(UnifiedMultiSelectComboBox.class).withLabel("Tags"), "selectItems",
                         (Object) new String[] { "a", "b" }));
