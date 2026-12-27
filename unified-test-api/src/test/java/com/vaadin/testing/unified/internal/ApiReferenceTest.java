@@ -67,6 +67,7 @@ class ApiReferenceTest {
             entry("UnifiedCheckbox", "components.md#checkbox"),
             entry("UnifiedComboBox", "components.md#selection-combobox-radiobuttongroup-multiselectcombobox"),
             entry("UnifiedRadioButtonGroup", "components.md#selection-combobox-radiobuttongroup-multiselectcombobox"),
+            entry("UnifiedSelect", "components.md#select"),
             entry("UnifiedMultiSelectComboBox",
                     "components.md#selection-combobox-radiobuttongroup-multiselectcombobox"),
             entry("UnifiedCustomField", "components.md#custom-fields"),

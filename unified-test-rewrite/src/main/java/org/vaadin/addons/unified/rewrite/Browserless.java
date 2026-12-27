@@ -186,6 +186,7 @@ final class Browserless {
             Map.entry("com.vaadin.flow.component.messages.MessageList", new CoreSetWrapper("UnifiedMessageList", null)),
             Map.entry("com.vaadin.flow.component.notification.Notification", new CoreSetWrapper("UnifiedNotification", "withText")),
             Map.entry("com.vaadin.flow.component.radiobutton.RadioButtonGroup", new CoreSetWrapper("UnifiedRadioButtonGroup", "withLabel")),
+            Map.entry("com.vaadin.flow.component.select.Select", new CoreSetWrapper("UnifiedSelect", "withLabel")),
             Map.entry("com.vaadin.flow.component.tabs.TabSheet", new CoreSetWrapper("UnifiedTabSheet", "withTab")),
             Map.entry("com.vaadin.flow.component.tabs.Tabs", new CoreSetWrapper("UnifiedTabs", "withTab")),
             Map.entry("com.vaadin.flow.component.textfield.BigDecimalField", new CoreSetWrapper("UnifiedBigDecimalField", "withLabel")),

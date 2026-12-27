@@ -495,6 +495,17 @@ Section, any Flow component rendered as `<section>`. Guide: [Working with compon
 - **Also:** `describe() → String`, `find(Class<W>) → W`, `findComponent(Class<C>) → UnifiedGenericComponent`, `findTemplate(Class<C>) → UnifiedTemplate`
 - **Checks:** those of every Wrapper
 
+### `UnifiedSelect`
+
+Select, Flow's `Select`. Guide: [Working with components, Select](https://parttio.github.io/unified-testing-tool/guide/components/#select).
+
+- **Filters:** `withLabel(String)`, `withLabelContaining(String)`, `withPlaceholder(String)`
+- **Actions**, each with the User Step it reports:
+  - `clear()`: clear select “…”
+  - `selectItem(String)`: choose “…” in select “…”
+- **Reads:** `getErrorMessage() → String`, `getHelperText() → String`, `getItems() → List<String>`, `getLabel() → String`, `getPlaceholder() → String`, `getSelectedItem() → String`, `isInvalid() → boolean`, `isRequired() → boolean`
+- **Checks:** those of every Wrapper, and `hasErrorMessage(String)`, `hasItems(String...)`, `hasLabel(String)`, `hasNoSelectedItem()`, `hasSelectedItem(String)`, `isInvalid()`, `isRequired()`, `isValid()`
+
 ### `UnifiedSideNav`
 
 Side nav, Flow's `SideNav`. Guide: [Working with components, Side navigation](https://parttio.github.io/unified-testing-tool/guide/components/#side-navigation).

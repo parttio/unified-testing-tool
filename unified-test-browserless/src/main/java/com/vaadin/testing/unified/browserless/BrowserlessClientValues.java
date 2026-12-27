@@ -162,7 +162,7 @@ final class BrowserlessClientValues {
     }
 
     /** A property's value as the browser sends it. */
-    private static void fromClient(Element element, String property, Serializable value) {
+    static void fromClient(Element element, String property, Serializable value) {
         try {
             element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(property, value).run();
         } catch (PropertyChangeDeniedException e) {
