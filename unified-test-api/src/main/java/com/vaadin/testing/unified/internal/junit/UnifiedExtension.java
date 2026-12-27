@@ -28,8 +28,6 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         InvocationInterceptor {
 
     private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(UnifiedExtension.class);
-    private static final String OPEN_TEST = "open-test";
-    private static final String STEPS = "user-steps";
     private static final Pattern INVOCATION = Pattern.compile("-invocation:#(\\d+)\\]$");
 
     @Override
@@ -51,22 +49,60 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
         return parameter.getParameter().getType() == UnifiedPage.class;
     }
 
+    /** A constructor's page is its test's: resolved with the test's own context, not its class's. */
+    @Override
+    public ExtensionContextScope getTestInstantiationExtensionContextScope(ExtensionContext root) {
+        return ExtensionContextScope.TEST_METHOD;
+    }
+
+    /** The one page of the test: its constructor, lifecycle methods and test method are given the same. */
     @Override
     public Object resolveParameter(ParameterContext parameter, ExtensionContext context) {
+        return context.getStore(NAMESPACE)
+                .computeIfAbsent(key(context), key -> new TestPage(open(context)), TestPage.class).test().page();
+    }
+
+    private static TestLifecycle.OpenTest open(ExtensionContext context) {
         TestLifecycle lifecycle = lifecycle(context);
-        // one recorder per test, even when it is given more than one page
-        StepRecorder steps = context.getStore(NAMESPACE).computeIfAbsent(STEPS, key -> new StepRecorder(),
-                StepRecorder.class);
-        TestLifecycle.OpenTest test = lifecycle.open(new JUnitAdapterContext(context, lifecycle.settings()), steps,
+        return lifecycle.open(new JUnitAdapterContext(context, lifecycle.settings()), new StepRecorder(),
                 context.getTestMethod().isPresent() && context.getTestClass().isPresent() ? testId(context) : null);
-        context.getStore(NAMESPACE).put(OPEN_TEST, test);
-        return test.page();
+    }
+
+    /**
+     * What a context's store holds: its open test. JUnit closes it with the context, which matters only when no
+     * {@link #afterEach} did: a skipped test whose constructor was given a page, or a page given to a whole class
+     * ({@code @BeforeAll}, the constructor of a {@code PER_CLASS} instance).
+     */
+    private record TestPage(TestLifecycle.OpenTest test) implements AutoCloseable {
+        @Override
+        public void close() {
+            test.discard();
+        }
+    }
+
+    /** Names the context itself: a store also finds what its parents hold, and a class's page is not its tests'. */
+    private static String key(ExtensionContext context) {
+        return "test-page:" + context.getUniqueId();
+    }
+
+    /** The context's open test; null when it was given no page. */
+    private static TestLifecycle.OpenTest openTest(ExtensionContext context) {
+        TestPage page = context.getStore(NAMESPACE).get(key(context), TestPage.class);
+        return page == null ? null : page.test();
     }
 
     /**
      * A test whose page opened but which must not run, such as one whose Viewport the Testing Tool can't set, is
-     * skipped here, before its body: JUnit reports it aborted with the core's reason, and {@link #afterEach} closes it.
+     * skipped here, before its {@code @BeforeEach} or its body uses the page: JUnit reports it aborted with the core's
+     * reason, and {@link #afterEach} closes it.
      */
+    @Override
+    public void interceptBeforeEachMethod(Invocation<Void> invocation,
+            ReflectiveInvocationContext<Method> invocationContext, ExtensionContext context) throws Throwable {
+        skipIfAsked(invocation, context);
+        invocation.proceed();
+    }
+
     @Override
     public void interceptTestMethod(Invocation<Void> invocation, ReflectiveInvocationContext<Method> invocationContext,
             ExtensionContext context) throws Throwable {
@@ -85,14 +121,14 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
 
     /** The test method returned, before any {@code @AfterEach}: the last action's View Diff ends (ADR 0027). */
     private static void returned(ExtensionContext context) {
-        TestLifecycle.OpenTest test = context.getStore(NAMESPACE).get(OPEN_TEST, TestLifecycle.OpenTest.class);
+        TestLifecycle.OpenTest test = openTest(context);
         if (test != null) {
             test.testReturned();
         }
     }
 
     private static void skipIfAsked(Invocation<Void> invocation, ExtensionContext context) {
-        TestLifecycle.OpenTest test = context.getStore(NAMESPACE).get(OPEN_TEST, TestLifecycle.OpenTest.class);
+        TestLifecycle.OpenTest test = openTest(context);
         if (test != null && test.skipReason().isPresent()) {
             invocation.skip();
             throw new TestAbortedException(test.skipReason().get());
@@ -101,12 +137,11 @@ public final class UnifiedExtension implements ExecutionCondition, ParameterReso
 
     @Override
     public void afterEach(ExtensionContext context) {
-        TestLifecycle.OpenTest test = context.getStore(NAMESPACE).remove(OPEN_TEST, TestLifecycle.OpenTest.class);
-        context.getStore(NAMESPACE).remove(STEPS);
-        if (test == null) {
+        TestPage page = context.getStore(NAMESPACE).remove(key(context), TestPage.class);
+        if (page == null) {
             return;
         }
-        List<Path> evidence = test.close(context.getExecutionException().orElse(null), testId(context));
+        List<Path> evidence = page.test().close(context.getExecutionException().orElse(null), testId(context));
         if (!evidence.isEmpty()) {
             context.publishReportEntry("unified.failure-evidence", TestLifecycle.describe(evidence));
         }

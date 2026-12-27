@@ -10,7 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Marks a Unified UI Test. Registers the JUnit 6 extension that injects {@link UnifiedPage} as a test
- * method or constructor parameter. No base class.
+ * method, lifecycle method or constructor parameter: the same page for all of one test. No base class.
  * <p>
  * The Testing Tool comes from the JUnit configuration parameter {@code vaadin.testing.tool}
  * ({@code browserless} by default, or {@code playwright}).

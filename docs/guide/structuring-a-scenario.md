@@ -40,6 +40,16 @@ The style rule `SCENARIO_SENTENCE` fails a Unified UI Test without one ([Checkin
 
 Mark the three parts of the scenario with comments: `// given` sets the scene (opens the view, prepares data), `// when` is the user work under test, `// then` checks what the user sees. They are for the reader of the code only, and the reports don't show them. Keep them as comments: a step named "when" says nothing about what the user did.
 
+### Opening the view in `@BeforeEach`
+
+When every test of a class starts in the same view, open it in a `@BeforeEach`. It gets the test's own page, so the test starts where it left off *(unreleased, [#1227](https://github.com/parttio/unified-testing-tool/issues/1227))*:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/OpenedBeforeEachTest.java:openedBeforeEach"
+```
+
+Its User Steps come first in the test's reports.
+
 ## User Tasks
 
 A **User Task** is a method whose body is one `page.step(name, () -> …)`. The name says what the user gets done ("Edit Alan Turing"), and the reports show it as a heading over the User Steps inside it.

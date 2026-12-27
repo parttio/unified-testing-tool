@@ -626,18 +626,30 @@ public final class TestLifecycle {
                 }
                 return evidence;
             } finally {
-                if (replay != null) {
-                    replay.close();
-                }
-                if (replay != null && replay.browserClosed()) {
-                    try {
-                        session.close();
-                    } catch (RuntimeException e) {
-                        // the person closed the browser: what is left of it can't always be closed
-                    }
-                } else {
+                closeSession();
+            }
+        }
+
+        /** Closes a page that no test ended with, such as a skipped test's, with no reports. */
+        public void discard() {
+            if (logs != null) {
+                logs.close();
+            }
+            closeSession();
+        }
+
+        private void closeSession() {
+            if (replay != null) {
+                replay.close();
+            }
+            if (replay != null && replay.browserClosed()) {
+                try {
                     session.close();
+                } catch (RuntimeException e) {
+                    // the person closed the browser: what is left of it can't always be closed
                 }
+            } else {
+                session.close();
             }
         }
 

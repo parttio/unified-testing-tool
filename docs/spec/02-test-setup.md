@@ -19,6 +19,16 @@ class LoginViewTest {
 }
 ```
 
+A test has one page ([#1227](https://github.com/parttio/unified-testing-tool/issues/1227), unreleased). Its constructor, `@BeforeEach`, test method and `@AfterEach` get the same one, and no other test does. The page opens when the first of them asks for it, and closes after the last `@AfterEach`.
+
+| `UnifiedPage` parameter of | Page |
+|---|---|
+| `@BeforeEach`, the test method, `@AfterEach` | the test's page |
+| the constructor | the test's page, opened before Spring sets the test's user: with `@WithMockUser` or `@WithUserDetails`, take the page in `@BeforeEach` or the test instead |
+| `@BeforeAll`, `@AfterAll`, the constructor of a `@TestInstance(PER_CLASS)` class | a page of the class, which its tests don't share |
+
+Another user or window comes from `page.openAsUser(..)`, `openNewSession()` or `openWindow()` ([11. Users](11-users.md)), not from a second parameter.
+
 ## Choosing the Testing Tool
 
 One Testing Tool per **run**. Test code never names it.
