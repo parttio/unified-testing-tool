@@ -360,6 +360,8 @@ final class SeleniumComponents {
                 new SeleniumSelectionAccess(session, element, SeleniumSelectionAccess.Kind.MULTI_SELECT_COMBO_BOX)));
         register(RadioButtonGroup.class, access(SelectionAccess.class, (element, session) ->
                 new SeleniumSelectionAccess(session, element, SeleniumSelectionAccess.Kind.RADIO_BUTTON_GROUP)));
+        register(com.vaadin.flow.component.select.Select.class, access(SelectionAccess.class,
+                (element, session) -> new SeleniumSelectAccess(session, element)));
         register(TabSheet.class, access(TabSheetAccess.class,
                 (element, session) -> SeleniumTabSheetAccess.tabSheet(session, element)));
     }

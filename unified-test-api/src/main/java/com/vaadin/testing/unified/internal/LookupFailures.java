@@ -16,6 +16,7 @@ import com.vaadin.testing.unified.component.UnifiedRadioButtonGroup;
 import com.vaadin.testing.unified.component.UnifiedTextArea;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
 import com.vaadin.testing.unified.component.UnifiedPasswordField;
+import com.vaadin.testing.unified.component.UnifiedSelect;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.internal.ElementSource.FilterLabel;
 import com.vaadin.testing.unified.internal.failures.FailureParts;
@@ -50,7 +51,7 @@ public final class LookupFailures {
     private static final List<Class<?>> OTHER_KINDS = List.of(UnifiedTextField.class, UnifiedTextArea.class,
             UnifiedEmailField.class, UnifiedPasswordField.class,
             UnifiedNumberField.class, UnifiedIntegerField.class, UnifiedBigDecimalField.class, UnifiedComboBox.class,
-            UnifiedMultiSelectComboBox.class, UnifiedDatePicker.class, UnifiedDateTimePicker.class,
+            UnifiedMultiSelectComboBox.class, UnifiedSelect.class, UnifiedDatePicker.class, UnifiedDateTimePicker.class,
             UnifiedCheckbox.class, UnifiedRadioButtonGroup.class, UnifiedCustomField.class, UnifiedButton.class);
 
     /** The naming filters, in the order a lookup's main one is picked. */

@@ -54,6 +54,7 @@ import com.vaadin.testing.unified.component.UnifiedTabs;
 import com.vaadin.testing.unified.component.UnifiedTextArea;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
 import com.vaadin.testing.unified.component.UnifiedPasswordField;
+import com.vaadin.testing.unified.component.UnifiedSelect;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.component.UnifiedUpload;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
@@ -117,7 +118,7 @@ public final class FindableView {
     static final List<Class<?>> BUILT_IN = List.of(UnifiedDialog.class, UnifiedConfirmDialog.class, UnifiedLogin.class, UnifiedNotification.class,
             UnifiedTextField.class, UnifiedTextArea.class, UnifiedEmailField.class, UnifiedPasswordField.class, UnifiedNativeInput.class,
             UnifiedNumberField.class, UnifiedIntegerField.class, UnifiedBigDecimalField.class, UnifiedComboBox.class, UnifiedMultiSelectComboBox.class,
-            UnifiedDatePicker.class, UnifiedDateTimePicker.class, UnifiedRadioButtonGroup.class, UnifiedCustomField.class,
+            UnifiedSelect.class, UnifiedDatePicker.class, UnifiedDateTimePicker.class, UnifiedRadioButtonGroup.class, UnifiedCustomField.class,
             UnifiedCheckbox.class, UnifiedButton.class, UnifiedNativeButton.class, UnifiedLink.class, UnifiedGrid.class, UnifiedTabs.class,
             UnifiedTabSheet.class, UnifiedMenuBar.class, UnifiedSideNav.class, UnifiedSideNavItem.class, UnifiedDetails.class,
             UnifiedAccordionPanel.class, UnifiedUpload.class,

@@ -270,6 +270,18 @@ final class PlaywrightComponents {
                 PlaywrightSelectionAccess.Kind.MULTI_SELECT_COMBO_BOX));
         register(RadioButtonGroup.class, selection(RadioButtonGroupElement.class,
                 PlaywrightSelectionAccess.Kind.RADIO_BUTTON_GROUP));
+        register(com.vaadin.flow.component.select.Select.class, new Support() {
+            @Override
+            public Class<? extends VaadinElement> dramafinderElement() {
+                return org.vaadin.addons.dramafinder.element.SelectElement.class;
+            }
+
+            @Override
+            public Optional<Object> unwrap(Class<?> type, Locator locator, PlaywrightSession session) {
+                return type == SelectionAccess.class ? Optional.of(new PlaywrightSelectAccess(session, locator))
+                        : Optional.empty();
+            }
+        });
     }
 
     private static Support selection(Class<? extends VaadinElement> element, PlaywrightSelectionAccess.Kind kind) {

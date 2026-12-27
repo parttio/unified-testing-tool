@@ -316,6 +316,11 @@ final class SeleniumSelectionAccess implements SelectionAccess {
      * does (#969); after that, or on a field the app replaced meanwhile, it returns and the next action runs as before.
      */
     private void awaitDropDownClosed() {
+        awaitDropDownClosed(session, element);
+    }
+
+    /** {@link #awaitDropDownClosed()}, for a select too (#1224). */
+    static void awaitDropDownClosed(SeleniumSession session, WebElement element) {
         long deadline = System.nanoTime() + session.timeout().toNanos() / 10;
         try {
             while (!Boolean.TRUE.equals(session.js(DROP_DOWN_CLOSED, element))) {

@@ -553,6 +553,7 @@ public class UserStepWordingTest {
     @Test
     void kindsAreTheWrapperTypeInPlainWords() {
         assertEquals("combo box", StepTarget.kindOf(UnifiedComboBox.class));
+        assertEquals("select", StepTarget.kindOf(com.vaadin.testing.unified.component.UnifiedSelect.class));
         assertEquals("multi-select combo box", StepTarget.kindOf(UnifiedMultiSelectComboBox.class));
         assertEquals("date-time picker", StepTarget.kindOf(UnifiedDateTimePicker.class));
         assertEquals("text field", StepTarget.kindOf(UnifiedTextField.class));

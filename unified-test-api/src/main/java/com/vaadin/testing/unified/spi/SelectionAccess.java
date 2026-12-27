@@ -3,7 +3,7 @@ package com.vaadin.testing.unified.spi;
 import java.util.List;
 
 /**
- * Adapter access to a selection field (ComboBox, MultiSelectComboBox, RadioButtonGroup), reached by the core
+ * Adapter access to a selection field (ComboBox, MultiSelectComboBox, Select, RadioButtonGroup), reached by the core
  * with {@code element.unwrap(SelectionAccess.class)}. Items are identified by the label the user sees (the
  * item label generator's result).
  */
