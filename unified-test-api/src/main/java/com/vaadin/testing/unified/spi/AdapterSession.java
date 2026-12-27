@@ -398,6 +398,16 @@ public interface AdapterSession extends AutoCloseable {
         return elements.stream().map(ElementFacts::read).toList();
     }
 
+    /**
+     * The JavaScript calls whose answer the application still waits for and this Testing Tool never gives by itself,
+     * in the order they were sent, for a failure's {@code Waiting} line (#1226): each one's script, whole, since the
+     * core masks secret values in it before it shortens it. Read once, when a call fails. In a browser every call is
+     * answered, so the default is empty.
+     */
+    default List<String> waitingJavaScript() {
+        return List.of();
+    }
+
     /** The browser, as a failure message names it ({@code chromium}), or null without one. */
     default String browserName() {
         return null;

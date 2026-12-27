@@ -26,6 +26,7 @@ public final class FailureParts {
     private volatile String suggestion;
     private volatile String cause;
     private volatile String lookup;
+    private volatile List<String> waitingJavaScript = List.of();
     private volatile Duration waited;
     private volatile String waitedSetting;
     private volatile String tool;
@@ -97,6 +98,12 @@ public final class FailureParts {
     public FailureParts waited(Duration duration, String setting) {
         this.waited = duration;
         this.waitedSetting = setting;
+        return this;
+    }
+
+    /** The JavaScript calls whose answer the application still waits for and the Testing Tool doesn't give (#1226). */
+    public FailureParts waitingJavaScript(List<String> scripts) {
+        this.waitingJavaScript = List.copyOf(scripts);
         return this;
     }
 
@@ -213,6 +220,11 @@ public final class FailureParts {
     public String cause() { return masked(cause); }
     /** The failed lookup as code, when there is a suggestion to compare it with; else null. */
     public String lookup() { return masked(lookup); }
+    /**
+     * The JavaScript calls whose answer the application still waits for, each once. Masked before the message
+     * shortens them: a secret value cut in two would no longer be found.
+     */
+    public List<String> waitingJavaScript() { return waitingJavaScript.stream().map(this::masked).distinct().toList(); }
     public Duration waited() { return waited; }
     public String waitedSetting() { return waitedSetting; }
     public String tool() { return tool; }

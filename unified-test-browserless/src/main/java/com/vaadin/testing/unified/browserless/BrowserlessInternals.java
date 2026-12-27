@@ -1,5 +1,6 @@
 package com.vaadin.testing.unified.browserless;
 
+import com.vaadin.browserless.BrowserlessUIContext;
 import com.vaadin.browserless.internal.TestingLifecycleHook;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Key;
@@ -42,6 +43,14 @@ final class BrowserlessInternals {
             String.class, Map.class);
     private static final Method FIRE = optional(INTERNAL + "ClientDomEvent", "fire");
     private static final Method FETCH = fetchFunction();
+    /** 25.4's capture of the JavaScript a window was sent (#1226); null in 25.3, which has none. */
+    private static final Method EXECUTED_JAVA_SCRIPT = optional(BrowserlessUIContext.class.getName(),
+            "getExecutedJavaScript");
+    private static final Method EXECUTIONS = optional("com.vaadin.browserless.ExecutedJavaScript", "getExecutions");
+    private static final Method WAITING = optional("com.vaadin.browserless.ExecutedJavaScript$Execution",
+            "isWaitingForResult");
+    private static final Method EXPRESSION = optional("com.vaadin.browserless.ExecutedJavaScript$Execution",
+            "getExpression");
 
     private BrowserlessInternals() {
     }
@@ -54,6 +63,16 @@ final class BrowserlessInternals {
     @SuppressWarnings("unchecked")
     static Iterable<Component> walkAll(Component root) {
         return (Iterable<Component>) call(WALK_ALL, root);
+    }
+
+    /** The JavaScript sent to the window whose result the application still waits for, in order; none on 25.3. */
+    static List<String> waitingJavaScript(BrowserlessUIContext window) {
+        if (EXECUTED_JAVA_SCRIPT == null) {
+            return List.of();
+        }
+        List<?> executions = (List<?>) callOn(callOn(window, EXECUTED_JAVA_SCRIPT), EXECUTIONS);
+        return executions.stream().filter(e -> (boolean) callOn(e, WAITING)).map(e -> (String) callOn(e, EXPRESSION))
+                .toList();
     }
 
     static boolean isEffectivelyVisible(Component component) {

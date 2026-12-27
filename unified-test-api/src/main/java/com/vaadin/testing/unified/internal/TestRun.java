@@ -7,6 +7,7 @@ import com.vaadin.testing.unified.internal.failures.FailureParts;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.spi.AdapterSession;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -170,7 +171,16 @@ public record TestRun(TestingTool tool, AdapterSession session, Duration timeout
 
     /** A Unified failure, with the Testing Tool: also for one that didn't wait (an item a combo box lacks). */
     public UnifiedAssertionError failure(FailureParts parts, Throwable cause) {
-        return new UnifiedAssertionError(parts.tool(toolName()), cause);
+        return new UnifiedAssertionError(parts.tool(toolName()).waitingJavaScript(waitingJavaScript()), cause);
+    }
+
+    private List<String> waitingJavaScript() {
+        try {
+            List<String> scripts = session.waitingJavaScript();
+            return scripts == null ? List.of() : scripts;
+        } catch (RuntimeException e) {
+            return List.of(); // a failure message never fails for want of this line
+        }
     }
 
     /** {@code playwright (chromium)}, {@code browserless}. */

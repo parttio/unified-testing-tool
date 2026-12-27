@@ -66,6 +66,22 @@ class FailureMessageTest {
     }
 
     @Test
+    void namesTheJavaScriptCallsTheApplicationWaitsFor() {
+        String secret = "s3cr3t-that-the-limit-cuts";
+        FailureParts parts = FailureParts.of("one span", "none").waitingJavaScript(List.of("return  a;\n", "return b;",
+                "return b;", "x".repeat(90) + secret, "return d;"));
+        parts.mask(text -> text.replace(secret, "••••"));
+
+        assertEquals("""
+                Expected one span, found none
+                  Expected      one span
+                  Found         none
+                  Waiting       for the browser's answer to “return a;”, “return b;”, “%s••••” and 1 more. \
+                Browserless runs no JavaScript: answer it with a JavaScriptHandler in @BrowserlessTestConfig"""
+                .formatted("x".repeat(90)), new UnifiedAssertionError(parts, null).getMessage());
+    }
+
+    @Test
     void masksSecretValuesInEveryPart() {
         FailureParts parts = FailureParts.of("password field to have value “hunter2”", "“hunter”");
         parts.mask(text -> text.replace("hunter2", "••••"));

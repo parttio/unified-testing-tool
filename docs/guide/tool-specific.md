@@ -8,6 +8,7 @@ Most tests run everywhere. Some need what only one Testing Tool has: a real brow
 | needs one tool's own API | `@RequiresTestingTool(TestingTool.PLAYWRIGHT)` + `unwrap(..)` |
 | runs everywhere, with an extra check on one tool | `tryUnwrap(..)`, no annotation |
 | runs everywhere, with a browser-only step | `if (page.hasRealBrowser()) { … }` |
+| runs everywhere, on a view that asks the browser something with JavaScript | `@BrowserlessTestConfig(javaScriptHandlers = ..)` *(unreleased)* |
 
 On another Testing Tool, a test with `@RequiresBrowser` or `@RequiresTestingTool` is **skipped**, not failed.
 
@@ -22,6 +23,37 @@ An optional browser-only step:
 ```java
 --8<-- "unified-test-demo/src/test/java/demo/ProfileViewTest.java:screenshotOnlyWithARealBrowser"
 ```
+
+## A view that waits for the browser's answer
+
+> **Unreleased:** on `main`, not in `0.1.0-alpha10`. See [what is unreleased](../releases/unreleased.md).
+
+A view can ask the browser something with JavaScript, such as its address (`Page.fetchCurrentURL(..)`) or `executeJs(..).then(..)`. Browserless runs no JavaScript, so nobody answers and the view waits. The failure names the call:
+
+```
+  Expected      exactly one span with text “Shared /share”
+  Found         none
+  Waiting       for the browser's answer to “return window.location.href”. Browserless runs no JavaScript: answer it with a JavaScriptHandler in @BrowserlessTestConfig
+```
+
+Write the answer once, as a `JavaScriptHandler` of Browserless Test (Vaadin 25.4 or later):
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/BrowserAddress.java:handler"
+```
+
+Then register it with Browserless Test's own annotation. The test doesn't change, and in a browser the real answer is used:
+
+```java
+--8<-- "unified-test-demo/src/test/java/demo/ShareViewTest.java:registersAHandler"
+```
+
+- On a base class or an interface, `@BrowserlessTestConfig` covers every test class that extends or implements it; on a test method, that test. Handlers add up.
+- Its feature flags and application properties apply too, on Vaadin 25.3 as well.
+- A test opened with [`UnifiedTest`](other-test-runners.md), such as a Cucumber scenario, has no test class, so it has no place for the annotation.
+- On Vaadin 25.3 there is no `JavaScriptHandler`, and the failure has no `Waiting` line.
+
+To check what a view sent, or to answer one call by hand, use the [Escape Hatch](#the-escape-hatch): `page.unwrap(BrowserlessUIContext.class).getExecutedJavaScript()`, in a test with `@RequiresTestingTool(TestingTool.BROWSERLESS)`.
 
 ## The Escape Hatch
 

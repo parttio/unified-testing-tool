@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.browserless.BrowserlessApplicationContext;
+import com.vaadin.browserless.BrowserlessConfiguration;
 import com.vaadin.browserless.SpringBrowserlessApplicationContext;
 import java.util.Optional;
 import org.springframework.context.ApplicationContext;
@@ -16,14 +17,17 @@ final class BrowserlessSpringSupport {
      *
      * @param springContext the test's {@code ApplicationContext}, from {@code AdapterContext.springContext()}
      * @param viewPackages the configured view packages, or null for the application's packages
+     * @param config the test's {@code @BrowserlessTestConfig}
      */
-    static BrowserlessSession open(Object springContext, String[] viewPackages, Optional<String> testPackage) {
+    static BrowserlessSession open(Object springContext, String[] viewPackages, Optional<String> testPackage,
+            BrowserlessConfiguration config) {
         ApplicationContext spring = (ApplicationContext) springContext;
         String[] packages = viewPackages != null ? viewPackages : SpringSupport.applicationPackages(spring, testPackage);
         if (SecuritySupport.isSecured(spring)) {
-            return SecuritySupport.open(spring, packages);
+            return SecuritySupport.open(spring, packages, config);
         }
-        BrowserlessApplicationContext app = SpringBrowserlessApplicationContext.create(spring, packages);
+        BrowserlessApplicationContext app = SpringBrowserlessApplicationContext.create(spring,
+                builder -> builder.withViewPackages(packages).withConfiguration(config));
         return new BrowserlessSession(app, app.newUser());
     }
 

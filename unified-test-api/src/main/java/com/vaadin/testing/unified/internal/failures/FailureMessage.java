@@ -15,6 +15,7 @@ import java.util.List;
  *   In step       Edit Alan Turing
  *   Expected      exactly one text field labelled “Email” in dialog “Edit person”
  *   Found         none
+ *   Waiting       for the browser's answer to “return window.location.href”. Browserless runs no JavaScript: …
  *   Changed by    click button “Edit” (User Step 4):
  *                   + dialog “Edit person” (4 components)
  *   Nearby        text field “E-mail”, text field “Name”, combo box “Role”
@@ -45,6 +46,7 @@ public final class FailureMessage {
         }
         line(sb, "Expected", parts.expected());
         line(sb, "Found", parts.found());
+        line(sb, "Waiting", waiting(parts.waitingJavaScript()));
         changedBy(sb, parts);
         if (!parts.nearMisses().isEmpty()) {
             line(sb, "Nearby", String.join(", ", parts.nearMisses()));
@@ -64,6 +66,24 @@ public final class FailureMessage {
         line(sb, "Replay", parts.replay());
         com.vaadin.testing.unified.internal.console.ReplayLine.note(parts.replay()).ifPresent(note -> line(sb, "", note));
         return sb.toString();
+    }
+
+    /** At most this many waiting calls under {@code Waiting}, and this much of each; the rest are counted. */
+    static final int WAITING_CALLS = 3;
+    static final int WAITING_LENGTH = 100;
+
+    /** {@code for the browser's answer to “return window.location.href”. …}; null when no call waits (#1226). */
+    private static String waiting(List<String> scripts) {
+        if (scripts.isEmpty()) {
+            return null;
+        }
+        int more = scripts.size() - WAITING_CALLS;
+        return "for the browser's answer to " + scripts.stream().limit(WAITING_CALLS)
+                .map(script -> script.strip().replaceAll("\\s+", " "))
+                .map(script -> "“" + (script.length() > WAITING_LENGTH ? script.substring(0, WAITING_LENGTH) + "…"
+                        : script) + "”")
+                .collect(java.util.stream.Collectors.joining(", ")) + (more > 0 ? " and " + more + " more" : "")
+                + ". Browserless runs no JavaScript: answer it with a JavaScriptHandler in @BrowserlessTestConfig";
     }
 
     /** At most this many View Change lines under {@code Changed by}; the rest are counted. */
