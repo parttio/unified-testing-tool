@@ -275,7 +275,7 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
             case "opened":
                 if (kind == Kind.NOTIFICATION || kind == Kind.DIALOG || kind == Kind.LOGIN) {
                     // a Vaadin 8 notification or window is in the page only while it shows; a login form always shows
-                    return on(element::isDisplayed);
+                    return Boolean.TRUE.equals(js(OPEN, element.getWrappedElement()));
                 }
                 if (kind == Kind.DATE_PICKER || kind == Kind.DATE_TIME_PICKER || kind == Kind.COMBO_BOX) {
                     return Boolean.TRUE.equals(js(POPUP_OPEN, kind == Kind.COMBO_BOX ? ".v-filterselect-suggestpopup"
@@ -304,6 +304,17 @@ final class Vaadin8Element implements UnifiedElement, UsabilityCheck, ElementIde
     private static final String READ_ONLY = """
             const e = arguments[0], f = arguments[1];
             return f.readOnly === true || f.hasAttribute('readonly') || e.classList.contains('v-readonly');""";
+
+    /**
+     * Shown and not on its way out. Not Selenium's {@code isDisplayed()}, which takes an overlay for hidden while it
+     * is transparent: Valo fades windows and notifications in from opacity 0. A closed one stays in the page, with
+     * the class {@code v-…-animate-out}, until it has faded out; one closed while it fades in stays without that class
+     * until the fade in ends, and reads as open until then.
+     */
+    private static final String OPEN = """
+            const e = arguments[0];
+            return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
+              && ![...e.classList].some(c => c.endsWith('-animate-out'));""";
 
     /** Whether a popup of the selector is shown: Vaadin 8 has one at a time, at the page's end. */
     private static final String POPUP_OPEN = """
