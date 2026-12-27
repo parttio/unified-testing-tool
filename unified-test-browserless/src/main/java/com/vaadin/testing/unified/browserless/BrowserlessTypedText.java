@@ -5,28 +5,40 @@ import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.combobox.ComboBoxTester;
 import com.vaadin.flow.component.combobox.PartialMatchMode;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The text a user types into a combo box (#1225), which the web component handles in a browser: it filters the items,
  * and when the user leaves the field, it is taken as the item it names, as a custom value, or dropped.
  */
-final class BrowserlessTypedText {
+final class BrowserlessTypedText<T> {
 
     private final BrowserlessSession session;
-    private final ComboBox<?> combo;
+    private final ComboBox<T> combo;
     private final String text;
+    /** Whether the drop-down is open: only then does the combo box pick an item by a part of its label. */
+    private final boolean opened;
 
-    private BrowserlessTypedText(BrowserlessSession session, ComboBox<?> combo, String text) {
+    private BrowserlessTypedText(BrowserlessSession session, ComboBox<T> combo, String text, boolean opened) {
         this.session = session;
         this.combo = combo;
         this.text = text;
+        this.opened = opened;
     }
 
-    /** Types the text, which filters the items, and stays in the field. */
-    static BrowserlessTypedText type(ComboBox<?> combo, String text, BrowserlessSession session) {
-        BrowserlessTypedText typed = new BrowserlessTypedText(session, combo, text);
-        typed.tester().ensureComponentIsUsable();
+    /**
+     * Fails when a user can't type the text: the combo box isn't usable, or its allowed characters block it. Called
+     * outside {@link BrowserlessSession#act}, which may hand what is thrown to the application's error handler.
+     */
+    static void ensureCanBeTyped(ComboBox<?> combo, String text, BrowserlessSession session) {
+        session.window().test(combo).ensureComponentIsUsable();
         BrowserlessClientValues.ensureCanBeTyped(combo, text);
+    }
+
+    /** Types the text, which filters the items, and stays in the field, its drop-down open or not. */
+    static <T> BrowserlessTypedText<T> type(ComboBox<T> combo, String text, boolean opened,
+            BrowserlessSession session) {
+        BrowserlessTypedText<T> typed = new BrowserlessTypedText<>(session, combo, text, opened);
         UI ui = BrowserlessKeys.moveFocusTo(combo);
         typed.tester().setFilter(text);
         BrowserlessKeys.flushFocus(ui);
@@ -39,7 +51,7 @@ final class BrowserlessTypedText {
 
     /** Whether the combo box takes the text when its user leaves it. */
     boolean isTaken() {
-        return text.isEmpty() || combo.isAllowCustomValue() || match() != null;
+        return text.isEmpty() || combo.isAllowCustomValue() || namesSelected() || match().isPresent();
     }
 
     /** Leaves the field, which does with the text what the web component does. */
@@ -47,17 +59,22 @@ final class BrowserlessTypedText {
         if (!combo.isAttached()) {
             return; // the application removed it meanwhile
         }
-        String item = text.isEmpty() ? null : match();
-        if (text.isEmpty() || item != null) {
-            tester().selectItem(item);
-            BrowserlessCustomFields.changed(combo);
-        } else if (combo.isAllowCustomValue()) {
-            BrowserlessInternals.fireCustomValueSet(combo, text);
-        }
-        forget();
+        commit();
         if (combo.isAttached()) {
             tester().blur();
         }
+    }
+
+    /** What the web component does with its text when it is left, or on Enter. */
+    void commit() {
+        Optional<T> item = text.isEmpty() ? Optional.empty() : match();
+        if (text.isEmpty() || item.isPresent()) {
+            tester().pick(item.orElse(null));
+            BrowserlessCustomFields.changed(combo);
+        } else if (combo.isAllowCustomValue() && !namesSelected()) {
+            BrowserlessInternals.fireCustomValueSet(combo, text);
+        }
+        forget();
     }
 
     /** Drops the text: the combo box offers every item again. */
@@ -69,18 +86,57 @@ final class BrowserlessTypedText {
     }
 
     /**
-     * The label of the item the text picks: the one it names, in any case, else the one the combo box's partial match
-     * mode picks among those the text finds. Null when there is none.
+     * Whether Escape drops the text. A combo box of its items only keeps a text that names one of them: the first
+     * Escape only takes the highlight off the item.
      */
-    private String match() {
-        List<String> offered = tester().getSuggestions();
-        PartialMatchMode mode = combo.getPartialMatchMode();
-        return offered.stream().filter(text::equalsIgnoreCase).findFirst().orElse(
-                mode == PartialMatchMode.FIRST_MATCH && !offered.isEmpty()
-                        || mode == PartialMatchMode.ONLY_MATCH && offered.size() == 1 ? offered.get(0) : null);
+    boolean isDroppedByEscape() {
+        return combo.isAllowCustomValue() || named().isEmpty();
     }
 
-    private ComboBoxTester<?, ?> tester() {
-        return (ComboBoxTester<?, ?>) (Object) session.window().test(combo);
+    /** Whether the text is the label of the item selected, in any case, which the combo box may not offer. */
+    private boolean namesSelected() {
+        return combo.getValue() != null && text.equalsIgnoreCase(label(combo.getValue()));
+    }
+
+    /**
+     * The item the text picks: the one it names, else the one the combo box's partial match mode picks among those
+     * the text finds.
+     */
+    private Optional<T> match() {
+        Optional<T> named = named();
+        if (named.isPresent() || !opened) {
+            return named;
+        }
+        List<T> offered = tester().getSuggestionItems();
+        PartialMatchMode mode = combo.getPartialMatchMode();
+        return mode == PartialMatchMode.FIRST_MATCH || mode == PartialMatchMode.ONLY_MATCH && offered.size() == 1
+                ? offered.stream().findFirst() : Optional.empty();
+    }
+
+    /** The item the text names, in any case, in the first page: what the web component has loaded by then. */
+    private Optional<T> named() {
+        return tester().getSuggestionItems().stream().limit(combo.getPageSize())
+                .filter(item -> text.equalsIgnoreCase(label(item))).findFirst();
+    }
+
+    private String label(T item) {
+        return combo.getItemLabelGenerator().apply(item);
+    }
+
+    private PickingTester<T> tester() {
+        return new PickingTester<>(combo);
+    }
+
+    /** Picks an item itself: the tester's own {@code selectItem} takes a label, and fails when two items share it. */
+    private static final class PickingTester<T> extends ComboBoxTester<ComboBox<T>, T> {
+
+        PickingTester(ComboBox<T> component) {
+            super(component);
+        }
+
+        void pick(T item) {
+            ensureComponentIsUsable();
+            setValueAsUser(item);
+        }
     }
 }

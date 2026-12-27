@@ -189,9 +189,7 @@ final class SeleniumSelectionAccess implements SelectionAccess {
         WebElement input = type(text);
         if (!Boolean.TRUE.equals(session.js("return (" + BrowserQueries.TAKES_TYPED_TEXT + ")(arguments[0]);",
                 element))) {
-            session.js("arguments[0].cancel();", element); // as Escape does: the text is dropped, the value stays
-            session.waitForVaadin();
-            awaitDropDownClosed();
+            drop();
             return false;
         }
         replaceable(() -> input.sendKeys(Keys.TAB));
@@ -229,6 +227,13 @@ final class SeleniumSelectionAccess implements SelectionAccess {
         return false;
     }
 
+    /** As Escape does: the text is dropped, the value stays. */
+    private void drop() {
+        session.js("arguments[0].cancel();", element);
+        session.waitForVaadin();
+        awaitDropDownClosed();
+    }
+
     /** Replaces the input's text with the keys typed, and waits for the items it finds. */
     private WebElement type(String text) {
         WebElement input = element.findElement(By.tagName("input"));
@@ -236,6 +241,11 @@ final class SeleniumSelectionAccess implements SelectionAccess {
             session.js("arguments[0].focus(); arguments[0].select();", input);
             input.sendKeys(text.isEmpty() ? Keys.BACK_SPACE : text);
         });
+        Object typed = session.js("return arguments[0].value;", input);
+        if (!text.equals(typed)) {
+            drop();
+        }
+        BrowserQueries.requireTyped(text, typed);
         session.waitForVaadin();
         waitUntil("return !arguments[0].loading;");
         return input;

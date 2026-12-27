@@ -69,7 +69,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
      */
     @Override
     public boolean trySelect(String label) {
-        BrowserlessTypedText typed = session.takeTypedFilter();
+        BrowserlessTypedText<?> typed = session.takeTypedFilter();
         if (typed == null) {
             return false;
         }
@@ -83,10 +83,12 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
 
     @Override
     public boolean typeText(String text) {
+        ComboBox<?> combo = (ComboBox<?>) component;
+        BrowserlessTypedText.ensureCanBeTyped(combo, text, session);
         session.takeTypedFilter();
         boolean[] taken = new boolean[1];
         session.act(component, () -> {
-            BrowserlessTypedText typed = BrowserlessTypedText.type((ComboBox<?>) component, text, session);
+            BrowserlessTypedText<?> typed = BrowserlessTypedText.type(combo, text, combo.isAutoOpen(), session);
             taken[0] = typed.isTaken();
             if (taken[0]) {
                 typed.leave();
@@ -100,8 +102,10 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
 
     @Override
     public void typeFilter(String text) {
+        ComboBox<?> combo = (ComboBox<?>) component;
+        BrowserlessTypedText.ensureCanBeTyped(combo, text, session);
         session.act(component, () -> {
-            session.typedFilter(BrowserlessTypedText.type((ComboBox<?>) component, text, session));
+            session.typedFilter(BrowserlessTypedText.type(combo, text, true, session));
             session.window().roundTrip();
         });
     }
@@ -174,7 +178,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
     /** The clear button when it is shown, as a user would; otherwise empties the value on the server. */
     @Override
     public void clear() {
-        BrowserlessTypedText typed = session.takeTypedFilter();
+        BrowserlessTypedText<?> typed = session.takeTypedFilter();
         if (typed != null) {
             typed.forget();
         }

@@ -175,7 +175,7 @@ A text that names an item, in any case, picks the item instead, and an empty tex
 --8<-- "unified-test-demo/src/test/java/demo/ComboBoxTypingTest.java:typesAFilter"
 ```
 
-An action on another component leaves the combo box first, as a user's click does: it takes the text as `typeText(..)` does, or drops it when it doesn't allow custom values.
+An action on another component, a hover included, leaves the combo box first, as a user's click does: it takes the text as `typeText(..)` does, or drops it when it doesn't allow custom values. `pressKey("Enter")` on the combo box commits the text, and `pressKey("Escape")` drops it.
 
 ## Custom fields
 

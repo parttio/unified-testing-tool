@@ -679,6 +679,17 @@ public final class BrowserQueries {
             }""";
 
     /**
+     * Fails when a combo box's input doesn't hold the text just typed into it, as when its allowed characters block
+     * some of it (#1225): the test would go on with another text, or none.
+     */
+    public static void requireTyped(String text, Object typed) {
+        if (!text.equals(typed)) {
+            throw new IllegalStateException("The combo box didn't let the user type “" + text + "”: its input reads “"
+                    + typed + "”. Does it allow these characters (setAllowedCharPattern)?");
+        }
+    }
+
+    /**
      * Browser function {@code (combos, actedOn) => left}: closes the combo box, if it is still in the page, as a click
      * outside it does, which commits the text typed into it or drops it (#1225). False, doing nothing, when what is
      * acted on is the combo box or in it.

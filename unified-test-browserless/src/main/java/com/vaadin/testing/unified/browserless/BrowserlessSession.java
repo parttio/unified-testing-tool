@@ -158,17 +158,47 @@ final class BrowserlessSession implements AdapterSession {
     }
 
     /** The filter typed into a combo box the test hasn't left yet (#1225), or null. */
-    private BrowserlessTypedText typedFilter;
+    private BrowserlessTypedText<?> typedFilter;
 
-    void typedFilter(BrowserlessTypedText typed) {
+    void typedFilter(BrowserlessTypedText<?> typed) {
         typedFilter = typed;
     }
 
     /** The filter typed into the combo box the test now acts on, or null: the caller commits or drops it. */
-    BrowserlessTypedText takeTypedFilter() {
-        BrowserlessTypedText typed = typedFilter;
+    BrowserlessTypedText<?> takeTypedFilter() {
+        BrowserlessTypedText<?> typed = typedFilter;
         typedFilter = null;
         return typed;
+    }
+
+    /**
+     * A key pressed in a combo box a filter was typed into, which the web component handles in a browser: Enter commits
+     * the text, unless the combo box doesn't take it, Escape drops it, Tab leaves the field.
+     *
+     * @return whether the combo box keeps the key to itself: it closes its drop-down, and nothing around it hears it
+     */
+    boolean pressedInTypedFilter(Component target, String key) {
+        if (typedFilter == null || !typedFilter.isIn(target)) {
+            return false;
+        }
+        BrowserlessTypedText<?> typed = typedFilter;
+        switch (key) {
+            case "Tab" -> takeTypedFilter().leave();
+            case "Enter" -> {
+                if (typed.isTaken()) {
+                    takeTypedFilter().commit();
+                }
+            }
+            case "Escape" -> {
+                if (typed.isDroppedByEscape()) {
+                    takeTypedFilter().forget();
+                }
+            }
+            default -> {
+                return false;
+            }
+        }
+        return !"Tab".equals(key);
     }
 
     @Override
@@ -176,7 +206,7 @@ final class BrowserlessSession implements AdapterSession {
         if (typedFilter == null || typedFilter.isIn(((BrowserlessElement) actedOn).component())) {
             return;
         }
-        BrowserlessTypedText typed = takeTypedFilter();
+        BrowserlessTypedText<?> typed = takeTypedFilter();
         act(() -> {
             typed.leave();
             window().roundTrip();

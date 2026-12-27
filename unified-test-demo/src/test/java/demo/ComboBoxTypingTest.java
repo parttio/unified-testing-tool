@@ -200,6 +200,82 @@ class ComboBoxTypingTest {
         assertEquals("Nothing added", text(page, "added"));
     }
 
+    @Test
+    @DisplayName("Characters the combo box blocks can't be typed")
+    void blockedCharactersFail(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+        UnifiedComboBox postcode = page.find(UnifiedComboBox.class).withLabel("Postcode");
+        postcode.selectItem("20100");
+
+        assertThrows(RuntimeException.class, () -> postcode.typeText("Oulu"));
+        assertThrows(RuntimeException.class, () -> postcode.typeFilter("33x"));
+
+        assertThat(postcode).hasSelectedItem("20100").hasItems("20100", "33100");
+        assertEquals("Nothing added", text(page, "added"));
+    }
+
+    @Test
+    @DisplayName("A text two items share picks the first of them")
+    void aSharedLabelPicksTheFirst(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+
+        page.find(UnifiedComboBox.class).withLabel("Namesake").typeText("Springfield");
+
+        assertThat(page.find(UnifiedSpan.class).withId("chosen")).hasText("Namesake 1");
+    }
+
+    @Test
+    @DisplayName("Typing the custom value the combo box already has changes nothing")
+    void theSelectedValueIsKept(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+        UnifiedComboBox tag = page.find(UnifiedComboBox.class).withLabel("Tag");
+
+        tag.typeText("Blue");
+        assertThat(tag).hasSelectedItem("Blue");
+        tag.typeText("blue");
+
+        assertThat(tag).hasSelectedItem("Blue");
+        assertThat(page.find(UnifiedSpan.class).withId("added")).hasText("Tag 1: Blue");
+    }
+
+    @Test
+    @DisplayName("A partial match is picked only from an open drop-down")
+    void aPartialMatchNeedsTheDropDown(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+        UnifiedComboBox region = page.find(UnifiedComboBox.class).withLabel("Region without auto-open");
+
+        assertThrows(AssertionError.class, () -> region.typeText("la"));
+        region.typeText("Lapland");
+
+        assertThat(region).hasSelectedItem("Lapland");
+    }
+
+    @Test
+    @DisplayName("Enter commits the text typed, Escape drops it, and Tab leaves with it")
+    void keysAfterAFilter(UnifiedPage page) {
+        page.navigate(CityPickerView.class);
+        UnifiedComboBox city = page.find(UnifiedComboBox.class).withLabel("City");
+        UnifiedButton save = page.find(UnifiedButton.class).withText("Save");
+        UnifiedSpan added = page.find(UnifiedSpan.class).withId("added");
+
+        city.typeFilter("Kemi");
+        city.element().pressKey("Escape");
+        save.click();
+        assertEquals("Nothing added", added.getText());
+
+        city.typeFilter("Oulu");
+        city.element().pressKey("Enter");
+        assertThat(added).hasText("New city Oulu");
+
+        city.typeFilter("Vaasa");
+        page.pressKey("Tab");
+        assertThat(added).hasText("New city Vaasa");
+
+        city.typeFilter("turku");
+        page.pressKey("Enter");
+        assertThat(city).hasSelectedItem("Turku");
+    }
+
     private static String text(UnifiedPage page, String id) {
         return page.find(UnifiedSpan.class).withId(id).getText();
     }

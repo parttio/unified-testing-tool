@@ -94,18 +94,14 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         return false;
     }
 
-    /** Typed in one input event, as in {@link #trySelect}, then left with Tab once the items it finds are there. */
+    /** Types the text, then leaves the field with Tab once the items it finds are there. */
     @Override
     public boolean typeText(String text) {
         ComboBoxElement combo = new ComboBoxElement(locator);
         session.takeTypedFilter();
-        combo.getInputLocator().fill(text);
-        combo.waitAfterAction();
-        awaitItems();
+        type(combo, text);
         if (!Boolean.TRUE.equals(locator.evaluate(BrowserQueries.TAKES_TYPED_TEXT))) {
-            // as Escape does: the text is dropped, the value stays
-            locator.evaluate("el => el.cancel()");
-            AutoWait.waitForVaadinIdle(session.page());
+            drop();
             return false;
         }
         combo.getInputLocator().press("Tab");
@@ -117,9 +113,7 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
     public void typeFilter(String text) {
         ComboBoxElement combo = new ComboBoxElement(locator);
         combo.open();
-        combo.getInputLocator().fill(text);
-        combo.waitAfterAction();
-        awaitItems();
+        type(combo, text);
         session.typedFilter(this);
     }
 
@@ -133,6 +127,24 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         Object left = locator.evaluateAll(BrowserQueries.LEAVE_COMBO_BOX, actedOn.elementHandle());
         AutoWait.waitForVaadinIdle(session.page());
         return Boolean.TRUE.equals(left);
+    }
+
+    /** In one input event, as in {@link #trySelect}; then waits for the items the text finds. */
+    private void type(ComboBoxElement combo, String text) {
+        combo.getInputLocator().fill(text);
+        String typed = combo.getInputLocator().inputValue();
+        if (!text.equals(typed)) {
+            drop();
+        }
+        BrowserQueries.requireTyped(text, typed);
+        combo.waitAfterAction();
+        awaitItems();
+    }
+
+    /** As Escape does: the text is dropped, the value stays. */
+    private void drop() {
+        locator.evaluate("el => el.cancel()");
+        AutoWait.waitForVaadinIdle(session.page());
     }
 
     /** Until the server has sent the items of the text typed: Flow asks for them once the input is still. */

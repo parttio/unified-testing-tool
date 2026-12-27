@@ -46,6 +46,29 @@ public class CityPickerView extends VerticalLayout {
         region.setPartialMatchMode(PartialMatchMode.FIRST_MATCH);
         region.addValueChangeListener(e -> chosen.setText("Region " + e.getValue()));
 
+        ComboBox<String> closedRegion = new ComboBox<>("Region without auto-open");
+        closedRegion.setItems("Uusimaa", "Lapland", "Åland");
+        closedRegion.setPartialMatchMode(PartialMatchMode.FIRST_MATCH);
+        closedRegion.setAutoOpen(false);
+
+        ComboBox<String> postcode = new ComboBox<>("Postcode");
+        postcode.setItems("20100", "33100");
+        postcode.setAllowedCharPattern("[0-9]");
+        postcode.addCustomValueSetListener(e -> added.setText("New postcode " + e.getDetail()));
+
+        ComboBox<Integer> namesake = new ComboBox<>("Namesake");
+        namesake.setItems(1, 2, 3);
+        namesake.setItemLabelGenerator(i -> i < 3 ? "Springfield" : "Shelbyville");
+        namesake.addValueChangeListener(e -> chosen.setText("Namesake " + e.getValue()));
+
+        ComboBox<String> tag = new ComboBox<>("Tag");
+        tag.setItems("Red");
+        int[] tags = new int[1];
+        tag.addCustomValueSetListener(e -> {
+            tag.setValue(e.getDetail());
+            added.setText("Tag " + ++tags[0] + ": " + e.getDetail());
+        });
+
         ComboBox<String> planet = new ComboBox<>("Planet");
         planet.setItems("Earth", "Mars");
         planet.setValue("Earth");
@@ -55,6 +78,6 @@ public class CityPickerView extends VerticalLayout {
         saved.setId("saved");
         Button save = new Button("Save", e -> saved.setText("Saved with: " + added.getText()));
 
-        add(city, country, street, region, planet, save, chosen, added, saved);
+        add(city, country, street, region, closedRegion, postcode, namesake, tag, planet, save, chosen, added, saved);
     }
 }

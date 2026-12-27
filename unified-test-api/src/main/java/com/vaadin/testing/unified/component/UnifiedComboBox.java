@@ -34,7 +34,7 @@ public interface UnifiedComboBox extends UnifiedField,
     /**
      * Types this text without leaving the field: its drop-down stays open with the items the text finds, which
      * {@link #getItems()} and {@code hasItems(..)} then read, and nothing is chosen. {@link #selectItem(String)}
-     * picks one of them. Acting on another component leaves the field, which takes the text as
+     * picks one of them. Acting on another component, a hover included, leaves the field, which takes the text as
      * {@link #typeText(String)} does, or drops it when the combo box doesn't allow custom values.
      */
     default void typeFilter(String text) { SelectionSupport.typeFilter(this, text); }
