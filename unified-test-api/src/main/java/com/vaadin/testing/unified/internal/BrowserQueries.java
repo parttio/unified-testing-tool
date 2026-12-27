@@ -940,7 +940,7 @@ public final class BrowserQueries {
                 value = r ? joined([norm(l ? l.textContent : r.label)]) : null;
               } else if (tag === 'vaadin-select') {
                 const b = e.querySelector(':scope > vaadin-select-value-button') || e._valueButton;
-                // without the parts of a rendered item that are hidden, as the select's items are read (#1224)
+                // the text the closed select shows, without the hidden parts of a rendered item (#1224)
                 const shown = n => n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.hidden
                     || (n.style && n.style.display === 'none') ? '' : [...n.childNodes].map(shown).join('');
                 value = e.value == null || e.value === '' || !b ? null
