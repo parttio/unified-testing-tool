@@ -200,6 +200,18 @@ final class Vaadin8Selection implements SelectionAccess {
     }
 
     @Override
+    public boolean typeText(String text) {
+        throw new NotSupportedOnVaadin8("Typing a custom value into " + field.describe(),
+                "a Vaadin 8 combo box takes new items in another way (setNewItemProvider)");
+    }
+
+    @Override
+    public void typeFilter(String text) {
+        throw new NotSupportedOnVaadin8("Typing a filter into " + field.describe(),
+                "its suggestion popup doesn't stay open between two steps");
+    }
+
+    @Override
     public void deselect(String label) {
         throw new NotSupportedOnVaadin8("Deselecting an item of " + field.describe(),
                 "only a multi-selection field deselects one item");

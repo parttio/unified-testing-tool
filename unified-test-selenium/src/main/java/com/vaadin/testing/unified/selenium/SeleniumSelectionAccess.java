@@ -4,6 +4,7 @@ import com.vaadin.flow.component.combobox.testbench.ComboBoxElement;
 import com.vaadin.flow.component.combobox.testbench.MultiSelectComboBoxElement;
 import com.vaadin.flow.component.radiobutton.testbench.RadioButtonGroupElement;
 import com.vaadin.testbench.HasClearButton;
+import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.spi.SelectionAccess;
 import com.vaadin.testing.unified.spi.StaleElementException;
 import java.util.HashSet;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.TreeMap;
+import org.openqa.selenium.By;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebElement;
 
@@ -151,6 +154,10 @@ final class SeleniumSelectionAccess implements SelectionAccess {
             return false;
         }
         ComboBoxElement combo = session.testBench(element).wrap(ComboBoxElement.class);
+        if (session.takeTypedFilter() && combo.isPopupOpen() && items().contains(label)) {
+            pickOffered(label); // one of the items the test's own filter offers (#1225)
+            return true;
+        }
         combo.setFilter(label);
         session.waitForVaadin();
         if (items().contains(label)) {
@@ -164,6 +171,84 @@ final class SeleniumSelectionAccess implements SelectionAccess {
         session.waitForVaadin();
         awaitDropDownClosed();
         return false;
+    }
+
+    /** Picks an item of the open drop-down as a click on it does, whatever its filter: TestBench's would filter again. */
+    private void pickOffered(String label) {
+        replaceable(() -> session.js("const c = arguments[0];"
+                + " c.selectedItem = c.filteredItems.find(i => i && String(typeof i === 'object' ? i[c.itemLabelPath] : i)"
+                + " === arguments[1]); c.close();", element, label));
+        session.waitForVaadin();
+        awaitDropDownClosed();
+    }
+
+    /** Typed key by key, then left with Tab once the items it finds are there. */
+    @Override
+    public boolean typeText(String text) {
+        session.takeTypedFilter();
+        WebElement input = type(text);
+        if (!Boolean.TRUE.equals(session.js("return (" + BrowserQueries.TAKES_TYPED_TEXT + ")(arguments[0]);",
+                element))) {
+            drop();
+            return false;
+        }
+        replaceable(() -> input.sendKeys(Keys.TAB));
+        session.waitForVaadin();
+        awaitDropDownClosed();
+        return true;
+    }
+
+    @Override
+    public void typeFilter(String text) {
+        session.js("arguments[0].opened = true;", element);
+        type(text);
+        session.typedFilter(this);
+    }
+
+    /**
+     * Leaves the combo box a filter was typed into, before an action on another element: closes its drop-down, as a
+     * click elsewhere does, which commits or drops the text. An open drop-down covers what the action is on.
+     *
+     * @return whether it is left: false when the action is on this combo box
+     */
+    boolean leaveFor(WebElement actedOn) {
+        Object left;
+        try {
+            left = session.js("return (" + BrowserQueries.LEAVE_COMBO_BOX + ")([arguments[0]], arguments[1]);", element,
+                    actedOn);
+        } catch (StaleElementReferenceException | StaleElementException e) {
+            return true; // the combo box is gone, or the element is, which the action itself then says
+        }
+        session.waitForVaadin();
+        if (Boolean.TRUE.equals(left)) {
+            awaitDropDownClosed();
+            return true;
+        }
+        return false;
+    }
+
+    /** As Escape does: the text is dropped, the value stays. */
+    private void drop() {
+        session.js("arguments[0].cancel();", element);
+        session.waitForVaadin();
+        awaitDropDownClosed();
+    }
+
+    /** Replaces the input's text with the keys typed, and waits for the items it finds. */
+    private WebElement type(String text) {
+        WebElement input = element.findElement(By.tagName("input"));
+        SeleniumSession.stale(() -> {
+            session.js("arguments[0].focus(); arguments[0].select();", input);
+            input.sendKeys(text.isEmpty() ? Keys.BACK_SPACE : text);
+        });
+        Object typed = session.js("return arguments[0].value;", input);
+        if (!text.equals(typed)) {
+            drop();
+        }
+        BrowserQueries.requireTyped(text, typed);
+        session.waitForVaadin();
+        waitUntil("return !arguments[0].loading;");
+        return input;
     }
 
     @Override

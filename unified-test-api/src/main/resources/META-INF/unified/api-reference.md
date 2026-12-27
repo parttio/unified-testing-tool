@@ -114,6 +114,8 @@ Combo box, Flow's `ComboBox`. Guide: [Working with components, Selection: ComboB
 - **Actions**, each with the User Step it reports:
   - `clear()`: clear combo box “…”
   - `selectItem(String)`: choose “…” in combo box “…”
+  - `typeFilter(String)`: type filter “…” in combo box “…”
+  - `typeText(String)`: fill combo box “…” with “…”
 - **Reads:** `getErrorMessage() → String`, `getHelperText() → String`, `getItems() → List<String>`, `getLabel() → String`, `getPlaceholder() → String`, `getSelectedItem() → String`, `isInvalid() → boolean`, `isRequired() → boolean`
 - **Checks:** those of every Wrapper, and `hasErrorMessage(String)`, `hasItems(String...)`, `hasLabel(String)`, `hasNoSelectedItem()`, `hasSelectedItem(String)`, `isInvalid()`, `isRequired()`, `isValid()`
 

@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.playwright;
 
 import com.microsoft.playwright.Locator;
+import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.spi.SelectionAccess;
 import com.vaadin.testing.unified.spi.StaleElementException;
 import java.util.List;
@@ -74,6 +75,11 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
             return false;
         }
         ComboBoxElement combo = new ComboBoxElement(locator);
+        if (session.takeTypedFilter() && combo.isOpened() && combo.getItemLabels().contains(label)) {
+            selectInComboBox(combo, label); // one of the items the test's own filter offers (#1225)
+            waitUnlessDramafinderDid();
+            return true;
+        }
         combo.open();
         combo.getInputLocator().fill(label);
         combo.waitAfterAction();
@@ -86,6 +92,64 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         combo.close();
         AutoWait.waitForVaadinIdle(session.page());
         return false;
+    }
+
+    /** Types the text, then leaves the field with Tab once the items it finds are there. */
+    @Override
+    public boolean typeText(String text) {
+        ComboBoxElement combo = new ComboBoxElement(locator);
+        session.takeTypedFilter();
+        type(combo, text);
+        if (!Boolean.TRUE.equals(locator.evaluate(BrowserQueries.TAKES_TYPED_TEXT))) {
+            drop();
+            return false;
+        }
+        combo.getInputLocator().press("Tab");
+        AutoWait.waitForVaadinIdle(session.page());
+        return true;
+    }
+
+    @Override
+    public void typeFilter(String text) {
+        ComboBoxElement combo = new ComboBoxElement(locator);
+        combo.open();
+        type(combo, text);
+        session.typedFilter(this);
+    }
+
+    /**
+     * Leaves the combo box a filter was typed into, before an action on another element: closes its drop-down, as a
+     * click elsewhere does, which commits or drops the text. An open drop-down keeps the page from hearing the click.
+     *
+     * @return whether it is left: false when the action is on this combo box
+     */
+    boolean leaveFor(Locator actedOn) {
+        Object left = locator.evaluateAll(BrowserQueries.LEAVE_COMBO_BOX, actedOn.elementHandle());
+        AutoWait.waitForVaadinIdle(session.page());
+        return Boolean.TRUE.equals(left);
+    }
+
+    /** In one input event, as in {@link #trySelect}; then waits for the items the text finds. */
+    private void type(ComboBoxElement combo, String text) {
+        combo.getInputLocator().fill(text);
+        String typed = combo.getInputLocator().inputValue();
+        if (!text.equals(typed)) {
+            drop();
+        }
+        BrowserQueries.requireTyped(text, typed);
+        combo.waitAfterAction();
+        awaitItems();
+    }
+
+    /** As Escape does: the text is dropped, the value stays. */
+    private void drop() {
+        locator.evaluate("el => el.cancel()");
+        AutoWait.waitForVaadinIdle(session.page());
+    }
+
+    /** Until the server has sent the items of the text typed: Flow asks for them once the input is still. */
+    private void awaitItems() {
+        locator.page().waitForCondition(() -> Boolean.FALSE.equals(locator.evaluate("el => !!el.loading")));
     }
 
     /**

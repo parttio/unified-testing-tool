@@ -41,7 +41,7 @@ final class BrowserlessClientValues {
     static void typeText(Component field, String text, BrowserlessUIContext window) {
         ComponentTester<?> tester = (ComponentTester<?>) window.test(field);
         tester.ensureComponentIsUsable();
-        textConstraint("ensureValueCanBeTyped", Component.class, field, text);
+        ensureCanBeTyped(field, text);
         update(field, text);
     }
 
@@ -178,6 +178,11 @@ final class BrowserlessClientValues {
     /** A static helper of Browserless's focus tracking, which is package-private there. */
     static Object focusTracker(String method, Class<?> type, Object arg) {
         return callHidden("com.vaadin.browserless.FocusTracker", method, new Class<?>[] {type}, arg);
+    }
+
+    /** Fails for a text the field's constraints, such as its allowed characters, keep a user from typing. */
+    static void ensureCanBeTyped(Component field, String text) {
+        textConstraint("ensureValueCanBeTyped", Component.class, field, text);
     }
 
     private static void textConstraint(String method, Class<?> type, Object field, Object value) {

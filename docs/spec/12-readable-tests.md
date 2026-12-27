@@ -98,6 +98,7 @@ Every Wrapper action and every retrying assertion records one User Step, on ever
   | click, double-click, hover, focus | `click`, `doubleClick`, `hover`, `focus` |
   | fill, clear | `setValue`, `clear` |
   | choose | `selectItem` on single-select fields |
+  | type | `typeFilter` on a combo box: type filter “Lin” in combo box “Street” *(unreleased)* |
   | check, uncheck | `setChecked` |
   | select, deselect | selection in grids and multi-select fields |
   | go back, go forward | `page.goBack()`, `page.goForward()` |

@@ -661,6 +661,49 @@ public final class BrowserQueries {
             }""".formatted(LABEL);
 
     /**
+     * Browser function {@code e => taken}: whether a combo box takes the text typed into it, when its user leaves it:
+     * an empty text, a custom value where they are allowed, the label of an item it offers or has selected, in any
+     * case, or part of one where its {@code partialMatchMode} picks that item. Otherwise it drops the text (#1225).
+     * Read once its items are loaded.
+     */
+    public static final String TAKES_TYPED_TEXT = """
+            e => {
+              const text = String(e.inputElement.value).toLowerCase();
+              if (text === '' || e.allowCustomValue) return true;
+              const path = e.itemLabelPath || 'label';
+              const items = (e.filteredItems || []).filter(i => typeof i !== 'object' || (i && Object.keys(i).length));
+              const label = i => String(typeof i === 'object' ? i[path] ?? '' : i).toLowerCase();
+              return items.concat(e.selectedItem || []).some(i => label(i) === text)
+                  || (e.opened && (e.partialMatchMode === 'first-match' && items.length > 0
+                      || e.partialMatchMode === 'only-match' && items.length === 1));
+            }""";
+
+    /**
+     * Fails when a combo box's input doesn't hold the text just typed into it, as when its allowed characters block
+     * some of it (#1225): the test would go on with another text, or none.
+     */
+    public static void requireTyped(String text, Object typed) {
+        if (!text.equals(typed)) {
+            throw new IllegalStateException("The combo box didn't let the user type “" + text + "”: its input reads “"
+                    + typed + "”. Does it allow these characters (setAllowedCharPattern)?");
+        }
+    }
+
+    /**
+     * Browser function {@code (combos, actedOn) => left}: closes the combo box, if it is still in the page, as a click
+     * outside it does, which commits the text typed into it or drops it (#1225). False, doing nothing, when what is
+     * acted on is the combo box or in it.
+     */
+    public static final String LEAVE_COMBO_BOX = """
+            (combos, actedOn) => {
+              const e = combos[0];
+              if (e && actedOn && e.contains(actedOn)) return false;
+              if (e && e.opened) e.close();
+              else if (e) e.inputElement.blur();
+              return true;
+            }""";
+
+    /**
      * Browser function {@code e => internalPart}: whether the element is an internal part of another component,
      * one that component rendered itself rather than the application: Flow's client has bound no server-side
      * element to it, but has bound one of its ancestors in the same DOM tree (the {@code <vaadin-text-area>} a

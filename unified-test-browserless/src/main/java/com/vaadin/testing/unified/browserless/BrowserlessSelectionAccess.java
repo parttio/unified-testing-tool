@@ -63,6 +63,53 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
                 : ((MultiSelectComboBoxTester) tester()).getSuggestions();
     }
 
+    /**
+     * A combo box with a filter typed into it (#1225): picks the item when the filter offers it, else drops the
+     * filter as a browser does when another text is typed, and the core looks among every item.
+     */
+    @Override
+    public boolean trySelect(String label) {
+        BrowserlessTypedText<?> typed = session.takeTypedFilter();
+        if (typed == null) {
+            return false;
+        }
+        boolean offered = items().contains(label);
+        if (offered) {
+            select(label);
+        }
+        typed.forget();
+        return offered;
+    }
+
+    @Override
+    public boolean typeText(String text) {
+        ComboBox<?> combo = (ComboBox<?>) component;
+        BrowserlessTypedText.ensureCanBeTyped(combo, text, session);
+        session.takeTypedFilter();
+        boolean[] taken = new boolean[1];
+        session.act(component, () -> {
+            BrowserlessTypedText<?> typed = BrowserlessTypedText.type(combo, text, combo.isAutoOpen(), session);
+            taken[0] = typed.isTaken();
+            if (taken[0]) {
+                typed.leave();
+            } else {
+                typed.forget();
+            }
+            session.window().roundTrip();
+        });
+        return taken[0];
+    }
+
+    @Override
+    public void typeFilter(String text) {
+        ComboBox<?> combo = (ComboBox<?>) component;
+        BrowserlessTypedText.ensureCanBeTyped(combo, text, session);
+        session.act(component, () -> {
+            session.typedFilter(BrowserlessTypedText.type(combo, text, true, session));
+            session.window().roundTrip();
+        });
+    }
+
     /** The radio button of the item with this label: Flow's own component, a child of the group. */
     private Optional<Component> radioButton(String label) {
         return component.getChildren()
@@ -131,6 +178,10 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
     /** The clear button when it is shown, as a user would; otherwise empties the value on the server. */
     @Override
     public void clear() {
+        BrowserlessTypedText<?> typed = session.takeTypedFilter();
+        if (typed != null) {
+            typed.forget();
+        }
         session.act(component, () -> {
             if (component instanceof ComboBoxBase<?, ?, ?> box && box.isClearButtonVisible()) {
                 if (tester() instanceof ComboBoxTester t) {

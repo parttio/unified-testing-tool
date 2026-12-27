@@ -40,6 +40,7 @@ public final class Phrases {
             case "hover" -> Phrase.of("hover", target);
             case "focus" -> Phrase.of("focus", target);
             case "setValue", "typeText" -> Phrase.of("fill", target, values(args));
+            case "typeFilter" -> Phrase.template("type", "type filter {value} in", target, values(args));
             case "clear" -> Phrase.of("clear", target);
             case "selectItem" -> Phrase.template("choose", "choose {value} in", target, values(args));
             case "selectItems" -> Phrase.template("select", "select {value} in", target, values(args));

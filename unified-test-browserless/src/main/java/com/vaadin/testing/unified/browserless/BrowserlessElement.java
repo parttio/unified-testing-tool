@@ -410,6 +410,10 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
 
     /** The component's own key handling (e.g. Escape closes a dialog), else a bubbling keydown. */
     static void pressKey(BrowserlessSession session, Component target, String key) {
+        if (session.pressedInTypedFilter(target, key)) {
+            session.window().roundTrip();
+            return;
+        }
         if (!BrowserlessComponents.of(target.getClass()).pressKey(target, key, session.window())) {
             BrowserlessKeys.press(target, key);
         }
