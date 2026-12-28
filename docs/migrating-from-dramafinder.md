@@ -102,6 +102,16 @@ mvn -U org.openrewrite.maven:rewrite-maven-plugin:6.46.1:dryRun \
 
 A common blocker is a `@RegisterExtension` `TestWatcher` in your copy of `SpringPlaywrightIT` that takes a screenshot or saves a trace from `page` when a test fails: `skipped: uses screenshotOnFailure of MyPlaywrightIT, which uses the test base; the Unified API writes failure evidence itself: remove it`. Delete that field: every failed test already gets a screenshot (browser) or component tree (Browserless), `user-steps.txt` and the Findable View. The recipe doesn't delete it for you. An extension that uses `page` for anything else keeps the plain reason: rewrite it without the Dramafinder page, or convert the class by hand.
 
+A test that extends your own base class is skipped too, and so is that base class: the recipe only migrates a test that extends `SpringPlaywrightIT`, `AbstractBasePlaywrightIT` or a [copied `SpringPlaywrightIT`](#dramafinder-1x) directly.
+
+```java
+/*~~(skipped: a project base class the recipe doesn't migrate)~~>*/public abstract class AbstractIT extends SpringPlaywrightIT { .. }
+
+/*~~(skipped: extends AbstractIT, a project base class the recipe doesn't migrate)~~>*/class OrdersIT extends AbstractIT { .. }
+```
+
+Move what the base class does into its tests or a helper class and make the tests extend Dramafinder's base class directly before you migrate, or convert them by hand. The migration leaves the same reason as a Migration Marker on each class it skips.
+
 On Gradle, make it the `activeRecipe` and run `gradle rewriteDryRun`: the patch is `build/reports/rewrite/rewrite.patch`.
 
 ## What it converts
@@ -218,6 +228,8 @@ void savesTheProfile(UnifiedPage page) {
 | `was locator("#x"): no view in the sources sets this id; UnifiedContainer finds any component, ...` | Find the component that has the id and, when it has a Wrapper, use it instead of `UnifiedContainer` |
 | `was getCell(..).click(); a row's click() clicks the row, not that cell` | Fine when the cell holds nothing clickable; else find the component in the cell, `row.cell("Header").find(..)` |
 | `was first(); the lookup fails when several components match`, `was getByText(..), a substring and first match; ...` | Run the test. If it fails with "found 2", add the filter that picks the intended one; the failure lists both |
+| `not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; ...`, and `not migrated: a project base class ...` on `AbstractIT` | Both classes are left as they are. Move what the base class does (its `@BeforeEach` and `@AfterEach` too, which nothing misses at compile time) into the tests or a helper class, make the tests extend Dramafinder's base class directly, then run the migration again |
+| `not migrated: extends PeopleIT, a project test class; ...` | Convert the class by hand and keep it extending `PeopleIT`, so the tests it inherits still run |
 | `the Unified API needs Vaadin 25.3 or newer`, at the top of `pom.xml` | Move the application to Vaadin 25.3, then delete the marker |
 
 Once done, a marker is gone, or it reads `// Escape Hatch kept: <reason>`.

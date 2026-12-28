@@ -34,6 +34,8 @@ final class Dramafinder {
     /** Base class methods a test may override: the base URL and the view each test starts at. */
     static final Set<String> CONVERTED_OVERRIDES = Set.of("getUrl", "getView");
 
+    static final String PROJECT_BASE = "a project base class the recipe doesn't migrate";
+
     private Dramafinder() {
     }
 
@@ -48,6 +50,29 @@ final class Dramafinder {
         JavaType.FullyQualified parent = TypeUtils.asFullyQualified(c.getExtends().getType());
         return parent != null && (parent.getFullyQualifiedName().equals(BASE)
                 || parent.getFullyQualifiedName().equals(SPRING_BASE) || isCopiedSpringBase(parent));
+    }
+
+    /**
+     * Why the recipes skip a class that reaches a Dramafinder base class only through the project's own classes, or
+     * is such a project base class itself; {@code null} for any other class, a copy of {@code SpringPlaywrightIT}
+     * included.
+     */
+    static String projectBaseReason(J.ClassDeclaration c) {
+        if (c.getExtends() == null || isDramafinderClass(c) || isCopiedSpringBase(c.getType())) {
+            return null;
+        }
+        JavaType.FullyQualified parent = TypeUtils.asFullyQualified(c.getExtends().getType());
+        if (isBaseType(parent)) {
+            return PROJECT_BASE; // abstract: a concrete one is a Dramafinder class
+        }
+        for (JavaType.FullyQualified t = parent; t != null; t = t.getSupertype()) {
+            if (isBaseType(t)) {
+                return "extends " + parent.getClassName() + (parent.hasFlags(org.openrewrite.java.tree.Flag.Abstract)
+                        ? ", " + PROJECT_BASE : ", a project test class; the recipe only migrates tests that extend "
+                                + "Dramafinder's base class directly");
+            }
+        }
+        return null;
     }
 
     static boolean isSpringClass(J.ClassDeclaration c) {
