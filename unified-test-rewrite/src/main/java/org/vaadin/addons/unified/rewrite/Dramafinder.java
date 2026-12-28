@@ -100,7 +100,7 @@ final class Dramafinder {
 
     /** The base class's {@code page} field. */
     static boolean isPageField(Expression e) {
-        if (e instanceof J.FieldAccess f && f.getTarget() instanceof J.Identifier t && t.getSimpleName().equals("this")) {
+        if (e instanceof J.FieldAccess f && Helpers.isThis(f.getTarget())) {
             e = f.getName();
         }
         return e instanceof J.Identifier id && id.getSimpleName().equals("page") && id.getFieldType() != null
@@ -109,11 +109,7 @@ final class Dramafinder {
 
     /** A call to a base class method, on this test. */
     static boolean isBaseCall(J.MethodInvocation m) {
-        if (m.getSelect() != null && !(m.getSelect() instanceof J.Identifier s
-                && (s.getSimpleName().equals("this") || s.getSimpleName().equals("super")))) {
-            return false;
-        }
-        return m.getMethodType() != null && isBaseType(m.getMethodType().getDeclaringType());
+        return Helpers.isOnItself(m.getSelect()) && m.getMethodType() != null && isBaseType(m.getMethodType().getDeclaringType());
     }
 
     /** {@code getPage()} on this test: the base class's page. */

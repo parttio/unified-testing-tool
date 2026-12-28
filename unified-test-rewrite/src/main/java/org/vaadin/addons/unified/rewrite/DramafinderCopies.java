@@ -165,7 +165,7 @@ final class DramafinderCopies {
                 ? name + (m.getParameters().stream().allMatch(p -> p instanceof J.Empty) ? "()" : "(..)") : name;
     }
 
-    /** The copy's members the tree uses: its fields, and its methods called on this test. */
+    /** The copy's members the tree uses: its fields, and its methods called on this test or passed ({@code this::save}). */
     private static Set<String> references(J tree, String copy, Set<String> members) {
         Set<String> found = new LinkedHashSet<>();
         new JavaIsoVisitor<Integer>() {
@@ -182,10 +182,20 @@ final class DramafinderCopies {
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation m, Integer p) {
                 if (members.contains(m.getSimpleName()) && m.getMethodType() != null
                         && TypeUtils.isOfClassType(m.getMethodType().getDeclaringType(), copy)
-                        && (m.getSelect() == null || m.getSelect() instanceof J.Identifier s && s.getSimpleName().equals("this"))) {
+                        && (m.getSelect() == null || Helpers.isThis(m.getSelect()))) {
                     found.add(m.getSimpleName());
                 }
                 return super.visitMethodInvocation(m, p);
+            }
+
+            @Override
+            public J.MemberReference visitMemberReference(J.MemberReference r, Integer p) {
+                String name = r.getReference().getSimpleName();
+                if (members.contains(name) && r.getMethodType() != null && Helpers.isThis(r.getContaining())
+                        && TypeUtils.isOfClassType(r.getMethodType().getDeclaringType(), copy)) {
+                    found.add(name);
+                }
+                return super.visitMemberReference(r, p);
             }
         }.visit(tree, 0);
         return found;

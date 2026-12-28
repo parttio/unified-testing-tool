@@ -424,6 +424,270 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void helpersCalledOnThisGetThePage() {
+        rewriteRun(java(VIEW), java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleTest extends SpringPlaywrightIT {
+
+                    @Test
+                    void opensPeople() {
+                        navigate(PeopleView.class);
+                        this.checkPath("people");
+                    }
+
+                    @Test
+                    void opensPeopleTwice() {
+                        this.navigate(PeopleView.class);
+                        PeopleTest.this.open();
+                    }
+
+                    private void open() {
+                        PeopleTest.this.navigate(PeopleView.class);
+                        this.checkPath("people");
+                    }
+
+                    private void checkPath(String path) {
+                        this.assertPath(path);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+
+                @UnifiedSpringBootTest
+                class PeopleTest {
+
+                    @Test
+                    void opensPeople(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        this.checkPath(page, "people");
+                    }
+
+                    @Test
+                    void opensPeopleTwice(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        PeopleTest.this.open(page);
+                    }
+
+                    private void open(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        this.checkPath(page, "people");
+                    }
+
+                    private void checkPath(UnifiedPage page, String path) {
+                        assertThat(page).hasPath(path);
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aHelperPassedAsAMethodReferenceGetsThePage() {
+        rewriteRun(java(VIEW), java(
+                """
+                package com.example;
+
+                import java.util.List;
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleTest extends SpringPlaywrightIT {
+
+                    @Test
+                    void opensPeople() {
+                        navigate(PeopleView.class);
+                        List.of("people", "people").forEach(this::checkPath);
+                        Runnable open = this::open;
+                        open.run();
+                    }
+
+                    private void open() {
+                        navigate(PeopleView.class);
+                    }
+
+                    private void checkPath(String path) {
+                        assertPath(path);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import java.util.List;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+
+                import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedSpringBootTest
+                class PeopleTest {
+
+                    @Test
+                    void opensPeople(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        List.of("people", "people").forEach(path -> this.checkPath(page, path));
+                        Runnable open = () -> this.open(page);
+                        open.run();
+                    }
+
+                    private void open(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                    }
+
+                    private void checkPath(UnifiedPage page, String path) {
+                        assertThat(page).hasPath(path);
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aTestReachingAnEscapingHelperThroughThisRequiresPlaywright() {
+        rewriteRun(java(VIEW), java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleTest extends SpringPlaywrightIT {
+
+                    @Test
+                    void calls() {
+                        navigate(PeopleView.class);
+                        this.scroll();
+                    }
+
+                    @Test
+                    void passes() {
+                        navigate(PeopleView.class);
+                        Runnable scroll = this::scroll;
+                        scroll.run();
+                    }
+
+                    private void scroll() {
+                        PeopleTest.this.page.locator("main").hover();
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import com.microsoft.playwright.Page;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedSpringBootTest
+                class PeopleTest {
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.PLAYWRIGHT)
+                    void calls(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        this.scroll(page);
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.PLAYWRIGHT)
+                    void passes(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        Runnable scroll = () -> this.scroll(page);
+                        scroll.run();
+                    }
+
+                    private void scroll(UnifiedPage page) {
+                        Page playwright = page.unwrap(Page.class);
+                        // TODO unified: Dramafinder Escape Hatch: playwright.locator("main").hover()
+                        playwright.locator("main").hover();
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aMethodOfAnotherObjectNamedAsAHelperKeepsItsArguments() {
+        rewriteRun(java(VIEW), java(
+                """
+                package com.example;
+
+                abstract class Form {
+                    void open() {
+                    }
+
+                    abstract void submit();
+                }
+                """), java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleTest extends SpringPlaywrightIT {
+
+                    @Test
+                    void opensPeople() {
+                        navigate(PeopleView.class);
+                        new Form() {
+                            @Override
+                            void submit() {
+                                this.open();
+                                PeopleTest.this.open();
+                            }
+                        }.submit();
+                    }
+
+                    private void open() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedSpringBootTest
+                class PeopleTest {
+
+                    @Test
+                    void opensPeople(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                        new Form() {
+                            @Override
+                            void submit() {
+                                this.open();
+                                PeopleTest.this.open(page);
+                            }
+                        }.submit();
+                    }
+
+                    private void open(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                    }
+                }
+                """));
+    }
+
+    @Test
     void anEscapeHatchMarkerCarriesOnlyTheCallNotTheCommentAboveIt() {
         rewriteRun(java(VIEW), java(
                 """
