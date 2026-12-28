@@ -1875,12 +1875,57 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
 
                 import org.junit.jupiter.api.Test;
 
-                // TODO unified: not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; convert it by hand, or make it extend Dramafinder's base class directly and run the migration again
+                // TODO unified: not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; move what AbstractIT does into this test or a helper class and extend Dramafinder's base class directly, then run the migration again
                 class OrdersIT extends AbstractIT {
                     @Test
                     void opens() {
                         navigate(PeopleView.class);
                     }
+                }
+                """));
+    }
+
+    @Test
+    void aTestExtendingAnotherTestStaysAndSaysToKeepTheInheritedTests() {
+        // issue #1005: extending Dramafinder's base class instead would drop the tests PeopleIT gives it
+        rewriteRun(java(VIEW),
+                java("""
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleIT extends SpringPlaywrightIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """, """
+                package com.example;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedSpringBootTest
+                class PeopleIT {
+                    @Test
+                    void opens(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                    }
+                }
+                """),
+                java("""
+                package com.example;
+
+                class MorePeopleIT extends PeopleIT {
+                }
+                """, """
+                package com.example;
+
+                // TODO unified: not migrated: extends PeopleIT, a project test class; the recipe only migrates tests that extend Dramafinder's base class directly; convert it by hand, and keep the tests it inherits from PeopleIT
+                class MorePeopleIT extends PeopleIT {
                 }
                 """));
     }

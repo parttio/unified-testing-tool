@@ -228,7 +228,8 @@ void savesTheProfile(UnifiedPage page) {
 | `was locator("#x"): no view in the sources sets this id; UnifiedContainer finds any component, ...` | Find the component that has the id and, when it has a Wrapper, use it instead of `UnifiedContainer` |
 | `was getCell(..).click(); a row's click() clicks the row, not that cell` | Fine when the cell holds nothing clickable; else find the component in the cell, `row.cell("Header").find(..)` |
 | `was first(); the lookup fails when several components match`, `was getByText(..), a substring and first match; ...` | Run the test. If it fails with "found 2", add the filter that picks the intended one; the failure lists both |
-| `not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; ...` | The class is left as it is: convert it by hand with its base class, or make it extend Dramafinder's base class directly, then run the migration again |
+| `not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; ...`, and `not migrated: a project base class ...` on `AbstractIT` | Both classes are left as they are. Move what the base class does (its `@BeforeEach` and `@AfterEach` too, which nothing misses at compile time) into the tests or a helper class, make the tests extend Dramafinder's base class directly, then run the migration again |
+| `not migrated: extends PeopleIT, a project test class; ...` | Convert the class by hand and keep it extending `PeopleIT`, so the tests it inherits still run |
 | `the Unified API needs Vaadin 25.3 or newer`, at the top of `pom.xml` | Move the application to Vaadin 25.3, then delete the marker |
 
 Once done, a marker is gone, or it reads `// Escape Hatch kept: <reason>`.
