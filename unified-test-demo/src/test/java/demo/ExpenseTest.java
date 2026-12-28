@@ -3,9 +3,11 @@ package demo;
 import static com.vaadin.testing.unified.assertion.UnifiedAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.testing.unified.UnifiedAssertionError;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedBigDecimalField;
@@ -25,6 +27,7 @@ import com.vaadin.testing.unified.component.UnifiedUpload;
 import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -175,6 +178,48 @@ class ExpenseTest {
         lodging.close();
         assertThat(lodging).isClosed();
         assertStatus(page, "Open panel: none");
+    }
+
+    @Test
+    @DisplayName("The cost center is shown only while the Advanced section is open (#864)")
+    void hidesTheContentOfClosedDetails(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        UnifiedDetails advanced = page.find(UnifiedDetails.class).withSummaryText("Advanced");
+        UnifiedTextField costCenter = page.find(UnifiedTextField.class).withLabel("Cost center");
+        assertThat(advanced).isVisible();
+        assertThat(advanced.findComponent(Span.class).withText("Advanced")).isVisible();
+        assertThat(costCenter).isHidden();
+        assertThat(page.find(UnifiedTextField.class).withLabel("Cost center").visible()).doesNotExist();
+        assertThrows(UnifiedAssertionError.class,
+                () -> costCenter.withTimeout(Duration.ofMillis(300)).setValue("CC-7"));
+
+        advanced.open();
+        assertThat(costCenter).isVisible();
+        costCenter.setValue("CC-8");
+
+        advanced.close();
+        assertThat(costCenter).isHidden().hasValue("CC-8");
+        assertThat(advanced).isVisible();
+    }
+
+    @Test
+    @DisplayName("Only the open panel of the accordion shows its field (#864)")
+    void hidesTheContentOfClosedAccordionPanels(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        UnifiedAccordionPanel lodging = page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging");
+        UnifiedTextField destination = page.find(UnifiedTextField.class).withLabel("Destination");
+        UnifiedTextField hotel = page.find(UnifiedTextField.class).withLabel("Hotel");
+        assertThat(destination).isVisible();
+        assertThat(hotel).isHidden();
+        assertThat(lodging).isVisible();
+
+        lodging.open();
+        assertThat(hotel).isVisible();
+        assertThat(destination).isHidden();
+
+        lodging.close();
+        assertThat(hotel).isHidden();
+        assertThat(destination).isHidden();
     }
 
     // --8<-- [start:clicksNestedMenuItems]

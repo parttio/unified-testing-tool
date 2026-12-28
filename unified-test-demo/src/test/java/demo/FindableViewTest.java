@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vaadin.testing.unified.RequiresBrowser;
 import com.vaadin.testing.unified.UnifiedPage;
+import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedButton;
 import com.vaadin.testing.unified.component.UnifiedComboBox;
 import com.vaadin.testing.unified.component.UnifiedEmailField;
@@ -238,6 +239,27 @@ class FindableViewTest {
                         .filter(l -> l.startsWith("details") || l.startsWith("accordion panel")).toList());
         // a details lookup finds the details, not the panels
         assertThat(page.find(UnifiedDetails.class)).hasCount(1);
+    }
+
+    @Test
+    @DisplayName("A field in a closed details or accordion panel is listed as hidden, on every Testing Tool (#864)")
+    void listsTheContentOfAClosedPanelAsHidden(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        List<String> fields = List.of("Cost center", "Destination", "Hotel");
+
+        assertEquals(List.of("text field “Cost center” (hidden)", "text field “Destination”",
+                "text field “Hotel” (hidden)"), textFields(page, fields));
+
+        page.find(UnifiedDetails.class).withSummaryText("Advanced").open();
+        page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging").open();
+
+        assertEquals(List.of("text field “Cost center”", "text field “Destination” (hidden)",
+                "text field “Hotel”"), textFields(page, fields));
+    }
+
+    private static List<String> textFields(UnifiedPage page, List<String> labels) {
+        return descriptions(page.describe()).stream()
+                .filter(l -> labels.stream().anyMatch(label -> l.startsWith("text field “" + label + "”"))).toList();
     }
 
     /** Each line's description, without its lookup. */

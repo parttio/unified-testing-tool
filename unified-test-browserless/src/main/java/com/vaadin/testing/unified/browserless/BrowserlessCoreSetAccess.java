@@ -1,6 +1,7 @@
 package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.accordion.Accordion;
 import com.vaadin.flow.component.accordion.AccordionPanel;
@@ -229,6 +230,24 @@ final class BrowserlessCoreSetAccess {
     }
 
     record DetailsAccessImpl(BrowserlessSession session, Details details) implements DetailsAccess {
+        /**
+         * Whether the element is the content of a closed {@code Details} or accordion panel, which a browser hides:
+         * a child in no slot; the summary, in a slot of its own, stays shown (#864).
+         */
+        static boolean inClosedContent(Element element) {
+            return element.getParent() != null && !element.isTextNode() && !element.hasAttribute("slot")
+                    && element.getParent().getComponent().map(DetailsAccessImpl::isClosed).orElse(false);
+        }
+
+        private static boolean isClosed(Component component) {
+            return switch (component) {
+                case Composite<?> composite -> isClosed(composite.getContent());
+                case AccordionPanel panel -> !AccordionPanelAccessImpl.isOpen(panel);
+                case Details details -> !details.isOpened();
+                default -> false;
+            };
+        }
+
         @Override
         public String summaryText() {
             return details.getSummaryText();
