@@ -179,13 +179,13 @@ public class TestBenchLeftoversToEscapeHatch extends ScanningRecipe<TestBenchLef
                 // the class's own helpers as this recipe gets them, after the lookups converted; inherited ones as scanned
                 Set<String> inherited = scanned.inherited(c.getType(), ctx);
                 Set<String> staying = new HashSet<>(inherited);
-                staying.addAll(Helpers.using(c, inherited, call -> (call.getSelect() == null || Helpers.isSuper(call.getSelect()))
+                staying.addAll(Helpers.using(c, inherited, call -> Helpers.isOnItself(call.getSelect())
                         && isTestBaseCall(call) || CustomElements.used(call)));
-                AtomicBoolean calls = new AtomicBoolean();
+                AtomicBoolean calls = new AtomicBoolean(Helpers.reaches(m, c, staying));
                 new JavaIsoVisitor<Integer>() {
                     @Override
                     public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        if (call.getSelect() == null && staying.contains(call.getSimpleName()) || CustomElements.used(call)) {
+                        if (CustomElements.used(call)) {
                             calls.set(true);
                         }
                         return super.visitMethodInvocation(call, p);
@@ -239,7 +239,7 @@ public class TestBenchLeftoversToEscapeHatch extends ScanningRecipe<TestBenchLef
                     pageObjects.set(true);
                 }
                 AtomicBoolean escapes = getCursor().getNearestMessage(LEFTOVERS);
-                if (escapes == null || m.getSelect() != null && !Helpers.isSuper(m.getSelect()) || !isTestBaseCall(m)
+                if (escapes == null || !Helpers.isOnItself(m.getSelect()) || !isTestBaseCall(m)
                         || !MigrationMarkers.add(getCursor(), "TestBench Escape Hatch: " + MigrationMarkers.code(method, getCursor().getParentTreeCursor())
                                 + (isCustomElementLookup(method) ? CustomElements.LOOKUP_SUFFIX : ""))) {
                     return m;
@@ -274,7 +274,7 @@ public class TestBenchLeftoversToEscapeHatch extends ScanningRecipe<TestBenchLef
             @Override
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
                 J.MethodInvocation m = super.visitMethodInvocation(call, p);
-                if (CustomElements.used(call) || (call.getSelect() == null || Helpers.isSuper(call.getSelect()))
+                if (CustomElements.used(call) || Helpers.isOnItself(call.getSelect())
                         && isTestBaseCall(call) && !converts(call)) {
                     calls.add(call.getId());
                 }

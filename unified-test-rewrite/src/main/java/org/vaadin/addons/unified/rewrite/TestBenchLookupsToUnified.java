@@ -101,7 +101,7 @@ public class TestBenchLookupsToUnified extends Recipe {
                         && content.getSelect() != null && isTabSheet(content.getSelect())) {
                     scope = "com.vaadin.testing.unified.Scope"; // a TabSheet's content()
                     receiver = m.getSelect();
-                } else if (method.getSelect() != null) {
+                } else if (!Helpers.isOnItself(method.getSelect())) {
                     Wrappers.Wrapper container = method.getSelect() instanceof J.Identifier local
                             ? Locals.wrapperOf(getCursor(), local)
                             : Wrappers.ofLookup(method.getSelect());
