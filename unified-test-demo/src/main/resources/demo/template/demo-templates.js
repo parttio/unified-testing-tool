@@ -45,3 +45,12 @@ class DemoOrderEditor extends DemoTemplate {
   }
 }
 if (!customElements.get('demo-order-editor')) customElements.define('demo-order-editor', DemoOrderEditor);
+
+// An accordion bound by @Id, whose panels the application opens (#864)
+class DemoTripPlanner extends DemoTemplate {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = `<vaadin-accordion id="trip"></vaadin-accordion>`;
+  }
+}
+if (!customElements.get('demo-trip-planner')) customElements.define('demo-trip-planner', DemoTripPlanner);

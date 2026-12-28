@@ -272,9 +272,9 @@ final class BrowserlessCoreSetAccess {
     }
 
     /**
-     * A panel of an accordion, open when it is the accordion's opened panel, as a browser shows it: the accordion
+     * A panel of an accordion, open when a browser shows it open: the accordion
      * keeps the index (its first panel by default), which only a browser copies into the panels' own
-     * {@code opened}, or the other way round; here {@link OpenPanel} does (#838, #864). Toggled as a click on its summary
+     * {@code opened}, or the other way round; here {@link BrowserlessAccordion} does (#838, #864). Toggled as a click on its summary
      * is: the accordion's index and the panels' {@code opened}, as the browser sends them.
      */
     record AccordionPanelAccessImpl(BrowserlessSession session, AccordionPanel panel) implements DetailsAccess {
@@ -284,7 +284,7 @@ final class BrowserlessCoreSetAccess {
         }
 
         static boolean isOpen(AccordionPanel panel) {
-            return accordionOf(panel).map(a -> a.getOpenedPanel().filter(panel::equals).isPresent())
+            return accordionOf(panel).map(a -> BrowserlessAccordion.isOpen(a, panel))
                     .orElseGet(panel::isOpened);
         }
 
@@ -306,7 +306,7 @@ final class BrowserlessCoreSetAccess {
                     ((DetailsTester<?>) session.window().test(panel)).toggleDetails();
                 } else {
                     ((DetailsTester<?>) session.window().test(panel)).ensureComponentIsUsable();
-                    OpenPanel.show(accordion.get(), isOpen(panel) ? null : panel);
+                    session.runListeners(BrowserlessAccordion.toggle(accordion.get(), panel));
                 }
                 session.window().roundTrip();
             });
