@@ -362,6 +362,10 @@ An accordion's panel is a `UnifiedAccordionPanel`, not a `UnifiedDetails`, thoug
 accordion closes the panel that was open. The [Findable View](finding-components.md) lists each panel as
 `accordion panel “Lodging”`, with `(opened)` for the open one.
 
+What is inside a closed details or accordion panel is hidden, as a user sees it, so open the panel before using a
+field in it: `setValue(..)` on a field in a closed panel waits, then fails. *(unreleased on Browserless, where it
+passed)*
+
 A `Tabs` used as a navigation menu, with a `RouterLink` or an `Anchor` in each tab, navigates: `selectTab` follows
 the tab's link, as a user's click on the tab does and as [`UnifiedLink.click()`](#links) does, then waits for the new
 page:

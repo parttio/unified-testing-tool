@@ -28,7 +28,8 @@ final class ElementText {
      * The element's text a user sees, as a browser's {@code innerText} leaves hidden text out (#842): without the
      * text of an element made invisible on the server ({@code setVisible(false)}, whose text Flow never sends to the
      * browser), nor of one hidden by the {@code hidden} attribute or an inline {@code display: none}, in the element
-     * tree and in {@code innerHTML} markup. A style sheet that hides an element is not seen here. Not normalized.
+     * tree and in {@code innerHTML} markup, nor of the content of a closed {@code Details} or accordion panel (#864).
+     * A style sheet that hides an element is not seen here. Not normalized.
      */
     static String visible(Element e) {
         StringBuilder text = new StringBuilder();
@@ -80,9 +81,13 @@ final class ElementText {
         }
     }
 
-    /** An element invisible on the server, or hidden by its {@code hidden} attribute or an inline {@code display: none}. */
+    /**
+     * An element invisible on the server, hidden by its {@code hidden} attribute or an inline {@code display: none}, or
+     * the content of a closed {@code Details} or accordion panel.
+     */
     private static boolean hidden(Element e) {
-        return !e.isVisible() || e.hasAttribute("hidden") || "none".equals(e.getStyle().get("display"));
+        return !e.isVisible() || e.hasAttribute("hidden") || "none".equals(e.getStyle().get("display"))
+                || BrowserlessCoreSetAccess.DetailsAccessImpl.inClosedContent(e);
     }
 
     /** A markup element hidden by its {@code hidden} attribute or an inline {@code display: none}. */

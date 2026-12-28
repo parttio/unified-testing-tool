@@ -194,6 +194,10 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
         throw new UnsupportedOperationException("Browserless has no CSS; use @RequiresBrowser");
     }
 
+    /**
+     * Visible on the server, itself and every component around it, and in no closed {@code Details} or accordion
+     * panel, whose content a browser hides (#864).
+     */
     @Override
     public boolean isVisible() {
         Optional<Boolean> special = support.visible(component);
@@ -204,7 +208,7 @@ final class BrowserlessElement implements UnifiedElement, com.vaadin.testing.uni
             return false;
         }
         for (Component c = component; c != null && !(c instanceof UI); c = c.getParent().orElse(null)) {
-            if (!c.isVisible()) {
+            if (!c.isVisible() || BrowserlessCoreSetAccess.DetailsAccessImpl.inClosedContent(c.getElement())) {
                 return false;
             }
         }
