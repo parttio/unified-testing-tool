@@ -16,7 +16,8 @@ import java.util.Set;
  * An accordion as {@code <vaadin-accordion>} keeps it in a browser (#864): it opens the panel of its index and closes
  * the others, and a panel the application opens or closes moves the index. {@link #sync} does what the browser does
  * after a response, and writes it to the server as the browser sends it, so the application's opened-change listeners
- * run. Flow ignores what a browser sends for a disabled component, so nothing is written to one.
+ * run. Flow ignores what a browser sends for a disabled component, and a browser doesn't send it again once it is
+ * enabled, so the server can keep other values than the browser shows.
  */
 final class BrowserlessAccordion {
     /** The panel of the browser's index, or null. */
@@ -26,6 +27,9 @@ final class BrowserlessAccordion {
     /** The server's values the browser has: what differs from them is what the application changed since. */
     private AccordionPanel sentIndex;
     private Set<AccordionPanel> sentOpen = Set.of();
+    /** What the browser showed after the last {@link #send}: it sends only what changed since. */
+    private AccordionPanel lastIndex;
+    private Set<AccordionPanel> lastOpen = Set.of();
 
     private BrowserlessAccordion() {
     }
@@ -34,6 +38,11 @@ final class BrowserlessAccordion {
     static boolean isOpen(Accordion accordion, AccordionPanel panel) {
         BrowserlessAccordion browser = ComponentUtil.getData(accordion, BrowserlessAccordion.class);
         return browser == null ? indexPanel(accordion) == panel : browser.open.contains(panel);
+    }
+
+    /** The accordion left the page: when it comes back, a browser makes a new element for it. */
+    static void forget(Accordion accordion) {
+        ComponentUtil.setData(accordion, BrowserlessAccordion.class, null);
     }
 
     /**
@@ -95,15 +104,21 @@ final class BrowserlessAccordion {
     private List<Runnable> send(Accordion accordion) {
         List<Runnable> listeners = new ArrayList<>();
         Element host = accordion.getElement();
-        if (indexPanel(accordion) != index && host.isEnabled()) {
+        AccordionPanel serverIndex = indexPanel(accordion);
+        boolean indexChanged = index != lastIndex || serverIndex != sentIndex;
+        if (serverIndex != index && indexChanged && host.isEnabled()) {
             listeners.add(fromClient(host, "opened",
                     index == null ? null : Double.valueOf(host.indexOfChild(index.getElement()))));
         }
         for (AccordionPanel panel : panels(accordion)) {
-            if (panel.isOpened() != open.contains(panel) && panel.getElement().isEnabled()) {
-                listeners.add(fromClient(panel.getElement(), "opened", open.contains(panel)));
+            boolean shown = open.contains(panel);
+            boolean changed = shown != lastOpen.contains(panel) || panel.isOpened() != sentOpen.contains(panel);
+            if (panel.isOpened() != shown && changed && panel.getElement().isEnabled()) {
+                listeners.add(fromClient(panel.getElement(), "opened", shown));
             }
         }
+        lastIndex = index;
+        lastOpen = Set.copyOf(open);
         sentIndex = indexPanel(accordion);
         sentOpen = new HashSet<>(panels(accordion).stream().filter(AccordionPanel::isOpened).toList());
         return listeners;

@@ -147,6 +147,25 @@ class BrowserlessAccordionTest {
         assertEquals(List.of(), events);
     }
 
+    @Test
+    void enablingAnAccordionFiresNothing() {
+        trip.getElement().setEnabled(false);
+        List<String> events = new ArrayList<>();
+        sync();
+        change(() -> trip.open(1));
+        trip.addOpenedChangeListener(e -> events.add("accordion"));
+        travel.addOpenedChangeListener(e -> events.add("travel"));
+        lodging.addOpenedChangeListener(e -> events.add("lodging"));
+
+        change(() -> trip.getElement().setEnabled(true));
+
+        assertEquals(List.of(), events);
+        assertTrue(BrowserlessAccordion.isOpen(trip, lodging));
+        change(() -> trip.open(0));
+        assertTrue(BrowserlessAccordion.isOpen(trip, travel));
+        assertEquals(List.of("accordion", "travel"), events);
+    }
+
     private void sync() {
         BrowserlessAccordion.sync(trip).forEach(Runnable::run);
     }

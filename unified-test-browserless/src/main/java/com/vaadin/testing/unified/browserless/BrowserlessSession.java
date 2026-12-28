@@ -355,14 +355,30 @@ final class BrowserlessSession implements AdapterSession {
         }
     }
 
+    /** The accordions in the page whose browser state {@link BrowserlessAccordion} keeps. */
+    private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> syncedAccordions =
+            new java.util.LinkedHashSet<>();
+
+    /** The accordions a lookup found in Grids' cells: {@link #syncPage} doesn't read the rows again to find them. */
+    private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> cellAccordions =
+            new java.util.LinkedHashSet<>();
+
     /**
      * {@link #findIn}, after what a browser does with the accordions passed: a listener may have changed the page then,
      * so it looks again. An application that never settles is left as it is.
      */
     private List<java.util.Set<Component>> findSynced(List<Component> roots, List<QuerySpec> specs,
             boolean rootsIncluded) {
+        // checked here, after a request, and not as it is detached: moved within a request, it keeps its element
+        syncedAccordions.removeIf(a -> {
+            if (!a.isAttached()) {
+                BrowserlessAccordion.forget(a);
+            }
+            return !a.isAttached();
+        });
         List<java.util.Set<Component>> found = findIn(roots, specs, rootsIncluded);
         for (int i = 0; i < ACCORDION_ROUNDS; i++) {
+            syncedAccordions.addAll(accordions);
             List<Runnable> listeners = accordions.stream().flatMap(a -> BrowserlessAccordion.sync(a).stream()).toList();
             if (listeners.isEmpty()) {
                 break;
@@ -401,12 +417,19 @@ final class BrowserlessSession implements AdapterSession {
         for (Component root : roots) {
             addAll(found, findIn(root, specs, rootsIncluded, grids));
         }
+        cellAccordions.removeIf(a -> !a.isAttached());
+        if (specs.isEmpty()) {
+            cellAccordions.forEach(this::addAccordions);
+            return found;
+        }
+        java.util.Set<com.vaadin.flow.component.accordion.Accordion> inTree = java.util.Set.copyOf(accordions);
         // a Grid's cell components are not in the component tree: add those the grid rendered for the client,
         // as a browser has them in the page, and those of Grids inside them
         java.util.Set<com.vaadin.flow.component.grid.Grid<?>> seen = new java.util.HashSet<>(grids);
         for (com.vaadin.flow.component.grid.Grid<?> grid : grids) {
             addRenderedCells(grid, specs, found, seen);
         }
+        accordions.stream().filter(a -> !inTree.contains(a)).forEach(cellAccordions::add);
         return found;
     }
 
@@ -938,6 +961,7 @@ final class BrowserlessSession implements AdapterSession {
             ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.REFRESH, null, true, true);
         }
         window().roundTrip();
+        syncPage();
     }
 
     @Override
@@ -962,6 +986,7 @@ final class BrowserlessSession implements AdapterSession {
         UI ui = window().getUI();
         ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.HISTORY);
         window().roundTrip();
+        syncPage();
     }
 
     @Override

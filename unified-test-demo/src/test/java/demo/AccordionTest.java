@@ -8,6 +8,7 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.component.UnifiedAccordionPanel;
 import com.vaadin.testing.unified.component.UnifiedButton;
+import com.vaadin.testing.unified.component.UnifiedDialog;
 import com.vaadin.testing.unified.component.UnifiedSpan;
 import com.vaadin.testing.unified.component.UnifiedTemplate;
 import com.vaadin.testing.unified.component.UnifiedTextField;
@@ -59,6 +60,33 @@ class AccordionTest {
         assertThat(span(page, "travel")).hasText("Travel is hidden");
     }
 
+    @Test
+    @DisplayName("A dialog opened again starts with the first panel of its accordion open")
+    void opensADialogWithAnAccordionAgain(UnifiedPage page) {
+        page.navigate(ReusedAccordionView.class);
+
+        for (int i = 0; i < 2; i++) {
+            page.find(UnifiedButton.class).withText("Plan a trip").click();
+            UnifiedDialog trip = page.find(UnifiedDialog.class).withHeaderTitle("Trip");
+            assertThat(trip.find(UnifiedTextField.class).withLabel("Destination")).isVisible();
+            assertThat(trip.find(UnifiedTextField.class).withLabel("Hotel")).isHidden();
+            trip.find(UnifiedButton.class).withText("Close").click();
+            assertThat(trip).doesNotExist();
+        }
+    }
+
+    @Test
+    @DisplayName("An accordion moved in the page opens the panel the application opens with it")
+    void opensAPanelOfAMovedAccordion(UnifiedPage page) {
+        page.navigate(ReusedAccordionView.class);
+        assertThat(page.find(UnifiedTextField.class).withLabel("Adult")).isVisible();
+
+        page.find(UnifiedButton.class).withText("Move the guests").click();
+
+        assertThat(page.find(UnifiedTextField.class).withLabel("Child")).isVisible();
+        assertThat(page.find(UnifiedTextField.class).withLabel("Adult")).isHidden();
+    }
+
     /** Run by {@link #theListenersExceptionFailsTheTest}; tagged so Surefire doesn't run it alone. */
     @UnifiedSpringBootTest
     @Tag("launched-only")
@@ -69,6 +97,14 @@ class AccordionTest {
             page.navigate(TripPlannerView.class);
             page.find(UnifiedButton.class).withText("Go offline").click();
             page.find(UnifiedButton.class).withText("Add a hotel").click();
+        }
+
+        @Test
+        @DisplayName("The user loads the page again while the hotels are offline")
+        void reloads(UnifiedPage page) {
+            page.navigate(TripPlannerView.class);
+            page.find(UnifiedButton.class).withText("Go offline").click();
+            page.reload();
         }
     }
 
@@ -85,8 +121,8 @@ class AccordionTest {
         LauncherFactory.create().execute(request, listener);
         TestExecutionSummary summary = listener.getSummary();
 
-        assertEquals(1, summary.getTestsFailedCount());
-        String failure = String.valueOf(summary.getFailures().get(0).getException());
-        assertTrue(failure.contains("The hotels are offline"), failure);
+        assertEquals(2, summary.getTestsFailedCount());
+        summary.getFailures().forEach(f -> assertTrue(
+                String.valueOf(f.getException()).contains("The hotels are offline"), f.getException().toString()));
     }
 }
