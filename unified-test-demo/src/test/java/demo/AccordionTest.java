@@ -16,6 +16,7 @@ import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
 import demo.template.TripPlanner;
 import demo.template.TripPlannerView;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -105,6 +106,8 @@ class AccordionTest {
             page.navigate(TripPlannerView.class);
             page.find(UnifiedButton.class).withText("Go offline").click();
             page.reload();
+            assertThat(page.find(UnifiedButton.class).withText("Go offline").withTimeout(Duration.ofSeconds(1)))
+                    .isVisible();
         }
     }
 

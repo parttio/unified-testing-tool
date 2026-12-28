@@ -234,7 +234,7 @@ final class BrowserlessSession implements AdapterSession {
     void act(Component on, Runnable action) {
         target = on;
         routingErrors(action);
-        syncPage();
+        syncAccordions();
     }
 
     private void routingErrors(Runnable action) {
@@ -343,28 +343,50 @@ final class BrowserlessSession implements AdapterSession {
     private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> accordions =
             new java.util.LinkedHashSet<>();
 
-    /**
-     * Does what the browser does after an action's response: an accordion and its panels follow each other (#864). Here,
-     * not only in the next lookup, since an exception of the application's listener must reach the test: Auto-Wait
-     * retries a lookup that throws.
-     */
-    private void syncPage() {
-        UI ui = window().getUI();
-        if (ui != null && ui.isAttached()) {
-            findSynced(List.of(ui), List.of(), false);
-        }
-    }
-
-    /** The accordions in the page whose browser state {@link BrowserlessAccordion} keeps. */
+    /** The accordions in the page whose browser state {@link BrowserlessAccordion} keeps: those a lookup passed. */
     private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> syncedAccordions =
             new java.util.LinkedHashSet<>();
 
     /**
-     * The accordions a lookup found in Grids' cells: {@link #syncPage} doesn't read the rows again to find them. So one
-     * no lookup has passed yet is first synced in a lookup, where Auto-Wait retries what a listener throws.
+     * What an application's listener threw as a lookup synced an accordion: each lookup throws it until the test opens
+     * another page, since Auto-Wait and the View Diffs try again after an exception, and the listener doesn't run twice.
      */
-    private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> cellAccordions =
-            new java.util.LinkedHashSet<>();
+    private RuntimeException thrownInLookup;
+
+    /**
+     * Does what the browser does after an action's response: an accordion and its panels follow each other (#864). Here,
+     * not only in the next lookup, so that an exception of the application's listener comes from the action that caused
+     * it. Only for the accordions a lookup passed, so an action costs no walk of the page: a new one waits for the next.
+     */
+    private void syncAccordions() {
+        for (int i = 0; i < ACCORDION_ROUNDS; i++) {
+            forgetDetached();
+            if (!sync(syncedAccordions.stream().filter(BrowserlessInternals::isEffectivelyVisible).toList())) {
+                return;
+            }
+        }
+    }
+
+    /** {@link BrowserlessAccordion#sync} on each, then their listeners; whether something changed. */
+    private boolean sync(java.util.Collection<com.vaadin.flow.component.accordion.Accordion> changed) {
+        List<Runnable> listeners = changed.stream().flatMap(a -> BrowserlessAccordion.sync(a).stream()).toList();
+        if (listeners.isEmpty()) {
+            return false;
+        }
+        runListeners(listeners);
+        window().roundTrip();
+        return true;
+    }
+
+    /** Checked after a request, and not as an accordion is detached: moved within a request, it keeps its element. */
+    private void forgetDetached() {
+        syncedAccordions.removeIf(a -> {
+            if (!a.isAttached()) {
+                BrowserlessAccordion.forget(a);
+            }
+            return !a.isAttached();
+        });
+    }
 
     /**
      * {@link #findIn}, after what a browser does with the accordions passed: a listener may have changed the page then,
@@ -372,22 +394,21 @@ final class BrowserlessSession implements AdapterSession {
      */
     private List<java.util.Set<Component>> findSynced(List<Component> roots, List<QuerySpec> specs,
             boolean rootsIncluded) {
-        // checked here, after a request, and not as it is detached: moved within a request, it keeps its element
-        syncedAccordions.removeIf(a -> {
-            if (!a.isAttached()) {
-                BrowserlessAccordion.forget(a);
-            }
-            return !a.isAttached();
-        });
+        if (thrownInLookup != null) {
+            throw thrownInLookup;
+        }
+        forgetDetached();
         List<java.util.Set<Component>> found = findIn(roots, specs, rootsIncluded);
         for (int i = 0; i < ACCORDION_ROUNDS; i++) {
             syncedAccordions.addAll(accordions);
-            List<Runnable> listeners = accordions.stream().flatMap(a -> BrowserlessAccordion.sync(a).stream()).toList();
-            if (listeners.isEmpty()) {
-                break;
+            try {
+                if (!sync(accordions)) {
+                    break;
+                }
+            } catch (RuntimeException e) {
+                thrownInLookup = e;
+                throw e;
             }
-            runListeners(listeners);
-            window().roundTrip();
             found = findIn(roots, specs, rootsIncluded);
         }
         return found;
@@ -420,19 +441,12 @@ final class BrowserlessSession implements AdapterSession {
         for (Component root : roots) {
             addAll(found, findIn(root, specs, rootsIncluded, grids));
         }
-        cellAccordions.removeIf(a -> !a.isAttached());
-        if (specs.isEmpty()) {
-            cellAccordions.forEach(this::addAccordions);
-            return found;
-        }
-        java.util.Set<com.vaadin.flow.component.accordion.Accordion> inTree = java.util.Set.copyOf(accordions);
         // a Grid's cell components are not in the component tree: add those the grid rendered for the client,
         // as a browser has them in the page, and those of Grids inside them
         java.util.Set<com.vaadin.flow.component.grid.Grid<?>> seen = new java.util.HashSet<>(grids);
         for (com.vaadin.flow.component.grid.Grid<?> grid : grids) {
             addRenderedCells(grid, specs, found, seen);
         }
-        accordions.stream().filter(a -> !inTree.contains(a)).forEach(cellAccordions::add);
         return found;
     }
 
@@ -918,6 +932,7 @@ final class BrowserlessSession implements AdapterSession {
      * at that path, which a browser keeps, as on {@link #reload()}.
      */
     private void open(String path, java.util.function.Consumer<UI> navigation) {
+        thrownInLookup = null;
         if (!preservedAt(path)) {
             BrowserlessUIContext previous = window();
             window = newWindow(user);
@@ -928,7 +943,6 @@ final class BrowserlessSession implements AdapterSession {
         }
         history.openAddress(() -> navigation.accept(window().getUI()));
         window().roundTrip();
-        syncPage();
     }
 
     /** Whether the view shown keeps its instance when its page is loaded at {@code path} again. */
@@ -964,7 +978,6 @@ final class BrowserlessSession implements AdapterSession {
             ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.REFRESH, null, true, true);
         }
         window().roundTrip();
-        syncPage();
     }
 
     @Override
@@ -989,7 +1002,6 @@ final class BrowserlessSession implements AdapterSession {
         UI ui = window().getUI();
         ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.HISTORY);
         window().roundTrip();
-        syncPage();
     }
 
     @Override
