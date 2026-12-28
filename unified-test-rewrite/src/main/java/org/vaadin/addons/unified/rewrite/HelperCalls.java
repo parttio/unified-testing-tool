@@ -23,14 +23,18 @@ import org.openrewrite.java.tree.TypeUtils;
  * parent classes often repeat a test's name.
  *
  * @param making the helpers making the call themselves
- * @param calls each helper's calls to methods of its class, a superclass or an enclosing class; one on {@code super}
- *        starts with {@link #SUPER}. Every helper has an entry.
- * @param overriding the helpers replacing a superclass's
+ * @param calls each helper's calls to methods of its class, a superclass or an enclosing class. Every
+ *        helper has an entry.
+ * @param overriding the helpers replacing every method of their name in the superclasses
  * @param aroundTests the helpers JUnit runs before or after the class's tests
  */
-record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<String> overriding, Set<String> aroundTests) {
+record HelperCalls(Set<String> making, Map<String, Set<Call>> calls, Set<String> overriding, Set<String> aroundTests) {
 
-    private static final String SUPER = "super.";
+    /** A call to a helper: on {@code super}, on a class by its full name, or on the test itself ({@code null}). */
+    record Call(String on, String name) {
+    }
+
+    private static final String SUPER = "super";
     private static final Set<String> AROUND_TESTS = Set.of(TestBenchSetupToUnified.BEFORE_EACH,
             "org.junit.jupiter.api.AfterEach", "org.junit.jupiter.api.BeforeAll", "org.junit.jupiter.api.AfterAll");
     /** JUnit's tests besides {@code @Test}. */
@@ -49,12 +53,25 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
                 if (annotated(m, AROUND_TESTS)) {
                     found.aroundTests().add(m.getSimpleName());
                 }
-                if (TypeUtils.findOverriddenMethod(m.getMethodType()).isPresent()) {
+                if (TypeUtils.findOverriddenMethod(m.getMethodType()).isPresent() && !overloadedInSuperclass(c, m)) {
                     found.overriding().add(m.getSimpleName());
                 }
             }
         }
         return found;
+    }
+
+    /** Whether the superclasses have several methods of the name: overriding one leaves the others. */
+    private static boolean overloadedInSuperclass(J.ClassDeclaration c, J.MethodDeclaration m) {
+        Set<List<String>> signatures = new HashSet<>();
+        for (JavaType.FullyQualified t = c.getType().getSupertype(); t != null; t = t.getSupertype()) {
+            for (JavaType.Method method : t.getMethods()) {
+                if (method.getName().equals(m.getSimpleName())) {
+                    signatures.add(method.getParameterTypes().stream().map(String::valueOf).toList());
+                }
+            }
+        }
+        return signatures.size() > 1;
     }
 
     /** Whether JUnit runs the method as a test. */
@@ -69,7 +86,7 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
 
     private void add(J.ClassDeclaration c, J.MethodDeclaration m, Predicate<MethodCall> call) {
         String name = m.getSimpleName();
-        Set<String> called = calls.computeIfAbsent(name, k -> new HashSet<>());
+        Set<Call> called = calls.computeIfAbsent(name, k -> new HashSet<>());
         if (m.getBody() == null) {
             return;
         }
@@ -91,18 +108,17 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
             private void visitCall(MethodCall made, Expression on, String method) {
                 if (call.test(made)) {
                     making.add(name);
-                } else if (on == null || on instanceof J.Identifier id && isClassOrThis(id)
-                        && id.getType() instanceof JavaType.FullyQualified type
+                } else if (on == null || on instanceof J.Identifier self && self.getSimpleName().equals("this")) {
+                    called.add(new Call(null, method));
+                } else if (on instanceof J.Identifier self && self.getSimpleName().equals(SUPER)) {
+                    called.add(new Call(SUPER, method));
+                } else if (on instanceof J.Identifier name && name.getFieldType() == null
+                        && name.getType() instanceof JavaType.FullyQualified type
                         && reachable.contains(type.getFullyQualifiedName())) {
-                    called.add(on instanceof J.Identifier id && id.getSimpleName().equals("super") ? SUPER + method : method);
+                    called.add(new Call(type.getFullyQualifiedName(), method));
                 }
             }
         }.visit(m.getBody(), 0);
-    }
-
-    /** {@code this}, {@code super} or a class's name, not a variable. */
-    private static boolean isClassOrThis(J.Identifier id) {
-        return id.getFieldType() == null || id.getSimpleName().equals("this") || id.getSimpleName().equals("super");
     }
 
     /**
@@ -128,7 +144,7 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
             return true;
         }
         List<Helper> next = new ArrayList<>();
-        itself.calls().values().forEach(called -> called.forEach(name -> next.add(Helper.calledFrom(0, name))));
+        itself.calls().values().forEach(called -> called.forEach(made -> next.add(lookup(classes, 0, made))));
         for (int i = 0; i < classes.size(); i++) {
             if (classes.get(i).aroundTests()) {
                 int first = firstOfLevel(classes, i);
@@ -154,9 +170,8 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
                     return true;
                 }
                 foundAt = i;
-                for (String name : in.calls().get(helper.name())) {
-                    // a superclass's helper calls the test class's override
-                    next.add(name.startsWith(SUPER) ? Helper.calledFrom(i, name) : new Helper(firstOfLevel(classes, i), name));
+                for (Call made : in.calls().get(helper.name())) {
+                    next.add(lookup(classes, i, made));
                 }
                 if (in.overriding().contains(helper.name())) {
                     break; // else it can be an overload, and the superclass's counts too
@@ -168,11 +183,22 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
 
     /** A helper to look up by name in the classes reached, from the given one on. */
     private record Helper(int from, String name) {
+    }
 
-        static Helper calledFrom(int declaring, String name) {
-            return name.startsWith(SUPER) ? new Helper(declaring + 1, name.substring(SUPER.length()))
-                    : new Helper(declaring, name);
+    /** Where to look up a call made in the class at the index. */
+    private static Helper lookup(List<Reached> classes, int index, Call made) {
+        if (made.on() == null) {
+            // a superclass's helper calls the test class's override
+            return new Helper(firstOfLevel(classes, index), made.name());
         }
+        if (made.on().equals(SUPER)) {
+            return new Helper(index + 1, made.name());
+        }
+        int named = 0;
+        while (named < classes.size() && !classes.get(named).type().getFullyQualifiedName().equals(made.on())) {
+            named++;
+        }
+        return new Helper(named, made.name());
     }
 
     private static int firstOfLevel(List<Reached> classes, int index) {

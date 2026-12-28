@@ -2328,6 +2328,105 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                 """));
     }
 
+    /** A helper repeating another's name: an overload of an overridden one, and an outer class's, called on its class (#470). */
+    @Test
+    void mockVaadinCallsInHelpersOfARepeatedNameAreFound() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.browserless.internal.MockVaadin;
+                import org.junit.jupiter.api.Nested;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends BrowserlessTest {
+                    void drain() {
+                    }
+
+                    void drain(int times) {
+                        MockVaadin.runUIQueue();
+                    }
+
+                    static void settle() {
+                        MockVaadin.runUIQueue();
+                    }
+
+                    @Nested
+                    class Settled extends BrowserlessTest {
+                        static void settle() {
+                            PushTest.settle();
+                        }
+
+                        @Test
+                        void settles() {
+                            settle();
+                        }
+                    }
+
+                    static class Quiet extends PushTest {
+                        @Override
+                        void drain() {
+                        }
+
+                        @Test
+                        void drains() {
+                            drain(2);
+                        }
+                    }
+                }
+                """,
+                """
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.Nested;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class PushTest {
+                    void drain() {
+                    }
+
+                    void drain(int times) {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+
+                    static void settle() {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+
+                    @Nested
+                    @UnifiedUITest
+                    class Settled {
+                        static void settle() {
+                            PushTest.settle();
+                        }
+
+                        @Test
+                        @RequiresTestingTool(TestingTool.BROWSERLESS)
+                        void settles(UnifiedPage page) {
+                            settle();
+                        }
+                    }
+
+                    static class Quiet extends PushTest {
+                        @Override
+                        void drain() {
+                        }
+
+                        @Test
+                        @RequiresTestingTool(TestingTool.BROWSERLESS)
+                        void drains(UnifiedPage page) {
+                            drain(2);
+                        }
+                    }
+                }
+                """));
+    }
+
     @Test
     void idFieldsOfALitTemplateBecomeLookupsInsideIt() {
         rewriteRun(
