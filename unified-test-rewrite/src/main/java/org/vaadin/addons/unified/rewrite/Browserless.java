@@ -10,8 +10,10 @@ import java.util.stream.Stream;
 import org.openrewrite.Cursor;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.tree.Expression;
+import org.openrewrite.java.MethodMatcher;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
+import org.openrewrite.java.tree.MethodCall;
 import org.openrewrite.java.tree.TypeUtils;
 
 /**
@@ -302,6 +304,27 @@ final class Browserless {
         return TypeUtils.isOfClassType(type, SPRING_BROWSERLESS_TEST) || TypeUtils.isOfClassType(type, BROWSERLESS_TEST);
     }
 
+    /** A call that only makes a round trip, which Auto-Wait does: {@code MockVaadin.clientRoundtrip()}. */
+    static boolean isMockVaadinRoundTrip(J.MethodInvocation m) {
+        return m.getSimpleName().equals("clientRoundtrip") && isMockVaadinCall(m);
+    }
+
+    static boolean isMockVaadinCall(MethodCall m) {
+        return MOCK_VAADIN_CALLS.stream().anyMatch(matcher -> matcher.matches(m));
+    }
+
+    /**
+     * Whether the migration made the class part of a Unified test: a test or helper of it or of a class nested in it
+     * takes the Unified Page, or it lost the test base it extended and has a test annotation instead (a base class
+     * whose helpers need no page). A class left as it was still extends its test base.
+     */
+    static boolean isMigrated(J.ClassDeclaration c) {
+        return c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration m && Pages.hasPageParameter(m)
+                        || s instanceof J.ClassDeclaration nested && isMigrated(nested))
+                || c.getExtends() == null && c.getLeadingAnnotations().stream().anyMatch(a -> BrowserlessSetupToUnified.TEST_ANNOTATIONS
+                        .stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
+    }
+
     /** A call to the test base: receiverless on a test base class, or on a handle (the context API). */
     static boolean isTestBaseCall(J.MethodInvocation m) {
         JavaType.Method type = m.getMethodType();
@@ -328,7 +351,11 @@ final class Browserless {
 
     /** The fluent locator mixin a test class implements: {@code findButton()} and friends without a receiver. */
     static final String LOCATORS = "com.vaadin.browserless.locator.Locators";
-    static final String MOCK_VAADIN = "com.vaadin.browserless.internal.MockVaadin";
+    /** Browserless Test's own server, under its package and under TestBench UI Unit's. */
+    static final List<String> MOCK_VAADIN = List.of("com.vaadin.browserless.internal.MockVaadin",
+            "com.vaadin.testbench.unit.internal.MockVaadin");
+    private static final List<MethodMatcher> MOCK_VAADIN_CALLS =
+            MOCK_VAADIN.stream().map(t -> new MethodMatcher(t + " *(..)")).toList();
     private static final Set<String> LOCATORS_TYPES = Set.of(LOCATORS, "com.vaadin.browserless.locator.GeneratedLocators",
             "com.vaadin.browserless.locator.CommercialLocators", "com.vaadin.browserless.locator.GeneratedCommercialLocators");
 

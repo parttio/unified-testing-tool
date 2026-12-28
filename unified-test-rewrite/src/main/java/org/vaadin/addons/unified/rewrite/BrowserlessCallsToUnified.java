@@ -31,7 +31,6 @@ public class BrowserlessCallsToUnified extends Recipe {
     private static final MethodMatcher ASSERT_TRUE = new MethodMatcher("org.junit.jupiter.api.Assertions assertTrue(boolean)");
     private static final MethodMatcher ASSERT_INSTANCE_OF =
             new MethodMatcher("org.junit.jupiter.api.Assertions assertInstanceOf(java.lang.Class, java.lang.Object)");
-    private static final MethodMatcher MOCK_ROUND_TRIP = new MethodMatcher(Browserless.MOCK_VAADIN + " clientRoundtrip()");
     private static final String KEY = "com.vaadin.flow.component.Key";
     private static final String KEY_MODIFIER = "com.vaadin.flow.component.KeyModifier";
     /** Flow's key constants whose Playwright name is not just the constant in camel case. */
@@ -82,7 +81,7 @@ public class BrowserlessCallsToUnified extends Recipe {
                 boolean dropped = false;
                 for (Statement s : b.getStatements()) {
                     // MockVaadin's is static: a helper making it needs no page
-                    if (s instanceof J.MethodInvocation call && (MOCK_ROUND_TRIP.matches(call)
+                    if (s instanceof J.MethodInvocation call && (Browserless.isMockVaadinRoundTrip(call)
                             || inPageMethod && Browserless.isTestBaseCall(call) && (call.getSimpleName().equals("roundTrip")
                                     || call.getSimpleName().equals("runPendingSignalsTasks")))) {
                         dropped = true;
@@ -186,7 +185,7 @@ public class BrowserlessCallsToUnified extends Recipe {
 
             private boolean inMigratedClass() {
                 J.ClassDeclaration c = getCursor().firstEnclosing(J.ClassDeclaration.class);
-                return c != null && Pages.hasPageMethod(c);
+                return c != null && Browserless.isMigrated(c);
             }
 
             private boolean inPageMethod() {

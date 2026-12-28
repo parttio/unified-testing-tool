@@ -55,9 +55,13 @@ final class Helpers {
         return using(c, inherited, testBaseCall, false);
     }
 
-    /** The same, with static helpers too: they can't call the test base, but they can make a static call. */
-    static Set<String> usingAlsoStatic(J.ClassDeclaration c, java.util.function.Predicate<J.MethodInvocation> call) {
-        return using(c, Set.of(), call, true);
+    /**
+     * The same, with static helpers too, also called on the class's name: they can't call the test base, but they can
+     * make a static call.
+     */
+    static Set<String> usingAlsoStatic(J.ClassDeclaration c, Set<String> inherited,
+            java.util.function.Predicate<J.MethodInvocation> call) {
+        return using(c, inherited, call, true);
     }
 
     private static Set<String> using(J.ClassDeclaration c, Set<String> inherited,
@@ -73,9 +77,11 @@ final class Helpers {
                 new JavaIsoVisitor<Integer>() {
                     @Override
                     public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        if (testBaseCall.test(call) || call.getSelect() == null && inherited.contains(call.getSimpleName())) {
+                        boolean own = call.getSelect() == null || alsoStatic && call.getSelect() instanceof J.Identifier id
+                                && id.getSimpleName().equals(c.getSimpleName());
+                        if (testBaseCall.test(call) || own && inherited.contains(call.getSimpleName())) {
                             direct.set(true);
-                        } else if (call.getSelect() == null) {
+                        } else if (own) {
                             calls.get(m.getSimpleName()).add(call.getSimpleName());
                         }
                         return super.visitMethodInvocation(call, p);

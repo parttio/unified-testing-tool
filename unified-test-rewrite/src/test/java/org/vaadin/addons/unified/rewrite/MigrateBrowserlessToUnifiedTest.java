@@ -1838,6 +1838,264 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                 """));
     }
 
+    /** A MockVaadin call in a base class counts for the tests of its subclasses (#470). */
+    @Test
+    void mockVaadinCallsInABaseClassMakeTheSubclassesTestsRequireBrowserless() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.browserless.internal.MockVaadin;
+
+                abstract class PushBase extends BrowserlessTest {
+                    void drain() {
+                        MockVaadin.clientRoundtrip();
+                        MockVaadin.runUIQueue();
+                    }
+
+                    void settle() {
+                        MockVaadin.clientRoundtrip();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.testing.unified.UnifiedUITest;
+
+                @UnifiedUITest
+                abstract class PushBase {
+                    void drain() {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+
+                    void settle() {
+                    }
+                }
+                """), java(
+                """
+                import com.vaadin.flow.component.html.Div;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends PushBase {
+                    @Test
+                    void drains() {
+                        navigate(Div.class);
+                        drain();
+                    }
+
+                    @Test
+                    void settles() {
+                        navigate(Div.class);
+                        settle();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends PushBase {
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void drains(UnifiedPage page) {
+                        page.navigate(Div.class);
+                        drain();
+                    }
+
+                    @Test
+                    void settles(UnifiedPage page) {
+                        page.navigate(Div.class);
+                        settle();
+                    }
+                }
+                """));
+    }
+
+    /** The {@code @BeforeEach} of an outer class runs for the tests of its {@code @Nested} classes too (#470). */
+    @Test
+    void mockVaadinCallsInAnOuterClassCountForNestedTests() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.flow.component.html.Div;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Nested;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends BrowserlessTest {
+                    @BeforeEach
+                    void drain() {
+                        MockVaadin.clientRoundtrip();
+                        MockVaadin.runUIQueue();
+                    }
+
+                    @Nested
+                    class Opened extends BrowserlessTest {
+                        @Test
+                        void opens() {
+                            navigate(Div.class);
+                        }
+                    }
+                }
+                """,
+                """
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Nested;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class PushTest {
+                    @BeforeEach
+                    void drain() {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+
+                    @Nested
+                    @UnifiedUITest
+                    class Opened {
+                        @Test
+                        @RequiresTestingTool(TestingTool.BROWSERLESS)
+                        void opens(UnifiedPage page) {
+                            page.navigate(Div.class);
+                        }
+                    }
+                }
+                """));
+    }
+
+    /** A {@code @BeforeAll} counts for every test of the class (#470). */
+    @Test
+    void aMockVaadinCallBeforeAllTestsMakesThemRequireBrowserless() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.flow.component.html.Div;
+                import org.junit.jupiter.api.BeforeAll;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends BrowserlessTest {
+                    @BeforeAll
+                    static void asAPhone() {
+                        MockVaadin.setUserAgent("phone");
+                    }
+
+                    @Test
+                    void opens() {
+                        navigate(Div.class);
+                    }
+                }
+                """,
+                """
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.BeforeAll;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class PushTest {
+                    @BeforeAll
+                    static void asAPhone() {
+                        // TODO unified: server-side state: MockVaadin.setUserAgent("phone"): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.setUserAgent("phone");
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void opens(UnifiedPage page) {
+                        page.navigate(Div.class);
+                    }
+                }
+                """));
+    }
+
+    /** Other ways to reach MockVaadin: a method reference, a helper called on its class, a repeated test (#470). */
+    @Test
+    void mockVaadinCallsReachedOtherWaysAreMarkedAndRequireBrowserless() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.browserless.internal.MockVaadin;
+                import org.junit.jupiter.api.Assertions;
+                import org.junit.jupiter.api.RepeatedTest;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends BrowserlessTest {
+                    @Test
+                    void tearsDown() {
+                        Assertions.assertDoesNotThrow(MockVaadin::tearDown);
+                    }
+
+                    @Test
+                    void drains() {
+                        PushTest.drain();
+                    }
+
+                    @RepeatedTest(2)
+                    void drainsAgain() {
+                        MockVaadin.runUIQueue();
+                    }
+
+                    static void drain() {
+                        MockVaadin.runUIQueue();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.browserless.internal.MockVaadin;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.Assertions;
+                import org.junit.jupiter.api.RepeatedTest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class PushTest {
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void tearsDown(UnifiedPage page) {
+                        // TODO unified: server-side state: MockVaadin::tearDown: only Browserless runs the server in the test's JVM; check what the user sees instead
+                        Assertions.assertDoesNotThrow(MockVaadin::tearDown);
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void drains(UnifiedPage page) {
+                        PushTest.drain();
+                    }
+
+                    @RepeatedTest(2)
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void drainsAgain() {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+
+                    static void drain() {
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+                }
+                """));
+    }
+
     @Test
     void idFieldsOfALitTemplateBecomeLookupsInsideIt() {
         rewriteRun(

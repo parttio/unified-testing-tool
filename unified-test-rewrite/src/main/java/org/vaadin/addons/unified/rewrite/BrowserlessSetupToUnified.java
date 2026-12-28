@@ -39,7 +39,7 @@ public class BrowserlessSetupToUnified extends ScanningRecipe<BrowserlessSetupTo
             "org.junit.jupiter.api.AfterEach", "org.junit.jupiter.api.BeforeAll", "org.junit.jupiter.api.AfterAll",
             "org.springframework.boot.test.context.TestConfiguration", "org.springframework.context.annotation.Bean",
             "org.springframework.beans.factory.annotation.Autowired", "org.springframework.context.ApplicationContext");
-    private static final Set<String> TEST_ANNOTATIONS = Set.of(SPRING_BOOT_TEST,
+    static final Set<String> TEST_ANNOTATIONS = Set.of(SPRING_BOOT_TEST,
             "com.vaadin.testing.unified.spring.UnifiedSpringBootTest", TestBenchSetupToUnified.UNIFIED_UI_TEST);
 
     @Override
