@@ -135,18 +135,7 @@ public class BrowserlessLeftoversToEscapeHatch extends Recipe {
                 if (!Helpers.isBrowserTest(m) || c == null) {
                     return false;
                 }
-                Set<String> escaping = Helpers.using(c, Set.of(), Browserless::isTestBaseCall);
-                AtomicBoolean calls = new AtomicBoolean();
-                new JavaIsoVisitor<Integer>() {
-                    @Override
-                    public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        if (Helpers.isObjectOf(call.getSelect(), c.getType()) && escaping.contains(call.getSimpleName())) {
-                            calls.set(true);
-                        }
-                        return super.visitMethodInvocation(call, p);
-                    }
-                }.visit(m.getBody(), 0);
-                return calls.get();
+                return Helpers.reaches(m, c, Helpers.using(c, Set.of(), Browserless::isTestBaseCall));
             }
 
             private J.MethodDeclaration requiresBrowserless(J.MethodDeclaration m) {

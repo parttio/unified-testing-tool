@@ -161,17 +161,6 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
 
     /** Whether the method calls one of the class's helpers making a Browserless-only call, itself or through another. */
     private static boolean callsABrowserlessOnlyHelper(J.ClassDeclaration c, J.MethodDeclaration m) {
-        Set<String> using = Helpers.using(c, Set.of(), BrowserlessOnlyCallsMarked::browserlessOnly);
-        AtomicBoolean calls = new AtomicBoolean();
-        new JavaIsoVisitor<AtomicBoolean>() {
-            @Override
-            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, AtomicBoolean found) {
-                if (Helpers.isObjectOf(call.getSelect(), c.getType()) && using.contains(call.getSimpleName())) {
-                    found.set(true);
-                }
-                return super.visitMethodInvocation(call, found);
-            }
-        }.visit(m.getBody(), calls);
-        return calls.get();
+        return Helpers.reaches(m, c, Helpers.using(c, Set.of(), BrowserlessOnlyCallsMarked::browserlessOnly));
     }
 }

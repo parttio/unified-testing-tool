@@ -125,6 +125,30 @@ final class Helpers {
         return using;
     }
 
+    /** Whether the class's method calls one of its helpers with the given names, or passes one ({@code this::open}). */
+    static boolean reaches(J.MethodDeclaration m, J.ClassDeclaration c, Set<String> helpers) {
+        AtomicBoolean reaches = new AtomicBoolean();
+        new JavaIsoVisitor<Integer>() {
+            @Override
+            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
+                if (isObjectOf(call.getSelect(), c.getType()) && helpers.contains(call.getSimpleName())) {
+                    reaches.set(true);
+                }
+                return super.visitMethodInvocation(call, p);
+            }
+
+            @Override
+            public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
+                if (isObjectOf(reference.getContaining(), c.getType())
+                        && helpers.contains(reference.getReference().getSimpleName())) {
+                    reaches.set(true);
+                }
+                return super.visitMemberReference(reference, p);
+            }
+        }.visit(m.getBody(), 0);
+        return reaches.get();
+    }
+
     /** The class's statements with every test method starting with calls to the given methods, passing the page. */
     static List<Statement> callBeforeEachFirst(J.ClassDeclaration c, List<String> beforeEach) {
         if (beforeEach.isEmpty()) {

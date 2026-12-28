@@ -2160,7 +2160,7 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                 """));
     }
 
-    /** A test reading the server's state through {@code this.title()} requires Browserless, as through {@code title()}. */
+    /** A test reading the server's state through {@code this.title()} or {@code this::title} requires Browserless. */
     @Test
     void aTestCallingABrowserlessOnlyHelperOnThisRequiresBrowserless() {
         rewriteRun(java(
@@ -2173,6 +2173,11 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                     @Test
                     void titles() {
                         this.title();
+                    }
+
+                    @Test
+                    void titlesLater() {
+                        Runnable title = this::title;
                     }
 
                     private String title() {
@@ -2194,6 +2199,12 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                     @RequiresTestingTool(TestingTool.BROWSERLESS)
                     void titles(UnifiedPage page) {
                         this.title();
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void titlesLater(UnifiedPage page) {
+                        Runnable title = this::title;
                     }
 
                     private String title() {
