@@ -239,10 +239,15 @@ final class BrowserlessCoreSetAccess {
                     && element.getParent().getComponent().map(DetailsAccessImpl::isClosed).orElse(false);
         }
 
+        /**
+         * A panel of an accordion is closed when neither its accordion nor its own {@code opened} says it is open. The
+         * application's {@code panel.setOpened(true)} moves the accordion's index in a browser only, so the accordion
+         * alone would hide a panel its user sees. The panel open before it then still reads as shown here.
+         */
         private static boolean isClosed(Component component) {
             return switch (component) {
                 case Composite<?> composite -> isClosed(composite.getContent());
-                case AccordionPanel panel -> !AccordionPanelAccessImpl.isOpen(panel);
+                case AccordionPanel panel -> !AccordionPanelAccessImpl.isOpen(panel) && !panel.isOpened();
                 case Details details -> !details.isOpened();
                 default -> false;
             };

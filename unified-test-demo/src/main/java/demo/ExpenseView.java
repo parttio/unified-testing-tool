@@ -58,7 +58,8 @@ public class ExpenseView extends VerticalLayout {
         // an accordion's panels, which a user sees as an accordion, not as details (#838); the first one is open
         Accordion trip = new Accordion();
         trip.add("Travel", new TextField("Destination"));
-        trip.add("Lodging", new TextField("Hotel"));
+        AccordionPanel lodging = trip.add("Lodging", new TextField("Hotel"));
+        Button addHotel = new Button("Add a hotel", e -> lodging.setOpened(true));
         trip.addOpenedChangeListener(e -> status.setText("Open panel: "
                 + e.getOpenedPanel().map(AccordionPanel::getSummaryText).orElse("none")));
 
@@ -92,7 +93,7 @@ public class ExpenseView extends VerticalLayout {
         Button save = new Button("Save", e -> Notification.show("Saved: " + notes.getValue() + " / "
                 + nights.getValue() + " nights / " + amount.getValue() + " / " + departure.getValue() + " / "
                 + returnDate.getValue() + " / " + costCenter.getValue()));
-        add(menu, filter, status, notes, nights, amount, departure, arrival, returnDate, advanced, trip, receipt, attachment,
-                attachments, summary, help, save);
+        add(menu, filter, status, notes, nights, amount, departure, arrival, returnDate, advanced, trip, addHotel, receipt,
+                attachment, attachments, summary, help, save);
     }
 }

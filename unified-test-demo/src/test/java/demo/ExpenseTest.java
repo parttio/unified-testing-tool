@@ -222,6 +222,19 @@ class ExpenseTest {
         assertThat(destination).isHidden();
     }
 
+    @Test
+    @DisplayName("A panel the application opens shows its field (#864)")
+    void showsTheContentOfAPanelTheApplicationOpens(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        UnifiedTextField hotel = page.find(UnifiedTextField.class).withLabel("Hotel");
+        assertThat(hotel).isHidden();
+
+        page.find(UnifiedButton.class).withText("Add a hotel").click();
+        hotel.setValue("Grand");
+
+        assertThat(hotel).isVisible().hasValue("Grand");
+    }
+
     // --8<-- [start:clicksNestedMenuItems]
     @Test
     @DisplayName("The user exports the expenses as CSV from the File menu, then opens Help")
