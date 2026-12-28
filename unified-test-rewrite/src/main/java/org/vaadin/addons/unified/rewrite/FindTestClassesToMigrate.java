@@ -129,7 +129,11 @@ public class FindTestClassesToMigrate extends ScanningRecipe<TestBenchPageObject
                 String reason;
                 String pageObjects = "";
                 String annotation = "";
-                if (Dramafinder.isDramafinderClass(classDecl)) {
+                String projectBase = Dramafinder.projectBaseReason(classDecl);
+                if (projectBase != null) {
+                    tool = "Dramafinder";
+                    reason = projectBase;
+                } else if (Dramafinder.isDramafinderClass(classDecl)) {
                     tool = "Dramafinder";
                     reason = String.join(", ", Dramafinder.blockers(classDecl, DramafinderCopies.of(ctx)));
                 } else if (Browserless.isBrowserlessClass(classDecl)) {
