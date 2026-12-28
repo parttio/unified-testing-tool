@@ -142,7 +142,7 @@ final class BrowserlessSession implements AdapterSession {
 
     /** Opens {@code location}, a route's path and query string, in a new window of the same user, as a link does. */
     void openFromLink(String location) {
-        BrowserlessSession window = (BrowserlessSession) openWindow();
+        BrowserlessSession window = (BrowserlessSession) MockedUI.forAddress(this::openWindow);
         openedByLinks.add(window);
         window.navigate(location);
     }
@@ -762,17 +762,22 @@ final class BrowserlessSession implements AdapterSession {
         // an open ConfirmDialog's own buttons, which are not in the component tree, follow its content (#761)
         List<List<Component>> builtIn = new ArrayList<>();
         boolean[] buttons = new boolean[specs.size()];
+        // each query's tags, or null for any: read once, as the Findable View asks for some 50 types on each component
+        List<List<String>> tags = new ArrayList<>();
         for (int i = 0; i < specs.size(); i++) {
             found.add(new ArrayList<>());
             builtIn.add(new ArrayList<>());
+            tags.add(queriedTags(specs.get(i)));
             buttons[i] = specs.get(i).componentType()
                     .isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
         }
         for (Component c : BrowserlessInternals.walkAll(root)) {
             List<Component> dialogButtons = null;
+            String tag = tagOf(c);
             for (int i = 0; i < specs.size(); i++) {
                 QuerySpec spec = specs.get(i);
-                if ((c != root || includeRoot) && spec.componentType().isInstance(c) && hasQueriedTag(c, spec)
+                if ((c != root || includeRoot) && spec.componentType().isInstance(c)
+                        && isQueriedTag(tag, tags.get(i))
                         && supports.get(i).include(c)
                         && spec.filters().stream().allMatch(f -> matches(c, f, spec))) {
                     found.get(i).add(c);
@@ -782,7 +787,8 @@ final class BrowserlessSession implements AdapterSession {
                         dialogButtons = confirmDialogButtons.of(dialog);
                     }
                     for (Component b : dialogButtons) {
-                        if (hasQueriedTag(b, spec) && spec.filters().stream().allMatch(f -> matches(b, f, spec))) {
+                        if (isQueriedTag(tagOf(b), tags.get(i))
+                                && spec.filters().stream().allMatch(f -> matches(b, f, spec))) {
                             builtIn.get(i).add(b);
                         }
                     }
@@ -809,13 +815,20 @@ final class BrowserlessSession implements AdapterSession {
      * A tag list matches any of its tags: {@code UnifiedLogin} is a {@code LoginOverlay} or a {@code LoginForm}. A
      * {@code Text} component is a text node, with no tag, so it never matches a tag (#603).
      */
-    private static boolean hasQueriedTag(Component c, QuerySpec spec) {
+    private static boolean isQueriedTag(String tag, List<String> queried) {
+        return queried == null || tag != null && queried.stream().anyMatch(tag::equalsIgnoreCase);
+    }
+
+    /** The tags a query's component may have, or null when any will do. */
+    private static List<String> queriedTags(QuerySpec spec) {
         String tag = spec.tag();
-        if (tag == null || "*".equals(tag)) {
-            return true;
-        }
-        return !c.getElement().isTextNode() && com.vaadin.testing.unified.internal.BrowserQueries.tags(tag).stream()
-                .anyMatch(t -> t.equalsIgnoreCase(c.getElement().getTag()));
+        return tag == null || "*".equals(tag) ? null : com.vaadin.testing.unified.internal.BrowserQueries.tags(tag);
+    }
+
+    /** The component's tag, or null for a text node. */
+    private static String tagOf(Component c) {
+        com.vaadin.flow.dom.Element element = c.getElement();
+        return element.isTextNode() ? null : element.getTag();
     }
 
     private boolean matches(Component c, Filter f, QuerySpec spec) {
@@ -922,7 +935,9 @@ final class BrowserlessSession implements AdapterSession {
 
     @Override
     public void navigate(String path) {
-        String location = path.startsWith("/") ? path.substring(1) : path;
+        String relative = path.startsWith("/") ? path.substring(1) : path;
+        // a fragment alone is on the root page, which a browser loads; Browserless Test shows nothing for it
+        String location = relative.startsWith("#") ? "" : relative;
         int query = location.indexOf('?');
         open(query < 0 ? location : location.substring(0, query), ui -> ui.navigate(location));
     }
@@ -935,7 +950,7 @@ final class BrowserlessSession implements AdapterSession {
         thrownInLookup = null;
         if (!preservedAt(path)) {
             BrowserlessUIContext previous = window();
-            window = newWindow(user);
+            window = MockedUI.forAddress(() -> newWindow(user));
             // the browser leaves the previous page: Flow closes its UI
             previous.close();
             window.activate();

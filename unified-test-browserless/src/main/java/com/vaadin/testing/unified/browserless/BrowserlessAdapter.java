@@ -58,7 +58,8 @@ public final class BrowserlessAdapter implements TestingToolAdapter {
                 .orElseThrow(() -> new IllegalStateException("Browserless can't tell where the views are: this test has"
                         + " no test class and no Spring context. Set " + VIEW_PACKAGES + " to their packages."));
         BrowserlessApplicationContext app = BrowserlessApplicationContext.create(
-                builder -> builder.withViewPackages(viewPackages).withConfiguration(config));
+                builder -> builder.withViewPackages(viewPackages).withConfiguration(config)
+                        .withUIFactory(BrowserlessInternals.uiFactory(MockedUI::new)));
         return new BrowserlessSession(app, app.newUser());
     }
 }
