@@ -12,6 +12,7 @@ import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.AnnotationMatcher;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.JavaTemplate;
+import org.openrewrite.java.JavaVisitor;
 import org.openrewrite.java.RemoveAnnotationVisitor;
 import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.J;
@@ -178,6 +179,9 @@ public class BrowserlessSetupToUnified extends ScanningRecipe<BrowserlessSetupTo
             public J.MethodDeclaration visitMethodDeclaration(J.MethodDeclaration method, ExecutionContext ctx) {
                 J.MethodDeclaration m = super.visitMethodDeclaration(method, ctx);
                 Set<String> helpers = getCursor().getNearestMessage(HELPERS);
+                if (helpers != null) {
+                    m = referencesPassingThePage(m, helpers);
+                }
                 if (helpers == null || Pages.hasPageParameter(m)
                         || !Helpers.isBrowserTest(m) && !helpers.contains(m.getSimpleName())) {
                     return m;
@@ -206,7 +210,7 @@ public class BrowserlessSetupToUnified extends ScanningRecipe<BrowserlessSetupTo
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation method, ExecutionContext ctx) {
                 J.MethodInvocation m = super.visitMethodInvocation(method, ctx);
                 Set<String> helpers = getCursor().getNearestMessage(HELPERS, Set.of());
-                if (m.getSelect() != null || !helpers.contains(m.getSimpleName())) {
+                if (!helpers.contains(m.getSimpleName()) || !Helpers.isObjectOf(m.getSelect(), testClass())) {
                     return m;
                 }
                 List<Expression> arguments = new ArrayList<>();
@@ -217,6 +221,26 @@ public class BrowserlessSetupToUnified extends ScanningRecipe<BrowserlessSetupTo
                     }
                 }
                 return m.withArguments(arguments);
+            }
+
+            /** {@code this::open} of a helper that gained the page: a lambda passing it, {@code () -> this.open(page)}. */
+            private J.MethodDeclaration referencesPassingThePage(J.MethodDeclaration method, Set<String> helpers) {
+                JavaType.FullyQualified testClass = testClass();
+                Set<String> names = Pages.namesIn(method);
+                return (J.MethodDeclaration) new JavaVisitor<Integer>() {
+                    @Override
+                    public J visitMemberReference(J.MemberReference reference, Integer p) {
+                        J.MemberReference r = (J.MemberReference) super.visitMemberReference(reference, p);
+                        return r.getMethodType() != null && helpers.contains(r.getReference().getSimpleName())
+                                && Helpers.isObjectOf(r.getContaining(), testClass) ? Lambdas.passingThePage(r, names) : r;
+                    }
+                }.visitNonNull(method, 0, getCursor().getParentOrThrow());
+            }
+
+            /** The Browserless test class around the cursor, whose helpers gain the page. */
+            private JavaType.FullyQualified testClass() {
+                return getCursor().<J.ClassDeclaration>dropParentUntil(t -> t instanceof J.ClassDeclaration c
+                        && Browserless.isBrowserlessClass(c)).<J.ClassDeclaration>getValue().getType();
             }
         };
     }

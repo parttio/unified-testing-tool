@@ -140,7 +140,7 @@ public class BrowserlessLeftoversToEscapeHatch extends Recipe {
                 new JavaIsoVisitor<Integer>() {
                     @Override
                     public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        if (call.getSelect() == null && escaping.contains(call.getSimpleName())) {
+                        if (Helpers.isObjectOf(call.getSelect(), c.getType()) && escaping.contains(call.getSimpleName())) {
                             calls.set(true);
                         }
                         return super.visitMethodInvocation(call, p);
@@ -173,7 +173,7 @@ public class BrowserlessLeftoversToEscapeHatch extends Recipe {
                 if (!insideAnotherLeftover() && !MigrationMarkers.add(getCursor(), reason(method))) {
                     return m;
                 }
-                if (method.getSelect() != null) {
+                if (!Helpers.isOnItself(method.getSelect())) {
                     return m; // a call on a window or extension: it keeps its handle, which the method declares
                 }
                 escapes.set(true);
@@ -239,7 +239,7 @@ public class BrowserlessLeftoversToEscapeHatch extends Recipe {
     /** The {@code $(X.class)} a query expression starts with, or {@code null} when it is not a query. */
     private static J.MethodInvocation queryStart(Expression e) {
         while (e instanceof J.MethodInvocation call) {
-            if (call.getSelect() == null) {
+            if (Helpers.isOnItself(call.getSelect())) {
                 return Browserless.isTestBaseCall(call) && Set.of("$", "$view", "find", "findInView")
                         .contains(call.getSimpleName()) && call.getArguments().size() == 1 ? call : null;
             }
@@ -249,7 +249,7 @@ public class BrowserlessLeftoversToEscapeHatch extends Recipe {
     }
 
     private static String javaFilter(Expression e) {
-        while (e instanceof J.MethodInvocation call && call.getSelect() != null) {
+        while (e instanceof J.MethodInvocation call && !Helpers.isOnItself(call.getSelect())) {
             if (JAVA_FILTERS.contains(call.getSimpleName())) {
                 return call.getSimpleName();
             }

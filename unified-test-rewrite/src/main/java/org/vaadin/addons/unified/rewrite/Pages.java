@@ -43,6 +43,19 @@ final class Pages {
      * recipe wrote for this parameter don't count).
      */
     static String freeName(J.MethodDeclaration method) {
+        Set<String> taken = namesIn(method);
+        if (!taken.contains(NAME)) {
+            return NAME;
+        }
+        String name = "unifiedPage";
+        for (int i = 2; taken.contains(name); i++) {
+            name = "unifiedPage" + i;
+        }
+        return name;
+    }
+
+    /** The names of the parameters, locals and fields the method uses. */
+    static Set<String> namesIn(J.MethodDeclaration method) {
         Set<String> taken = new HashSet<>();
         new JavaIsoVisitor<Set<String>>() {
             @Override
@@ -60,13 +73,6 @@ final class Pages {
                 return identifier;
             }
         }.visit(method, taken);
-        if (!taken.contains(NAME)) {
-            return NAME;
-        }
-        String name = "unifiedPage";
-        for (int i = 2; taken.contains(name); i++) {
-            name = "unifiedPage" + i;
-        }
-        return name;
+        return taken;
     }
 }

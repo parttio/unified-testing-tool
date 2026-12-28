@@ -1833,4 +1833,374 @@ class MigrateBrowserlessToUnifiedTest implements RewriteTest {
                         }
                         """));
     }
+
+    /** {@code this} is the test, not a Browserless window it holds: its helpers get the page there too. */
+    @Test
+    void aHelperCalledOnThisGetsThePage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.html.Div;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends BrowserlessTest {
+                    private String name;
+
+                    void open() {
+                        navigate(Div.class);
+                    }
+
+                    void nothing() {
+                    }
+
+                    @Test
+                    void opens() {
+                        this.open();
+                        ProfileTest.this.open();
+                    }
+
+                    @Test
+                    void keeps() {
+                        this.name = "Alice";
+                        this.nothing();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+                    private String name;
+
+                    void open(UnifiedPage page) {
+                        page.navigate(Div.class);
+                    }
+
+                    void nothing() {
+                    }
+
+                    @Test
+                    void opens(UnifiedPage page) {
+                        this.open(page);
+                        ProfileTest.this.open(page);
+                    }
+
+                    @Test
+                    void keeps(UnifiedPage page) {
+                        this.name = "Alice";
+                        this.nothing();
+                    }
+                }
+                """));
+    }
+
+    /** A method reference can't pass the page: it becomes a lambda, its parameters clear of the method's locals. */
+    @Test
+    void aHelperPassedAsAMethodReferenceGetsThePage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.flow.component.textfield.TextField;
+                import java.util.List;
+                import java.util.function.BiConsumer;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends BrowserlessTest {
+                    void open() {
+                        navigate(Div.class);
+                    }
+
+                    void typeName(String name) {
+                        test($(TextField.class).withLabel("Name").single()).setValue(name);
+                    }
+
+                    void type(String label, String value) {
+                        test($(TextField.class).withLabel(label).single()).setValue(value);
+                    }
+
+                    void openLater() {
+                        Runnable open = this::open;
+                        open.run();
+                    }
+
+                    void nothing() {
+                    }
+
+                    @Test
+                    void types() {
+                        String name = "Alice";
+                        openLater();
+                        List.of(name).forEach(this::typeName);
+                        BiConsumer<String, String> type = this::type;
+                        Runnable nothing = this::nothing;
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.component.UnifiedTextField;
+
+                import java.util.List;
+                import java.util.function.BiConsumer;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+                    void open(UnifiedPage page) {
+                        page.navigate(Div.class);
+                    }
+
+                    void typeName(UnifiedPage page, String name) {
+                        page.find(UnifiedTextField.class).withLabel("Name").setValue(name);
+                    }
+
+                    void type(UnifiedPage page, String label, String value) {
+                        page.find(UnifiedTextField.class).withLabel(label).setValue(value);
+                    }
+
+                    void openLater(UnifiedPage page) {
+                        Runnable open = () -> this.open(page);
+                        open.run();
+                    }
+
+                    void nothing() {
+                    }
+
+                    @Test
+                    void types(UnifiedPage page) {
+                        String name = "Alice";
+                        openLater(page);
+                        List.of(name).forEach(name2 -> this.typeName(page, name2));
+                        BiConsumer<String, String> type = (label, value) -> this.type(page, label, value);
+                        Runnable nothing = this::nothing;
+                    }
+                }
+                """));
+    }
+
+    /** Test base calls on {@code this} and {@code super} convert, or go through the Escape Hatch, as receiverless ones do. */
+    @Test
+    void testBaseCallsOnThisAndSuperConvert() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.flow.component.textfield.TextField;
+                import com.vaadin.flow.component.upload.Upload;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends BrowserlessTest {
+                    @Test
+                    void types() {
+                        super.navigate(Div.class);
+                        this.roundTrip();
+                        this.test(this.$(TextField.class).withLabel("Name").single()).setValue("Alice");
+                    }
+
+                    @Test
+                    void uploads() {
+                        this.count();
+                    }
+
+                    private boolean count() {
+                        return this.test(super.$(Upload.class).single()).isUsable();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.flow.component.upload.Upload;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.browserless.BrowserlessEscapeHatch;
+                import com.vaadin.testing.unified.component.UnifiedTextField;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+                    @Test
+                    void types(UnifiedPage page) {
+                        page.navigate(Div.class);
+                        page.find(UnifiedTextField.class).withLabel("Name").setValue("Alice");
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void uploads(UnifiedPage page) {
+                        this.count(page);
+                    }
+
+                    private boolean count(UnifiedPage page) {
+                        BrowserlessEscapeHatch browserless = BrowserlessEscapeHatch.of(page);
+                        // TODO unified: Browserless Escape Hatch: this.test(super.$(Upload.class).single()).isUsable(), Upload has a Core Set Wrapper: use UnifiedUpload
+                        return browserless.test(browserless.$(Upload.class).single()).isUsable();
+                    }
+                }
+                """));
+    }
+
+    /** An override calling the project's own base class passes it the page. */
+    @Test
+    void aHelperOfABaseClassCalledOnSuperGetsThePage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.html.Div;
+
+                abstract class ViewTest extends BrowserlessTest {
+                    void open() {
+                        navigate(Div.class);
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+
+                @UnifiedUITest
+                abstract class ViewTest {
+                    void open(UnifiedPage page) {
+                        page.navigate(Div.class);
+                    }
+                }
+                """),
+                java(
+                """
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends ViewTest {
+                    @Override
+                    void open() {
+                        super.open();
+                    }
+
+                    @Test
+                    void opens() {
+                        this.open();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends ViewTest {
+                    @Override
+                    void open(UnifiedPage page) {
+                        super.open(page);
+                    }
+
+                    @Test
+                    void opens(UnifiedPage page) {
+                        this.open(page);
+                    }
+                }
+                """));
+    }
+
+    /** In an anonymous class {@code this} is another object, whose methods don't take the page. */
+    @Test
+    void aMethodOfAnAnonymousClassNamedLikeAHelperStaysAsItIs() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.html.Div;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends BrowserlessTest {
+                    void run() {
+                        navigate(Div.class);
+                    }
+
+                    @Test
+                    void opens() {
+                        new Thread() {
+                            void twice() {
+                                this.run();
+                                Runnable again = this::run;
+                                ProfileTest.this.run();
+                            }
+                        };
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+                    void run(UnifiedPage page) {
+                        page.navigate(Div.class);
+                    }
+
+                    @Test
+                    void opens(UnifiedPage page) {
+                        new Thread() {
+                            void twice() {
+                                this.run();
+                                Runnable again = this::run;
+                                ProfileTest.this.run(page);
+                            }
+                        };
+                    }
+                }
+                """));
+    }
+
+    /** A test reading the server's state through {@code this.title()} requires Browserless, as through {@code title()}. */
+    @Test
+    void aTestCallingABrowserlessOnlyHelperOnThisRequiresBrowserless() {
+        rewriteRun(java(
+                """
+                import com.vaadin.browserless.BrowserlessTest;
+                import com.vaadin.flow.component.UI;
+                import org.junit.jupiter.api.Test;
+
+                class ProfileTest extends BrowserlessTest {
+                    @Test
+                    void titles() {
+                        this.title();
+                    }
+
+                    private String title() {
+                        return UI.getCurrent().getElement().getText();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.UI;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void titles(UnifiedPage page) {
+                        this.title();
+                    }
+
+                    private String title() {
+                        // TODO unified: server-side state: UI.getCurrent().getElement().getText(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        return UI.getCurrent().getElement().getText();
+                    }
+                }
+                """));
+    }
 }

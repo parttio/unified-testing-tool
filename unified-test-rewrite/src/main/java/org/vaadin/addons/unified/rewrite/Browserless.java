@@ -251,6 +251,9 @@ final class Browserless {
      * methods are the test base's ({@code navigate}, {@code find}, {@code test}, {@code findTextField()}, ...).
      */
     static boolean isHandle(Expression e) {
+        if (Helpers.isOnItself(e)) {
+            return false; // the test itself, whose calls are its own or its test base's
+        }
         JavaType type = e instanceof J.Identifier id ? id.getType()
                 : e instanceof J.FieldAccess access && access.getTarget() instanceof J.Identifier t
                         && t.getSimpleName().equals("this") ? access.getType() : null;
@@ -302,10 +305,10 @@ final class Browserless {
         return TypeUtils.isOfClassType(type, SPRING_BROWSERLESS_TEST) || TypeUtils.isOfClassType(type, BROWSERLESS_TEST);
     }
 
-    /** A call to the test base: receiverless on a test base class, or on a handle (the context API). */
+    /** A call to the test base: without a receiver, or on {@code this} or {@code super}, on a test base class, or on a handle (the context API). */
     static boolean isTestBaseCall(J.MethodInvocation m) {
         JavaType.Method type = m.getMethodType();
-        return m.getSelect() == null ? type != null && TEST_BASE_TYPES.contains(type.getDeclaringType().getFullyQualifiedName())
+        return Helpers.isOnItself(m.getSelect()) ? type != null && TEST_BASE_TYPES.contains(type.getDeclaringType().getFullyQualifiedName())
                 : isHandle(m.getSelect());
     }
 
@@ -316,7 +319,7 @@ final class Browserless {
      */
     static Wrapper ofLocatorStart(Expression e) {
         if (!(e instanceof J.MethodInvocation call)
-                || (call.getSelect() == null ? !isLocatorsMixinCall(call) : !isHandle(call.getSelect()))
+                || (Helpers.isOnItself(call.getSelect()) ? !isLocatorsMixinCall(call) : !isHandle(call.getSelect()))
                 || !call.getSimpleName().startsWith("find") || call.getMethodType() == null
                 || !(call.getMethodType().getReturnType() instanceof JavaType.FullyQualified locator)
                 || !locator.getFullyQualifiedName().endsWith("Locator")) {
@@ -331,9 +334,9 @@ final class Browserless {
     private static final Set<String> LOCATORS_TYPES = Set.of(LOCATORS, "com.vaadin.browserless.locator.GeneratedLocators",
             "com.vaadin.browserless.locator.CommercialLocators", "com.vaadin.browserless.locator.GeneratedCommercialLocators");
 
-    /** A call to a method of the {@code Locators} mixin, made without a receiver. */
+    /** A call to a method of the {@code Locators} mixin, made without a receiver or on {@code this}. */
     static boolean isLocatorsMixinCall(J.MethodInvocation call) {
-        return call.getSelect() == null && call.getMethodType() != null
+        return Helpers.isOnItself(call.getSelect()) && call.getMethodType() != null
                 && LOCATORS_TYPES.contains(call.getMethodType().getDeclaringType().getFullyQualifiedName());
     }
 

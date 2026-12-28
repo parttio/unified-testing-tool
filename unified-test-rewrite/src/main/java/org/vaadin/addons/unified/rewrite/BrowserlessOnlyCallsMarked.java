@@ -166,7 +166,7 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
         new JavaIsoVisitor<AtomicBoolean>() {
             @Override
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, AtomicBoolean found) {
-                if (call.getSelect() == null && using.contains(call.getSimpleName())) {
+                if (Helpers.isObjectOf(call.getSelect(), c.getType()) && using.contains(call.getSimpleName())) {
                     found.set(true);
                 }
                 return super.visitMethodInvocation(call, found);
