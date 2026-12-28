@@ -10,8 +10,10 @@ import java.util.stream.Stream;
 import org.openrewrite.Cursor;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.tree.Expression;
+import org.openrewrite.java.MethodMatcher;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
+import org.openrewrite.java.tree.MethodCall;
 import org.openrewrite.java.tree.TypeUtils;
 
 /**
@@ -302,6 +304,26 @@ final class Browserless {
         return TypeUtils.isOfClassType(type, SPRING_BROWSERLESS_TEST) || TypeUtils.isOfClassType(type, BROWSERLESS_TEST);
     }
 
+    /** A call that only makes a round trip, which Auto-Wait does: {@code MockVaadin.clientRoundtrip()}. */
+    static boolean isMockVaadinRoundTrip(MethodCall m) {
+        return m instanceof J.MethodInvocation call && call.getSimpleName().equals("clientRoundtrip") && isMockVaadinCall(m);
+    }
+
+    static boolean isMockVaadinCall(MethodCall m) {
+        return MOCK_VAADIN_CALLS.stream().anyMatch(matcher -> matcher.matches(m));
+    }
+
+    /**
+     * Whether the test code recipes, which only see the files they migrate, made the class part of a Unified test: it
+     * was a Browserless class (its type still says so once it lost its test base), or a test or helper of it or of a
+     * class nested in it takes the Unified Page.
+     */
+    static boolean isMigrated(J.ClassDeclaration c) {
+        return isBrowserlessClass(c) || c.getBody().getStatements().stream()
+                .anyMatch(s -> s instanceof J.MethodDeclaration m && Pages.hasPageParameter(m)
+                        || s instanceof J.ClassDeclaration nested && isMigrated(nested));
+    }
+
     /** A call to the test base: receiverless on a test base class, or on a handle (the context API). */
     static boolean isTestBaseCall(J.MethodInvocation m) {
         JavaType.Method type = m.getMethodType();
@@ -328,6 +350,11 @@ final class Browserless {
 
     /** The fluent locator mixin a test class implements: {@code findButton()} and friends without a receiver. */
     static final String LOCATORS = "com.vaadin.browserless.locator.Locators";
+    /** Browserless Test's own server, under its package and under TestBench UI Unit's. */
+    static final List<String> MOCK_VAADIN = List.of("com.vaadin.browserless.internal.MockVaadin",
+            "com.vaadin.testbench.unit.internal.MockVaadin");
+    private static final List<MethodMatcher> MOCK_VAADIN_CALLS =
+            MOCK_VAADIN.stream().map(t -> new MethodMatcher(t + " *(..)")).toList();
     private static final Set<String> LOCATORS_TYPES = Set.of(LOCATORS, "com.vaadin.browserless.locator.GeneratedLocators",
             "com.vaadin.browserless.locator.CommercialLocators", "com.vaadin.browserless.locator.GeneratedCommercialLocators");
 

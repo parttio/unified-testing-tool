@@ -174,4 +174,45 @@ class MigrateUiUnitToUnifiedTest implements RewriteTest {
                 }
                 """));
     }
+
+    /** UI Unit's MockVaadin is Browserless Test's under its old package: the same rule applies (#470). */
+    @Test
+    void mockVaadinCallsAreDroppedOrMarked() {
+        rewriteRun(java(
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testbench.unit.UIUnitTest;
+                import com.vaadin.testbench.unit.internal.MockVaadin;
+                import org.junit.jupiter.api.Test;
+
+                class PushTest extends UIUnitTest {
+                    @Test
+                    void updates() {
+                        navigate(Div.class);
+                        MockVaadin.clientRoundtrip();
+                        MockVaadin.runUIQueue();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.browserless.internal.MockVaadin;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class PushTest {
+                    @Test
+                    @RequiresTestingTool(TestingTool.BROWSERLESS)
+                    void updates(UnifiedPage page) {
+                        page.navigate(Div.class);
+                        // TODO unified: server-side state: MockVaadin.runUIQueue(): only Browserless runs the server in the test's JVM; check what the user sees instead
+                        MockVaadin.runUIQueue();
+                    }
+                }
+                """));
+    }
 }

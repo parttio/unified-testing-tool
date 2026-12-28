@@ -1,28 +1,36 @@
 package org.vaadin.addons.unified.rewrite;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
-import org.openrewrite.Recipe;
+import org.openrewrite.ScanningRecipe;
 import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.MethodMatcher;
 import org.openrewrite.java.tree.J;
+import org.openrewrite.java.tree.MethodCall;
 import org.openrewrite.java.tree.TypeTree;
 import org.openrewrite.java.tree.TypeUtils;
 
 /**
  * Calls in migrated test code that only work on Browserless and that no other rule converted or marked: the fluent
  * locator mixin {@code com.vaadin.browserless.locator.Locators} (after the lookups recipe converted the locators a
- * Wrapper says the same as), and the server's static {@code UI.getCurrent()} and {@code VaadinSession.getCurrent()}.
- * Each gets a Migration Marker, and a test making one, itself or through a helper, requires Browserless. A class that
- * no longer calls the mixin stops implementing it; one that still does keeps it with a Migration Marker.
+ * Wrapper says the same as), the server's static {@code UI.getCurrent()} and {@code VaadinSession.getCurrent()}, and
+ * {@code MockVaadin}, Browserless Test's own server. Each gets a Migration Marker, and a test making one, itself,
+ * through a helper or in a method JUnit runs around the class's tests, requires Browserless. A class that no longer
+ * calls the mixin stops implementing it; one that still does keeps it with a Migration Marker.
+ *
+ * <p>Helpers of a superclass or an enclosing class count for {@code MockVaadin} only. They are found before any rule
+ * ran, when it isn't known yet which of the other calls a rule converts, and requiring Browserless for a converted
+ * one would skip the test in a browser for nothing.
  */
-public class BrowserlessOnlyCallsMarked extends Recipe {
+public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, HelperCalls>> {
 
     private static final Predicate<TypeTree> IS_LOCATORS = t -> TypeUtils.isOfClassType(t.getType(), Browserless.LOCATORS);
     private static final MethodMatcher UI_CURRENT = new MethodMatcher("com.vaadin.flow.component.UI getCurrent()");
@@ -38,12 +46,32 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
 
     @Override
     public String getDescription() {
-        return "Marks the `Locators` mixin's calls and `UI.getCurrent()` / `VaadinSession.getCurrent()` with a Migration "
-                + "Marker and makes the tests making one require Browserless; drops `implements Locators` once unused.";
+        return "Marks the `Locators` mixin's calls, `UI.getCurrent()` / `VaadinSession.getCurrent()` and `MockVaadin` "
+                + "calls with a Migration Marker and makes the tests making one require Browserless; "
+                + "drops `implements Locators` once unused.";
     }
 
     @Override
-    public TreeVisitor<?, ExecutionContext> getVisitor() {
+    public Map<String, HelperCalls> getInitialValue(ExecutionContext ctx) {
+        return new HashMap<>();
+    }
+
+    @Override
+    public TreeVisitor<?, ExecutionContext> getScanner(Map<String, HelperCalls> scanned) {
+        return new JavaIsoVisitor<>() {
+            @Override
+            public J.ClassDeclaration visitClassDeclaration(J.ClassDeclaration c, ExecutionContext ctx) {
+                if (c.getType() != null) {
+                    scanned.put(c.getType().getFullyQualifiedName(), HelperCalls.of(c,
+                            call -> Browserless.isMockVaadinCall(call) && !Browserless.isMockVaadinRoundTrip(call)));
+                }
+                return super.visitClassDeclaration(c, ctx);
+            }
+        };
+    }
+
+    @Override
+    public TreeVisitor<?, ExecutionContext> getVisitor(Map<String, HelperCalls> scanned) {
         return new JavaIsoVisitor<>() {
             @Override
             public J.ClassDeclaration visitClassDeclaration(J.ClassDeclaration classDecl, ExecutionContext ctx) {
@@ -67,8 +95,9 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
                 }
                 var markers = MigrationMarkers.collect(getCursor());
                 J.MethodDeclaration m = MigrationMarkers.write(super.visitMethodDeclaration(method, ctx), markers);
-                boolean browserlessOnly = !markers.isEmpty() || callsABrowserlessOnlyHelper(c, m);
-                return browserlessOnly && Helpers.isBrowserTest(m) ? requiresBrowserless(m) : m;
+                boolean browserlessOnly = HelperCalls.isTest(m) && (!markers.isEmpty()
+                        || HelperCalls.reaches(c, m, BrowserlessOnlyCallsMarked::browserlessOnly, scanned));
+                return browserlessOnly ? requiresBrowserless(m) : m;
             }
 
             @Override
@@ -76,11 +105,18 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
                 J.MethodInvocation m = super.visitMethodInvocation(method, ctx);
                 if (Browserless.isLocatorsMixinCall(method) && !insideAnotherMixinCall()) {
                     MigrationMarkers.add(getCursor(), "Browserless Locators mixin: " + printedChain());
-                } else if (isCurrentUiOrSession(method)) {
-                    MigrationMarkers.add(getCursor(), "server-side state: " + printedChain()
-                            + ": only Browserless runs the server in the test's JVM; check what the user sees instead");
+                } else if (isServerSide(method)) {
+                    MigrationMarkers.add(getCursor(), serverSide(printedChain()));
                 }
                 return m;
+            }
+
+            @Override
+            public J.MemberReference visitMemberReference(J.MemberReference reference, ExecutionContext ctx) {
+                if (isServerSide(reference)) {
+                    MigrationMarkers.add(getCursor(), serverSide(printedChain()));
+                }
+                return super.visitMemberReference(reference, ctx);
             }
 
             /** The call and the calls chained on it. */
@@ -90,7 +126,7 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
                         && chained.getSelect() == shown.getValue()) {
                     shown = shown.getParentTreeCursor();
                 }
-                return ((J) shown.getValue()).printTrimmed(shown.getParentTreeCursor());
+                return MigrationMarkers.code(shown.getValue(), shown.getParentTreeCursor());
             }
 
             /** Whether a mixin call of the same statement encloses this one: it carries the statement's marker. */
@@ -141,37 +177,22 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
         return calls.get();
     }
 
-    /**
-     * A class the migration made a Unified test: it has a test or helper taking the Unified Page, or keeps the
-     * mixin. Other classes in the file stay as they are.
-     */
+    private static String serverSide(String call) {
+        return "server-side state: " + call
+                + ": only Browserless runs the server in the test's JVM; check what the user sees instead";
+    }
+
+    /** A class the migration made part of a Unified test, or that keeps the mixin. Others in the file stay as they are. */
     private static boolean migrated(J.ClassDeclaration c) {
         return c.getImplements() != null && c.getImplements().stream().anyMatch(IS_LOCATORS)
-                || c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration m
-                        && Pages.hasPageParameter(m));
+                || Browserless.isMigrated(c);
     }
 
-    private static boolean isCurrentUiOrSession(J.MethodInvocation call) {
-        return UI_CURRENT.matches(call) || SESSION_CURRENT.matches(call);
+    private static boolean isServerSide(MethodCall call) {
+        return UI_CURRENT.matches(call) || SESSION_CURRENT.matches(call) || Browserless.isMockVaadinCall(call);
     }
 
-    private static boolean browserlessOnly(J.MethodInvocation call) {
-        return Browserless.isLocatorsMixinCall(call) || isCurrentUiOrSession(call);
-    }
-
-    /** Whether the method calls one of the class's helpers making a Browserless-only call, itself or through another. */
-    private static boolean callsABrowserlessOnlyHelper(J.ClassDeclaration c, J.MethodDeclaration m) {
-        Set<String> using = Helpers.using(c, Set.of(), BrowserlessOnlyCallsMarked::browserlessOnly);
-        AtomicBoolean calls = new AtomicBoolean();
-        new JavaIsoVisitor<AtomicBoolean>() {
-            @Override
-            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, AtomicBoolean found) {
-                if (call.getSelect() == null && using.contains(call.getSimpleName())) {
-                    found.set(true);
-                }
-                return super.visitMethodInvocation(call, found);
-            }
-        }.visit(m.getBody(), calls);
-        return calls.get();
+    private static boolean browserlessOnly(MethodCall call) {
+        return call instanceof J.MethodInvocation m && Browserless.isLocatorsMixinCall(m) || isServerSide(call);
     }
 }
