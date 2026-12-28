@@ -973,6 +973,7 @@ final class BrowserlessSession implements AdapterSession {
         if (location == null) {
             return;
         }
+        thrownInLookup = null;
         if (!preserved(ui)) {
             // a browser creates the views again; with @PreserveOnRefresh it keeps them, as here
             ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.REFRESH, null, true, true);
@@ -999,6 +1000,7 @@ final class BrowserlessSession implements AdapterSession {
             open(location.getPath(), ui -> ui.navigate(location.getPathWithQueryParameters()));
             return;
         }
+        thrownInLookup = null;
         UI ui = window().getUI();
         ui.getInternals().getRouter().navigate(ui, location, NavigationTrigger.HISTORY);
         window().roundTrip();
