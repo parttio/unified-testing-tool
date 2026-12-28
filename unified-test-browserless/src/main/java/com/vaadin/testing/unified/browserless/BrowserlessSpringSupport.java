@@ -27,7 +27,8 @@ final class BrowserlessSpringSupport {
             return SecuritySupport.open(spring, packages, config);
         }
         BrowserlessApplicationContext app = SpringBrowserlessApplicationContext.create(spring,
-                builder -> builder.withViewPackages(packages).withConfiguration(config));
+                builder -> builder.withViewPackages(packages).withConfiguration(config)
+                        .withUIFactory(BrowserlessInternals.uiFactory(MockedUI::new)));
         return new BrowserlessSession(app, app.newUser());
     }
 

@@ -29,7 +29,8 @@ final class SecuritySupport {
     static BrowserlessSession open(ApplicationContext spring, String[] viewPackages, BrowserlessConfiguration config) {
         SecuredBrowserlessApplicationContext<Authentication> app =
                 SpringBrowserlessApplicationContext.createSecured(spring,
-                        builder -> builder.withViewPackages(viewPackages).withConfiguration(config));
+                        builder -> builder.withViewPackages(viewPackages).withConfiguration(config)
+                                .withUIFactory(BrowserlessInternals.uiFactory(MockedUI::new)));
         Authentication user = SecurityContextHolder.getContext().getAuthentication();
         boolean loggedIn = user != null && user.isAuthenticated() && !(user instanceof AnonymousAuthenticationToken);
         return new BrowserlessSession(app, loggedIn ? app.newUser(user) : app.newUser());
