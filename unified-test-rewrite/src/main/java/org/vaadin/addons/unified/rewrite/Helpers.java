@@ -46,6 +46,29 @@ final class Helpers {
         return select instanceof J.Identifier id && id.getSimpleName().equals("super");
     }
 
+    /** {@code this} or {@code ATest.this}. */
+    static boolean isThis(Expression select) {
+        return select instanceof J.Identifier id && id.getSimpleName().equals("this")
+                || select instanceof J.FieldAccess qualified && qualified.getSimpleName().equals("this");
+    }
+
+    /** Whether a call with this receiver is on the enclosing object: {@code open()}, {@code this.open()}, {@code super.open()}. */
+    static boolean isOnItself(Expression select) {
+        return select == null || isThis(select) || isSuper(select);
+    }
+
+    /**
+     * Whether a receiver names the given class's own object, so that a method called on it is the class's (or one it
+     * inherits). In an anonymous class, {@code this} is another object.
+     */
+    static boolean isObjectOf(Expression select, JavaType.FullyQualified type) {
+        if (select == null) {
+            return true;
+        }
+        JavaType.FullyQualified named = isThis(select) ? type : isSuper(select) && type != null ? type.getSupertype() : null;
+        return named != null && TypeUtils.isOfClassType(select.getType(), named.getFullyQualifiedName());
+    }
+
     /**
      * The class's own helpers that make a call the predicate accepts (a call to the Testing Tool's test base),
      * directly or through one another, counting calls to the given inherited helpers as such.
@@ -63,12 +86,25 @@ final class Helpers {
                 new JavaIsoVisitor<Integer>() {
                     @Override
                     public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        if (testBaseCall.test(call) || call.getSelect() == null && inherited.contains(call.getSimpleName())) {
+                        if (testBaseCall.test(call) || isObjectOf(call.getSelect(), c.getType())
+                                && inherited.contains(call.getSimpleName())) {
                             direct.set(true);
-                        } else if (call.getSelect() == null) {
+                        } else if (isObjectOf(call.getSelect(), c.getType())) {
                             calls.get(m.getSimpleName()).add(call.getSimpleName());
                         }
                         return super.visitMethodInvocation(call, p);
+                    }
+
+                    @Override
+                    public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
+                        String name = reference.getReference().getSimpleName();
+                        if (isObjectOf(reference.getContaining(), c.getType())) {
+                            if (inherited.contains(name)) {
+                                direct.set(true);
+                            }
+                            calls.get(m.getSimpleName()).add(name);
+                        }
+                        return super.visitMemberReference(reference, p);
                     }
                 }.visit(m.getBody(), 0);
                 if (direct.get()) {
@@ -87,6 +123,30 @@ final class Helpers {
             }
         }
         return using;
+    }
+
+    /** Whether the class's method calls one of its helpers with the given names, or passes one ({@code this::open}). */
+    static boolean reaches(J.MethodDeclaration m, J.ClassDeclaration c, Set<String> helpers) {
+        AtomicBoolean reaches = new AtomicBoolean();
+        new JavaIsoVisitor<Integer>() {
+            @Override
+            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
+                if (isObjectOf(call.getSelect(), c.getType()) && helpers.contains(call.getSimpleName())) {
+                    reaches.set(true);
+                }
+                return super.visitMethodInvocation(call, p);
+            }
+
+            @Override
+            public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
+                if (isObjectOf(reference.getContaining(), c.getType())
+                        && helpers.contains(reference.getReference().getSimpleName())) {
+                    reaches.set(true);
+                }
+                return super.visitMemberReference(reference, p);
+            }
+        }.visit(m.getBody(), 0);
+        return reaches.get();
     }
 
     /** The class's statements with every test method starting with calls to the given methods, passing the page. */
