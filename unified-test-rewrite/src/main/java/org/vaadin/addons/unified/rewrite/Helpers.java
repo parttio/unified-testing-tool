@@ -52,11 +52,21 @@ final class Helpers {
      */
     static Set<String> using(J.ClassDeclaration c, Set<String> inherited,
             java.util.function.Predicate<J.MethodInvocation> testBaseCall) {
+        return using(c, inherited, testBaseCall, false);
+    }
+
+    /** The same, with static helpers too: they can't call the test base, but they can make a static call. */
+    static Set<String> usingAlsoStatic(J.ClassDeclaration c, java.util.function.Predicate<J.MethodInvocation> call) {
+        return using(c, Set.of(), call, true);
+    }
+
+    private static Set<String> using(J.ClassDeclaration c, Set<String> inherited,
+            java.util.function.Predicate<J.MethodInvocation> testBaseCall, boolean alsoStatic) {
         Map<String, Set<String>> calls = new HashMap<>();
         Set<String> using = new HashSet<>();
         for (Statement s : c.getBody().getStatements()) {
             if (s instanceof J.MethodDeclaration m && m.getBody() != null && !isBrowserTest(m)
-                    && !m.hasModifier(J.Modifier.Type.Static)) {
+                    && (alsoStatic || !m.hasModifier(J.Modifier.Type.Static))) {
                 // keyed by name, as calls are: overloads share one entry, so one doesn't drop another's calls
                 calls.computeIfAbsent(m.getSimpleName(), k -> new HashSet<>());
                 AtomicBoolean direct = new AtomicBoolean();

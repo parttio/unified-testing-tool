@@ -20,6 +20,12 @@ final class Pages {
         return parameterName(method) != null;
     }
 
+    /** Whether a test or helper of the class takes the Unified Page: the migration made it a Unified test. */
+    static boolean hasPageMethod(J.ClassDeclaration c) {
+        return c.getBody().getStatements().stream()
+                .anyMatch(s -> s instanceof J.MethodDeclaration m && hasPageParameter(m));
+    }
+
     /** The name of the method's Unified Page parameter, or {@code null}. */
     static String parameterName(J.MethodDeclaration method) {
         for (var p : method.getParameters()) {

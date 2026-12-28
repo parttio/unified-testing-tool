@@ -328,6 +328,7 @@ final class Browserless {
 
     /** The fluent locator mixin a test class implements: {@code findButton()} and friends without a receiver. */
     static final String LOCATORS = "com.vaadin.browserless.locator.Locators";
+    static final String MOCK_VAADIN = "com.vaadin.browserless.internal.MockVaadin";
     private static final Set<String> LOCATORS_TYPES = Set.of(LOCATORS, "com.vaadin.browserless.locator.GeneratedLocators",
             "com.vaadin.browserless.locator.CommercialLocators", "com.vaadin.browserless.locator.GeneratedCommercialLocators");
 

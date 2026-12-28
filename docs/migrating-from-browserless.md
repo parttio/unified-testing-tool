@@ -122,7 +122,7 @@ On Gradle, make it the `activeRecipe` and run `gradle rewriteDryRun`: the patch 
 | Button `withCaption(..)` | `withText(..)`, with a Migration Marker suggesting `withAccessibleName(..)` for a button without text |
 | `Assertions.assertEquals(x, c.getValue())`, `test(c).getText()`, `assertTrue(c.isEnabled())`, ... | retrying `assertThat(c).hasValue(x)`, `hasText(x)`, `isEnabled()`, ... |
 | `assertTrue(getCurrentView() instanceof V)`, `assertInstanceOf(V.class, getCurrentView())` | `assertThat(page).isAt(V.class)` |
-| `roundTrip()`, `runPendingSignalsTasks()` | removed: Auto-Wait |
+| `roundTrip()`, `runPendingSignalsTasks()`, `MockVaadin.clientRoundtrip()` | removed: Auto-Wait |
 | `fireShortcut(Key.KEY_S, KeyModifier.CONTROL)` | `page.pressKey("Control+s")`, with a Migration Marker (see below) |
 | Grid `size()`, `getCellText(row, col)`, `clickRow(row)`, `select(row)` | `getRowCount()`, `row(row).getCellText(col)`, `row(row).click()`, `row(row).select()` |
 | a local `GridTester<..> grid = test(..)` or `GridLocator<..> grid = window.findGrid(..)` | `UnifiedGrid grid = page.find(UnifiedGrid.class)` |
@@ -206,7 +206,7 @@ In a context-API test, a call on the window that doesn't convert keeps the windo
 | `was a scan of column <col>; withCellText(text) matches any column ...` | If another column can hold the text, name the column: `withCellText("Header", text)` |
 | `was fireShortcut(..); pressKey also reaches the focused component and an open dialog` | `fireShortcut` fired the shortcut on the UI only; `pressKey` also reaches the focused component and an open dialog (Escape closes it). Check the test still means the same |
 | `Browserless Locators mixin: <call>` | The `Locators` mixin's call has no Wrapper form (`getRow(..)`, `component()`, a locator passed to a helper) and runs on Browserless only: find the component with `page.find(..)` and use its Wrapper, then drop `@RequiresTestingTool`. The class keeps `implements Locators`, with a marker, until no call is left |
-| `server-side state: <call>: only Browserless runs the server in the test's JVM ...` | `UI.getCurrent()` and `VaadinSession.getCurrent()` are null on the other Testing Tools: check what the user sees instead (a Wrapper, `assertThat(page)`), or keep the test on Browserless |
+| `server-side state: <call>: only Browserless runs the server in the test's JVM ...` | `UI.getCurrent()` and `VaadinSession.getCurrent()` are null on the other Testing Tools, and `MockVaadin` has no session there: check what the user sees instead (a Wrapper, `assertThat(page)`), or keep the test on Browserless |
 | `Browserless-only pattern: @Transactional ...` | The test's transaction reaches the views only on Browserless ([test data](spec/02-test-setup.md)): keep it, or commit test data and clean up |
 | `Browserless-only pattern: a Spring context without @SpringBootTest ...` | A narrow `@ContextConfiguration` has no web server: keep it, or switch to `@UnifiedSpringBootTest` with `@MockitoBean` |
 | `not migrated: this test uses the Browserless application or user context ...` | The class is left as it is: use `page.openWindow()` or `page.openAsUser(..)` for the second window or user, then run the migration again |

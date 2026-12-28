@@ -18,9 +18,10 @@ import org.openrewrite.java.tree.TypeUtils;
 /**
  * Calls in migrated test code that only work on Browserless and that no other rule converted or marked: the fluent
  * locator mixin {@code com.vaadin.browserless.locator.Locators} (after the lookups recipe converted the locators a
- * Wrapper says the same as), and the server's static {@code UI.getCurrent()} and {@code VaadinSession.getCurrent()}.
- * Each gets a Migration Marker, and a test making one, itself or through a helper, requires Browserless. A class that
- * no longer calls the mixin stops implementing it; one that still does keeps it with a Migration Marker.
+ * Wrapper says the same as), the server's static {@code UI.getCurrent()} and {@code VaadinSession.getCurrent()}, and
+ * {@code MockVaadin}, Browserless Test's own server. Each gets a Migration Marker, and a test making one, itself,
+ * through a helper or in the class's {@code @BeforeEach} or {@code @AfterEach}, requires Browserless. A class that no
+ * longer calls the mixin stops implementing it; one that still does keeps it with a Migration Marker.
  */
 public class BrowserlessOnlyCallsMarked extends Recipe {
 
@@ -28,6 +29,9 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
     private static final MethodMatcher UI_CURRENT = new MethodMatcher("com.vaadin.flow.component.UI getCurrent()");
     private static final MethodMatcher SESSION_CURRENT =
             new MethodMatcher("com.vaadin.flow.server.VaadinSession getCurrent()");
+    private static final MethodMatcher MOCK_VAADIN = new MethodMatcher(Browserless.MOCK_VAADIN + " *(..)");
+    private static final Set<String> AROUND_EACH_TEST =
+            Set.of(TestBenchSetupToUnified.BEFORE_EACH, "org.junit.jupiter.api.AfterEach");
     private static final String CLASS_MARKER = "Browserless Locators mixin: its locators run on Browserless only; "
             + "find the components the marked calls use with page.find(..), then drop implements Locators";
 
@@ -38,8 +42,9 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
 
     @Override
     public String getDescription() {
-        return "Marks the `Locators` mixin's calls and `UI.getCurrent()` / `VaadinSession.getCurrent()` with a Migration "
-                + "Marker and makes the tests making one require Browserless; drops `implements Locators` once unused.";
+        return "Marks the `Locators` mixin's calls, `UI.getCurrent()` / `VaadinSession.getCurrent()` and `MockVaadin` "
+                + "calls with a Migration Marker and makes the tests making one require Browserless; "
+                + "drops `implements Locators` once unused.";
     }
 
     @Override
@@ -76,7 +81,7 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
                 J.MethodInvocation m = super.visitMethodInvocation(method, ctx);
                 if (Browserless.isLocatorsMixinCall(method) && !insideAnotherMixinCall()) {
                     MigrationMarkers.add(getCursor(), "Browserless Locators mixin: " + printedChain());
-                } else if (isCurrentUiOrSession(method)) {
+                } else if (isServerSide(method)) {
                     MigrationMarkers.add(getCursor(), "server-side state: " + printedChain()
                             + ": only Browserless runs the server in the test's JVM; check what the user sees instead");
                 }
@@ -90,7 +95,7 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
                         && chained.getSelect() == shown.getValue()) {
                     shown = shown.getParentTreeCursor();
                 }
-                return ((J) shown.getValue()).printTrimmed(shown.getParentTreeCursor());
+                return MigrationMarkers.code(shown.getValue(), shown.getParentTreeCursor());
             }
 
             /** Whether a mixin call of the same statement encloses this one: it carries the statement's marker. */
@@ -147,21 +152,27 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
      */
     private static boolean migrated(J.ClassDeclaration c) {
         return c.getImplements() != null && c.getImplements().stream().anyMatch(IS_LOCATORS)
-                || c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration m
-                        && Pages.hasPageParameter(m));
+                || Pages.hasPageMethod(c);
     }
 
-    private static boolean isCurrentUiOrSession(J.MethodInvocation call) {
-        return UI_CURRENT.matches(call) || SESSION_CURRENT.matches(call);
+    private static boolean isServerSide(J.MethodInvocation call) {
+        return UI_CURRENT.matches(call) || SESSION_CURRENT.matches(call) || MOCK_VAADIN.matches(call);
     }
 
     private static boolean browserlessOnly(J.MethodInvocation call) {
-        return Browserless.isLocatorsMixinCall(call) || isCurrentUiOrSession(call);
+        return Browserless.isLocatorsMixinCall(call) || isServerSide(call);
     }
 
-    /** Whether the method calls one of the class's helpers making a Browserless-only call, itself or through another. */
+    /**
+     * Whether the method calls one of the class's helpers making a Browserless-only call, itself or through another,
+     * or JUnit calls such a helper around every test.
+     */
     private static boolean callsABrowserlessOnlyHelper(J.ClassDeclaration c, J.MethodDeclaration m) {
-        Set<String> using = Helpers.using(c, Set.of(), BrowserlessOnlyCallsMarked::browserlessOnly);
+        Set<String> using = Helpers.usingAlsoStatic(c, BrowserlessOnlyCallsMarked::browserlessOnly);
+        if (c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration around
+                && using.contains(around.getSimpleName()) && runsAroundEachTest(around))) {
+            return true;
+        }
         AtomicBoolean calls = new AtomicBoolean();
         new JavaIsoVisitor<AtomicBoolean>() {
             @Override
@@ -173,5 +184,10 @@ public class BrowserlessOnlyCallsMarked extends Recipe {
             }
         }.visit(m.getBody(), calls);
         return calls.get();
+    }
+
+    private static boolean runsAroundEachTest(J.MethodDeclaration m) {
+        return m.getLeadingAnnotations().stream()
+                .anyMatch(a -> AROUND_EACH_TEST.stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
     }
 }
