@@ -36,9 +36,6 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Helpe
     private static final MethodMatcher UI_CURRENT = new MethodMatcher("com.vaadin.flow.component.UI getCurrent()");
     private static final MethodMatcher SESSION_CURRENT =
             new MethodMatcher("com.vaadin.flow.server.VaadinSession getCurrent()");
-    /** JUnit's tests besides {@code @Test}. */
-    private static final Set<String> TEMPLATE_TESTS = Set.of("org.junit.jupiter.params.ParameterizedTest",
-            "org.junit.jupiter.api.RepeatedTest", "org.junit.jupiter.api.TestFactory", "org.junit.jupiter.api.TestTemplate");
     private static final String CLASS_MARKER = "Browserless Locators mixin: its locators run on Browserless only; "
             + "find the components the marked calls use with page.find(..), then drop implements Locators";
 
@@ -98,8 +95,8 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Helpe
                 }
                 var markers = MigrationMarkers.collect(getCursor());
                 J.MethodDeclaration m = MigrationMarkers.write(super.visitMethodDeclaration(method, ctx), markers);
-                boolean browserlessOnly = isTest(m) && (!markers.isEmpty() || HelperCalls.reaches(c, m.getSimpleName(),
-                        HelperCalls.of(c, BrowserlessOnlyCallsMarked::browserlessOnly), scanned));
+                boolean browserlessOnly = HelperCalls.isTest(m) && (!markers.isEmpty()
+                        || HelperCalls.reaches(c, m, BrowserlessOnlyCallsMarked::browserlessOnly, scanned));
                 return browserlessOnly ? requiresBrowserless(m) : m;
             }
 
@@ -197,10 +194,5 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Helpe
 
     private static boolean browserlessOnly(MethodCall call) {
         return call instanceof J.MethodInvocation m && Browserless.isLocatorsMixinCall(m) || isServerSide(call);
-    }
-
-    private static boolean isTest(J.MethodDeclaration m) {
-        return Helpers.isBrowserTest(m) || m.getLeadingAnnotations().stream()
-                .anyMatch(a -> TEMPLATE_TESTS.stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
     }
 }

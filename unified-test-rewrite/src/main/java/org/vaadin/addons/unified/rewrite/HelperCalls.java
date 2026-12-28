@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.openrewrite.java.JavaIsoVisitor;
+import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
@@ -16,55 +17,87 @@ import org.openrewrite.java.tree.Statement;
 import org.openrewrite.java.tree.TypeUtils;
 
 /**
- * Which methods of a class make a given call, and which methods each of them calls: enough to tell, over the class,
- * its superclasses and its enclosing classes, whether a test makes the call through helpers or JUnit makes it around
- * the test. Methods are keyed by name, so overloads count as one.
+ * Which helpers of a class make a given call, and which methods each of them calls: enough to tell, over the class, its
+ * superclasses and its enclosing classes, whether a test makes the call through helpers or JUnit makes it around the
+ * test. Helpers are keyed by name, so overloads count as one. Tests are left out: no helper calls them, and nested and
+ * parent classes often repeat a test's name.
  *
- * @param making the methods making the call themselves
- * @param calls each method's calls to methods of its class, a superclass or an enclosing class
- * @param aroundTests the methods JUnit runs before or after the class's tests
+ * @param making the helpers making the call themselves
+ * @param calls each helper's calls to methods of its class, a superclass or an enclosing class; one on {@code super}
+ *        starts with {@link #SUPER}. Every helper has an entry.
+ * @param overriding the helpers replacing a superclass's
+ * @param aroundTests the helpers JUnit runs before or after the class's tests
  */
-record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<String> aroundTests) {
+record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<String> overriding, Set<String> aroundTests) {
 
+    private static final String SUPER = "super.";
     private static final Set<String> AROUND_TESTS = Set.of(TestBenchSetupToUnified.BEFORE_EACH,
             "org.junit.jupiter.api.AfterEach", "org.junit.jupiter.api.BeforeAll", "org.junit.jupiter.api.AfterAll");
+    /** JUnit's tests besides {@code @Test}. */
+    private static final Set<String> TEMPLATE_TESTS = Set.of("org.junit.jupiter.params.ParameterizedTest",
+            "org.junit.jupiter.api.RepeatedTest", "org.junit.jupiter.api.TestFactory", "org.junit.jupiter.api.TestTemplate");
+
+    private static HelperCalls none() {
+        return new HelperCalls(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashSet<>());
+    }
 
     static HelperCalls of(J.ClassDeclaration c, Predicate<MethodCall> call) {
-        HelperCalls found = new HelperCalls(new HashSet<>(), new HashMap<>(), new HashSet<>());
-        Set<String> reachable = new HashSet<>();
-        classesReachedFrom(c.getType()).forEach(r -> reachable.add(r.type().getFullyQualifiedName()));
+        HelperCalls found = none();
         for (Statement s : c.getBody().getStatements()) {
-            if (!(s instanceof J.MethodDeclaration m) || m.getBody() == null) {
-                continue;
-            }
-            String name = m.getSimpleName();
-            if (m.getLeadingAnnotations().stream().anyMatch(a -> AROUND_TESTS.stream()
-                    .anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)))) {
-                found.aroundTests().add(name);
-            }
-            new JavaIsoVisitor<Integer>() {
-                @Override
-                public J.MethodInvocation visitMethodInvocation(J.MethodInvocation invocation, Integer p) {
-                    if (call.test(invocation)) {
-                        found.making().add(name);
-                    } else if (invocation.getSelect() == null || invocation.getSelect() instanceof J.Identifier id
-                            && isClassOrThis(id) && id.getType() instanceof JavaType.FullyQualified type
-                            && reachable.contains(type.getFullyQualifiedName())) {
-                        found.calls().computeIfAbsent(name, k -> new HashSet<>()).add(invocation.getSimpleName());
-                    }
-                    return super.visitMethodInvocation(invocation, p);
+            if (s instanceof J.MethodDeclaration m && !isTest(m)) {
+                found.add(c, m, call);
+                if (annotated(m, AROUND_TESTS)) {
+                    found.aroundTests().add(m.getSimpleName());
                 }
-
-                @Override
-                public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
-                    if (call.test(reference)) {
-                        found.making().add(name);
-                    }
-                    return super.visitMemberReference(reference, p);
+                if (TypeUtils.findOverriddenMethod(m.getMethodType()).isPresent()) {
+                    found.overriding().add(m.getSimpleName());
                 }
-            }.visit(m.getBody(), 0);
+            }
         }
         return found;
+    }
+
+    /** Whether JUnit runs the method as a test. */
+    static boolean isTest(J.MethodDeclaration m) {
+        return Helpers.isBrowserTest(m) || annotated(m, TEMPLATE_TESTS);
+    }
+
+    private static boolean annotated(J.MethodDeclaration m, Set<String> annotations) {
+        return m.getLeadingAnnotations().stream()
+                .anyMatch(a -> annotations.stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
+    }
+
+    private void add(J.ClassDeclaration c, J.MethodDeclaration m, Predicate<MethodCall> call) {
+        String name = m.getSimpleName();
+        Set<String> called = calls.computeIfAbsent(name, k -> new HashSet<>());
+        if (m.getBody() == null) {
+            return;
+        }
+        Set<String> reachable = new HashSet<>();
+        classesReachedFrom(c.getType()).forEach(r -> reachable.add(r.type().getFullyQualifiedName()));
+        new JavaIsoVisitor<Integer>() {
+            @Override
+            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation invocation, Integer p) {
+                visitCall(invocation, invocation.getSelect(), invocation.getSimpleName());
+                return super.visitMethodInvocation(invocation, p);
+            }
+
+            @Override
+            public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
+                visitCall(reference, reference.getContaining(), reference.getReference().getSimpleName());
+                return super.visitMemberReference(reference, p);
+            }
+
+            private void visitCall(MethodCall made, Expression on, String method) {
+                if (call.test(made)) {
+                    making.add(name);
+                } else if (on == null || on instanceof J.Identifier id && isClassOrThis(id)
+                        && id.getType() instanceof JavaType.FullyQualified type
+                        && reachable.contains(type.getFullyQualifiedName())) {
+                    called.add(on instanceof J.Identifier id && id.getSimpleName().equals("super") ? SUPER + method : method);
+                }
+            }
+        }.visit(m.getBody(), 0);
     }
 
     /** {@code this}, {@code super} or a class's name, not a variable. */
@@ -73,51 +106,101 @@ record HelperCalls(Set<String> making, Map<String, Set<String>> calls, Set<Strin
     }
 
     /**
-     * Whether the class's method makes the call, itself, through helpers or in a method JUnit runs around it, given the
-     * calls of the classes it reaches by their names.
+     * Whether the class's test makes the call, itself, through helpers or in a method JUnit runs around it.
+     *
+     * @param scanned the helpers of the superclasses and enclosing classes, by class name, as they were before any
+     *        rule changed them
      */
-    static boolean reaches(J.ClassDeclaration c, String method, HelperCalls own, Map<String, HelperCalls> others) {
-        Set<String> making = new HashSet<>(own.making());
-        Map<String, Set<String>> calls = new HashMap<>();
-        own.calls().forEach((name, called) -> calls.put(name, new HashSet<>(called)));
-        List<String> next = new ArrayList<>(own.aroundTests());
-        next.add(method);
-        for (Reached r : classesReachedFrom(c.getType())) {
-            HelperCalls other = others.get(r.type().getFullyQualifiedName());
-            if (other != null) {
-                making.addAll(other.making());
-                other.calls().forEach((name, called) -> calls.computeIfAbsent(name, k -> new HashSet<>()).addAll(called));
-                if (r.aroundTests()) {
-                    next.addAll(other.aroundTests());
-                }
+    static boolean reaches(J.ClassDeclaration c, J.MethodDeclaration test, Predicate<MethodCall> call,
+            Map<String, HelperCalls> scanned) {
+        HelperCalls own = of(c, call);
+        List<Reached> classes = classesReachedFrom(c.getType());
+        List<HelperCalls> helpers = new ArrayList<>();
+        for (int i = 0; i < classes.size(); i++) {
+            HelperCalls before = scanned.getOrDefault(classes.get(i).type().getFullyQualifiedName(), none());
+            // the class's own signatures may have changed since: only the scan tells what they override
+            helpers.add(i > 0 ? before
+                    : new HelperCalls(own.making(), own.calls(), before.overriding(), own.aroundTests()));
+        }
+        HelperCalls itself = none();
+        itself.add(c, test, call);
+        if (!itself.making().isEmpty()) {
+            return true;
+        }
+        List<Helper> next = new ArrayList<>();
+        itself.calls().values().forEach(called -> called.forEach(name -> next.add(Helper.calledFrom(0, name))));
+        for (int i = 0; i < classes.size(); i++) {
+            if (classes.get(i).aroundTests()) {
+                int first = firstOfLevel(classes, i);
+                helpers.get(i).aroundTests().forEach(name -> next.add(new Helper(first, name)));
             }
         }
-        Set<String> seen = new HashSet<>();
+        Set<Helper> seen = new HashSet<>();
         while (!next.isEmpty()) {
-            String name = next.remove(next.size() - 1);
-            if (making.contains(name)) {
-                return true;
+            Helper helper = next.remove(next.size() - 1);
+            if (!seen.add(helper)) {
+                continue;
             }
-            if (seen.add(name)) {
-                next.addAll(calls.getOrDefault(name, Set.of()));
+            int foundAt = -1;
+            for (int i = helper.from(); i < classes.size(); i++) {
+                if (foundAt >= 0 && classes.get(i).level() != classes.get(foundAt).level()) {
+                    break; // an enclosing class's method of that name is hidden
+                }
+                HelperCalls in = helpers.get(i);
+                if (!in.calls().containsKey(helper.name())) {
+                    continue;
+                }
+                if (in.making().contains(helper.name())) {
+                    return true;
+                }
+                foundAt = i;
+                for (String name : in.calls().get(helper.name())) {
+                    // a superclass's helper calls the test class's override
+                    next.add(name.startsWith(SUPER) ? Helper.calledFrom(i, name) : new Helper(firstOfLevel(classes, i), name));
+                }
+                if (in.overriding().contains(helper.name())) {
+                    break; // else it can be an overload, and the superclass's counts too
+                }
             }
         }
         return false;
     }
 
-    private record Reached(JavaType.FullyQualified type, boolean aroundTests) {
+    /** A helper to look up by name in the classes reached, from the given one on. */
+    private record Helper(int from, String name) {
+
+        static Helper calledFrom(int declaring, String name) {
+            return name.startsWith(SUPER) ? new Helper(declaring + 1, name.substring(SUPER.length()))
+                    : new Helper(declaring, name);
+        }
     }
 
-    /** The class, its superclasses and its enclosing classes, and whether JUnit runs their lifecycle for its tests. */
+    private static int firstOfLevel(List<Reached> classes, int index) {
+        int first = index;
+        while (first > 0 && classes.get(first - 1).level() == classes.get(index).level()) {
+            first--;
+        }
+        return first;
+    }
+
+    /**
+     * @param level 0 for the class and its superclasses, 1 for its enclosing class and that one's superclasses, ...
+     * @param aroundTests whether JUnit runs the class's lifecycle methods for the tests
+     */
+    private record Reached(JavaType.FullyQualified type, int level, boolean aroundTests) {
+    }
+
     private static List<Reached> classesReachedFrom(JavaType.FullyQualified c) {
         List<Reached> classes = new ArrayList<>();
         boolean inner = true;
+        int level = 0;
         for (JavaType.FullyQualified outer = c; outer != null; outer = outer.getOwningClass()) {
             for (JavaType.FullyQualified t = outer; t != null; t = t.getSupertype()) {
-                classes.add(new Reached(t, inner));
+                classes.add(new Reached(t, level, inner));
             }
             // JUnit runs an outer class's @BeforeEach for its inner classes, not for its static ones
             inner &= !outer.hasFlags(Flag.Static);
+            level++;
         }
         return classes;
     }
