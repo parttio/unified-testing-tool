@@ -1,14 +1,17 @@
 package com.vaadin.testing.unified.browserless;
 
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.accordion.Accordion;
 import com.vaadin.flow.component.accordion.AccordionPanel;
 import com.vaadin.flow.component.html.Span;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Which panel of an accordion is open, when the application changes it, is what a browser shows (#864). */
+/** An accordion and its panels follow each other when the application changes one, as in a browser (#864). */
 class OpenPanelTest {
 
     private final Accordion trip = new Accordion();
@@ -16,44 +19,113 @@ class OpenPanelTest {
     private final AccordionPanel lodging = trip.add("Lodging", new Span("Grand"));
 
     @Test
-    void theAccordionsPanelIsOpenWhateverAPanelSaysWhileTheViewIsBuilt() {
+    void theAccordionDecidesWhenThePageIsShown() {
         lodging.setOpened(true);
 
-        assertSame(travel, OpenPanel.of(trip));
-        assertSame(travel, OpenPanel.of(trip));
+        assertTrue(OpenPanel.sync(trip));
+        assertOpen(travel);
+        assertFalse(OpenPanel.sync(trip), "nothing left to do");
     }
 
     @Test
-    void aPanelOpenedLaterClosesTheOther() {
-        assertSame(travel, OpenPanel.of(trip));
+    void aPanelTheApplicationOpensClosesTheOther() {
+        OpenPanel.sync(trip);
 
-        lodging.setOpened(true);
-        assertSame(lodging, OpenPanel.of(trip));
+        change(() -> lodging.setOpened(true));
+        assertOpen(lodging);
 
-        lodging.setOpened(false);
-        assertNull(OpenPanel.of(trip));
+        change(() -> lodging.setOpened(false));
+        assertOpen(null);
     }
 
     @Test
-    void theAccordionClosesAPanelTheUserOpened() {
-        OpenPanel.of(trip);
-        trip.open(1);
-        lodging.setOpened(true); // as the browser sends both
-        OpenPanel.toggled(trip);
-        assertSame(lodging, OpenPanel.of(trip));
+    void theFirstPanelCanBeClosed() {
+        OpenPanel.sync(trip);
 
-        trip.open(0);
-        assertSame(travel, OpenPanel.of(trip));
-
-        trip.close();
-        assertNull(OpenPanel.of(trip));
+        change(() -> travel.setOpened(false));
+        assertOpen(null);
     }
 
     @Test
-    void theNextPanelIsOpenOnceTheFirstIsRemoved() {
-        assertSame(travel, OpenPanel.of(trip));
+    void aPanelOpensAgain() {
+        OpenPanel.sync(trip);
 
-        trip.remove(travel);
-        assertSame(lodging, OpenPanel.of(trip));
+        change(() -> lodging.setOpened(true));
+        change(() -> travel.setOpened(true));
+        assertOpen(travel);
+        change(() -> lodging.setOpened(true));
+        assertOpen(lodging);
+        change(trip::close);
+        assertOpen(null);
+        change(() -> lodging.setOpened(true));
+        assertOpen(lodging);
+    }
+
+    @Test
+    void theAccordionOpensAnotherPanelAfterOneOpenedItself() {
+        OpenPanel.sync(trip);
+        change(() -> lodging.setOpened(true));
+
+        change(() -> trip.open(0));
+        assertOpen(travel);
+    }
+
+    @Test
+    void theApplicationChangesAPanelTheUserOpened() {
+        OpenPanel.sync(trip);
+        OpenPanel.show(trip, lodging);
+        assertOpen(lodging);
+
+        change(trip::close);
+        assertOpen(null);
+        change(() -> lodging.setOpened(true));
+        assertOpen(lodging);
+    }
+
+    @Test
+    void theNextPanelOpensWhenTheFirstIsRemoved() {
+        OpenPanel.sync(trip);
+
+        change(() -> trip.remove(travel));
+        assertEquals(lodging, trip.getOpenedPanel().orElse(null));
+        assertTrue(lodging.isOpened());
+    }
+
+    @Test
+    void listenersSeeTheNewStateAndRunAsForAUser() {
+        OpenPanel.sync(trip);
+        List<String> events = new ArrayList<>();
+        trip.addOpenedChangeListener(e -> events.add("accordion " + e.isFromClient() + " " + travel.isOpened()));
+        travel.addOpenedChangeListener(e -> events.add("travel " + e.isFromClient() + " " + e.isOpened()));
+
+        change(() -> lodging.setOpened(true));
+
+        assertEquals(List.of("accordion true false", "travel true false"), events);
+    }
+
+    @Test
+    void aListenerThatOpensAnotherPanelWins() {
+        OpenPanel.sync(trip);
+        trip.addOpenedChangeListener(e -> {
+            if (lodging.isOpened()) {
+                travel.setOpened(true);
+            }
+        });
+
+        change(() -> lodging.setOpened(true));
+        OpenPanel.sync(trip);
+
+        assertOpen(travel);
+    }
+
+    private void change(Runnable application) {
+        application.run();
+        OpenPanel.sync(trip);
+    }
+
+    private void assertOpen(AccordionPanel panel) {
+        assertEquals(panel, trip.getOpenedPanel().orElse(null));
+        assertEquals(panel == travel, travel.isOpened());
+        assertEquals(panel == lodging, lodging.isOpened());
     }
 }

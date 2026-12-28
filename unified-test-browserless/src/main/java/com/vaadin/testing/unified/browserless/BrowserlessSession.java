@@ -303,6 +303,42 @@ final class BrowserlessSession implements AdapterSession {
         // as Browserless Test does before a lookup: run the UI's pending access() tasks (one round trip)
         com.vaadin.browserless.internal.TestingLifecycleHook hook = BrowserlessInternals.lifecycleHook();
         hook.awaitBeforeLookup();
+        List<java.util.Set<Component>> found = findIn(roots, specs, rootsIncluded);
+        // what the application did to an accordion since the last lookup, a browser has answered by now (#864); its
+        // listeners may have changed the page, so look again. An application that never settles is left as it is
+        for (int i = 0; i < ACCORDION_ROUNDS && syncAccordions(); i++) {
+            found = findIn(roots, specs, rootsIncluded);
+        }
+        hook.awaitAfterLookup();
+        return found.stream().map(f -> f.stream().map(c -> (UnifiedElement) BrowserlessElement.found(this, c))
+                .toList()).toList();
+    }
+
+    /** How many times a lookup answers an application whose listeners open and close an accordion's panels, at most. */
+    private static final int ACCORDION_ROUNDS = 5;
+
+    /** The accordions the current lookup's walk passed. */
+    private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> accordions =
+            new java.util.LinkedHashSet<>();
+
+    /** {@link OpenPanel#sync} on the accordions of the last walk; whether one changed. */
+    private boolean syncAccordions() {
+        boolean[] changed = new boolean[1];
+        for (com.vaadin.flow.component.accordion.Accordion accordion : List.copyOf(accordions)) {
+            act(() -> {
+                if (OpenPanel.sync(accordion)) {
+                    changed[0] = true;
+                    window().roundTrip();
+                }
+            });
+        }
+        return changed[0];
+    }
+
+    /** The components under the roots each query matches, in the component tree and in the Grids' rendered cells. */
+    private List<java.util.Set<Component>> findIn(List<Component> roots, List<QuerySpec> specs,
+            boolean rootsIncluded) {
+        accordions.clear();
         List<java.util.Set<Component>> found = new ArrayList<>();
         specs.forEach(s -> found.add(new java.util.LinkedHashSet<>()));
         java.util.Set<com.vaadin.flow.component.grid.Grid<?>> grids = new java.util.LinkedHashSet<>();
@@ -316,9 +352,7 @@ final class BrowserlessSession implements AdapterSession {
         for (com.vaadin.flow.component.grid.Grid<?> grid : grids) {
             addRenderedCells(grid, specs, found, seen);
         }
-        hook.awaitAfterLookup();
-        return found.stream().map(f -> f.stream().map(c -> (UnifiedElement) BrowserlessElement.found(this, c))
-                .toList()).toList();
+        return found;
     }
 
     private static void addAll(List<java.util.Set<Component>> into, List<List<Component>> found) {
@@ -640,7 +674,6 @@ final class BrowserlessSession implements AdapterSession {
                     .isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
         }
         for (Component c : BrowserlessInternals.walkAll(root)) {
-            OpenPanel.see(c);
             List<Component> dialogButtons = null;
             for (int i = 0; i < specs.size(); i++) {
                 QuerySpec spec = specs.get(i);
@@ -663,6 +696,9 @@ final class BrowserlessSession implements AdapterSession {
             if (c instanceof com.vaadin.flow.component.grid.Grid<?> grid
                     && (c == root || BrowserlessInternals.isEffectivelyVisible(c))) {
                 grids.add(grid);
+            }
+            if (c instanceof com.vaadin.flow.component.accordion.Accordion accordion) {
+                accordions.add(accordion);
             }
         }
         for (int i = 0; i < specs.size(); i++) {

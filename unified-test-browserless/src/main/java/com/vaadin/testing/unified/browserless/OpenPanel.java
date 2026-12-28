@@ -1,78 +1,87 @@
 package com.vaadin.testing.unified.browserless;
 
-import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.accordion.Accordion;
 import com.vaadin.flow.component.accordion.AccordionPanel;
+import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.internal.nodefeature.ElementPropertyMap;
+import com.vaadin.flow.internal.nodefeature.PropertyChangeDeniedException;
+import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
- * The panel of an accordion that a browser shows open (#864). When the page is shown it is the accordion's opened
- * panel, whatever the panels' own {@code opened} says. After that, what the application changes wins, the accordion's
- * index or a panel's {@code opened}: in a browser each follows the other, but Browserless has no browser to do it. So
- * the last state seen is kept with the accordion, and each lookup compares it with the current one ({@link #of}).
- *
- * <p>A call that changes nothing on the server isn't seen: {@code panel.setOpened(false)} on the first panel, which only
- * a browser reports as opened.
+ * Keeps an accordion's index and its panels' {@code opened} the same, as {@code <vaadin-accordion>} does in a browser
+ * (#864): the accordion opens the panel of its index and closes the others, and a panel the application opens or closes
+ * moves the index. What changed is written as the browser sends it, so the application's opened-change listeners run.
  */
 final class OpenPanel {
-    /** The panel shown open; null when all are closed. */
-    private AccordionPanel shown;
-    private AccordionPanel byIndex;
-    private List<AccordionPanel> opened;
+    /** The panel open after the last {@link #sync}, or null: what differs from it is what the application changed. */
+    private final AccordionPanel panel;
 
-    private OpenPanel(Accordion accordion) {
-        show(accordion, accordion.getOpenedPanel().orElse(null));
+    private OpenPanel(AccordionPanel panel) {
+        this.panel = panel;
     }
 
-    /** The accordion's open panel now, or null; remembers the accordion's state for the next call. */
-    static AccordionPanel of(Accordion accordion) {
-        OpenPanel state = ComponentUtil.getData(accordion, OpenPanel.class);
-        if (state == null) {
-            state = new OpenPanel(accordion);
-            ComponentUtil.setData(accordion, OpenPanel.class, state);
-        } else {
-            state.follow(accordion);
-        }
-        return state.shown;
-    }
-
-    /** Remembers the accordion's state, before the application changes it. */
-    static void see(Component component) {
-        if (component instanceof Accordion accordion) {
-            of(accordion);
-        }
-    }
-
-    /** The user opened or closed a panel: the accordion's index says which, also when a listener then changed it. */
-    static void toggled(Accordion accordion) {
-        ComponentUtil.setData(accordion, OpenPanel.class, new OpenPanel(accordion));
-    }
-
-    private void follow(Accordion accordion) {
+    /**
+     * Does what the browser does after a response that changed the accordion or its panels.
+     *
+     * @return whether it wrote anything, so that listeners may have run
+     */
+    static boolean sync(Accordion accordion) {
         AccordionPanel index = accordion.getOpenedPanel().orElse(null);
-        if (!Objects.equals(index, byIndex)) {
-            show(accordion, index);
-            return;
+        OpenPanel last = ComponentUtil.getData(accordion, OpenPanel.class);
+        if (last == null || index != last.panel) {
+            return show(accordion, index); // new in the page, or the application moved the index: the index decides
         }
-        List<AccordionPanel> before = opened;
-        AccordionPanel next = openedPanels(accordion).stream().filter(p -> !before.contains(p))
-                .reduce((first, last) -> last).orElse(shown);
-        if (next != null && next == shown && before.contains(next) && !next.isOpened()) {
-            next = null;
-        }
-        show(accordion, next);
+        AccordionPanel open = panels(accordion).stream()
+                .filter(p -> p != index && p.isOpened() && p.getElement().isEnabled()) // it ignores a disabled one
+                .reduce((first, second) -> second)
+                .orElse(index == null || index.isOpened() ? index : null);
+        return open != index && show(accordion, open);
     }
 
-    private void show(Accordion accordion, AccordionPanel panel) {
-        shown = panel;
-        byIndex = accordion.getOpenedPanel().orElse(null);
-        opened = openedPanels(accordion);
+    /**
+     * Opens the panel, or closes all for null. As with a browser's request, every value is set before a listener runs.
+     *
+     * @return whether anything changed
+     */
+    static boolean show(Accordion accordion, AccordionPanel panel) {
+        ComponentUtil.setData(accordion, OpenPanel.class, new OpenPanel(panel));
+        List<Runnable> listeners = new ArrayList<>();
+        Element host = accordion.getElement();
+        if (accordion.getOpenedPanel().orElse(null) != panel) {
+            listeners.add(fromClient(host, "opened",
+                    panel == null ? null : Double.valueOf(host.indexOfChild(panel.getElement()))));
+        }
+        panels(accordion).stream().filter(p -> p.isOpened() != (p == panel))
+                .forEach(p -> listeners.add(fromClient(p.getElement(), "opened", p == panel)));
+        listeners.forEach(Runnable::run);
+        return !listeners.isEmpty();
     }
 
-    private static List<AccordionPanel> openedPanels(Accordion accordion) {
+    private static List<AccordionPanel> panels(Accordion accordion) {
         return accordion.getChildren().filter(AccordionPanel.class::isInstance).map(AccordionPanel.class::cast)
-                .filter(AccordionPanel::isOpened).toList();
+                .toList();
+    }
+
+    /**
+     * Sets a property as the browser sends it, or on the server when the element doesn't take it from a browser.
+     *
+     * @return runs the property's listeners
+     */
+    private static Runnable fromClient(Element element, String property, Serializable value) {
+        try {
+            return element.getNode().getFeature(ElementPropertyMap.class).deferredUpdateFromClient(property, value);
+        } catch (PropertyChangeDeniedException e) {
+            if (value instanceof Boolean b) {
+                element.setProperty(property, b);
+            } else if (value instanceof Double d) {
+                element.setProperty(property, d);
+            } else {
+                element.removeProperty(property);
+            }
+            return () -> { };
+        }
     }
 }

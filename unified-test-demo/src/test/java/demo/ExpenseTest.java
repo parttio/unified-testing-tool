@@ -223,7 +223,7 @@ class ExpenseTest {
     }
 
     @Test
-    @DisplayName("A panel the application opens shows its field (#864)")
+    @DisplayName("A panel the application opens, also a second time, shows its field (#864)")
     void showsTheContentOfAPanelTheApplicationOpens(UnifiedPage page) {
         page.navigate(ExpenseView.class);
         UnifiedTextField hotel = page.find(UnifiedTextField.class).withLabel("Hotel");
@@ -235,6 +235,14 @@ class ExpenseTest {
         assertThat(hotel).isVisible().hasValue("Grand");
         assertThat(page.find(UnifiedTextField.class).withLabel("Destination")).isHidden();
         assertThat(page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging")).isOpen();
+        assertStatus(page, "Open panel: Lodging");
+
+        page.find(UnifiedButton.class).withText("Hide the trip").click();
+        assertThat(hotel).isHidden();
+
+        page.find(UnifiedButton.class).withText("Add a hotel").click();
+        hotel.setValue("Plaza");
+        assertThat(hotel).isVisible().hasValue("Plaza");
     }
 
     @Test
