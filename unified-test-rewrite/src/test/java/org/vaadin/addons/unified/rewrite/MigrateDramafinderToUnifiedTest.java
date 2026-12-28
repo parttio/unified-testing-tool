@@ -1825,6 +1825,112 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void aProjectBaseClassAndItsTestsStayAndSayWhy() {
+        // issue #1005: both were skipped without a word
+        rewriteRun(
+                java(VIEW),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                // TODO unified: not migrated: a project base class the recipe doesn't migrate; convert it by hand, together with the tests that extend it
+                public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                // TODO unified: not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; move what AbstractIT does into this test or a helper class and extend Dramafinder's base class directly, then run the migration again
+                class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aTestExtendingAnotherTestStaysAndSaysToKeepTheInheritedTests() {
+        // issue #1005: extending Dramafinder's base class instead would drop the tests PeopleIT gives it
+        rewriteRun(java(VIEW),
+                java("""
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleIT extends SpringPlaywrightIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """, """
+                package com.example;
+
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedSpringBootTest
+                class PeopleIT {
+                    @Test
+                    void opens(UnifiedPage page) {
+                        page.navigate(PeopleView.class);
+                    }
+                }
+                """),
+                java("""
+                package com.example;
+
+                class MorePeopleIT extends PeopleIT {
+                }
+                """, """
+                package com.example;
+
+                // TODO unified: not migrated: extends PeopleIT, a project test class; the recipe only migrates tests that extend Dramafinder's base class directly; convert it by hand, and keep the tests it inherits from PeopleIT
+                class MorePeopleIT extends PeopleIT {
+                }
+                """));
+    }
+
+    @Test
     void aSetupTestOverrideThatSeedsBeforeTheBaseClassBecomesAPlainBeforeEach() {
         // issue #350: seeding data before the base class navigates
         rewriteRun(java(VIEW), java(

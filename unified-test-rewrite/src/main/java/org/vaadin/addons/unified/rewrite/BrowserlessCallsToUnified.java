@@ -19,10 +19,10 @@ import org.openrewrite.java.tree.TypeUtils;
 
 /**
  * Browserless test base calls with a Unified meaning: {@code navigate(View.class)} and
- * {@code UI.getCurrent().navigate(View.class)} become {@code page.navigate(View.class)}, {@code roundTrip()} and
- * {@code runPendingSignalsTasks()} are dropped (Auto-Wait), {@code fireShortcut(Key.X)} becomes
- * {@code page.pressKey("X")} with a Migration Marker, and {@code getCurrentView()} checks become
- * {@code assertThat(page).isAt(View.class)}.
+ * {@code UI.getCurrent().navigate(View.class)} become {@code page.navigate(View.class)}, {@code roundTrip()},
+ * {@code runPendingSignalsTasks()} and {@code MockVaadin.clientRoundtrip()} are dropped (Auto-Wait),
+ * {@code fireShortcut(Key.X)} becomes {@code page.pressKey("X")} with a Migration Marker, and
+ * {@code getCurrentView()} checks become {@code assertThat(page).isAt(View.class)}.
  */
 public class BrowserlessCallsToUnified extends Recipe {
 
@@ -47,7 +47,8 @@ public class BrowserlessCallsToUnified extends Recipe {
 
     @Override
     public String getDescription() {
-        return "Turns `navigate(..)` into `page.navigate(..)`, drops `roundTrip()`, turns `fireShortcut(..)` into "
+        return "Turns `navigate(..)` into `page.navigate(..)`, drops `roundTrip()` and "
+                + "`MockVaadin.clientRoundtrip()`, turns `fireShortcut(..)` into "
                 + "`page.pressKey(..)` and `getCurrentView()` checks into `assertThat(page).isAt(..)`.";
     }
 
@@ -62,7 +63,7 @@ public class BrowserlessCallsToUnified extends Recipe {
 
             @Override
             public J.MethodDeclaration visitMethodDeclaration(J.MethodDeclaration method, ExecutionContext ctx) {
-                if (!Pages.hasPageParameter(method)) {
+                if (!Pages.hasPageParameter(method) && !inMigratedClass()) {
                     return method;
                 }
                 var markers = MigrationMarkers.collect(getCursor());
@@ -72,14 +73,17 @@ public class BrowserlessCallsToUnified extends Recipe {
             @Override
             public J.Block visitBlock(J.Block block, ExecutionContext ctx) {
                 J.Block b = super.visitBlock(viewsOnlyForTemplates(block), ctx);
-                if (!inPageMethod()) {
+                boolean inPageMethod = inPageMethod();
+                if (!inPageMethod && !inMigratedClass()) {
                     return b;
                 }
                 List<Statement> kept = new ArrayList<>();
                 boolean dropped = false;
                 for (Statement s : b.getStatements()) {
-                    if (s instanceof J.MethodInvocation call && Browserless.isTestBaseCall(call)
-                            && (call.getSimpleName().equals("roundTrip") || call.getSimpleName().equals("runPendingSignalsTasks"))) {
+                    // MockVaadin's is static: a helper making it needs no page
+                    if (s instanceof J.MethodInvocation call && (Browserless.isMockVaadinRoundTrip(call)
+                            || inPageMethod && Browserless.isTestBaseCall(call) && (call.getSimpleName().equals("roundTrip")
+                                    || call.getSimpleName().equals("runPendingSignalsTasks")))) {
                         dropped = true;
                         continue;
                     }
@@ -177,6 +181,11 @@ public class BrowserlessCallsToUnified extends Recipe {
                         .build()
                         .<J.MethodInvocation>apply(getCursor(), m.getCoordinates().replace(), parameters)
                         .withPrefix(m.getPrefix());
+            }
+
+            private boolean inMigratedClass() {
+                J.ClassDeclaration c = getCursor().firstEnclosing(J.ClassDeclaration.class);
+                return c != null && Browserless.isMigrated(c);
             }
 
             private boolean inPageMethod() {

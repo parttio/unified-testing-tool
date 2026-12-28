@@ -27,6 +27,13 @@ final class UiUnit {
             }
             """,
             """
+            package com.vaadin.testbench.unit.internal;
+            public final class MockVaadin {
+                public static void clientRoundtrip() {}
+                public static void runUIQueue() {}
+            }
+            """,
+            """
             package com.vaadin.testbench.unit;
             public abstract class UIUnitTest extends BaseUIUnitTest implements TesterWrappers {}
             """,
