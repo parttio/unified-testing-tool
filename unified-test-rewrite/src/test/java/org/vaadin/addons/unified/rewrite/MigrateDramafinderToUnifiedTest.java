@@ -1825,6 +1825,67 @@ class MigrateDramafinderToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void aProjectBaseClassAndItsTestsStayAndSayWhy() {
+        // issue #1005: both were skipped without a word
+        rewriteRun(
+                java(VIEW),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                // TODO unified: not migrated: a project base class the recipe doesn't migrate; convert it by hand, together with the tests that extend it
+                public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                // TODO unified: not migrated: extends AbstractIT, a project base class the recipe doesn't migrate; convert it by hand, or make it extend Dramafinder's base class directly and run the migration again
+                class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """));
+    }
+
+    @Test
     void aSetupTestOverrideThatSeedsBeforeTheBaseClassBecomesAPlainBeforeEach() {
         // issue #350: seeding data before the base class navigates
         rewriteRun(java(VIEW), java(

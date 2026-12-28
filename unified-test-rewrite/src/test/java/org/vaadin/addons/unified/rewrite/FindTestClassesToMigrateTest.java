@@ -165,6 +165,208 @@ class FindTestClassesToMigrateTest implements RewriteTest {
     }
 
     @Test
+    void aProjectBaseClassAndItsTestsAreListedAsSkipped() {
+        // issue #1005: neither was listed, so the dry run looked complete
+        rewriteRun(
+                spec -> spec.dataTable(FindTestClassesToMigrate.TestClasses.Row.class, rows -> assertThat(rows)
+                        .containsExactlyInAnyOrder(
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/AbstractIT.java",
+                                "com.example.AbstractIT", "Dramafinder", "skipped",
+                                "a project base class the recipe doesn't migrate"),
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/OrdersIT.java",
+                                "com.example.OrdersIT", "Dramafinder", "skipped",
+                                "extends AbstractIT, a project base class the recipe doesn't migrate"))),
+                java(VIEW),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.BeforeEach;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                /*~~(skipped: a project base class the recipe doesn't migrate)~~>*/public abstract class AbstractIT extends SpringPlaywrightIT {
+                    @BeforeEach
+                    void onAPhone() {
+                        page.setViewportSize(375, 667);
+                    }
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                /*~~(skipped: extends AbstractIT, a project base class the recipe doesn't migrate)~~>*/class OrdersIT extends AbstractIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aTestExtendingAnotherTestIsListedAsSkipped() {
+        // issue #1005: only the class extending Dramafinder's base class directly migrates
+        rewriteRun(
+                spec -> spec.dataTable(FindTestClassesToMigrate.TestClasses.Row.class, rows -> assertThat(rows)
+                        .containsExactlyInAnyOrder(
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/PeopleIT.java",
+                                "com.example.PeopleIT", "Dramafinder", "migrates",
+                                ""),
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/MorePeopleIT.java",
+                                "com.example.MorePeopleIT", "Dramafinder", "skipped",
+                                "extends PeopleIT, a project test class; the recipe only migrates tests that extend Dramafinder's base class directly"))),
+                java(VIEW),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                class PeopleIT extends SpringPlaywrightIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+                import org.vaadin.addons.dramafinder.spring.SpringPlaywrightIT;
+
+                /*~~(migrates)~~>*/class PeopleIT extends SpringPlaywrightIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                class MorePeopleIT extends PeopleIT {
+                }
+                """,
+                """
+                package com.example;
+
+                /*~~(skipped: extends PeopleIT, a project test class; the recipe only migrates tests that extend Dramafinder's base class directly)~~>*/class MorePeopleIT extends PeopleIT {
+                }
+                """));
+    }
+
+    @Test
+    void projectBaseClassesOverACopiedBaseAreListedAsSkippedAndTheCopyIsNot() {
+        // issue #1005: a copied SpringPlaywrightIT is a template the recipe handles
+        rewriteRun(
+                spec -> spec.dataTable(FindTestClassesToMigrate.TestClasses.Row.class, rows -> assertThat(rows)
+                        .containsExactlyInAnyOrder(
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/AbstractIT.java",
+                                "com.example.AbstractIT", "Dramafinder", "skipped",
+                                "a project base class the recipe doesn't migrate"),
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/AbstractPhoneIT.java",
+                                "com.example.AbstractPhoneIT", "Dramafinder", "skipped",
+                                "extends AbstractIT, a project base class the recipe doesn't migrate"),
+                        new FindTestClassesToMigrate.TestClasses.Row("com/example/OrdersIT.java",
+                                "com.example.OrdersIT", "Dramafinder", "skipped",
+                                "extends AbstractPhoneIT, a project base class the recipe doesn't migrate"))),
+                java(VIEW),
+                java(
+                """
+                package com.example;
+
+                import org.springframework.boot.test.context.SpringBootTest;
+                import org.vaadin.addons.dramafinder.AbstractBasePlaywrightIT;
+
+                @SpringBootTest
+                public abstract class SpringPlaywrightIT extends AbstractBasePlaywrightIT {
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                abstract class AbstractIT extends SpringPlaywrightIT {
+                }
+                """,
+                """
+                package com.example;
+
+                /*~~(skipped: a project base class the recipe doesn't migrate)~~>*/abstract class AbstractIT extends SpringPlaywrightIT {
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                abstract class AbstractPhoneIT extends AbstractIT {
+                }
+                """,
+                """
+                package com.example;
+
+                /*~~(skipped: extends AbstractIT, a project base class the recipe doesn't migrate)~~>*/abstract class AbstractPhoneIT extends AbstractIT {
+                }
+                """),
+                java(
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                class OrdersIT extends AbstractPhoneIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """,
+                """
+                package com.example;
+
+                import org.junit.jupiter.api.Test;
+
+                /*~~(skipped: extends AbstractPhoneIT, a project base class the recipe doesn't migrate)~~>*/class OrdersIT extends AbstractPhoneIT {
+                    @Test
+                    void opens() {
+                        navigate(PeopleView.class);
+                    }
+                }
+                """));
+    }
+
+    @Test
     void aBrowserlessClassPassingItselfToAPageObjectIsListedAsSkipped() {
         rewriteRun(spec -> spec.dataTable(FindTestClassesToMigrate.TestClasses.Row.class, rows -> assertThat(rows)
                         .containsExactly(new FindTestClassesToMigrate.TestClasses.Row("LoginTest.java", "LoginTest",
