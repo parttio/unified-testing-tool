@@ -640,6 +640,7 @@ final class BrowserlessSession implements AdapterSession {
                     .isAssignableFrom(BrowserlessConfirmDialogButtons.BuiltInButton.class);
         }
         for (Component c : BrowserlessInternals.walkAll(root)) {
+            OpenPanel.see(c);
             List<Component> dialogButtons = null;
             for (int i = 0; i < specs.size(); i++) {
                 QuerySpec spec = specs.get(i);

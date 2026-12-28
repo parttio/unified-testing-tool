@@ -239,15 +239,10 @@ final class BrowserlessCoreSetAccess {
                     && element.getParent().getComponent().map(DetailsAccessImpl::isClosed).orElse(false);
         }
 
-        /**
-         * A panel of an accordion is closed when neither its accordion nor its own {@code opened} says it is open. The
-         * application's {@code panel.setOpened(true)} moves the accordion's index in a browser only, so the accordion
-         * alone would hide a panel its user sees. The panel open before it then still reads as shown here.
-         */
         private static boolean isClosed(Component component) {
             return switch (component) {
                 case Composite<?> composite -> isClosed(composite.getContent());
-                case AccordionPanel panel -> !AccordionPanelAccessImpl.isOpen(panel) && !panel.isOpened();
+                case AccordionPanel panel -> !AccordionPanelAccessImpl.isOpen(panel);
                 case Details details -> !details.isOpened();
                 default -> false;
             };
@@ -281,7 +276,7 @@ final class BrowserlessCoreSetAccess {
     /**
      * A panel of an accordion, open when it is the accordion's opened panel, as a browser shows it: the accordion
      * keeps the index (its first panel by default), and only a browser copies it into the panels' own
-     * {@code opened}, which Browserless has no browser to do (#838). Toggled as a click on its summary is: the
+     * {@code opened}, which Browserless has no browser to do (#838), nor a panel's into the index ({@link OpenPanel}). Toggled as a click on its summary is: the
      * accordion's index, then the panels' {@code opened}, as the browser sends them.
      */
     record AccordionPanelAccessImpl(BrowserlessSession session, AccordionPanel panel) implements DetailsAccess {
@@ -291,7 +286,7 @@ final class BrowserlessCoreSetAccess {
         }
 
         static boolean isOpen(AccordionPanel panel) {
-            return accordionOf(panel).map(a -> a.getOpenedPanel().filter(panel::equals).isPresent())
+            return accordionOf(panel).map(a -> OpenPanel.of(a) == panel)
                     .orElseGet(panel::isOpened);
         }
 
@@ -320,6 +315,7 @@ final class BrowserlessCoreSetAccess {
                             .map(AccordionPanel.class::cast)
                             .filter(p -> p.isOpened() != (open && p == panel))
                             .forEach(p -> fromClient(p.getElement(), "opened", open && p == panel));
+                    OpenPanel.toggled(accordion.get());
                 }
                 session.window().roundTrip();
             });

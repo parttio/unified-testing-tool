@@ -233,6 +233,22 @@ class ExpenseTest {
         hotel.setValue("Grand");
 
         assertThat(hotel).isVisible().hasValue("Grand");
+        assertThat(page.find(UnifiedTextField.class).withLabel("Destination")).isHidden();
+        assertThat(page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging")).isOpen();
+    }
+
+    @Test
+    @DisplayName("A panel the user opened hides its field once the application closes the accordion (#864)")
+    void hidesTheContentOfAPanelTheApplicationCloses(UnifiedPage page) {
+        page.navigate(ExpenseView.class);
+        UnifiedTextField hotel = page.find(UnifiedTextField.class).withLabel("Hotel");
+        page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging").open();
+        assertThat(hotel).isVisible();
+
+        page.find(UnifiedButton.class).withText("Hide the trip").click();
+
+        assertThat(hotel).isHidden();
+        assertThat(page.find(UnifiedAccordionPanel.class).withSummaryText("Lodging")).isClosed();
     }
 
     // --8<-- [start:clicksNestedMenuItems]
