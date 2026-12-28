@@ -44,6 +44,7 @@ import org.openrewrite.marker.Markers;
 public class DramafinderSetupToUnified extends ScanningRecipe<Map<String, List<J.Annotation>>> {
 
     private static final String HELPERS = "unified.dramafinder.helpers";
+    private static final String TEST_CLASS = "unified.dramafinder.testClass";
     private static final String SPRING_BOOT_TEST = "org.springframework.boot.test.context.SpringBootTest";
     private static final String UNIFIED_SPRING_BOOT_TEST = "com.vaadin.testing.unified.spring.UnifiedSpringBootTest";
     private static final String ENABLED_IF_SYSTEM_PROPERTY = "org.junit.jupiter.api.condition.EnabledIfSystemProperty";
@@ -112,6 +113,7 @@ public class DramafinderSetupToUnified extends ScanningRecipe<Map<String, List<J
                     }
                 }
                 getCursor().putMessage(HELPERS, helpers);
+                getCursor().putMessage(TEST_CLASS, classDecl.getType());
                 J.ClassDeclaration c = super.visitClassDeclaration(classDecl, ctx);
                 c = c.withBody(c.getBody().withStatements(c.getBody().getStatements().stream()
                         .filter(s -> !onlySuperSetup.contains(s.getId())).toList()));
@@ -277,6 +279,9 @@ public class DramafinderSetupToUnified extends ScanningRecipe<Map<String, List<J
                 if (helpers != null && Dramafinder.isSeedingSetup(method)) {
                     return seedingBeforeEach(m);
                 }
+                if (helpers != null) {
+                    m = Lambdas.referencesPassingThePage(m, helpers, testClass(), Stubs.page(), getCursor().getParentOrThrow());
+                }
                 if (helpers == null || Pages.hasPageParameter(m)
                         || !Helpers.isBrowserTest(m) && !helpers.contains(m.getSimpleName())) {
                     return m;
@@ -308,7 +313,7 @@ public class DramafinderSetupToUnified extends ScanningRecipe<Map<String, List<J
                 if (helpers == null) {
                     return m;
                 }
-                if (m.getSelect() == null && helpers.contains(m.getSimpleName())) {
+                if (helpers.contains(m.getSimpleName()) && Helpers.isObjectOf(m.getSelect(), testClass())) {
                     List<Expression> arguments = new ArrayList<>();
                     arguments.add(Stubs.page());
                     for (Expression a : m.getArguments()) {
@@ -341,6 +346,11 @@ public class DramafinderSetupToUnified extends ScanningRecipe<Map<String, List<J
                     case "assertQueryParameter" -> pageAssertion(m, "hasQueryParameter", "java.lang.String", arguments);
                     default -> m; // getPage(): the Escape Hatch's page
                 };
+            }
+
+            /** The type of the test being migrated, whose helpers gain the page. */
+            private JavaType.FullyQualified testClass() {
+                return getCursor().getNearestMessage(TEST_CLASS);
             }
 
             /**

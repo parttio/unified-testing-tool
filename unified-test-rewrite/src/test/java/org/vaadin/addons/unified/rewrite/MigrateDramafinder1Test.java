@@ -348,6 +348,98 @@ class MigrateDramafinder1Test implements RewriteTest {
     }
 
     @Test
+    void aCopiedBasesHelperPassedAsAMethodReferenceMovesIntoTheTest() {
+        rewriteRun(
+                pomXml(pom("2.0.2"), pom(null)),
+                java("""
+                        package com.example;
+
+                        import org.springframework.boot.test.context.SpringBootTest;
+                        import org.vaadin.addons.dramafinder.AbstractBasePlaywrightIT;
+                        import org.vaadin.addons.dramafinder.element.ButtonElement;
+
+                        @SpringBootTest
+                        public abstract class SpringPlaywrightIT extends AbstractBasePlaywrightIT {
+                            @Override
+                            public String getUrl() {
+                                return "http://localhost:8080/";
+                            }
+
+                            protected void clickSave() {
+                                ButtonElement.getByText(page, "Save").click();
+                            }
+
+                            protected void clickButton(String text) {
+                                ButtonElement.getByText(page, text).click();
+                            }
+                        }
+                        """, (String) null),
+                java("""
+                        package com.example;
+
+                        import org.junit.jupiter.api.Test;
+
+                        class SaveTest extends SpringPlaywrightIT {
+                            @Test
+                            void saves() {
+                                Runnable save = this::clickSave;
+                                save.run();
+                                SaveTest.this.clickButton("Close");
+                            }
+
+                            @Test
+                            void savesThroughAHelper() {
+                                save();
+                            }
+
+                            private void save() {
+                                Runnable save = this::clickSave;
+                                save.run();
+                            }
+                        }
+                        """, """
+                        package com.example;
+
+                        import com.vaadin.testing.unified.UnifiedPage;
+                        import com.vaadin.testing.unified.component.UnifiedButton;
+                        import com.vaadin.testing.unified.spring.UnifiedSpringBootTest;
+                        import org.junit.jupiter.api.Test;
+
+                        @UnifiedSpringBootTest
+                        class SaveTest {
+
+                            protected void clickSave(UnifiedPage page) {
+                                page.find(UnifiedButton.class).withText("Save").click();
+                            }
+
+                            protected void clickButton(UnifiedPage page, String text) {
+                                page.find(UnifiedButton.class).withText(text).click();
+                            }
+
+                            @Test
+                            void saves(UnifiedPage page) {
+                                page.navigate("");
+                                Runnable save = () -> this.clickSave(page);
+                                save.run();
+                                SaveTest.this.clickButton(page, "Close");
+                            }
+
+                            @Test
+                            void savesThroughAHelper(UnifiedPage page) {
+                                page.navigate("");
+                                save(page);
+                            }
+
+                            private void save(UnifiedPage page) {
+                                Runnable save = () -> this.clickSave(page);
+                                save.run();
+                            }
+                        }
+                        """),
+                InstalledSkill.files());
+    }
+
+    @Test
     void aCopiedBaseATestStillExtendsStays() {
         rewriteRun(
                 pomXml(pom("1.2.4"), pom(null)),
