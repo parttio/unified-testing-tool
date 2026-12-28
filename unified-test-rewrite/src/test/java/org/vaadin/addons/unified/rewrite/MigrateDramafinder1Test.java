@@ -386,6 +386,16 @@ class MigrateDramafinder1Test implements RewriteTest {
                                 save.run();
                                 SaveTest.this.clickButton("Close");
                             }
+
+                            @Test
+                            void savesThroughAHelper() {
+                                save();
+                            }
+
+                            private void save() {
+                                Runnable save = this::clickSave;
+                                save.run();
+                            }
                         }
                         """, """
                         package com.example;
@@ -412,6 +422,17 @@ class MigrateDramafinder1Test implements RewriteTest {
                                 Runnable save = () -> this.clickSave(page);
                                 save.run();
                                 SaveTest.this.clickButton(page, "Close");
+                            }
+
+                            @Test
+                            void savesThroughAHelper(UnifiedPage page) {
+                                page.navigate("");
+                                save(page);
+                            }
+
+                            private void save(UnifiedPage page) {
+                                Runnable save = () -> this.clickSave(page);
+                                save.run();
                             }
                         }
                         """),

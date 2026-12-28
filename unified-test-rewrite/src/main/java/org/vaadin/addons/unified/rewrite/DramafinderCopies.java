@@ -309,6 +309,16 @@ final class DramafinderCopies {
             }
 
             @Override
+            public J.MemberReference visitMemberReference(J.MemberReference reference, Integer p) {
+                J.MemberReference r = super.visitMemberReference(reference, p);
+                if (r.getMethodType() != null && taken.contains(r.getReference().getSimpleName())
+                        && TypeUtils.isOfClassType(r.getMethodType().getDeclaringType(), copy)) {
+                    r = r.withMethodType(r.getMethodType().withDeclaringType(test));
+                }
+                return r;
+            }
+
+            @Override
             public J.MethodDeclaration visitMethodDeclaration(J.MethodDeclaration method, Integer p) {
                 J.MethodDeclaration m = super.visitMethodDeclaration(method, p);
                 if (m.getMethodType() != null && taken.contains(m.getSimpleName())
