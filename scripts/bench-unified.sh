@@ -13,7 +13,8 @@
 #   --update-counts  count them --runs times (default 3) and write them as the committed counts; a user action
 #                    whose count differs between runs is written as a range, min-max
 #   --time           time each pair in ABBA rounds (--warmup, default 5, then --rounds, default 30) and judge the
-#                    median ratio against the budget: 10 % or 2 ms per user action, whichever is larger. Writes
+#                    median ratio against the budget: 10 %, or 2 ms per user action plus
+#                    0.6 ms per View Diffs' view, whichever is larger. Writes
 #                    unified-test-demo/target/benchmark/<tool>.csv and .md; exit code 1 when a scenario fails
 #   --compare        time the Performance Pairs on two Testing Tools in one JVM, for example playwright,selenium
 #                    (#497): ABBA rounds, as --time; per scenario, the median ratio SECOND ÷ FIRST for the Unified UI
@@ -31,7 +32,7 @@
 # Test once more with vaadin.testing.view-diffs=off; each counter is then the count with View Diffs off, and a
 # view… counter next to it (calls -> viewCalls) the share of the view they take before every action, checked the
 # same way. --time times the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's
-# time per view, without a budget. Selenium needs the TestBench licence (VAADIN_OFFLINE_KEY or a local key).
+# time per view. Selenium needs the TestBench licence (VAADIN_OFFLINE_KEY or a local key).
 # Playwright downloads its browser, or uses -- -Dvaadin.testing.playwright.executable=PATH.
 #
 # Exit code 0 when the counts match (or no scenario fails the time budget), 1 when they don't, 2 when the tests

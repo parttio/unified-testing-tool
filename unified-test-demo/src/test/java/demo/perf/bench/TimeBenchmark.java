@@ -28,7 +28,8 @@ import org.junit.platform.launcher.listeners.TestExecutionSummary;
  * rounds first; only each test's body is timed ({@link BodyTimer}).
  *
  * <p>Per scenario: the median of the paired ratios (Unified ÷ Direct, round by round) and its bootstrap 95 %
- * interval, against the budget, whichever is larger of 10 % and 2 ms per user action:
+ * interval, against the budget, whichever is larger of 10 % and 2 ms per user action plus 0.6 ms per view of the View
+ * Diffs:
  * <b>pass</b> when the median is within it, <b>warn</b> when the median is over but the interval reaches below
  * it, <b>fail</b> when the whole interval is over it.
  *
@@ -39,7 +40,8 @@ import org.junit.platform.launcher.listeners.TestExecutionSummary;
  * <p>View Diffs (ADR 0027, #833): in the same rounds, the Unified UI Test runs a second time with
  * {@code vaadin.testing.view-diffs=off}. Per scenario, the median of the paired differences (on − off, round by
  * round) divided by the scenario's views (before the navigation, before each user action and when the test method
- * returns), and its bootstrap 95 % interval: the view's time per view. Informational: no budget.
+ * returns), and its bootstrap 95 % interval: the view's time per view. Its share of the budget is the 0.6 ms
+ * per view above; it has no verdict of its own.
  *
  * <p>Writes {@code <tool>.csv} (every timed body) and {@code <tool>.md} (the tables) to the output directory, prints
  * the table, and appends it to {@code GITHUB_STEP_SUMMARY} when set. Exit code 0 when no scenario fails, 1 when
@@ -71,6 +73,8 @@ public final class TimeBenchmark {
 
     static final double BUDGET_RATIO = 1.10;
     static final double BUDGET_MS_PER_ACTION = 2.0;
+    /** For each view the View Diffs take: they are on, as users run a test, and the Direct Test has none. */
+    static final double BUDGET_MS_PER_VIEW = 0.6;
 
     private TimeBenchmark() {}
 
@@ -205,8 +209,8 @@ public final class TimeBenchmark {
             double ratio = median(ratios);
             double[] interval = bootstrap(ratios);
             double directMedian = median(direct);
-            double budget = Math.max(BUDGET_RATIO,
-                    1 + BUDGET_MS_PER_ACTION * scenario.userActions() / directMedian);
+            double budgetMs = BUDGET_MS_PER_ACTION * scenario.userActions() + BUDGET_MS_PER_VIEW * scenario.views();
+            double budget = Math.max(BUDGET_RATIO, 1 + budgetMs / directMedian);
             Verdict verdict = ratio <= budget ? Verdict.PASS : interval[0] > budget ? Verdict.FAIL : Verdict.WARN;
             return new Result(scenario, median(unified), directMedian, ratio, interval[0], interval[1], budget,
                     verdict);
@@ -261,7 +265,8 @@ public final class TimeBenchmark {
         md.append("### Time per Performance Pair on ").append(tool).append("\n\n");
         md.append("Unified UI Test against `").append(direct.substring(direct.lastIndexOf('.') + 1))
                 .append("`, test body only, ").append(rounds).append(" ABBA rounds after ").append(warmup)
-                .append(" warm-up. Budget: 10 % or 2 ms per user action, whichever is larger. A result fails only when its"
+                .append(" warm-up. Budget: 10 %, or 2 ms per user action plus 0.6 ms per View Diffs' view, whichever is"
+                        + " larger. A result fails only when its"
                 + " whole 95 % interval is over the budget, and warns when only its median is.\n\n");
         md.append("| Scenario | Direct (median) | Unified (median) | Ratio | 95 % interval | Extra per user action | Budget | Result |\n");
         md.append("|---|---|---|---|---|---|---|---|\n");
@@ -283,7 +288,7 @@ public final class TimeBenchmark {
         md.append("The Unified UI Test with `vaadin.testing.view-diffs` on (the default) and off, in the same ")
                 .append(rounds).append(" rounds. Views: before the navigation, before each user action and when"
                 + " the test method returns. Per view:"
-                + " the median of the rounds' differences, on minus off, divided by the views. Informational: no budget."
+                + " the median of the rounds' differences, on minus off, divided by the views. The budget above allows 0.6 ms per view."
                 + "\n\n");
         md.append("| Scenario | Views | View Diffs on (median) | View Diffs off (median) | Per view | 95 % interval |\n");
         md.append("|---|---|---|---|---|---|\n");

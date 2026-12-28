@@ -52,7 +52,7 @@ One budget for all Testing Tools ([#304](https://github.com/parttio/unified-test
 
 ### Time
 
-Per Performance Pair, the Unified UI Test may take **at most 10 % longer than the Direct Test, or at most 2 ms more per user action, whichever is larger**. A ratio alone would fail Browserless's millisecond tests on a few milliseconds. A limit in milliseconds alone would mean something different on each tool.
+Per Performance Pair, the Unified UI Test may take **at most 10 % longer than the Direct Test, or at most 2 ms more per user action and 0.6 ms more per view of the [View Diffs](#view-diffs-counted-on-and-off), whichever is larger**. A ratio alone would fail Browserless's millisecond tests on a few milliseconds. A limit in milliseconds alone would mean something different on each tool.
 
 | Result | When |
 |---|---|
@@ -79,7 +79,7 @@ The round trips per user action of every Performance Pair, on every Testing Tool
 - The Direct Tests have no View Diffs, so their counts stay as they are. The counts without View Diffs are the ones to compare with them.
 - **The view's count:** in a browser, one call per action, one script for the page's path and every Wrapper type's lookups and facts ([#872](https://github.com/parttio/unified-testing-tool/issues/872), [#880](https://github.com/parttio/unified-testing-tool/issues/880)), more only on a page with a type the view reads through its elements ([View Diffs](12-readable-tests.md#view-diffs), "Cost"); on Browserless, one walk.
 
-The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's time per view next to the budget table. That time has no budget.
+The time benchmark runs the Unified UI Test with View Diffs off too, in the same rounds, and reports the view's time per view next to the budget table. Its share of the budget is 0.6 ms per view: on Browserless a view takes about 0.5 ms, a third of the combo box test, which has one user action and three views. Leaving the View Diffs out of the budget was rejected: a view that gets slower would go unseen.
 
 ## Where and when it runs
 

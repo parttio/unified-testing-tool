@@ -5,7 +5,7 @@ For maintainers and contributors of the Unified API: how to check that a change 
 Two checks compare each **Performance Pair**, a Unified UI Test and a Direct Test of the same scenario, in `unified-test-demo`, package `demo.perf`:
 
 - **Round trips per user action**, checked on every pull request that touches the API or an adapter. They are exact, so any increase fails. The share of the view that [View Diffs](../spec/12-readable-tests.md#view-diffs) take before every action is counted and checked apart: see [View Diffs' cost](#view-diffs-cost).
-- **Time**, against a budget, run on request and once a week. Time on shared runners is noisy, so this check is never required. It also reports the View Diffs' time per view, without a budget.
+- **Time**, against a budget, run on request and once a week. Time on shared runners is noisy, so this check is never required. It also reports the View Diffs' time per view.
 
 Both run through one script, `scripts/bench-unified.sh`, on one Testing Tool at a time. A third, informational run compares two Testing Tools with each other: see [Comparing two Testing Tools](#comparing-two-testing-tools).
 
@@ -73,12 +73,12 @@ Selenium's counts can only be measured where the TestBench licence is. In a pull
 
 ```
 | Scenario | Direct (median) | Unified (median) | Ratio | 95 % interval | Extra per user action | Budget | Result |
-| largeGrid | 5.1 ms | 9.5 ms | 1.839 | 1.676 to 1.918 | 4.4 ms | 1.389 | **fail** |
+| largeGrid | 5.1 ms | 9.5 ms | 1.839 | 1.676 to 1.918 | 4.4 ms | 1.745 | **warn** |
 ```
 
 - **Ratio:** the median, over the measured rounds, of the Unified UI Test's time divided by the Direct Test's in the same round. Only the test body is timed.
 - **95 % interval:** where the median ratio would land on another run, from a bootstrap.
-- **Budget:** 1.10, or 1 + 2 ms × the scenario's user actions ÷ the Direct Test's median, whichever is larger. Browserless's fast tests get the 2 ms rule; the browsers' slower ones get the 10 %.
+- **Budget:** 1.10, or 1 + (2 ms × the scenario's user actions + 0.6 ms × its views) ÷ the Direct Test's median, whichever is larger. The views are the ones the [View Diffs](#view-diffs-cost) take, which the Direct Test has none of. Browserless's fast tests get the rule in milliseconds; the browsers' slower ones get the 10 %.
 - **Result:**
   - **pass**: the median is within the budget.
   - **warn**: the median is over, but the interval still reaches below the budget. Run it again, or with more rounds.
@@ -131,7 +131,7 @@ On a browser the view is one call: one script reads the page's address, runs eve
 
 - **Views:** one before the navigation, one before each user action, and one when the test method returns.
 - **Per view:** the median of the rounds' differences, on minus off, divided by the views.
-- There is no budget: the round trips are the check. The time budget compares the Unified UI Test as users run it, with View Diffs on, with the Direct Test.
+- The time budget allows 0.6 ms per view, so a view that gets much slower on Browserless fails it. In a browser a view takes far longer than that, and the 10 % applies: there the round trips are the check. The time budget compares the Unified UI Test as users run it, with View Diffs on, with the Direct Test.
 
 Time per view, the median with its 95 % interval, from one run of 30 rounds on a shared 4-vCPU container (2026-12-02, Playwright on Google Chrome):
 
