@@ -142,7 +142,7 @@ final class BrowserlessSession implements AdapterSession {
 
     /** Opens {@code location}, a route's path and query string, in a new window of the same user, as a link does. */
     void openFromLink(String location) {
-        BrowserlessSession window = (BrowserlessSession) openWindow();
+        BrowserlessSession window = (BrowserlessSession) MockedUI.forAddress(this::openWindow);
         openedByLinks.add(window);
         window.navigate(location);
     }
@@ -935,7 +935,9 @@ final class BrowserlessSession implements AdapterSession {
 
     @Override
     public void navigate(String path) {
-        String location = path.startsWith("/") ? path.substring(1) : path;
+        String relative = path.startsWith("/") ? path.substring(1) : path;
+        // a fragment alone is on the root page, which a browser loads; Browserless Test shows nothing for it
+        String location = relative.startsWith("#") ? "" : relative;
         int query = location.indexOf('?');
         open(query < 0 ? location : location.substring(0, query), ui -> ui.navigate(location));
     }

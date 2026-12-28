@@ -8,13 +8,15 @@ import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.function.SerializableSupplier;
 import com.vaadin.flow.internal.JacksonUtils;
+import java.io.Serializable;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -65,9 +67,9 @@ final class BrowserlessInternals {
      * A {@code UIFactory} on both: 25.3's is a Kotlin function, whose {@code invoke} returns an Object, so a lambda
      * compiled against 25.4 has not the method 25.3 calls.
      */
-    static UIFactory uiFactory(Supplier<UI> newUi) {
+    static UIFactory uiFactory(SerializableSupplier<UI> newUi) {
         return (UIFactory) Proxy.newProxyInstance(UIFactory.class.getClassLoader(), new Class<?>[] { UIFactory.class },
-                (proxy, method, args) -> switch (method.getName()) {
+                (InvocationHandler & Serializable) (proxy, method, args) -> switch (method.getName()) {
                     case "invoke" -> newUi.get();
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);

@@ -1,14 +1,19 @@
 package com.vaadin.testing.unified.browserless.home;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.testing.unified.UnifiedPage;
 import com.vaadin.testing.unified.UnifiedTest;
+import com.vaadin.testing.unified.component.UnifiedLink;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +39,9 @@ class HomeViewTest {
     @Route("other")
     public static class OtherView extends Div {
         public OtherView() {
-            add(new Span("other"));
+            Anchor link = new Anchor("other?window", "in a new window");
+            link.setTarget("_blank");
+            add(new Span("other"), link);
         }
     }
 
@@ -101,5 +108,28 @@ class HomeViewTest {
 
         assertEquals("home", shown());
         assertEquals(1, homeViews);
+    }
+
+    @Test
+    void aFragmentAloneOpensTheHomeView() {
+        page.navigate(OtherView.class);
+        page.navigate("/#section");
+
+        assertEquals("home", shown());
+        assertEquals(1, homeViews);
+    }
+
+    @Test
+    void aLinkToANewWindowBuildsThatPageAlone() {
+        page.navigate(OtherView.class);
+        UnifiedPage opened = page.windowOpenedBy(() -> page.find(UnifiedLink.class).click());
+
+        assertEquals("other", opened.findComponent(Span.class).getText());
+        assertEquals(0, homeViews);
+    }
+
+    @Test
+    void theSessionStaysSerializable() throws IOException {
+        new ObjectOutputStream(OutputStream.nullOutputStream()).writeObject(VaadinSession.getCurrent());
     }
 }
