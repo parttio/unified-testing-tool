@@ -1,7 +1,6 @@
 package org.vaadin.addons.unified.rewrite;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,9 +13,8 @@ import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.MethodMatcher;
-import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
-import org.openrewrite.java.tree.JavaType;
+import org.openrewrite.java.tree.MethodCall;
 import org.openrewrite.java.tree.TypeTree;
 import org.openrewrite.java.tree.TypeUtils;
 
@@ -32,18 +30,12 @@ import org.openrewrite.java.tree.TypeUtils;
  * ran, when it isn't known yet which of the other calls a rule converts, and requiring Browserless for a converted
  * one would skip the test in a browser for nothing.
  */
-public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, BrowserlessOnlyCallsMarked.MockVaadinUse>> {
-
-    /** A class's helpers that reach {@code MockVaadin}, and whether JUnit runs one of them around its tests. */
-    record MockVaadinUse(Set<String> helpers, boolean aroundTests) {
-    }
+public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, HelperCalls>> {
 
     private static final Predicate<TypeTree> IS_LOCATORS = t -> TypeUtils.isOfClassType(t.getType(), Browserless.LOCATORS);
     private static final MethodMatcher UI_CURRENT = new MethodMatcher("com.vaadin.flow.component.UI getCurrent()");
     private static final MethodMatcher SESSION_CURRENT =
             new MethodMatcher("com.vaadin.flow.server.VaadinSession getCurrent()");
-    private static final Set<String> AROUND_TESTS = Set.of(TestBenchSetupToUnified.BEFORE_EACH,
-            "org.junit.jupiter.api.AfterEach", "org.junit.jupiter.api.BeforeAll", "org.junit.jupiter.api.AfterAll");
     /** JUnit's tests besides {@code @Test}. */
     private static final Set<String> TEMPLATE_TESTS = Set.of("org.junit.jupiter.params.ParameterizedTest",
             "org.junit.jupiter.api.RepeatedTest", "org.junit.jupiter.api.TestFactory", "org.junit.jupiter.api.TestTemplate");
@@ -63,19 +55,18 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Brows
     }
 
     @Override
-    public Map<String, MockVaadinUse> getInitialValue(ExecutionContext ctx) {
+    public Map<String, HelperCalls> getInitialValue(ExecutionContext ctx) {
         return new HashMap<>();
     }
 
     @Override
-    public TreeVisitor<?, ExecutionContext> getScanner(Map<String, MockVaadinUse> scanned) {
+    public TreeVisitor<?, ExecutionContext> getScanner(Map<String, HelperCalls> scanned) {
         return new JavaIsoVisitor<>() {
             @Override
             public J.ClassDeclaration visitClassDeclaration(J.ClassDeclaration c, ExecutionContext ctx) {
-                Set<String> helpers = Helpers.usingAlsoStatic(c, Set.of(),
-                        call -> Browserless.isMockVaadinCall(call) && !Browserless.isMockVaadinRoundTrip(call));
-                if (c.getType() != null && !helpers.isEmpty()) {
-                    scanned.put(c.getType().getFullyQualifiedName(), new MockVaadinUse(helpers, runsAroundTests(c, helpers)));
+                if (c.getType() != null) {
+                    scanned.put(c.getType().getFullyQualifiedName(), HelperCalls.of(c,
+                            call -> Browserless.isMockVaadinCall(call) && !Browserless.isMockVaadinRoundTrip(call)));
                 }
                 return super.visitClassDeclaration(c, ctx);
             }
@@ -83,7 +74,7 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Brows
     }
 
     @Override
-    public TreeVisitor<?, ExecutionContext> getVisitor(Map<String, MockVaadinUse> scanned) {
+    public TreeVisitor<?, ExecutionContext> getVisitor(Map<String, HelperCalls> scanned) {
         return new JavaIsoVisitor<>() {
             @Override
             public J.ClassDeclaration visitClassDeclaration(J.ClassDeclaration classDecl, ExecutionContext ctx) {
@@ -107,8 +98,9 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Brows
                 }
                 var markers = MigrationMarkers.collect(getCursor());
                 J.MethodDeclaration m = MigrationMarkers.write(super.visitMethodDeclaration(method, ctx), markers);
-                boolean browserlessOnly = !markers.isEmpty() || callsABrowserlessOnlyHelper(c, m, scanned);
-                return browserlessOnly && isTest(m) ? requiresBrowserless(m) : m;
+                boolean browserlessOnly = isTest(m) && (!markers.isEmpty() || HelperCalls.reaches(c, m.getSimpleName(),
+                        HelperCalls.of(c, BrowserlessOnlyCallsMarked::browserlessOnly), scanned));
+                return browserlessOnly ? requiresBrowserless(m) : m;
             }
 
             @Override
@@ -124,7 +116,7 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Brows
 
             @Override
             public J.MemberReference visitMemberReference(J.MemberReference reference, ExecutionContext ctx) {
-                if (Browserless.isMockVaadinCall(reference)) {
+                if (isServerSide(reference)) {
                     MigrationMarkers.add(getCursor(), serverSide(printedChain()));
                 }
                 return super.visitMemberReference(reference, ctx);
@@ -199,69 +191,16 @@ public class BrowserlessOnlyCallsMarked extends ScanningRecipe<Map<String, Brows
                 || Browserless.isMigrated(c);
     }
 
-    private static boolean isServerSide(J.MethodInvocation call) {
+    private static boolean isServerSide(MethodCall call) {
         return UI_CURRENT.matches(call) || SESSION_CURRENT.matches(call) || Browserless.isMockVaadinCall(call);
     }
 
-    private static boolean browserlessOnly(J.MethodInvocation call) {
-        return Browserless.isLocatorsMixinCall(call) || isServerSide(call);
-    }
-
-    /**
-     * Whether the method calls a helper making a Browserless-only call, itself or through another: one of its class, of
-     * a superclass or of an enclosing class. Or whether JUnit runs such a helper around the method's test.
-     */
-    private static boolean callsABrowserlessOnlyHelper(J.ClassDeclaration c, J.MethodDeclaration m,
-            Map<String, MockVaadinUse> scanned) {
-        Set<String> classes = new HashSet<>(Set.of("this", "super"));
-        Set<String> inherited = new HashSet<>();
-        boolean inner = true;
-        for (JavaType.FullyQualified outer = c.getType(); outer != null; outer = outer.getOwningClass()) {
-            for (JavaType.FullyQualified t = outer; t != null; t = t.getSupertype()) {
-                classes.add(t.getClassName().substring(t.getClassName().lastIndexOf('.') + 1));
-                MockVaadinUse use = scanned.get(t.getFullyQualifiedName());
-                if (use != null) {
-                    inherited.addAll(use.helpers());
-                    if (use.aroundTests() && inner) {
-                        return true;
-                    }
-                }
-            }
-            // JUnit runs an outer class's @BeforeEach for its inner classes, not for its static ones
-            inner &= !outer.hasFlags(Flag.Static);
-        }
-        Set<String> using = Helpers.usingAlsoStatic(c, inherited, BrowserlessOnlyCallsMarked::browserlessOnly);
-        if (runsAroundTests(c, using)) {
-            return true;
-        }
-        using.addAll(inherited);
-        AtomicBoolean calls = new AtomicBoolean();
-        new JavaIsoVisitor<AtomicBoolean>() {
-            @Override
-            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, AtomicBoolean found) {
-                boolean own = call.getSelect() == null
-                        || call.getSelect() instanceof J.Identifier id && classes.contains(id.getSimpleName());
-                if (own && using.contains(call.getSimpleName())) {
-                    found.set(true);
-                }
-                return super.visitMethodInvocation(call, found);
-            }
-        }.visit(m.getBody(), calls);
-        return calls.get();
-    }
-
-    /** Whether JUnit runs one of the class's given methods before or after its tests. */
-    private static boolean runsAroundTests(J.ClassDeclaration c, Set<String> methods) {
-        return c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration m
-                && methods.contains(m.getSimpleName()) && annotated(m, AROUND_TESTS));
+    private static boolean browserlessOnly(MethodCall call) {
+        return call instanceof J.MethodInvocation m && Browserless.isLocatorsMixinCall(m) || isServerSide(call);
     }
 
     private static boolean isTest(J.MethodDeclaration m) {
-        return Helpers.isBrowserTest(m) || annotated(m, TEMPLATE_TESTS);
-    }
-
-    private static boolean annotated(J.MethodDeclaration m, Set<String> annotations) {
-        return m.getLeadingAnnotations().stream()
-                .anyMatch(a -> annotations.stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
+        return Helpers.isBrowserTest(m) || m.getLeadingAnnotations().stream()
+                .anyMatch(a -> TEMPLATE_TESTS.stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
     }
 }

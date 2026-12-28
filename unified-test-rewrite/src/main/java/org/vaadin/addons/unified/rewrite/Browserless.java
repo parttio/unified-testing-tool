@@ -305,8 +305,8 @@ final class Browserless {
     }
 
     /** A call that only makes a round trip, which Auto-Wait does: {@code MockVaadin.clientRoundtrip()}. */
-    static boolean isMockVaadinRoundTrip(J.MethodInvocation m) {
-        return m.getSimpleName().equals("clientRoundtrip") && isMockVaadinCall(m);
+    static boolean isMockVaadinRoundTrip(MethodCall m) {
+        return m instanceof J.MethodInvocation call && call.getSimpleName().equals("clientRoundtrip") && isMockVaadinCall(m);
     }
 
     static boolean isMockVaadinCall(MethodCall m) {
@@ -314,15 +314,14 @@ final class Browserless {
     }
 
     /**
-     * Whether the migration made the class part of a Unified test: a test or helper of it or of a class nested in it
-     * takes the Unified Page, or it lost the test base it extended and has a test annotation instead (a base class
-     * whose helpers need no page). A class left as it was still extends its test base.
+     * Whether the test code recipes, which only see the files they migrate, made the class part of a Unified test: it
+     * was a Browserless class (its type still says so once it lost its test base), or a test or helper of it or of a
+     * class nested in it takes the Unified Page.
      */
     static boolean isMigrated(J.ClassDeclaration c) {
-        return c.getBody().getStatements().stream().anyMatch(s -> s instanceof J.MethodDeclaration m && Pages.hasPageParameter(m)
-                        || s instanceof J.ClassDeclaration nested && isMigrated(nested))
-                || c.getExtends() == null && c.getLeadingAnnotations().stream().anyMatch(a -> BrowserlessSetupToUnified.TEST_ANNOTATIONS
-                        .stream().anyMatch(t -> TypeUtils.isOfClassType(a.getType(), t)));
+        return isBrowserlessClass(c) || c.getBody().getStatements().stream()
+                .anyMatch(s -> s instanceof J.MethodDeclaration m && Pages.hasPageParameter(m)
+                        || s instanceof J.ClassDeclaration nested && isMigrated(nested));
     }
 
     /** A call to the test base: receiverless on a test base class, or on a handle (the context API). */

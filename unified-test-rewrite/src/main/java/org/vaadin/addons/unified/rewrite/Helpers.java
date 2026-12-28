@@ -52,36 +52,20 @@ final class Helpers {
      */
     static Set<String> using(J.ClassDeclaration c, Set<String> inherited,
             java.util.function.Predicate<J.MethodInvocation> testBaseCall) {
-        return using(c, inherited, testBaseCall, false);
-    }
-
-    /**
-     * The same, with static helpers too, also called on the class's name: they can't call the test base, but they can
-     * make a static call.
-     */
-    static Set<String> usingAlsoStatic(J.ClassDeclaration c, Set<String> inherited,
-            java.util.function.Predicate<J.MethodInvocation> call) {
-        return using(c, inherited, call, true);
-    }
-
-    private static Set<String> using(J.ClassDeclaration c, Set<String> inherited,
-            java.util.function.Predicate<J.MethodInvocation> testBaseCall, boolean alsoStatic) {
         Map<String, Set<String>> calls = new HashMap<>();
         Set<String> using = new HashSet<>();
         for (Statement s : c.getBody().getStatements()) {
             if (s instanceof J.MethodDeclaration m && m.getBody() != null && !isBrowserTest(m)
-                    && (alsoStatic || !m.hasModifier(J.Modifier.Type.Static))) {
+                    && !m.hasModifier(J.Modifier.Type.Static)) {
                 // keyed by name, as calls are: overloads share one entry, so one doesn't drop another's calls
                 calls.computeIfAbsent(m.getSimpleName(), k -> new HashSet<>());
                 AtomicBoolean direct = new AtomicBoolean();
                 new JavaIsoVisitor<Integer>() {
                     @Override
                     public J.MethodInvocation visitMethodInvocation(J.MethodInvocation call, Integer p) {
-                        boolean own = call.getSelect() == null || alsoStatic && call.getSelect() instanceof J.Identifier id
-                                && id.getSimpleName().equals(c.getSimpleName());
-                        if (testBaseCall.test(call) || own && inherited.contains(call.getSimpleName())) {
+                        if (testBaseCall.test(call) || call.getSelect() == null && inherited.contains(call.getSimpleName())) {
                             direct.set(true);
-                        } else if (own) {
+                        } else if (call.getSelect() == null) {
                             calls.get(m.getSimpleName()).add(call.getSimpleName());
                         }
                         return super.visitMethodInvocation(call, p);
