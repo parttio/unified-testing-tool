@@ -140,11 +140,11 @@ public class TestBenchDriverLifecycleRemoved extends Recipe {
         if (!(s instanceof J.MethodInvocation call)) {
             return false;
         }
-        if (call.getSelect() == null && call.getSimpleName().equals("setDriver")) {
+        if (Helpers.isOnItself(call.getSelect()) && call.getSimpleName().equals("setDriver")) {
             return true;
         }
         return (call.getSimpleName().equals("quit") || call.getSimpleName().equals("close"))
-                && call.getSelect() instanceof J.MethodInvocation driver && driver.getSelect() == null
+                && call.getSelect() instanceof J.MethodInvocation driver && Helpers.isOnItself(driver.getSelect())
                 && driver.getSimpleName().equals("getDriver");
     }
 

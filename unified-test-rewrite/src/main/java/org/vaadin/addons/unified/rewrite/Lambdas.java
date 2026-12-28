@@ -6,7 +6,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.openrewrite.Cursor;
 import org.openrewrite.Tree;
+import org.openrewrite.java.JavaVisitor;
 import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
@@ -23,20 +25,37 @@ final class Lambdas {
     }
 
     /**
+     * The method of the test class with each reference to one of its methods that gained the page
+     * ({@code this::open}) as a lambda passing it: {@code () -> this.open(page)}.
+     */
+    static J.MethodDeclaration referencesPassingThePage(J.MethodDeclaration method, Set<String> gainedThePage,
+            JavaType.FullyQualified testClass, J.Identifier page, Cursor parent) {
+        Set<String> names = Pages.namesIn(method);
+        return (J.MethodDeclaration) new JavaVisitor<Integer>() {
+            @Override
+            public J visitMemberReference(J.MemberReference reference, Integer p) {
+                J.MemberReference r = (J.MemberReference) super.visitMemberReference(reference, p);
+                return r.getMethodType() != null && gainedThePage.contains(r.getReference().getSimpleName())
+                        && Helpers.isObjectOf(r.getContaining(), testClass) ? passingThePage(r, names, page) : r;
+            }
+        }.visitNonNull(method, 0, parent);
+    }
+
+    /**
      * The lambda calling what the method reference names with the Unified Page first: {@code this::typeName} becomes
      * {@code name -> this.typeName(page, name)}. Its parameters are named after the method's, avoiding the taken
      * names. A varargs method's reference stays: it doesn't say how many arguments it gets.
      */
-    static Expression passingThePage(J.MemberReference reference, Set<String> taken) {
+    private static Expression passingThePage(J.MemberReference reference, Set<String> taken, J.Identifier page) {
         JavaType.Method type = reference.getMethodType();
         if (type.hasFlags(Flag.Varargs)) {
             return reference;
         }
         Set<String> used = new HashSet<>(taken);
-        used.add(Pages.NAME);
+        used.add(page.getSimpleName());
         List<JRightPadded<J>> parameters = new ArrayList<>();
         List<JRightPadded<Expression>> arguments = new ArrayList<>();
-        arguments.add(JRightPadded.build(Stubs.page()));
+        arguments.add(JRightPadded.build(page));
         for (int i = 0; i < type.getParameterTypes().size(); i++) {
             String name = type.getParameterNames().get(i);
             for (int n = 2; !used.add(name); n++) {

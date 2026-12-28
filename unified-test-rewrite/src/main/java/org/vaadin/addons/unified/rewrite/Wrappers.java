@@ -306,7 +306,7 @@ final class Wrappers {
         if (!(e instanceof J.MethodInvocation dollar)) {
             return null;
         }
-        if (dollar.getSelect() != null) {
+        if (!Helpers.isOnItself(dollar.getSelect())) {
             Wrapper container = scopeOf.apply(dollar.getSelect());
             if (container == null || !Chains.SCOPES.contains(container.fqn())) {
                 return null;

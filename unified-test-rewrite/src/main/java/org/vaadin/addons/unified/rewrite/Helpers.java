@@ -37,7 +37,7 @@ final class Helpers {
 
     /** The class's own helpers using TestBench, counting calls to the given inherited helpers as such use. */
     static Set<String> usingTestBench(J.ClassDeclaration c, Set<String> inherited) {
-        return using(c, inherited, call -> (call.getSelect() == null || isSuper(call.getSelect()))
+        return using(c, inherited, call -> isOnItself(call.getSelect())
                 && TestBenchLeftoversToEscapeHatch.isTestBaseCall(call));
     }
 

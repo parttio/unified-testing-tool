@@ -1427,6 +1427,389 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void helpersCalledOnThisGetThePage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.flow.component.button.testbench.ButtonElement;
+                import com.vaadin.flow.component.textfield.testbench.TextFieldElement;
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+
+                class ProfileTest extends BrowserTestBase {
+
+                    @BrowserTest
+                    void savesTheName() {
+                        this.fillAndSave("Alice");
+                    }
+
+                    @BrowserTest
+                    void savesTwice() {
+                        this.savesTheName();
+                        ProfileTest.this.save();
+                    }
+
+                    private void fillAndSave(String name) {
+                        $(TextFieldElement.class).withLabel("Name").single().setValue(name);
+                        this.save();
+                    }
+
+                    private void save() {
+                        $(ButtonElement.class).withText("Save").single().click();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.component.UnifiedButton;
+                import com.vaadin.testing.unified.component.UnifiedTextField;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+
+                    @Test
+                    void savesTheName(UnifiedPage page) {
+                        this.fillAndSave(page, "Alice");
+                    }
+
+                    @Test
+                    void savesTwice(UnifiedPage page) {
+                        this.savesTheName(page);
+                        ProfileTest.this.save(page);
+                    }
+
+                    private void fillAndSave(UnifiedPage page, String name) {
+                        page.find(UnifiedTextField.class).withLabel("Name").setValue(name);
+                        this.save(page);
+                    }
+
+                    private void save(UnifiedPage page) {
+                        page.find(UnifiedButton.class).withText("Save").click();
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void anInheritedHelperCalledOnSuperGetsThePage() {
+        rewriteRun(
+                java(
+                        """
+                        import com.vaadin.flow.component.button.testbench.ButtonElement;
+                        import com.vaadin.testbench.BrowserTestBase;
+
+                        abstract class AbstractIT extends BrowserTestBase {
+
+                            protected void save() {
+                                $(ButtonElement.class).withText("Save").single().click();
+                            }
+                        }
+                        """,
+                        """
+                        import com.vaadin.testing.unified.UnifiedPage;
+                        import com.vaadin.testing.unified.UnifiedUITest;
+                        import com.vaadin.testing.unified.component.UnifiedButton;
+
+                        @UnifiedUITest
+                        abstract class AbstractIT {
+
+                            protected void save(UnifiedPage page) {
+                                page.find(UnifiedButton.class).withText("Save").click();
+                            }
+                        }
+                        """),
+                java(
+                        """
+                        import com.vaadin.testbench.BrowserTest;
+
+                        class ProfileIT extends AbstractIT {
+
+                            @BrowserTest
+                            void saves() {
+                                this.save();
+                                super.save();
+                            }
+
+                            @Override
+                            protected void save() {
+                                super.save();
+                            }
+                        }
+                        """,
+                        """
+                        import com.vaadin.testing.unified.UnifiedPage;
+                        import org.junit.jupiter.api.Test;
+
+                        class ProfileIT extends AbstractIT {
+
+                            @Test
+                            void saves(UnifiedPage page) {
+                                this.save(page);
+                                super.save(page);
+                            }
+
+                            @Override
+                            protected void save(UnifiedPage page) {
+                                super.save(page);
+                            }
+                        }
+                        """));
+    }
+
+    @Test
+    void aHelperPassedAsAMethodReferenceGetsThePage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.flow.component.button.testbench.ButtonElement;
+                import com.vaadin.flow.component.textfield.testbench.TextFieldElement;
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+                import java.util.List;
+
+                class ProfileTest extends BrowserTestBase {
+
+                    @BrowserTest
+                    void savesNames() {
+                        List.of("Alice", "Bob").forEach(this::fillName);
+                        Runnable save = this::save;
+                        save.run();
+                    }
+
+                    @BrowserTest
+                    void savesAPage() {
+                        int page = 2;
+                        Runnable save = this::save;
+                        save.run();
+                    }
+
+                    private void fillName(String name) {
+                        $(TextFieldElement.class).withLabel("Name").single().setValue(name);
+                    }
+
+                    private void save() {
+                        $(ButtonElement.class).withText("Save").single().click();
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.component.UnifiedButton;
+                import com.vaadin.testing.unified.component.UnifiedTextField;
+                import org.junit.jupiter.api.Test;
+
+                import java.util.List;
+
+                @UnifiedUITest
+                class ProfileTest {
+
+                    @Test
+                    void savesNames(UnifiedPage page) {
+                        List.of("Alice", "Bob").forEach(name -> this.fillName(page, name));
+                        Runnable save = () -> this.save(page);
+                        save.run();
+                    }
+
+                    @Test
+                    void savesAPage(UnifiedPage unifiedPage) {
+                        int page = 2;
+                        Runnable save = () -> this.save(unifiedPage);
+                        save.run();
+                    }
+
+                    private void fillName(UnifiedPage page, String name) {
+                        page.find(UnifiedTextField.class).withLabel("Name").setValue(name);
+                    }
+
+                    private void save(UnifiedPage page) {
+                        page.find(UnifiedButton.class).withText("Save").click();
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void testBenchCallsOnThisMigrateAsWithoutIt() {
+        rewriteRun(java(
+                """
+                import com.vaadin.flow.component.button.testbench.ButtonElement;
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+
+                class ProfileTest extends BrowserTestBase {
+
+                    @BrowserTest
+                    void saves() {
+                        this.open();
+                        this.$(ButtonElement.class).withText("Save").single().click();
+                    }
+
+                    @BrowserTest
+                    void scrolls() {
+                        this.executeScript("window.scrollTo(0, 100)");
+                    }
+
+                    private void open() {
+                        this.getDriver().get("http://localhost:8080/profile");
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.component.UnifiedButton;
+                import com.vaadin.testing.unified.selenium.TestBenchEscapeHatch;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+
+                    @Test
+                    void saves(UnifiedPage page) {
+                        this.open(page);
+                        page.find(UnifiedButton.class).withText("Save").click();
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.SELENIUM)
+                    void scrolls(UnifiedPage page) {
+                        TestBenchEscapeHatch testBench = TestBenchEscapeHatch.of(page);
+                        // TODO unified: TestBench Escape Hatch: this.executeScript("window.scrollTo(0, 100)")
+                        testBench.executeScript("window.scrollTo(0, 100)");
+                    }
+
+                    private void open(UnifiedPage page) {
+                        page.navigate("profile");
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aTestReachingAnEscapingHelperThroughThisRequiresSelenium() {
+        rewriteRun(java(
+                """
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+
+                class ProfileTest extends BrowserTestBase {
+
+                    @BrowserTest
+                    void calls() {
+                        this.scroll();
+                    }
+
+                    @BrowserTest
+                    void passes() {
+                        Runnable scroll = this::scroll;
+                        scroll.run();
+                    }
+
+                    private void scroll() {
+                        this.executeScript("window.scrollTo(0, 100)");
+                    }
+                }
+                """,
+                """
+                import com.vaadin.testing.unified.RequiresTestingTool;
+                import com.vaadin.testing.unified.TestingTool;
+                import com.vaadin.testing.unified.UnifiedPage;
+                import com.vaadin.testing.unified.UnifiedUITest;
+                import com.vaadin.testing.unified.selenium.TestBenchEscapeHatch;
+                import org.junit.jupiter.api.Test;
+
+                @UnifiedUITest
+                class ProfileTest {
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.SELENIUM)
+                    void calls(UnifiedPage page) {
+                        this.scroll(page);
+                    }
+
+                    @Test
+                    @RequiresTestingTool(TestingTool.SELENIUM)
+                    void passes(UnifiedPage page) {
+                        Runnable scroll = () -> this.scroll(page);
+                        scroll.run();
+                    }
+
+                    private void scroll(UnifiedPage page) {
+                        TestBenchEscapeHatch testBench = TestBenchEscapeHatch.of(page);
+                        // TODO unified: TestBench Escape Hatch: this.executeScript("window.scrollTo(0, 100)")
+                        testBench.executeScript("window.scrollTo(0, 100)");
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void aMethodOfAnotherObjectNamedAsAHelperKeepsItsArguments() {
+        rewriteRun(
+                java(
+                        """
+                        abstract class Form {
+                            void save() {
+                            }
+
+                            abstract void submit();
+                        }
+                        """),
+                java(
+                        """
+                        import com.vaadin.flow.component.button.testbench.ButtonElement;
+                        import com.vaadin.testbench.BrowserTest;
+                        import com.vaadin.testbench.BrowserTestBase;
+
+                        class ProfileTest extends BrowserTestBase {
+
+                            @BrowserTest
+                            void saves() {
+                                new Form() {
+                                    @Override
+                                    void submit() {
+                                        this.save();
+                                        ProfileTest.this.save();
+                                    }
+                                }.submit();
+                            }
+
+                            private void save() {
+                                $(ButtonElement.class).withText("Save").single().click();
+                            }
+                        }
+                        """,
+                        """
+                        import com.vaadin.testing.unified.UnifiedPage;
+                        import com.vaadin.testing.unified.UnifiedUITest;
+                        import com.vaadin.testing.unified.component.UnifiedButton;
+                        import org.junit.jupiter.api.Test;
+
+                        @UnifiedUITest
+                        class ProfileTest {
+
+                            @Test
+                            void saves(UnifiedPage page) {
+                                new Form() {
+                                    @Override
+                                    void submit() {
+                                        this.save();
+                                        ProfileTest.this.save(page);
+                                    }
+                                }.submit();
+                            }
+
+                            private void save(UnifiedPage page) {
+                                page.find(UnifiedButton.class).withText("Save").click();
+                            }
+                        }
+                        """));
+    }
+
+    @Test
     void aTestCallingAHelperThatEscapesRequiresSelenium() {
         rewriteRun(java(
                 """

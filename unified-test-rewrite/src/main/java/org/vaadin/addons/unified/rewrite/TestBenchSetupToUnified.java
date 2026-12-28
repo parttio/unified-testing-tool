@@ -160,7 +160,7 @@ public class TestBenchSetupToUnified extends ScanningRecipe<TestBenchSetupToUnif
          * recipe turns into {@code page.navigate(..)} ({@code driver.get(APP_URL + "users")}), as such use.
          */
         Set<String> usingTestBench(J.ClassDeclaration c, Set<String> inherited) {
-            return Helpers.using(c, inherited, call -> (call.getSelect() == null || Helpers.isSuper(call.getSelect()))
+            return Helpers.using(c, inherited, call -> Helpers.isOnItself(call.getSelect())
                     && TestBenchLeftoversToEscapeHatch.isTestBaseCall(call) || isNavigation(call));
         }
 
@@ -462,6 +462,11 @@ public class TestBenchSetupToUnified extends ScanningRecipe<TestBenchSetupToUnif
                 var markers = MigrationMarkers.collect(getCursor());
                 J.MethodDeclaration m = MigrationMarkers.write(super.visitMethodDeclaration(method, ctx), markers);
                 Set<String> helpers = getCursor().getNearestMessage(HELPERS, Set.of());
+                Set<String> gainThePage = new java.util.HashSet<>(helpers);
+                gainThePage.addAll(getCursor().getNearestMessage(TESTS, Set.of()));
+                if (!gainThePage.isEmpty()) {
+                    m = Lambdas.referencesPassingThePage(m, gainThePage, testClass(), page(), getCursor().getParentOrThrow());
+                }
                 boolean browserTest = Helpers.isBrowserTest(m)
                         && getCursor().firstEnclosing(J.ClassDeclaration.class) != null
                         && isTestBenchClass(getCursor().firstEnclosing(J.ClassDeclaration.class));
@@ -499,7 +504,8 @@ public class TestBenchSetupToUnified extends ScanningRecipe<TestBenchSetupToUnif
                 }
                 Set<String> helpers = getCursor().getNearestMessage(HELPERS, Set.of());
                 Set<String> tests = getCursor().getNearestMessage(TESTS, Set.of());
-                if (m.getSelect() == null && (helpers.contains(m.getSimpleName()) || tests.contains(m.getSimpleName()))
+                if ((helpers.contains(m.getSimpleName()) || tests.contains(m.getSimpleName()))
+                        && Helpers.isObjectOf(m.getSelect(), testClass())
                         && !TestBenchLeftoversToEscapeHatch.isTestBaseCall(m) && !passesPage(m)) {
                     // a helper, or another test: both gain the page (a TestBench base call goes through the Escape Hatch)
                     List<Expression> arguments = new ArrayList<>();
@@ -571,6 +577,12 @@ public class TestBenchSetupToUnified extends ScanningRecipe<TestBenchSetupToUnif
                 }
                 return Pages.hasPageParameter(method) || Helpers.isBrowserTest(method)
                         || getCursor().getNearestMessage(HELPERS, Set.<String>of()).contains(method.getSimpleName());
+            }
+
+            /** The TestBench test class around the cursor, whose helpers and tests gain the page. */
+            private JavaType.FullyQualified testClass() {
+                return getCursor().<J.ClassDeclaration>dropParentUntil(t -> t instanceof J.ClassDeclaration c
+                        && isTestBenchClass(c)).<J.ClassDeclaration>getValue().getType();
             }
 
             /** The Unified Page of the method being visited, under the name it has or gains. */
