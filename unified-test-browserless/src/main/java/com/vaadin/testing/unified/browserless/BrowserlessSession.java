@@ -359,7 +359,10 @@ final class BrowserlessSession implements AdapterSession {
     private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> syncedAccordions =
             new java.util.LinkedHashSet<>();
 
-    /** The accordions a lookup found in Grids' cells: {@link #syncPage} doesn't read the rows again to find them. */
+    /**
+     * The accordions a lookup found in Grids' cells: {@link #syncPage} doesn't read the rows again to find them. So one
+     * no lookup has passed yet is first synced in a lookup, where Auto-Wait retries what a listener throws.
+     */
     private final java.util.Set<com.vaadin.flow.component.accordion.Accordion> cellAccordions =
             new java.util.LinkedHashSet<>();
 
