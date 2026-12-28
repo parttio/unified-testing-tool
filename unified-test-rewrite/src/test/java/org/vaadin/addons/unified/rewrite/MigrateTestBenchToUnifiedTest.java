@@ -1810,6 +1810,35 @@ class MigrateTestBenchToUnifiedTest implements RewriteTest {
     }
 
     @Test
+    void aReferenceToAnOverrideOfATestBenchMethodGetsNoPage() {
+        rewriteRun(java(
+                """
+                import com.vaadin.testbench.BrowserTest;
+                import com.vaadin.testbench.BrowserTestBase;
+                import java.util.function.Supplier;
+                import org.openqa.selenium.WebDriver;
+
+                class ProfileTest extends BrowserTestBase {
+
+                    @Override
+                    public WebDriver getDriver() {
+                        return super.getDriver();
+                    }
+
+                    @BrowserTest
+                    void readsTheTitle() {
+                        Supplier<WebDriver> driver = this::getDriver;
+                        driver.get().getTitle();
+                    }
+                }
+                """,
+                spec -> spec.after(after -> {
+                    assertThat(after).contains("driver = this::getDriver;").doesNotContain("getDriver(page)");
+                    return after;
+                })));
+    }
+
+    @Test
     void aTestCallingAHelperThatEscapesRequiresSelenium() {
         rewriteRun(java(
                 """

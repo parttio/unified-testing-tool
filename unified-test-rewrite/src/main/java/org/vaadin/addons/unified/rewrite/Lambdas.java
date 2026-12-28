@@ -27,6 +27,7 @@ final class Lambdas {
     /**
      * The method of the test class with each reference to one of its methods that gained the page
      * ({@code this::open}) as a lambda passing it: {@code () -> this.open(page)}.
+     * A reference to a TestBench method, or an override of one, stays: the Escape Hatch's method takes no page.
      */
     static J.MethodDeclaration referencesPassingThePage(J.MethodDeclaration method, Set<String> gainedThePage,
             JavaType.FullyQualified testClass, J.Identifier page, Cursor parent) {
@@ -36,6 +37,7 @@ final class Lambdas {
             public J visitMemberReference(J.MemberReference reference, Integer p) {
                 J.MemberReference r = (J.MemberReference) super.visitMemberReference(reference, p);
                 return r.getMethodType() != null && gainedThePage.contains(r.getReference().getSimpleName())
+                        && !TestBenchLeftoversToEscapeHatch.isTestBaseMethod(r.getMethodType())
                         && Helpers.isObjectOf(r.getContaining(), testClass) ? passingThePage(r, names, page) : r;
             }
         }.visitNonNull(method, 0, parent);
