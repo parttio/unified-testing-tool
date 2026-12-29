@@ -65,9 +65,10 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
      * A combo box: filters it by the label, so the server sends only the items that match, and picks the item
      * among them; else clears the filter and closes it, and the core reads every item (#403).
      * <p>
-     * Flow sends a filter to the server only once the input has been still for 500 ms, so the filter is set once
-     * (#445): the label is filled in one input event, not typed key by key, and the item is clicked in the
-     * drop-down that filter left open, where {@link ComboBoxElement#filterAndSelectItem} would type it again.
+     * Each filter costs a request to the server, and Flow's delay before it where {@link #sendFilter} can't skip it, so
+     * the filter is set once (#445): the label is filled in one input event, not typed key by key, and the item is
+     * clicked in the drop-down that filter left open, where {@link ComboBoxElement#filterAndSelectItem} would type it
+     * again.
      */
     @Override
     public boolean trySelect(String label) {
