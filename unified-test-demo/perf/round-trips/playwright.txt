@@ -27,7 +27,7 @@ DramafinderPerfTest.smallForm:53 calls 2
 DramafinderPerfTest.smallForm:55 calls 1
 UnifiedPerfTest.comboBox:74 calls 3
 UnifiedPerfTest.comboBox:74 viewCalls 1
-UnifiedPerfTest.comboBox:76 calls 19
+UnifiedPerfTest.comboBox:76 calls 20
 UnifiedPerfTest.comboBox:76 viewCalls 1
 UnifiedPerfTest.comboBox:78 calls 2
 UnifiedPerfTest.largeGrid:63 calls 3
