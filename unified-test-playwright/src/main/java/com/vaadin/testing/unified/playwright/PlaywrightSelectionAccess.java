@@ -65,9 +65,10 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
      * A combo box: filters it by the label, so the server sends only the items that match, and picks the item
      * among them; else clears the filter and closes it, and the core reads every item (#403).
      * <p>
-     * Flow sends a filter to the server only once the input has been still for 500 ms, so the filter is set once
-     * (#445): the label is filled in one input event, not typed key by key, and the item is clicked in the
-     * drop-down that filter left open, where {@link ComboBoxElement#filterAndSelectItem} would type it again.
+     * Each filter costs a request to the server, and Flow's delay before it where {@link #sendFilter} can't skip it, so
+     * the filter is set once (#445): the label is filled in one input event, not typed key by key, and the item is
+     * clicked in the drop-down that filter left open, where {@link ComboBoxElement#filterAndSelectItem} would type it
+     * again.
      */
     @Override
     public boolean trySelect(String label) {
@@ -82,6 +83,7 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         }
         combo.open();
         combo.getInputLocator().fill(label);
+        sendFilter();
         combo.waitAfterAction();
         if (combo.getItemLabels().contains(label)) {
             selectInComboBox(combo, label);
@@ -137,8 +139,20 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
             drop();
         }
         BrowserQueries.requireTyped(text, typed);
+        sendFilter();
         combo.waitAfterAction();
         awaitItems();
+    }
+
+    /**
+     * Has Flow ask the server for the filter's items now, not once the input has been still for 500 ms (#1244): the
+     * text came in one input event, so no more is coming. Reads a field internal to Flow's comboBoxConnector.ts: where
+     * a Flow version lacks it, this does nothing and the items come after that delay.
+     */
+    private void sendFilter() {
+        locator.evaluate("""
+                async el => { await el.updateComplete;
+                  if (el._filterDebouncer?.isActive?.()) el._filterDebouncer.flush?.(); }""");
     }
 
     /** As Escape does: the text is dropped, the value stays. */
@@ -147,7 +161,7 @@ final class PlaywrightSelectionAccess implements SelectionAccess {
         AutoWait.waitForVaadinIdle(session.page());
     }
 
-    /** Until the server has sent the items of the text typed: Flow asks for them once the input is still. */
+    /** Until the server has sent the items of the text typed. */
     private void awaitItems() {
         locator.page().waitForCondition(() -> Boolean.FALSE.equals(locator.evaluate("el => !!el.loading")));
     }
