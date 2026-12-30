@@ -13,7 +13,6 @@ import java.util.Optional;
  */
 final class BrowserlessTypedText<T> {
 
-    private final BrowserlessSession session;
     private final ComboBox<T> combo;
     private final String text;
     /** Whether the drop-down is open: only then does the combo box pick an item by a part of its label. */
@@ -21,8 +20,7 @@ final class BrowserlessTypedText<T> {
     /** Whether Escape took the highlight off the item the text picks: the item is then only picked by its name. */
     private boolean highlightOff;
 
-    private BrowserlessTypedText(BrowserlessSession session, ComboBox<T> combo, String text, boolean opened) {
-        this.session = session;
+    private BrowserlessTypedText(ComboBox<T> combo, String text, boolean opened) {
         this.combo = combo;
         this.text = text;
         this.opened = opened;
@@ -38,9 +36,8 @@ final class BrowserlessTypedText<T> {
     }
 
     /** Types the text, which filters the items, and stays in the field, its drop-down open or not. */
-    static <T> BrowserlessTypedText<T> type(ComboBox<T> combo, String text, boolean opened,
-            BrowserlessSession session) {
-        BrowserlessTypedText<T> typed = new BrowserlessTypedText<>(session, combo, text, opened);
+    static <T> BrowserlessTypedText<T> type(ComboBox<T> combo, String text, boolean opened) {
+        BrowserlessTypedText<T> typed = new BrowserlessTypedText<>(combo, text, opened);
         UI ui = BrowserlessKeys.moveFocusTo(combo);
         typed.tester().setFilter(text);
         BrowserlessKeys.flushFocus(ui);

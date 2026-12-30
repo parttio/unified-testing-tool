@@ -93,7 +93,7 @@ public final class Find {
                         return gridAnswer(run, segments(run, calls.subList(0, items)),
                                 calls.subList(items, calls.size())).toString();
                     }
-                    return answer(run, segments(run, calls));
+                    return answer(segments(run, calls));
                 } catch (NotRunnable e) {
                     return Json.object().with("error", e.getMessage()).toString();
                 }
@@ -103,7 +103,7 @@ public final class Find {
         }
     }
 
-    private static String answer(TestRun run, List<Segment> segments) {
+    private static String answer(List<Segment> segments) {
         return lookupAnswer(segments).toString();
     }
 

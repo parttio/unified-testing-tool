@@ -937,7 +937,7 @@ public final class Replay implements StepRecorder.Holds {
                 return false;
             }
             case "simulate" -> {
-                command.answer().complete(simulate(words.length > 1 ? words[1].strip() : "", heldBefore));
+                command.answer().complete(simulate(words.length > 1 ? words[1].strip() : ""));
                 return false;
             }
             case "run" -> {
@@ -1261,7 +1261,7 @@ public final class Replay implements StepRecorder.Holds {
      * {@code simulate [code]}: the held step's code, or the given code, run so that the page sees nothing. The
      * Replay stays held.
      */
-    private String simulate(String given, String heldBefore) {
+    private String simulate(String given) {
         if (heldBackend) {
             return Json.object().with("error", "a Backend Step can't be simulated: it runs as one unit").toString();
         }

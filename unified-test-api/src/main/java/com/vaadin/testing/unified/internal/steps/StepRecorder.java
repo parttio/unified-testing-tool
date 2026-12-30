@@ -2128,11 +2128,6 @@ public final class StepRecorder {
         return innermost == null ? root : innermost;
     }
 
-    /** Whether a Unified API call is running on this thread. */
-    public boolean inFrame() {
-        return frame.get() != null;
-    }
-
     // ---------------------------------------------------------------- Wrapper types
 
     /**

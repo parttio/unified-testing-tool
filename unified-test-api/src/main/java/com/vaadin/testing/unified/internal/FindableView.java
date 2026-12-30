@@ -1786,14 +1786,9 @@ public final class FindableView {
     }
 
     /**
-     * The page's components with their Reach, for a step the layout checks measured (ADR 0011): what a Viewport
-     * Comparison compares across sizes. In a browser only; empty when nothing can be read.
+     * A measurement point's findings, and the page's components with their Reach, which a Viewport Comparison compares
+     * across sizes, from one run of the layout script (ADR 0011).
      */
-    static List<com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent> measuredComponents(TestRun run) {
-        return measurePoint(run).components();
-    }
-
-    /** A measurement point's findings and components, from one run of the layout script (ADR 0011). */
     record Point(List<LayoutMeasurement.Finding> findings,
             List<com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent> components) {}
 
