@@ -76,6 +76,14 @@ class ElementTextTest {
         assertEquals("1 T", lines(new SplitLayout(new Span("1"), new Span("T"))));
         assertEquals("1 T", lines(new Tabs(new Tab("1"), new Tab("T"))));
         assertEquals("1 T", lines(new Div(new Span("1"), new Scroller(new Span("T")))));
+        assertEquals("1 T", lines(new Tab(new Span("1"), new Span("T"))));
+        FormLayout rows = new FormLayout();
+        rows.addFormRow(new Span("1"), new Span("T"));
+        assertEquals("1 T", lines(rows));
+        Accordion trip = new Accordion();
+        trip.add("1", new Span("T"));
+        trip.add("2", new Span("U"));
+        assertEquals("T 1 2", lines(trip));
         assertEquals("1 T", lines(new FieldSet("1", new Span("T"))));
     }
 
