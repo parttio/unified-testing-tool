@@ -13,6 +13,7 @@ import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.function.ValueProvider;
 import com.vaadin.testing.unified.UnifiedElement;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.spi.GridRows;
 import java.lang.reflect.Field;
@@ -61,7 +62,7 @@ final class BrowserlessGridAccess implements GridAccess {
         List<HeaderRow> rows = grid.getHeaderRows();
         for (int i = rows.size() - 1; i >= 0; i--) {
             HeaderRow.HeaderCell cell = rows.get(i).getCell(column);
-            String text = cell.getComponent() != null ? ElementText.visible(cell.getComponent().getElement())
+            String text = cell.getComponent() != null ? ElementText.lines(cell.getComponent().getElement())
                     : cell.getText();
             if (text != null && !text.isBlank()) {
                 return text;
@@ -86,7 +87,7 @@ final class BrowserlessGridAccess implements GridAccess {
         checkTextReadable(column);
         if (columns().get(column).getRenderer() instanceof ComponentRenderer<?, ?>) {
             // GridTester reads the component's getTextRecursively(), hidden text too (#842)
-            return ElementText.visible(tester.getCellComponent(row, column).getElement());
+            return ElementText.lines(tester.getCellComponent(row, column).getElement());
         }
         return tester.getCellText(row, column);
     }
@@ -98,7 +99,7 @@ final class BrowserlessGridAccess implements GridAccess {
     private void checkTextReadable(int column) {
         List<? extends Grid.Column<?>> columns = columns();
         if (column >= 0 && column < columns.size()) {
-            String header = headerText(columns.get(column));
+            String header = Texts.asRead(headerText(columns.get(column)));
             checkTextReadable(columns.get(column), header.isBlank() ? "column at index " + column
                     : "column “" + header + "”");
         }
@@ -257,7 +258,7 @@ final class BrowserlessGridAccess implements GridAccess {
                 return value == null ? "" : value.toString();
             }
             if (column.getRenderer() instanceof ComponentRenderer<?, ?>) {
-                return ElementText.visible(tester.getCellComponent(row, index).getElement());
+                return ElementText.lines(tester.getCellComponent(row, index).getElement());
             }
         } catch (RuntimeException e) {
             return null;

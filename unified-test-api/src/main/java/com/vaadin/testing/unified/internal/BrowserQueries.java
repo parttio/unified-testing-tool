@@ -1136,7 +1136,7 @@ public final class BrowserQueries {
                         id.intValue()) : null;
     }
 
-    /** {@link #stateScript}'s result, or null; the column headers picked by {@code header}, none without it. */
+    /** {@link #stateScript}'s result, or null; the column headers picked by {@code header}, whitespace normalised; none without it. */
     static com.vaadin.testing.unified.spi.ElementFacts.State state(Object result,
             java.util.function.Function<List<String>, String> header) {
         if (!(result instanceof List<?> l) || l.size() < 10) {
@@ -1149,8 +1149,8 @@ public final class BrowserQueries {
         if (header != null && l.size() > 11 && l.get(11) instanceof List<?> columns) {
             headers = new ArrayList<>();
             for (Object candidates : columns) {
-                headers.add(header.apply(candidates instanceof List<?> c
-                        ? c.stream().map(t -> t == null ? "" : String.valueOf(t)).toList() : List.of()));
+                headers.add(Texts.asRead(header.apply(candidates instanceof List<?> c
+                        ? c.stream().map(t -> t == null ? "" : String.valueOf(t)).toList() : List.of())));
             }
         }
         return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),

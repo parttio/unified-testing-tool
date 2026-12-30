@@ -97,9 +97,9 @@ final class PlaywrightGridAccess implements GridAccess {
               return [g._flatSize, headers];
             }""";
 
-    /** A column's header from {@link #SUMMARY}'s candidates, as {@link #columnHeaders()} reads it: stripped. */
+    /** A column's header from {@link #SUMMARY}'s candidates, as {@link #columnHeaders()} reads it. */
     static String header(List<String> candidates) {
-        return candidates.isEmpty() ? "" : candidates.get(0).strip();
+        return candidates.isEmpty() ? "" : candidates.get(0);
     }
 
     @Override
@@ -110,7 +110,7 @@ final class PlaywrightGridAccess implements GridAccess {
 
     @Override
     public String cellText(int row, int column) {
-        return cellOf(row, column).getText().strip();
+        return cellOf(row, column).getText();
     }
 
     private GridElement.CellElement cellOf(int row, int column) {
@@ -131,9 +131,9 @@ final class PlaywrightGridAccess implements GridAccess {
     public List<String> columnTexts(int column) {
         Object read = locator.evaluateAll(COLUMN_IN_PAGE, List.of(column, PAGE_WAIT_MS));
         if (read instanceof List<?> texts && !texts.contains(null)) {
-            return texts.stream().map(t -> ((String) t).strip()).toList();
+            return texts.stream().map(String.class::cast).toList();
         }
-        return grid.getColumnTexts(dom(column)).stream().map(t -> t == null ? null : t.strip()).toList();
+        return grid.getColumnTexts(dom(column));
     }
 
     /** How long {@link #COLUMN_IN_PAGE} waits for one page to load, in ms, before giving up. */
