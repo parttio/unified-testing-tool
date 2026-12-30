@@ -140,10 +140,8 @@ final class BrowserlessReader {
                 }
             }
             String label = own.label();
-            if ((label == null || label.isBlank()) && e instanceof BrowserlessElement field) {
-                // the FormLayout item's label, else a native form field's <label>s (#1128)
-                String formItem = formItemLabel(field.component());
-                label = formItem != null ? formItem : AccessibleNames.nativeLabel(field.component());
+            if (e instanceof BrowserlessElement field) {
+                label = label(label, field.component());
             }
             java.util.Map<String, String> data = new java.util.HashMap<>();
             String ownId = null;
@@ -307,16 +305,35 @@ final class BrowserlessReader {
                         .findFirst().map(l -> com.vaadin.testing.unified.internal.BrowserQueries.normalize(ElementText.of(l))).orElse(null);
     }
 
-    /** The label a component has of its own, as a browser's {@code BrowserQueries.LABEL} reads it, or null. */
+    /**
+     * The one label a component has, as a browser's {@code BrowserQueries.LABEL} reads it: its {@code label} property,
+     * else the label of the FormLayout item holding it, else a native form field's {@code <label>}s (#1128). A
+     * {@code withLabel(..)} lookup takes any of them: {@link #hasLabel}.
+     */
+    private static String label(String property, Component c) {
+        if (property != null && !property.isBlank()) {
+            return property;
+        }
+        String formItem = formItemLabel(c);
+        return formItem != null ? formItem : AccessibleNames.nativeLabel(c);
+    }
+
+    /** The {@link #label} a component has of its own, or null when it is blank. */
     private static String ownLabel(Component c) {
-        String label = c.getElement().getProperty("label");
-        if (label == null || label.isBlank()) {
-            label = formItemLabel(c);
-        }
-        if (label == null) {
-            label = AccessibleNames.nativeLabel(c);
-        }
+        String label = label(c.getElement().getProperty("label"), c);
         return label == null || label.isBlank() ? null : label;
+    }
+
+    /**
+     * Whether a {@code withLabel(..)} filter finds the component, as a browser's {@code BrowserQueries.MATCH} does: by
+     * any of the labels {@link #label} picks one from, whitespace normalised (#707), by a {@code <label for>}
+     * (Browserless's own check), or for a custom field by the label of its one inner field (#1203).
+     */
+    private static boolean hasLabel(Component c, Filter f, boolean customField) {
+        return f.matches(c.getElement().getProperty("label"))
+                || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
+                || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c))
+                || customField && f.matches(innerFieldLabel(c));
     }
 
     /**
@@ -436,13 +453,7 @@ final class BrowserlessReader {
                 .isAssignableFrom(spec.componentType());
         com.vaadin.flow.dom.Element e = c.getElement();
         return switch (f.kind()) {
-            // its own label, whitespace normalised as in a browser (#707), a <label for> (Browserless's own check), the
-            // label of the FormLayout item holding it, or a native form field's <label>s (#1128), or the label of a
-            // custom field's one inner field (#1203)
-            case LABEL -> f.matches(e.getProperty("label"))
-                    || f.exact() && com.vaadin.browserless.ElementConditions.hasLabel(f.value()).test(c)
-                    || f.matches(formItemLabel(c)) || f.matches(AccessibleNames.nativeLabel(c))
-                    || customField && f.matches(innerFieldLabel(c));
+            case LABEL -> hasLabel(c, f, customField);
             // getText(), as in a browser: Browserless's own withText reads the element's own text only
             case TEXT, TEXT_MATCHING -> f.matches(new BrowserlessElement(session, c).getText());
             case PLACEHOLDER -> f.matches(placeholderOf(e));
