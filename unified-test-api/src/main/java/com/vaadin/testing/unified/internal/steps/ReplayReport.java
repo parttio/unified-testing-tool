@@ -210,7 +210,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         String takenOver = takenOverAt(replay);
         String verdict = takenOver != null ? "taken-over" : verdict(replay, origin, changes);
         return new ReplayReport(of, simpleClass + " › " + replay.displayName(), heldBefore, held(replay, heldBefore, held),
-                replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin, changes),
+                replay.tool(), replay.browser(), window, origin, verdict, verdictLine(verdict, replay, origin),
                 changes, takenOver, replay.replayEvidence() == null ? null
                         : ScenarioResult.string(replay.replayEvidence(), "driver"));
     }
@@ -318,7 +318,7 @@ public record ReplayReport(String of, String scenario, String heldBefore, String
         return Objects.equals(failedAt(replay), origin.failedAt()) ? "fails-at-same-step" : "fails-at-other-step";
     }
 
-    private static String verdictLine(String verdict, ScenarioResult replay, Origin origin, Changes changes) {
+    private static String verdictLine(String verdict, ScenarioResult replay, Origin origin) {
         String here = ranOn(replay.tool(), replay.browser());
         String there = ranOn(origin.tool(), origin.browser());
         if (verdict == null) {

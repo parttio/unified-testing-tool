@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.vaadin.addons.dramafinder.AutoWait;
 import org.vaadin.addons.dramafinder.RouteNavigation;
 import org.vaadin.addons.dramafinder.VaadinClient;
@@ -1262,10 +1261,5 @@ final class PlaywrightSession implements AdapterSession {
             }
         }
         pickHandles.clear();
-    }
-
-    /** Exactly this text, surrounding whitespace aside. Escaped by hand: Playwright runs it as a JS regex. */
-    static Pattern exactText(String text) {
-        return Pattern.compile("^\\s*" + text.replaceAll("[\\\\^$.|?*+()\\[\\]{}]", "\\\\$0") + "\\s*$");
     }
 }
