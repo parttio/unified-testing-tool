@@ -45,6 +45,7 @@ class GridTextTest {
         assertThat(grid.column("City")).hasCellTexts("1\nTurku", "2\tOulu");
         assertThat(grid).hasColumn("Street \n address").hasColumnHeaders("Street\naddress", "City");
         assertEquals(0, grid.column("Street\naddress").getIndex());
+        assertEquals(0, grid.row().withCellText("City", "1\nTurku").getIndex());
         // passing here would hide a column that is there
         assertThrows(AssertionError.class, () -> assertThat(grid).doesNotHaveColumn("Street\naddress"));
     }

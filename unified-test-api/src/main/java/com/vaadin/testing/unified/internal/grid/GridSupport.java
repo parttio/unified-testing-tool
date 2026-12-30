@@ -283,7 +283,9 @@ public final class GridSupport {
 
         private UnifiedGridRow with(String column, String text, boolean exact) {
             List<CellFilter> copy = new ArrayList<>(filters);
-            copy.add(new CellFilter(column, new Filter(Filter.Kind.TEXT, null, text, exact)));
+            // an exact text is read as the cells are; a part keeps its spaces: "Al " is not in "Alan"
+            copy.add(new CellFilter(column, new Filter(Filter.Kind.TEXT, null, exact ? Texts.asRead(text) : text,
+                    exact)));
             return new Row(grid, fixedIndex, List.copyOf(copy), selectedOnly);
         }
 

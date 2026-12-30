@@ -9,10 +9,16 @@ import com.vaadin.flow.component.Text;
 import com.vaadin.flow.component.accordion.Accordion;
 import com.vaadin.flow.component.details.Details;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.formlayout.FormLayout;
+import com.vaadin.flow.component.html.FieldSet;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.orderedlayout.Scroller;
+import com.vaadin.flow.component.splitlayout.SplitLayout;
+import com.vaadin.flow.component.tabs.Tab;
+import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.dom.Style;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +68,15 @@ class ElementTextTest {
         Div flex = new Div(new Span("1"), new Span("Turku"));
         flex.getStyle().setDisplay(Style.Display.FLEX);
         assertEquals("1 Turku", lines(flex));
+    }
+
+    @Test
+    void linesBreakAroundVaadinsBlocks() {
+        assertEquals("1 T", lines(new FormLayout(new Span("1"), new Span("T"))));
+        assertEquals("1 T", lines(new SplitLayout(new Span("1"), new Span("T"))));
+        assertEquals("1 T", lines(new Tabs(new Tab("1"), new Tab("T"))));
+        assertEquals("1 T", lines(new Div(new Span("1"), new Scroller(new Span("T")))));
+        assertEquals("1 T", lines(new FieldSet("1", new Span("T"))));
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.function.ValueProvider;
 import com.vaadin.testing.unified.UnifiedElement;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.spi.GridAccess;
 import com.vaadin.testing.unified.spi.GridRows;
 import java.lang.reflect.Field;
@@ -98,7 +99,7 @@ final class BrowserlessGridAccess implements GridAccess {
     private void checkTextReadable(int column) {
         List<? extends Grid.Column<?>> columns = columns();
         if (column >= 0 && column < columns.size()) {
-            String header = headerText(columns.get(column));
+            String header = Texts.asRead(headerText(columns.get(column)));
             checkTextReadable(columns.get(column), header.isBlank() ? "column at index " + column
                     : "column “" + header + "”");
         }

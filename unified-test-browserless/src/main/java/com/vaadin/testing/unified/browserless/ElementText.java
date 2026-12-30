@@ -54,7 +54,8 @@ final class ElementText {
     /**
      * {@link #visible}, with a space around each block, where a browser's {@code innerText} breaks the line: two
      * {@code Div}s read {@code 1 Turku}, two {@code Span}s {@code 1Turku}. A block is an element whose tag, inline
-     * {@code display} or flex container makes it one; a style sheet's {@code display} is not seen here. For grid cells
+     * {@code display} or flex container makes it one; a style sheet's {@code display}, a
+     * {@code float} and an absolute position are not seen here. For grid cells
      * and headers, which a browser reads as {@code innerText}. Not normalized.
      */
     static String lines(Element e) {
@@ -124,14 +125,17 @@ final class ElementText {
         return display == null ? FLEX_TAGS.contains(tag) : display.endsWith("flex") || display.endsWith("grid");
     }
 
-    /** Vaadin's layouts, flex containers by their own style sheet. */
-    private static final Set<String> FLEX_TAGS = Set.of("vaadin-horizontal-layout", "vaadin-vertical-layout");
+    /** Vaadin's layouts whose children are items of a flex or grid container, by their own style sheet. */
+    private static final Set<String> FLEX_TAGS = Set.of("vaadin-form-layout", "vaadin-horizontal-layout",
+            "vaadin-split-layout", "vaadin-vertical-layout");
 
     /** The tags a browser shows as a block, or in a table's cell, or as a line break. */
-    private static final Set<String> BLOCK_TAGS = Set.of("address", "article", "aside", "blockquote", "br", "dd",
+    private static final Set<String> BLOCK_TAGS = Set.of("address", "article", "aside", "blockquote", "br",
+            "caption", "dd",
             "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4",
-            "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td",
-            "th", "tr", "ul", "vaadin-horizontal-layout", "vaadin-vertical-layout");
+            "h5", "h6", "header", "hr", "legend", "li", "main", "menu", "nav", "ol", "p", "pre", "section", "summary", "table",
+            "td", "th", "tr", "ul", "vaadin-card", "vaadin-details", "vaadin-form-layout", "vaadin-horizontal-layout",
+            "vaadin-item", "vaadin-scroller", "vaadin-split-layout", "vaadin-tab", "vaadin-vertical-layout");
 
     private static final Pattern DISPLAY_STYLE =
             Pattern.compile("(?:^|;)\\s*display\\s*:\\s*([a-z-]+)", Pattern.CASE_INSENSITIVE);
