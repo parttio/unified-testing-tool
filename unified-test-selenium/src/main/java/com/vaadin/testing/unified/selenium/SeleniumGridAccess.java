@@ -74,10 +74,10 @@ final class SeleniumGridAccess implements GridAccess {
 
     /**
      * A column's header from its header cells' texts, each as {@link #text} reads it, its own first: the first with
-     * text, normalized.
+     * text.
      */
     static String header(List<String> texts) {
-        return texts.stream().map(BrowserQueries::normalize).filter(text -> !text.isEmpty()).findFirst().orElse("");
+        return texts.stream().filter(text -> !text.isBlank()).findFirst().orElse("");
     }
 
     /**
@@ -195,7 +195,7 @@ final class SeleniumGridAccess implements GridAccess {
 
     @Override
     public String cellText(int row, int column) {
-        return BrowserQueries.normalize(text(cellElement(row, column)));
+        return text(cellElement(row, column));
     }
 
     /**
@@ -210,7 +210,7 @@ final class SeleniumGridAccess implements GridAccess {
         try {
             Object read = session.jsAsync(COLUMN_IN_PAGE, grid, columnElement, count, PAGE_WAIT_MS);
             if (read instanceof List<?> texts && texts.size() == count && !texts.contains(null)) {
-                return texts.stream().map(t -> BrowserQueries.normalize(String.valueOf(t))).toList();
+                return texts.stream().map(String::valueOf).toList();
             }
         } catch (org.openqa.selenium.ScriptTimeoutException | org.openqa.selenium.JavascriptException e) {
             // the page by page reading below
@@ -273,7 +273,7 @@ final class SeleniumGridAccess implements GridAccess {
             for (List<Object> pair : rendered) {
                 int index = ((Number) pair.get(0)).intValue();
                 if (index >= 0 && index < count && texts[index] == null) {
-                    texts[index] = BrowserQueries.normalize(String.valueOf(pair.get(1)));
+                    texts[index] = String.valueOf(pair.get(1));
                 }
             }
             if (texts[next] == null) {

@@ -14,7 +14,8 @@ import java.util.List;
 /**
  * Grid wrapper. Rows are found by what they show; index access stays available. Rows and columns are
  * lazy. Row access scrolls the row into view and waits for its data (Auto-Wait), on every Testing Tool.
- * Values are rendered text; the item is reachable only through the Escape Hatch.
+ * Values are rendered text, whitespace normalised: trimmed, and each run of spaces or line breaks read as one space, on
+ * every Testing Tool. The item is reachable only through the Escape Hatch.
  */
 @UnifiedComponent(Grid.class)
 public interface UnifiedGrid extends UnifiedWrapper, CommonFilters<UnifiedGrid> {
@@ -46,7 +47,7 @@ public interface UnifiedGrid extends UnifiedWrapper, CommonFilters<UnifiedGrid> 
     default UnifiedGridColumn columnWithId(String id) { return GridSupport.columnById(this, id); }
     /** By position among the visible columns; last resort, breaks when columns are reordered. */
     default UnifiedGridColumn column(int index) { return GridSupport.columnByIndex(this, index); }
-    default List<String> getColumnHeaders() { return element().unwrap(GridAccess.class).columnHeaders(); }
+    default List<String> getColumnHeaders() { return GridSupport.columnHeaders(this); }
 
     // selection (Auto-Wait)
     default void selectAll() { GridSupport.selectAll(this); }

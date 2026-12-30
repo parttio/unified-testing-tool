@@ -10,6 +10,9 @@ import java.util.function.Predicate;
  * Adapter access to one Grid, reached by the core with {@code element.unwrap(GridAccess.class)}. Columns are
  * the visible ones, in order. Reading a row scrolls it into view and waits for its data where the Testing
  * Tool loads lazily.
+ * <p>
+ * Header and cell texts are returned as the Testing Tool reads them, lines and blocks apart by any whitespace: the core
+ * normalizes them, by one rule for every Testing Tool.
  */
 public interface GridAccess {
 

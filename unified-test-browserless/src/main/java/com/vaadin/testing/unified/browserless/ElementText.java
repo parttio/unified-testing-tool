@@ -1,6 +1,9 @@
 package com.vaadin.testing.unified.browserless;
 
 import com.vaadin.flow.dom.Element;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.DataNode;
@@ -13,14 +16,14 @@ import org.jsoup.nodes.TextNode;
  * {@code Html} and {@code setProperty("innerHTML", ..)} put markup there, which a browser renders as text; the
  * markup is parsed with jsoup, which ships with Flow, and its text taken as {@code textContent} takes it: text inside
  * {@code <style>} and {@code <script>} counts, comments don't. Not normalized: callers collapse whitespace.
- * {@link #visible} leaves hidden text out, as {@code innerText} does.
+ * {@link #visible} leaves hidden text out, as {@code innerText} does, and {@link #lines} breaks lines as it does too.
  */
 final class ElementText {
     private ElementText() {}
 
     static String of(Element e) {
         StringBuilder text = new StringBuilder();
-        append(e, text, false, false);
+        append(e, text, false, Apart.NOTHING, false);
         return text.toString();
     }
 
@@ -33,7 +36,7 @@ final class ElementText {
      */
     static String visible(Element e) {
         StringBuilder text = new StringBuilder();
-        append(e, text, true, false);
+        append(e, text, true, Apart.NOTHING, false);
         return text.toString();
     }
 
@@ -44,11 +47,27 @@ final class ElementText {
      */
     static String shown(Element e) {
         StringBuilder text = new StringBuilder();
-        append(e, text, true, true);
+        append(e, text, true, Apart.ELEMENTS, false);
         return text.toString();
     }
 
-    private static void append(Element e, StringBuilder text, boolean visibleOnly, boolean apart) {
+    /**
+     * {@link #visible}, with a space around each block, where a browser's {@code innerText} breaks the line: two
+     * {@code Div}s read {@code 1 Turku}, two {@code Span}s {@code 1Turku}. A block is an element whose tag, inline
+     * {@code display} or flex container makes it one; a style sheet's {@code display} is not seen here. For grid cells
+     * and headers, which a browser reads as {@code innerText}. Not normalized.
+     */
+    static String lines(Element e) {
+        StringBuilder text = new StringBuilder();
+        append(e, text, true, Apart.BLOCKS, false);
+        return text.toString();
+    }
+
+    /** What is set apart from the text around it by a space. */
+    private enum Apart { NOTHING, ELEMENTS, BLOCKS }
+
+    /** @param inFlex whether {@code e}'s parent lays its children out as blocks of their own */
+    private static void append(Element e, StringBuilder text, boolean visibleOnly, Apart apart, boolean inFlex) {
         if (e.isTextNode()) {
             text.append(e.getText());
             return;
@@ -56,30 +75,66 @@ final class ElementText {
         if (visibleOnly && hidden(e)) {
             return;
         }
-        if (apart) {
+        String display = e.getStyle().get("display");
+        boolean block = apart == Apart.BLOCKS && (inFlex || block(e.getTag(), display));
+        if (block || apart == Apart.ELEMENTS) {
             text.append(' ');
         }
+        boolean flex = flex(e.getTag(), display);
         String html = e.getProperty("innerHTML");
         if (html != null) {
-            appendMarkup(Jsoup.parseBodyFragment(html).body(), text, visibleOnly, apart);
+            appendMarkup(Jsoup.parseBodyFragment(html).body(), text, visibleOnly, apart, flex);
         }
-        e.getChildren().forEach(child -> append(child, text, visibleOnly, apart));
+        e.getChildren().forEach(child -> append(child, text, visibleOnly, apart, flex));
+        if (block) {
+            text.append(' ');
+        }
     }
 
-    private static void appendMarkup(Node node, StringBuilder text, boolean visibleOnly, boolean apart) {
+    private static void appendMarkup(Node node, StringBuilder text, boolean visibleOnly, Apart apart,
+            boolean inFlex) {
         for (Node child : node.childNodes()) {
             if (child instanceof TextNode t) {
                 text.append(t.getWholeText());
             } else if (child instanceof DataNode d) {
                 text.append(d.getWholeData());
             } else if (!(visibleOnly && hiddenMarkup(child))) {
-                if (apart) {
+                Matcher style = DISPLAY_STYLE.matcher(child.attr("style"));
+                String display = style.find() ? style.group(1).toLowerCase(Locale.ROOT) : null;
+                boolean block = apart == Apart.BLOCKS && (inFlex || block(child.nodeName(), display));
+                if (block || apart == Apart.ELEMENTS) {
                     text.append(' ');
                 }
-                appendMarkup(child, text, visibleOnly, apart);
+                appendMarkup(child, text, visibleOnly, apart, flex(child.nodeName(), display));
+                if (block) {
+                    text.append(' ');
+                }
             }
         }
     }
+
+    /** Whether a browser sets the element apart on lines of its own: by its inline {@code display}, else its tag. */
+    private static boolean block(String tag, String display) {
+        return display == null ? BLOCK_TAGS.contains(tag)
+                : !display.startsWith("inline") && !display.equals("contents");
+    }
+
+    /** Whether the element lays its children out as flex or grid items, each a block. */
+    private static boolean flex(String tag, String display) {
+        return display == null ? FLEX_TAGS.contains(tag) : display.endsWith("flex") || display.endsWith("grid");
+    }
+
+    /** Vaadin's layouts, flex containers by their own style sheet. */
+    private static final Set<String> FLEX_TAGS = Set.of("vaadin-horizontal-layout", "vaadin-vertical-layout");
+
+    /** The tags a browser shows as a block, or in a table's cell, or as a line break. */
+    private static final Set<String> BLOCK_TAGS = Set.of("address", "article", "aside", "blockquote", "br", "dd",
+            "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4",
+            "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td",
+            "th", "tr", "ul", "vaadin-horizontal-layout", "vaadin-vertical-layout");
+
+    private static final Pattern DISPLAY_STYLE =
+            Pattern.compile("(?:^|;)\\s*display\\s*:\\s*([a-z-]+)", Pattern.CASE_INSENSITIVE);
 
     /**
      * An element invisible on the server, hidden by its {@code hidden} attribute or an inline {@code display: none}, or

@@ -10,6 +10,7 @@ import com.vaadin.testing.unified.internal.ElementResolver;
 import com.vaadin.testing.unified.internal.LazyElement;
 import com.vaadin.testing.unified.internal.LazyScope;
 import com.vaadin.testing.unified.internal.TestRun;
+import com.vaadin.testing.unified.internal.Texts;
 import com.vaadin.testing.unified.internal.Wrappers;
 import com.vaadin.testing.unified.internal.failures.FailureParts;
 import com.vaadin.testing.unified.internal.failures.NearMisses;
@@ -137,11 +138,41 @@ public final class GridSupport {
         return grid.element().unwrap(GridAccess.class);
     }
 
+    // ---------------------------------------------------------------- texts
+
+    // A grid access returns a text as its Testing Tool reads it. The core reads every header and cell through the
+    // methods below, so that one text rule, Texts.asRead, holds on every Testing Tool.
+
+    /** The visible columns' headers, whitespace normalised. */
+    public static List<String> columnHeaders(GridAccess access) {
+        return access.columnHeaders().stream().map(Texts::asRead).toList();
+    }
+
+    /** A cell's text, whitespace normalised. */
+    public static String cellText(GridAccess access, int row, int column) {
+        return Texts.asRead(access.cellText(row, column));
+    }
+
+    /** The texts of all rows in {@code column}, whitespace normalised. */
+    public static List<String> columnTexts(GridAccess access, int column) {
+        return access.columnTexts(column).stream().map(Texts::asRead).toList();
+    }
+
+    /** {@link UnifiedGrid#getColumnHeaders()}. */
+    public static List<String> columnHeaders(UnifiedGrid grid) {
+        return columnHeaders(access(grid));
+    }
+
+    /** Index of the column with this header, both read by the same text rule; -1 without one. */
+    public static int indexOfHeader(List<String> headers, String header) {
+        return headers.indexOf(Texts.asRead(header));
+    }
+
     static int columnIndex(GridAccess access, String header) {
-        int index = access.columnHeaders().indexOf(header);
+        List<String> headers = columnHeaders(access);
+        int index = indexOfHeader(headers, header);
         if (index < 0) {
-            throw new IllegalArgumentException("No column with header \"" + header + "\"; headers are "
-                    + access.columnHeaders());
+            throw new IllegalArgumentException("No column with header \"" + header + "\"; headers are " + headers);
         }
         return index;
     }
@@ -216,7 +247,7 @@ public final class GridSupport {
             }
             for (int c : columns) {
                 try {
-                    access.columnTexts(c).forEach(t -> texts.add(t == null ? "" : t.strip().replaceAll("\\s+", " ")));
+                    columnTexts(access, c).forEach(t -> texts.add(t == null ? "" : t));
                 } catch (UnsupportedOperationException e) {
                     // a renderer the Testing Tool can't read
                 }
@@ -388,12 +419,12 @@ public final class GridSupport {
         public String getCellText(String columnHeader) {
             int row = getIndex();
             GridAccess access = access(grid);
-            return access.cellText(row, columnIndex(access, columnHeader));
+            return cellText(access, row, columnIndex(access, columnHeader));
         }
 
         @Override
         public String getCellText(int columnIndex) {
-            return access(grid).cellText(getIndex(), columnIndex);
+            return cellText(access(grid), getIndex(), columnIndex);
         }
 
         @Override
@@ -463,7 +494,7 @@ public final class GridSupport {
         @Override
         public List<String> getCellTexts() {
             int column = getIndex();
-            return access(grid).columnTexts(column);
+            return columnTexts(access(grid), column);
         }
 
         @Override
