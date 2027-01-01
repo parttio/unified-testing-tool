@@ -10,7 +10,6 @@ import com.vaadin.testing.unified.internal.BrowserQueries;
 import com.vaadin.testing.unified.internal.CurrentView;
 import com.vaadin.testing.unified.internal.RoutePaths;
 import com.vaadin.testing.unified.spi.AdapterSession;
-import com.vaadin.testing.unified.spi.Filter;
 import com.vaadin.testing.unified.spi.QuerySpec;
 import com.vaadin.testing.unified.spi.StaleElementException;
 import java.net.URI;

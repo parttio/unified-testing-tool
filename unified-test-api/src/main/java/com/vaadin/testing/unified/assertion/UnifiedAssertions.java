@@ -242,6 +242,11 @@ public final class UnifiedAssertions {
         return actual instanceof String text && com.vaadin.testing.unified.internal.Texts.reads(text, expected);
     }
 
+    /** The texts a test expects in a grid, whitespace normalised as the grid's own texts are. */
+    static List<String> asRead(List<String> expected) {
+        return expected.stream().map(Texts::asRead).toList();
+    }
+
     static int count(Object matches) {
         return ((Matches) matches).count();
     }
@@ -1230,18 +1235,18 @@ public final class UnifiedAssertions {
 
         /** A column with this header text, among others: for a column the application adds while the test runs. */
         public GridAssert hasColumn(String header) {
-            return check("to have column", header, grid::getColumnHeaders, v -> ((List<?>) v).contains(header));
+            return check("to have column", header, grid::getColumnHeaders, v -> ((List<?>) v).contains(Texts.asRead(header)));
         }
 
         /** No column with this header text, e.g. after the application removed it. */
         public GridAssert doesNotHaveColumn(String header) {
-            return check("not to have column", header, grid::getColumnHeaders, v -> !((List<?>) v).contains(header));
+            return check("not to have column", header, grid::getColumnHeaders, v -> !((List<?>) v).contains(Texts.asRead(header)));
         }
 
         /** Exactly these column headers, in display order ({@link UnifiedGrid#getColumnHeaders()}). */
         public GridAssert hasColumnHeaders(String... expected) {
             List<String> list = List.of(expected);
-            return check("to have column headers", list, grid::getColumnHeaders, list::equals);
+            return check("to have column headers", list, grid::getColumnHeaders, asRead(list)::equals);
         }
     }
 
@@ -1290,7 +1295,7 @@ public final class UnifiedAssertions {
             UnifiedAssertions.check(run,
                     () -> Phrase.of("see", GridSupport.targetOf(row), List.of(expected)).withValueLabel("with " + columnHeader),
                     () -> "cell “" + columnHeader + "” of " + GridSupport.targetOf(row).renderWithScope(), "to have text", expected,
-                    () -> row.getCellText(columnHeader), v -> Objects.equals(v, expected));
+                    () -> row.getCellText(columnHeader), v -> Objects.equals(v, Texts.asRead(expected)));
             return this;
         }
     }
@@ -1324,7 +1329,7 @@ public final class UnifiedAssertions {
             List<String> list = List.of(expected);
             UnifiedAssertions.checkTarget(run, () -> GridSupport.targetOf(column), GridSupport.codeOf(column),
                     "to have cell texts",
-                    list, column::getCellTexts, v -> Objects.equals(v, list));
+                    list, column::getCellTexts, asRead(list)::equals);
             return this;
         }
     }

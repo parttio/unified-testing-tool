@@ -93,7 +93,7 @@ public final class Find {
                         return gridAnswer(run, segments(run, calls.subList(0, items)),
                                 calls.subList(items, calls.size())).toString();
                     }
-                    return answer(run, segments(run, calls));
+                    return answer(segments(run, calls));
                 } catch (NotRunnable e) {
                     return Json.object().with("error", e.getMessage()).toString();
                 }
@@ -103,7 +103,7 @@ public final class Find {
         }
     }
 
-    private static String answer(TestRun run, List<Segment> segments) {
+    private static String answer(List<Segment> segments) {
         return lookupAnswer(segments).toString();
     }
 
@@ -185,7 +185,7 @@ public final class Find {
 
     /** {@code column("Name")}, {@code column(2)} or {@code columnWithId("name")} on the grid as it is now. */
     private static Json columnAnswer(GridAccess access, Call call, String prefix, String whole) throws NotRunnable {
-        List<String> headers = access.columnHeaders();
+        List<String> headers = GridSupport.columnHeaders(access);
         if (call.args().size() != 1) {
             throw new NotRunnable(call.method() + "(..) takes one argument: " + call);
         }
@@ -203,7 +203,7 @@ public final class Find {
                     ? "header text or an index" : "column id") + ": " + call);
         }
         boolean byId = call.method().equals("columnWithId");
-        int index = byId ? access.columnIndexOfId(name) : headers.indexOf(name);
+        int index = byId ? access.columnIndexOfId(name) : GridSupport.indexOfHeader(headers, name);
         if (index >= 0) {
             return Json.object().with("matches", 1).with("found", List.of("column “" + headers.get(index) + "”   "
                     + whole));

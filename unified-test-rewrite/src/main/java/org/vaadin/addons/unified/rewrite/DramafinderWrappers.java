@@ -237,15 +237,6 @@ final class DramafinderWrappers {
     }
 
     /**
-     * The known component class a component of the given class is, for a raw locator's Wrapper: the most specific
-     * of {@link #RAW_BY_COMPONENT}, else the class itself.
-     */
-    static String rawComponentOf(JavaType.FullyQualified type) {
-        return RAW_BY_COMPONENT.keySet().stream().filter(k -> TypeUtils.isAssignableTo(k, type)).findFirst()
-                .orElse(type.getFullyQualifiedName());
-    }
-
-    /**
      * The Unified check the Playwright check {@code assertThat(locator).x(..)} or {@code assertThat(locator).not().x(..)}
      * is, on the Wrapper the raw locator became (#356, #510); {@code null} when it has none, as for a text or class
      * {@code Pattern}, or another {@code not()} check.

@@ -57,6 +57,7 @@ import com.vaadin.testing.unified.component.UnifiedPasswordField;
 import com.vaadin.testing.unified.component.UnifiedSelect;
 import com.vaadin.testing.unified.component.UnifiedTextField;
 import com.vaadin.testing.unified.component.UnifiedUpload;
+import com.vaadin.testing.unified.internal.grid.GridSupport;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
 import com.vaadin.testing.unified.query.LabelFilter;
 import com.vaadin.testing.unified.query.PlaceholderFilter;
@@ -922,13 +923,13 @@ public final class FindableView {
                 return null;
             }
             total = safely(access.get()::rowCount, null);
-            headers = safely(access.get()::columnHeaders, null);
+            headers = safely(() -> GridSupport.columnHeaders(access.get()), null);
             if (total == null || headers == null) {
                 return null;
             }
         }
         List<GridRows.Row> masked = rows.rows().stream().map(row -> new GridRows.Row(row.key(), row.index(),
-                row.cells().stream().map(c -> c == null ? null : run.steps().mask(c.strip().replaceAll("\\s+", " ")))
+                row.cells().stream().map(c -> c == null ? null : run.steps().mask(Texts.asRead(c)))
                         .toList(), row.selected(), row.detailsOpen())).toList();
         return new ViewGrid(r.facts().testId(), total, headers.stream().map(run.steps()::mask).toList(),
                 new GridRows(masked, rows.sortOrder()));
@@ -1479,7 +1480,7 @@ public final class FindableView {
         if (access.isEmpty()) {
             return null;
         }
-        return grid(access.get().rowCount(), access.get().columnHeaders());
+        return grid(access.get().rowCount(), GridSupport.columnHeaders(access.get()));
     }
 
     /** {@code 12 rows: Name, Email}: the row count, and the column headers that have text. */
@@ -1785,14 +1786,9 @@ public final class FindableView {
     }
 
     /**
-     * The page's components with their Reach, for a step the layout checks measured (ADR 0011): what a Viewport
-     * Comparison compares across sizes. In a browser only; empty when nothing can be read.
+     * A measurement point's findings, and the page's components with their Reach, which a Viewport Comparison compares
+     * across sizes, from one run of the layout script (ADR 0011).
      */
-    static List<com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent> measuredComponents(TestRun run) {
-        return measurePoint(run).components();
-    }
-
-    /** A measurement point's findings and components, from one run of the layout script (ADR 0011). */
     record Point(List<LayoutMeasurement.Finding> findings,
             List<com.vaadin.testing.unified.internal.steps.StepRecorder.LayoutComponent> components) {}
 

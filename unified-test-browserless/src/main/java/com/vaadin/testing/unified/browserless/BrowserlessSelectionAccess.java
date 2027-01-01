@@ -88,7 +88,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
         session.takeTypedFilter();
         boolean[] taken = new boolean[1];
         session.act(component, () -> {
-            BrowserlessTypedText<?> typed = BrowserlessTypedText.type(combo, text, combo.isAutoOpen(), session);
+            BrowserlessTypedText<?> typed = BrowserlessTypedText.type(combo, text, combo.isAutoOpen());
             taken[0] = typed.isTaken();
             if (taken[0]) {
                 typed.leave();
@@ -105,7 +105,7 @@ final class BrowserlessSelectionAccess implements SelectionAccess {
         ComboBox<?> combo = (ComboBox<?>) component;
         BrowserlessTypedText.ensureCanBeTyped(combo, text, session);
         session.act(component, () -> {
-            session.typedFilter(BrowserlessTypedText.type(combo, text, true, session));
+            session.typedFilter(BrowserlessTypedText.type(combo, text, true));
             session.window().roundTrip();
         });
     }

@@ -830,9 +830,6 @@ public final class BrowserQueries {
             }""".formatted(ACCESSIBLE_NAME, jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_TAGS),
                     jsList(com.vaadin.testing.unified.spi.ElementFacts.CONTROL_ROLES));
 
-    /** A grid summary function that reads none: {@link #FACTS}' one. */
-    public static final String NO_GRID_SUMMARY = "g => null";
-
     /**
      * Browser function {@code e => [visible, enabled, value, checked, invalid, errorMessage, readOnly, required,
      * opened, selectedTab]}: what {@link com.vaadin.testing.unified.spi.ElementFacts.State} holds, by the element's
@@ -844,9 +841,9 @@ public final class BrowserQueries {
      * <p>
      * Then {@code count, columnHeaders}: a message list's message count, as {@link #MESSAGES} counts them, or a
      * grid's {@code [rowCount, headerCandidates]} as {@code gridSummary}, the Testing Tool's grid summary function,
-     * reads them; both null for anything else, or when the grid can't be read so (#840). With
-     * {@link #NO_GRID_SUMMARY}, a grid's are null. Then a grid's loaded rows ({@link #GRID_ROWS}), the states the
-     * page marks on the element with ARIA ({@link #ARIA}), and last whether it has focus ({@link #HAS_FOCUS}, #1170).
+     * reads them; both null for anything else, or when the grid can't be read so (#840). Then
+     * a grid's loaded rows ({@link #GRID_ROWS}), the states the page marks on the element with ARIA ({@link #ARIA}),
+     * and last whether it has focus ({@link #HAS_FOCUS}, #1170).
      * <p>
      * {@code gridSummary} is {@code g => [rowCount, headerCandidates] | null} for an element with
      * {@code _getColumns()}, a grid. {@code headerCandidates} holds, for each column its
@@ -1064,12 +1061,9 @@ public final class BrowserQueries {
      * messages and the Findable View; the text is {@link #TEXT}'s, without a tooltip. The ancestor is the
      * nearest one with a {@code data-testid} or an {@code id}, crossing shadow roots to their hosts. Whether it is
      * an internal part is {@link #INTERNAL_PART}'s, the node {@link #NODE}'s, the state
-     * {@link #stateScript}'s with {@link #NO_GRID_SUMMARY} ({@link #factsScript} reads a grid summary), the grid
-     * cells {@link #GRID_CELLS}', the nodes around it {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
+     * {@link #stateScript}'s with {@code gridSummary}, the grid cells {@link #GRID_CELLS}', the nodes around it
+     * {@link #ANCESTORS}' and whether it is decorative {@link #DECORATIVE}'s.
      */
-    public static final String FACTS = factsScript(NO_GRID_SUMMARY);
-
-    /** {@link #FACTS}, with the state read by {@link #stateScript}{@code (gridSummary)}. */
     public static String factsScript(String gridSummary) {
         return FACTS_TEMPLATE.formatted(TEXT, ACCESSIBLE_NAME, LABEL, INTERNAL_PART, NODE, stateScript(gridSummary),
                 GRID_CELLS, ANCESTORS, DECORATIVE);
@@ -1097,11 +1091,6 @@ public final class BrowserQueries {
                       .map(x => [x.name, x.value])),
                   e.getAttribute('id'), node(e), state(e), gridCells(e), ancestors(e), decorative(e)];
             }""";
-
-    /** {@link #FACTS}' result as {@link com.vaadin.testing.unified.spi.ElementFacts}, without column headers. */
-    public static com.vaadin.testing.unified.spi.ElementFacts facts(Object result) {
-        return facts(result, null);
-    }
 
     /**
      * {@link #factsScript}'s result as {@link com.vaadin.testing.unified.spi.ElementFacts}: each grid column's
@@ -1136,7 +1125,7 @@ public final class BrowserQueries {
                         id.intValue()) : null;
     }
 
-    /** {@link #stateScript}'s result, or null; the column headers picked by {@code header}, none without it. */
+    /** {@link #stateScript}'s result, or null; the column headers picked by {@code header}, whitespace normalised; none without it. */
     static com.vaadin.testing.unified.spi.ElementFacts.State state(Object result,
             java.util.function.Function<List<String>, String> header) {
         if (!(result instanceof List<?> l) || l.size() < 10) {
@@ -1149,8 +1138,8 @@ public final class BrowserQueries {
         if (header != null && l.size() > 11 && l.get(11) instanceof List<?> columns) {
             headers = new ArrayList<>();
             for (Object candidates : columns) {
-                headers.add(header.apply(candidates instanceof List<?> c
-                        ? c.stream().map(t -> t == null ? "" : String.valueOf(t)).toList() : List.of()));
+                headers.add(Texts.asRead(header.apply(candidates instanceof List<?> c
+                        ? c.stream().map(t -> t == null ? "" : String.valueOf(t)).toList() : List.of())));
             }
         }
         return new com.vaadin.testing.unified.spi.ElementFacts.State(flag.test(0), flag.test(1), text.apply(2),

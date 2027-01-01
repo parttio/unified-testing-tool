@@ -349,12 +349,6 @@ public record ScenarioResult(String testClass, String testMethod, String display
         return null;
     }
 
-    /** An action's status key, {@code partly-asserted}; null without one. */
-    static String assertionStatusKey(Map<String, Object> entry) {
-        return entry.get("assertionStatus") instanceof Map<?, ?> status && status.get("status") instanceof String key
-                ? key : null;
-    }
-
     /**
      * A failure's {@code Changed by} as the failure message shows it (#832): its header, then at most five View
      * Change lines and {@code … 3 more in user-steps.json}; {@code only what it typed} for its {@code onlyStated}.

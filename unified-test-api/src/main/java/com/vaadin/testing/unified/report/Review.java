@@ -9,7 +9,6 @@ import com.vaadin.testing.unified.internal.steps.JsonReader;
 import com.vaadin.testing.unified.internal.steps.Revision;
 import java.nio.charset.StandardCharsets;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Properties;
 
 /**
  * The Review Server (ADR 0040), as {@code mvn unified:review} and {@code ./gradlew unifiedReview} start it: a run's

@@ -6,6 +6,7 @@ import com.vaadin.testing.unified.component.UnifiedGrid;
 import com.vaadin.testing.unified.component.UnifiedMessageList;
 import com.vaadin.testing.unified.component.UnifiedMessageList.Message;
 import com.vaadin.testing.unified.internal.FindableView.Line;
+import com.vaadin.testing.unified.internal.grid.GridSupport;
 import com.vaadin.testing.unified.internal.steps.StepRecorder;
 import com.vaadin.testing.unified.internal.steps.StepTarget;
 import com.vaadin.testing.unified.spi.GridAccess;
@@ -77,10 +78,10 @@ public final class ItemsView {
             GridAccess access = element.unwrap(GridAccess.class);
 
             int count = access.rowCount();
-            List<String> headers = access.columnHeaders();
+            List<String> headers = GridSupport.columnHeaders(access);
             List<Line> lines = new ArrayList<>();
             for (int c = 0; c < headers.size(); c++) {
-                String header = normalize(headers.get(c));
+                String header = headers.get(c);
                 lines.add(header.isEmpty() ? new Line("column at index " + c, prefix + "column(" + c + ")")
                         : new Line("column “" + header + "”", prefix + "column(\"" + header + "\")"));
             }
@@ -92,7 +93,7 @@ public final class ItemsView {
             for (int c = 0; c < headers.size() && compared; c++) {
                 List<String> texts;
                 try {
-                    texts = access.columnTexts(c).stream().map(ItemsView::normalize).toList();
+                    texts = GridSupport.columnTexts(access, c).stream().map(ItemsView::orEmpty).toList();
                 } catch (UnsupportedOperationException e) {
                     texts = null;
                 }
@@ -185,10 +186,14 @@ public final class ItemsView {
     /** The cell's normalized text, or null when the Testing Tool can't read its column. */
     private static String cellText(GridAccess access, int row, int column) {
         try {
-            return normalize(access.cellText(row, column));
+            return orEmpty(GridSupport.cellText(access, row, column));
         } catch (UnsupportedOperationException e) {
             return null;
         }
+    }
+
+    private static String orEmpty(String text) {
+        return text == null ? "" : text;
     }
 
     private static String displayName(TestingTool tool) {
@@ -201,7 +206,7 @@ public final class ItemsView {
      */
     private static String rowLookup(List<String> headers, List<List<String>> columns, int row) {
         for (int c = 0; c < columns.size(); c++) {
-            String header = normalize(headers.get(c));
+            String header = headers.get(c);
             if (columns.get(c) == null) {
                 continue;
             }
