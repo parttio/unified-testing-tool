@@ -282,7 +282,7 @@ final class AccessibleNames {
 
     /** The texts of the {@code <label>}s around {@code e} and {@code for} its id. */
     private static List<String> nativeLabels(Component c, Element e) {
-        String id = BrowserlessSession.idOf(e);
+        String id = BrowserlessReader.idOf(e);
         List<String> labels = new ArrayList<>();
         for (Element a = e.getParent(); a != null; a = a.getParent()) {
             if ("label".equals(a.getTag())) {
@@ -305,7 +305,7 @@ final class AccessibleNames {
             if (id.isEmpty()) {
                 continue;
             }
-            all.stream().filter(el -> id.equals(BrowserlessSession.idOf(el))).findFirst()
+            all.stream().filter(el -> id.equals(BrowserlessReader.idOf(el))).findFirst()
                     .filter(t -> !targets.contains(t)).ifPresent(targets::add);
         }
         return targets.stream().map(ElementText::of).toList();
